@@ -3,6 +3,8 @@ package dev.strategos.core.sim;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.CancelTrain;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandOutcome;
@@ -22,6 +24,8 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /** T8.1: an issuer is a player, assets/costs/fog belong to factions, and grants are checked at application. */
@@ -240,6 +244,55 @@ class CoopCommandAuthorityTest {
         assertThat(s.command(P1, dev.strategos.core.protocol.Attack.replace(UnitSet.of(s.own()), Handle.of(1000, 1)))
                         .firstReason())
                 .isEqualTo(RejectReason.UNKNOWN_TARGET);
+    }
+
+    @Test
+    void attackSpreadRejectsHiddenEnemiesAndAlliesLikeMissingTargets() {
+        Scene s = scene(false, false);
+        int hiddenEnemy = s.h().spawn(F2, new Vec2d(180.5, 180.5), 1, 0)[0];
+        int hiddenAlly = s.h().spawn(F1, new Vec2d(190.5, 190.5), 1, 0)[0];
+        UnitSet attackers = UnitSet.of(s.own());
+        var visibility = Objects.requireNonNull(s.state().visionSystem()).visibility(0);
+        assertThat(visibility.isVisible(hiddenEnemy)).isFalse();
+        assertThat(visibility.isVisible(hiddenAlly)).isFalse();
+        for (int target : new int[] {hiddenEnemy, hiddenAlly, Handle.of(1000, 1)}) {
+            CommandResult rejected = s.command(P1, new AttackSpread(attackers, target, QueueMode.REPLACE));
+            assertThat(rejected.outcome()).isEqualTo(CommandOutcome.REJECTED);
+            assertThat(rejected.firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+        }
+    }
+
+    @Test
+    void spreadAssignsBothAttackersToTheVisibleTargetWhenItsNeighborIsHidden() {
+        Scene s = scene(false, false);
+        int second = s.h().spawn(F0, new Vec2d(17.5, 11.5), 1, 0)[0];
+        int hiddenNeighbor = s.h().spawn(F2, new Vec2d(28.5, 8.5), 1, 0)[0];
+        int target = s.enemy();
+        var visibility = Objects.requireNonNull(s.state().visionSystem()).visibility(0);
+        // Fix the command-phase view independently of the flat test map's sight radius.
+        visibility.restoreHysteresis(List.of((long) Handle.index(target), s.h().tick()));
+        assertThat(visibility.isVisible(target)).isTrue();
+        assertThat(visibility.isVisible(hiddenNeighbor)).isFalse();
+        assertThat(s.command(P1, new AttackSpread(UnitSet.of(s.own(), second), target, QueueMode.REPLACE))
+                        .outcome())
+                .isEqualTo(CommandOutcome.ACCEPTED);
+        assertThat(s.state().orders().target(Handle.index(s.own()))).isEqualTo(target);
+        assertThat(s.state().orders().target(Handle.index(second))).isEqualTo(target);
+    }
+
+    @Test
+    void attacksOnVisibleAlliedUnitsAndBuildingsAreRejectedBeforeWeaponChecks() {
+        Scene s = scene(false, true);
+        int ally = s.h().spawn(F1, new Vec2d(40.5, 40.5), 1, 0)[0];
+        int building = -1;
+        for (int handle : s.state().buildings().handles()) {
+            if (s.state().buildings().faction(handle) == F1.value()) building = handle;
+        }
+        assertThat(building).isNotEqualTo(-1);
+        for (int target : new int[] {ally, building}) {
+            assertThat(s.command(P1, Attack.replace(UnitSet.of(s.own()), target)).firstReason())
+                    .isEqualTo(RejectReason.INVALID_ARGUMENT);
+        }
     }
 
     @Test

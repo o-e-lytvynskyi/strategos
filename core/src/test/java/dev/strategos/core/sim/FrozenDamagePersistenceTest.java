@@ -48,6 +48,16 @@ class FrozenDamagePersistenceTest {
         return MatchSnapshotCodec.encode(JsonOps.INSTANCE, h.core().snapshot()).getAsJsonObject();
     }
 
+    private static JsonObject legacyShot(SimHarness h, int version) {
+        JsonObject legacy = json(h);
+        legacy.addProperty("v", version);
+        JsonObject play = legacy.getAsJsonObject("play");
+        play.remove("presentation");
+        if (version < 4) play.remove("diplomacy");
+        damage(legacy).remove("sourceFaction");
+        return legacy;
+    }
+
     private static JsonObject damage(JsonObject root) {
         return root.getAsJsonObject("play")
                 .getAsJsonObject("shots")
@@ -94,9 +104,7 @@ class FrozenDamagePersistenceTest {
     @Test
     void aLegacyLockedShotRecoversOnlyTheMatchingLiveSourceGeneration() {
         SimHarness h = shot(true, false);
-        JsonObject old = json(h);
-        old.addProperty("v", 4);
-        damage(old).remove("sourceFaction");
+        JsonObject old = legacyShot(h, 4);
         MatchCore back = restore(old);
         assertThat(back.snapshot().play().shots().rows().getFirst().damage().sourceFaction())
                 .isZero();
@@ -105,21 +113,18 @@ class FrozenDamagePersistenceTest {
 
     @Test
     void aLegacyLockedShotWithADeadSourceFailsRatherThanGuessingOrDroppingTheShot() {
-        JsonObject old = json(shot(true, true));
-        old.addProperty("v", 4);
-        damage(old).remove("sourceFaction");
+        JsonObject old = legacyShot(shot(true, true), 4);
         var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, old), Migrations.production());
         assertThat(decoded.error()).isPresent();
         assertThat(decoded.error().orElseThrow().message()).contains("source");
     }
 
     @Test
-    void unlockedLegacyShotHashesAndMeaningArePreserved() {
+    void releasedSchemaThreeWithAnActiveShotPreservesHashesAndMeaning() {
         SimHarness h = shot(false, true);
-        JsonObject old = json(h);
-        old.addProperty("v", 4);
-        damage(old).remove("sourceFaction");
+        JsonObject old = legacyShot(h, 3);
         MatchCore back = restore(old);
+        assertThat(back.snapshot().play().shots()).isEqualTo(h.core().snapshot().play().shots());
         assertThat(back.stateHash()).isEqualTo(h.stateHash());
         for (int tick = 0; tick < 6; tick++) {
             long next = h.tick() + 1;

@@ -1,10 +1,12 @@
 # M7 on dev/lev1pes/m7
 
-**Developer:** lev1pes · **Branch:** dev/lev1pes/m7 · **Work:** M7 · **Base:** main @ 267da40 · **Claimed:** 2026-10-29 · **Status:** ready for review
+**Developer:** lev1pes · **Branch:** dev/lev1pes/m7 · **Work:** M7 · **Base:** main @ 267da40 · **Claimed:** 2026-10-29 · **Status:** in progress
 
 **Note:** whole M7 requested by the operator on 2026-10-29; draft [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34); explicit pre-merge development authorization persists on resume. Assignment is represented by this branch file after main removed the shared registry.
 
 ## Now
+
+- **Review corrections in progress, 2026-12-01:** address the independent review of `f2d5e739`: legacy shot migration, fog-safe spread attacks, bounded stale-epoch ingress, terminal-seat reuse, stop-time save isolation and dependency-cache integrity. Add regression coverage before production changes. Keep cloud-only build/test execution and independent re-review; previous milestone acceptance does not cover these changes.
 
 - **T25 acceptance:** The owner accepted the [native and cloud evidence](../testing/m7-multiplayer.md#acceptance-record) for hand-in on 2026-11-26. The compact Team Skirmish passed the ten-second admission and allied victory checks. The allied grant and revoke passed on real server connections, and the actual client opened Share control via Escape from RTS. Shared team vision remains M8 FOW-02.
 

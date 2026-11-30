@@ -13,6 +13,7 @@ import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.gametest.net.MockViewer;
+import dev.strategos.gametest.net.MultiplayerHarness;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.match.LobbyBackend;
@@ -515,6 +516,28 @@ public final class LobbyPreparationTests {
             check(rt.roster().members().size() == 4, "four-player roster is incomplete");
             h.succeed();
         });
+    }
+
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 100)
+    public static void endedSeatRetainsItsViewButAllowsTheNextLobby(GameTestHelper h) {
+        var server = StrategosServer.get();
+        var kit = MultiplayerHarness.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        h.startSequence()
+                .thenWaitUntil(() -> check(kit.ready(), "terminal seat fixture not ready"))
+                .thenExecute(() -> {
+                    kit.admit("ended", List.of(new PlayerSlot(0)));
+                    var member = kit.viewer(0).player().getUUID();
+                    var backend = new LobbyBackend(server, (map, options) -> {
+                        throw new AssertionError("eligibility must not allocate");
+                    }, (player, snapshot) -> {});
+                    check(backend.seated(member), "running seat allowed another lobby");
+                    server.matches().end(kit.match().id());
+                    check(!backend.seated(member), "ended seat blocked another lobby");
+                    var seat = server.matches().seatOf(member);
+                    check(seat != null && seat.match() == kit.match(), "terminal view was removed");
+                    kit.close();
+                })
+                .thenSucceed();
     }
 
     @StrategosTest(batch = "lobby_preflight", solo = true, timeoutTicks = 100)
