@@ -518,23 +518,52 @@ public final class LobbyPreparationTests {
         });
     }
 
-    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 100)
-    public static void endedSeatRetainsItsViewButAllowsTheNextLobby(GameTestHelper h) {
+    @StrategosTest(batch = "ended_lobby_transfer", arena = "arena_flat_48", solo = true, timeoutTicks = 40_000)
+    public static void endedSeatsRetainTheirViewUntilAdmissionToTheNextLobby(GameTestHelper h) {
         var server = StrategosServer.get();
+        var registry = server.matches();
         var kit = MultiplayerHarness.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        var facade = new ServerLobby(server, placer(h, 23));
+        var service = facade.service();
         h.startSequence()
                 .thenWaitUntil(() -> check(kit.ready(), "terminal seat fixture not ready"))
                 .thenExecute(() -> {
-                    kit.admit("ended", List.of(new PlayerSlot(0)));
-                    var member = kit.viewer(0).player().getUUID();
-                    var backend = new LobbyBackend(server, (map, options) -> {
-                        throw new AssertionError("eligibility must not allocate");
-                    }, (player, snapshot) -> {});
-                    check(backend.seated(member), "running seat allowed another lobby");
-                    server.matches().end(kit.match().id());
-                    check(!backend.seated(member), "ended seat blocked another lobby");
-                    var seat = server.matches().seatOf(member);
+                    kit.admit("ended", List.of(new PlayerSlot(0), new PlayerSlot(1)));
+                    var host = kit.viewer(0).operator(2).player().getUUID();
+                    var peer = kit.viewer(1).player().getUUID();
+                    registry.end(kit.match().id());
+                    var seat = registry.seatOf(host);
                     check(seat != null && seat.match() == kit.match(), "terminal view was removed");
+                    service.open(
+                            host,
+                            2,
+                            configured(host, null, "strategos:placeholder").seats(),
+                            SkirmishSetup.DEFAULTS);
+                    service.join(peer, new PlayerSlot(1));
+                    long revision = service.snapshot().lobby().configurationRevision();
+                    service.ready(host, true, revision);
+                    service.ready(peer, true, revision);
+                    service.start(host);
+                    check(service.snapshot().state() == LobbyService.State.PREPARING, "next lobby did not start");
+                })
+                .thenWaitUntil(() -> {
+                    service.tick();
+                    var state = service.snapshot().state();
+                    if (state != LobbyService.State.PREPARING && state != LobbyService.State.STARTED) {
+                        throw new AssertionError("next lobby preparation failed: "
+                                + service.snapshot().message());
+                    }
+                    check(state == LobbyService.State.STARTED, "next lobby still preparing");
+                })
+                .thenExecute(() -> {
+                    var host = registry.seatOf(kit.viewer(0).player().getUUID());
+                    var peer = registry.seatOf(kit.viewer(1).player().getUUID());
+                    check(
+                            host != null && peer != null && host.match() == peer.match() && host.match() != kit.match(),
+                            "players did not transfer to the next match");
+                    check(kit.match().roster().isEmpty(), "old match retained transferred players");
+                    facade.shutdown();
+                    if (host != null) registry.dispose(host.match().id());
                     kit.close();
                 })
                 .thenSucceed();

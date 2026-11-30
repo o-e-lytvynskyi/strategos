@@ -36,18 +36,25 @@ The planning specification from our own PR #32 is incorporated and reconciled in
 | Milestone | What this work needs from it | Plan: independent / against a contract / after | `AFTER-M<n>` markers |
 |---|---|---|---|
 | M5 | Combat authority, final damage, projectile output and close findings | Independent: combat delivered by PR #33 at the base; inspect current implementation during T1 | None required for merged M5 |
-| M6 MATCH-02 / MATCH-03 | Production start pipeline and terminal outcome/snapshot integration | Delivered by PR #55; snapshot composition verified in 213d0564; production start, coalition victory and restore still need M7 integration | T3b/T7/T5 remain; the M6 implementation is no longer missing |
-| M6 AI-05 / AI-18 / UI-20 / solo fog | Observed AI inputs, difficulty, minimap and authoritative visibility | Delivered by PR #55; integrate the actual adapters at T13/T14/T15/T9 | Existing source markers identify unimplemented M7 adapters, not missing M6 code |
-| M6 QA-13 / PERF-09 | MVP fun verdict and accepted performance reference | PERF-09 reference delivered by PR #55; QA-13 owner playtest remains open in the M6 hand-in | ART-03 and final PERF-10 retain their own prerequisites |
+| M6 MATCH-02 / MATCH-03 | Production start pipeline and terminal outcome/snapshot integration | Delivered by PR #55; snapshot composition verified in 213d0564; production start, coalition victory and restore integrated in completed T3b/T7/T5 | No unfinished M6 dependency |
+| M6 AI-05 / AI-18 / UI-20 / solo fog | Observed AI inputs, difficulty, minimap and authoritative visibility | Delivered by PR #55; actual adapters integrated at T13/T14/T15/T9 | No unfinished M6 dependency |
+| M6 QA-13 / PERF-09 | MVP fun verdict and accepted performance reference | PERF-09 reference delivered by PR #55; QA-13 owner playtest remains open in the M6 hand-in | ART-03 and PERF-10 accepted; QA-13 release acceptance remains separate |
 | M8 foundations | Shared-vision and recipient policy contracts | Independent M7 identity/grant rules; reconcile contracts without importing or changing the separate M8 branch | AFTER-M8: shared-vision reconciliation when introduced |
-| Save/reload PR #30 | Stable template references and terminal-state restoration fixes | Delivered on main and validated by T2b; the M6 snapshot composition is now reconciled | T5 still needs multiplayer roster, pending launch and restore integration |
+| Save/reload PR #30 | Stable template references and terminal-state restoration fixes | Delivered on main and validated by T2b; the M6 snapshot composition is now reconciled | T5 integration complete; review regressions are tracked in Now |
 
-Initial order: T1 readiness, T2a pure core foundations, T2b authority/persistence installation, then reassess T3/T5/T6 and later tasks
-against merged prerequisites. Split oversized or partially ready tasks in the specification
-before implementing them. T2 does not certify friendly-fire, allied victory, command adapters
-or replication privacy; those retain their own integration tests and dependencies.
+Initial ordering is historical. All 27 required implementation steps are complete; the
+current work corrects independent review findings and repeats their required gates. T24 / QA-14
+and M8 shared vision retain their separate scopes.
 
 ## Log
+
+### 2026-12-01 — Correct the independent M7 review
+
+- Test-first checkpoint 1456051e: cloud Verify [46539941863](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941863) failed six core cases, including three missing-presentation migration cases and the hidden/allied attack contracts. The positive spread fixture also exposed a non-attacking test unit; replace it with explicitly verified infantry. Formatting violations were separate and corrected with the pinned standalone formatter.
+- Diagnostic full-ci [46539941589](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941589) was stopped after the baseline Verify established the regressions; its partial jobs are not acceptance evidence. Required corrected-commit gates remain pending.
+- Implementation checkpoint: raw schema-four shot migration, locked-team spread visibility and allied-attack refusal, bounded stale-epoch ingress and paused inputs, terminal-seat transfer to another lobby, and cleanup-independent stop-time saving. Add actual wire feedback/sequence, second-lobby and released-shape v3 fixture coverage.
+- Remove cross-run Gradle module import and historical T7 completion dispatch. Keep bounded same-run AI fanout and checksum-pinned formatter recovery; archived JMH acceptance now requires the current checkout SHA. Tools changes trigger Verify.
+- Static worker review: core/ping cache and workflow helpers have no outstanding findings. Server feedback-count finding corrected with separate target counting and a wire regression. Cloud acceptance pending; no gate, timeout, threshold or baseline changed.
 
 ### 2026-11-26 — Recheck native 2v2 findings in the cloud
 
@@ -568,232 +575,9 @@ The owner accepted 45088024574. The archive passes `tools/m7_perf_reports.py` an
 - Reviewed the 25-task planning breakdown and separated independent core rules from missing M6 adapters, pending persistence fixes, owner decisions and real-client acceptance.
 - **Next:** independent claim review and human merge, then T1/T2; implementation remains unstarted.
 
-## For the owner
+### Historical T7–T13 continuation notes
 
-1. Independently review and merge the assignment PR. The operator explicitly waived the development wait in this session; independent review and human merge remain required.
-2. Planning PR #32 and persistence PR #30 are delivered on current main. D-20 was explicitly resolved in this M7 session on 2026-10-30: dedicated plus LAN, one active match. Reconcile its main STATE record at review. D-03 themes, deferred first-person fighting/scouting, the MVP fun verdict and art acceptance remain separate owner gates.
-3. The two-client measurement is recorded in S11. The owner accepted the T25 evidence on 2026-11-26. QA-14 remains an independent platform decision.
-
-4. Cloud verify takes 6m 46s on the readiness baseline and 7m 20s with the foundation, beyond the procedure's 5-minute target. Keep all existing gates; recommend accepting the cloud duration. Moving checks or changing a Done gate requires an explicit owner decision.
-
-5. Independently review the measured Linux JMH-profiler repair included here. The same allocation pollution occurs on delivered main; extracting the tested measurement-only change before full M7 delivery would unblock other Linux branches. Keep the accepted validity and allocation policies; no main merge or baseline promotion was performed by this session.
-
-6. Main PR #55 merged M6, but `docs/branches/o-e-lytvynskyi-m6-t2-t17.md` still says `ready for review`. `tools/claims.py check --base origin/main` therefore reports one inherited record error. The maintainer must reconcile that status on main; this developer branch does not rewrite another claim's delivery record.
-
-7. **Resolved 2026-11-16:** full cloud soak 43763260481 passed the complete 20-seed set and aggregate evidence gate. The operator authorized the repair and continuation; no decision is pending here. Review the workflow/harness changes normally with the M7 hand-in.
-
-8. Resolved 2026-11-22. The owner approved the three inspected Linux/llvmpipe team HUD frames. The owner accepted the cloud ping evidence for T25 hand-in on 2026-11-26.
-
-9. D-03 and artwork scope resolved 2026-11-22. The first civilisation is Roman antiquity. The owner described M6 as playable but difficult and delegated all ART-03 assets to this session. The existing vanilla-faithful D-04 direction applies. QA-13 retains its other release-candidate checks.
-
-10. **Resolved 2026-11-26.** The owner approved the combined cloud and recorded native results for T25 hand-in. The evidence records which details were observed natively.
-
-## Decisions taken
-
-- **2026-11-26, T25 hand-in.** Use the recorded native observations and automated team victory, ping, control and reconnect evidence as accepted by the owner. A full native replay of the protocol would supersede this decision if the owner requests one.
-- **2026-11-26, compact Team Skirmish.** Remove unused northern and southern terrain to reduce import work and retain the original ten-second admission budget. The four starts keep their relative positions. Revert the generator and matching 96-tile package together to restore the previous extent.
-- **2026-11-25, shipped 2v2.** The owner delegated the decision to complete the allied match. Ship Team Skirmish as a separate four-start map with a dedicated lobby preset. The original solo map and two-player preset retain their existing files and configuration. The team map was generated by [45642135184](https://github.com/o-e-lytvynskyi/strategos/actions/runs/45642135184). To revert, remove the team preset and package together.
-- **2026-11-25, lobby entry golden.** Adopt the inspected Linux/llvmpipe entry frame from [45643900024](https://github.com/o-e-lytvynskyi/strategos/actions/runs/45643900024). The new button is the only changed frame. The other six frames matched exactly, including the existing two-player flow. Undo by reverting the entry golden with the button. Keep the existing threshold and altered-image guard.
-
-- **2026-11-25, PERF-10 reference.** The owner accepted run 45088024574 on the hosted AMD EPYC 7763. Archive its A–E, stress and path reports with unchanged thresholds. To supersede this reference, approve and archive a complete measurement on the replacement host.
-
-- 2026-11-23 · The sustained-load diagnostic 45068257346 held at least 137 live units per normal faction and 276 per stress faction. The lowest population means were 149.985 and 299.747, so the exact load gate rejected them. Keep the gate and give each active bot one reserve worker after the exact initial census. This measures a slightly more demanding workload and covers casualties between replenishment ticks. Undo by removing the one-worker reserve and retaining the same workload guard.
-
-
-- 2026-11-22 · Do not use the first PERF-10 diagnostic (45064656511) as a reference. Its numeric budgets passed at 24,000 and 6,000 measured ticks, but standard play fell from 560 to 58 live units. Keep all existing budgets and add fixture replenishment plus second-by-second census validation. This changes only the test workload and its evidence, preserving production rules. Undo together with the sustained-load requirement if the owner formally revises it.
-
-
-- 2026-11-22 · T21 updates the four inspected editing-state lobby images only where the civilisation control is now enabled. The exact changed bounds are x=356–413 and y=119–202 at 640×360. The three other lobby images are identical. The scenario also selects Roman in the actual lobby and checks its loaded public style. Undo the fixture images with the UI control change if the selection design is reverted.
-
-- 2026-11-22 · Roman art uses the existing faction style and keeps original building footprints, collision classes and damage ranks. The palette is shared by construction, repair and restore. Existing saves and neutral fixtures keep their original appearance; new lobby matches can select Roman per faction. To undo, remove the selectable style and retain its material mapping for saves that already chose it.
-
-- 2026-11-22 · Keep the full validated S11 mock reports as losslessly compressed files beside the summary. T18 can still compare against the same sample after the temporary cloud artifact expires. Remove this archive only with a replacement accepted mock baseline.
-
-
-- 2026-11-22 · T16 uses separate 512-byte-per-tick allowances per recipient for summary records and queued FX. Capacity allows one wire-cap-sized frame, and summary retries keep at most one live offer for 100 ticks. The next full snapshot carries removals, and vision deltas keep their existing ordered delivery. FX under pressure expire with separate counts. These allowances can be tuned with S11 evidence without changing the E threshold. Revert the two lanes independently to restore the previous eager delivery.
-
-- 2026-11-22 · T15 assistance requires an idle army, a visible allied civic centre and a visible hostile soldier near it. Own defence and active waves have priority. Wave coordination reads only peer bots' forecast departure times for the same wave ordinal, with a 1,200-tick limit on delaying nominal muster. The existing warning durations, faction ordering and opportunistic early attacks retain their timing. Revert the allied forecast and assistance hooks independently to restore the previous schedule.
-
-- 2026-11-22 · T14 uses a middle click on the RTS minimap, a 40-server-tick cooldown per match seat that survives reconnect, and one visible marker per sender for 100 client ticks. Middle click preserves camera and order controls. Reuse the existing bounded public roster, with one team byte per human and protocol 8 for its changed layout. Private perspective still comes from the authenticated primary. Reverting these changes restores the previous roster layout and protocol 7.
-
-- 2026-11-21 · Adopt the three inspected 640 x 360 llvmpipe m7-reconnect frames from 44918194693 as automated behavior goldens: a preserved 1:1 group and exact camera after actual reopen, reset selection/private details, then an empty group/default camera in another world with colliding identities. The forced fixture viewport has no missing chunks. Keep the existing global image threshold and require normal plus inverted-copy rejection before accepting the visual gate. Human/native multiplayer and art acceptance stay separate. Undo by replacing/removing only this scene goldens and evidence; rerun the same image gates.
-
-- 2026-11-20 · Bound well-formed auxiliary C2S intents with a separate per-connection 80-burst/40-per-20-tick budget, retaining tighter existing per-type rates. Preserve the command/handle budget independently and malformed-frame violation semantics. This bounds auxiliary processing without reducing the published command allowance. Revert the auxiliary bucket and handler admission calls together.
-
-- 2026-11-20 · Enforce finite camera/mode request fields and finite match-control speed in typed-record constructors; SPEED accepts only its already offered values. Preserve raw IEEE primitive reading and finite unused PAUSE/RESUME speed values. Decode constructor failures as WireException, retaining protocol 6 layout and save schema. Revert the three message-domain guards together if the approved contract changes.
-
-- 2026-11-20 · Use one RtsMode-owned command sequence across orders and placements, and one bounded non-overlapping range cursor per live recipient view on the server. Permit gaps, reject overlap/overflow before submission, and prune stale contexts. Bump the payload protocol to 6 because older clients use independent placement counters; retain the binary layout and saved schema. Undo by reverting this paired client/server/protocol change together.
-
-- 2026-11-20 · Apply the existing M6 primary-faction visibility floor to individual world/shot FX before encoding; 16-block pages batch data but confer no visibility. Keep the existing either-shot-end, revealed-map and explicit observer policies. No shared ally vision or grant-derived vision; revert the bounded gateway projection if a later approved visibility policy replaces it.
-
-- 2026-11-20: full joins renew one live recipient generation without reseating, persisting a transport token or extending a reservation. Context changes reset only that recipient's private memories and prime its primary full-vision snapshot. Undo requires an equivalent origin boundary and initial-snapshot protocol; retaining old private caches is not a valid replacement.
-
-- 2026-11-20: retain exact ServerPlayer object identity in recipient contexts, with a method-local documented ReferenceEquality exclusion because verified Entity.equals compares reusable numeric entity ids. All global lint gates stay enabled; undo by an equivalently identity-safe origin representation, never by value equality.
-
-- 2026-11-18 · Version only the adapter match blob to 2, requiring explicit remaining-duration rows and the launch transaction flag, while retaining core schema 4 and registry schema 1. Keep the five-minute default and bound stored durations to 24 hours for safe monotonic arithmetic; future runtime policy can be narrower. Restore all sessions disconnected and refuse interrupted launches. ADR-0029 records alternatives; changing the bound requires boundary tests, and reverting the format requires a compatible migration.
-
-- 2026-11-18 · Accept the seven personally inspected Linux/Mesa lobby presentation frames from scenario 44201293302 as the initial visual baseline. The real transport path still needs its corrected final assertion and strict cloud rerun; no gate is waived. Undo by replacing the frames only after inspecting an intended UI change.
-
-- 2026-11-15 · Execute all 20 M6 AI seeds on isolated cloud runners and require an exact same-commit evidence set before the full gate can pass. The unchanged local aggregate remains available. The existing 25-minute slow/core job remains bounded; each new AI job is bounded at 90 minutes, separate from the unchanged 45-game-minute match limit and 240-minute local task bound. Undo by restoring one sequential cloud job only when its runner can execute the complete workload. This applies the operator's explicit continuation/cloud-tests instruction; no further approval pause is needed for branch implementation.
-
-- 2026-10-30 · Split T3a immutable lobby contract from T3b authenticated production service — configuration/readiness transitions can be proved independently while M6/start and D-20 remain open — recombine the task records after both parts pass; no NET-02 runtime criterion is removed or declared complete by T3a.
-
-- 2026-10-30 · Undo diagnostic slow-gate scheduling after true process isolation still failed — overlap was not sufficient to explain the timeout — investigate a matched server control before changing execution policy again; retain telemetry and all unsuccessful evidence.
-
-- 2026-10-30 · Serialize full-ci test projects and retain vmstat — the failed run overlapped core soak with a server on two cores — restore parallel scheduling only after evidence establishes safe coexistence within unchanged timeouts.
-
-- 2026-10-29 · Keep immutable authority directly in Play and validate one value at decode — avoids repeated per-seat reconstruction while retaining detached snapshots — change only the internal representation behind the codec/value boundary if measurements justify it.
-- 2026-10-29 · Use schema 4 with explicit legacy identity migration and required current authority — old readers must reject rather than ignore rights — any future format interpretation requires a new migration/version.
-
-- 2026-10-29 · Give the standard perf Actions job 90 minutes after the observed 55-minute cancellation at 16/22 cases — allows completion of the same measurements without changing their acceptance criteria — restore the old resource limit if a reviewed execution layout fits the full suite within it.
-- 2026-10-29 · Share the final full L6 acceptance across composition and authority installation — dependency code already passes verify/slow/soak; the remaining issue is a runner deadline, not an accepted performance result — require separate complete runs if review needs independent predecessor L6 evidence.
-
-- 2026-10-29 · Explicitly stack our corrected PR #30 as a prerequisite — its persistence contract is needed to avoid competing schema changes; combined gates must pass and its own review/delivery remains separate — base M7 on the delivered equivalent when that PR merges.
-- 2026-10-29 · Renumber the imported save-identity ADR to 0027 — main already owns 0026 for performance validity — reconcile the number with the eventual dependency delivery without changing either policy.
-
-- 2026-10-29 · Make the standalone diplomacy state immutable and use it as the read view — old query/snapshot references cannot observe later mutation; canonical snapshots and a hash contribution are tested separately from match-schema integration — replace the representation behind DiplomacyView if measured setup costs justify it.
-- 2026-10-29 · Grants are faction-owned, primary-only and non-transitive; rebind/team changes revoke stale authority — prevents a reused seat or alliance change from retaining old control — change the explicit policy and regression tests together if the product model changes. Disconnect does not unbind.
-
-- 2026-10-29 · Keep whole-milestone ownership as requested, with per-task readiness gates — prevents competing claims without pretending missing dependencies are delivered — release or narrow the assignment through the normal registry PR if ownership changes.
-- 2026-10-29 · Start with independent core identity/diplomacy/grant foundations after readiness reconciliation — they can be tested without unmerged M6 runtime code — revisit the order when prerequisites merge.
-
-- 2026-11-19 · Preserve selected civilisation/colour in a separate immutable public core registry, with first-tick journal tag 11 and schema 7 legacy migration (ADR-0032, proposed pending cloud gates). This avoids interpreting player slots as colours or losing lobby choices on restore; released default appearance and hashes remain unchanged. Undo by removing the new setup/registry and refusing schema-7 saves rather than downgrading their meaning.
-
-- 2026-11-19 · Public name/style frames use an adapter revision independent of simulation ticks, so paused connection changes remain ordered. Human-name teams use an isolated scoreboard and recipient-only packets; vanilla supports sixteen text colours, so choose the closest text RGB to the selected dye. This preserves server teams and limits match metadata to admitted viewers. Undo by disabling this public publisher/name-colour presentation; never move unit identities into a global team.
-
-- 2026-11-20 · Close ingress diagnostics over an explicit IngressReason catalog. Preserve existing violation totals and kick rules; add a separate aggregate rejections view including normal skirmish/camera/mode/query refusals without spending the protocol violation budget. Replace dynamic debug/config and lifecycle text with stable codes, retaining human refusal messages. Revert the catalog/audit adapter to undo; no wire or save format changes.
-
-- 2026-11-20 · Enforce the existing singleplayer-only match-control contract as owner + unpublished integrated world + RUNNING/PAUSED runtime. Pinned Minecraft sources confirm isSingleplayer() remains true after LAN publication; isPublished() must be checked separately. Prevent guests and inactive runtimes from changing server-wide tick rate. Keep unavailable controls non-punitive and auditable. Nine L2 policy contracts precede implementation; extend the real dedicated-server refusal fixture with all three control actions and actual owner/peer movement. Revert MatchControlPolicy/gate to undo; no multiplayer pause feature is introduced.
-
-- 2026-11-20 · Split T12 readiness explicitly: decoder-only T12.1 depends on already accepted T11.2 and can be built while T11's final per-type subscription fixture verifies. State/handler T12.2 still depends on completed T11. No rate, protocol or completion gate is relaxed; undo by restoring the whole-parent dependency. Keep the nine existing decoder fixtures unchanged when sharing their catalog.
-
-- 2026-11-20 · Prepared reclaim admission decision (implementation held for its primitive counterexample): linearize at the reserved seat's monotonic remaining-duration check: strictly positive accepts the same UUID/slot; zero denies without rotating generation or restarting its timer. Current connected lifecycle notifications remain idempotent for preassigned online seats and existing engine fixtures. Propagate the denial before commander entry/private handshake through ReconnectService; expired login is a semantic audit/message, never a protocol kick. Existing core orders, bindings/grants and save schema stay intact. Revert the connect/result/service adapter to undo; configured expiry actions and lifecycle identity guards remain separate T10 work.
-
-- 2026-11-21 · Faction expiry requires every primary human reservation of that faction to be expired. A connected co-op owner or any positive remaining co-op duration retains it; observers and grants to another primary faction do not become ownership. Emit one ordered faction decision for simultaneous expiry. This preserves shared ownership and prevents delegated control from renewing an absent owner's UUID lease. Undo by changing the pure eligibility projection/plan; no core action is applied by this selector.
-
-## Pitfalls
-
-- Runtime admission must wait for installed authority and resolve player-to-faction bindings; the first-tick queue is transient, not a durable launch transaction ([lobby readiness](../kb/lobby-readiness.md)).
-
-- Added [lobby readiness](../kb/lobby-readiness.md) and the unresolved [frozen damage provenance](../kb/frozen-damage-authority.md) finding for T7. No allied-damage runtime acceptance is inferred from that source audit.
-
-- Added [diplomacy restore](../kb/diplomacy-restore.md): current authority versus legacy fallback, immutable sharing, compatible live writers and hash preservation.
-
-- Use `python -X utf8` for bookkeeping on Windows; a legacy-code-page run can misleadingly report zero cards. Existing toolchain KB documents this.
-
-## Review
-
-### Maintainer review 2026-11-26 — head f2d5e739
-
-Independent maintainer session (it built neither M7 nor any branch it touches). Read from the diff
-`e18bcddb..f2d5e739` (322 commits; ~8.9k production lines, ~15.9k test lines), the M7 spec and this
-file. Three area reviews (core; mod server; client, dev tools and build surface) and a records check;
-the two core majors were re-read by the maintainer in the code.
-
-**Recommendation: back to the developer.** Fix the majors below with a test each that fails before
-the fix, then hand in again; the re-review covers only the commits since f2d5e739.
-
-#### Gates
-
-- `verify` (pull request, head): pass — run 45740758072, 8 m 8 s.
-- `full-ci` (label, head): pass — run 45786865123, all 23 jobs (harness, nightly with 250 tests and all 29 required GameTests in 7 m 16 s, 20 AI-soak shards, complete-soak).
-- `perf`: not re-run. PERF-10 reference 45088024574 / paired JMH 45088571229 on bd23adc2; the only
-  hot-path change since is `UnitFilter.enemiesOf` reading the precomputed `DiplomacyState.enemyMask`
-  (an array lookup).
-- `roadmap.py check`: 245 cards, 0 problems. Spec §5.3: 27 of 28 checked (T24 / QA-14 outside M7 Done),
-  every cited hash exists; 19 evidence paths, none missing; card statuses agree in ROADMAP and the card file.
-- `claims.py check --base origin/main`: 1 problem, not M7's — `o-e-lytvynskyi-m6-t2-t17.md` was merged
-  (#55) without its records; it is fixed on `main`, and every hand-in's `records` check stays red until then.
-- No new runtime dependencies, `.claude/settings.json` and the agent roster untouched, no tool traces in
-  commit messages, no personal data in the diff.
-
-#### Major (fix before merge)
-
-1. **Pre-schema-7 saves with shots in flight no longer load.** `core/.../persist/FrozenDamageSources.java:27`
-   (the 4→5 step) parses the old snapshot with the current `MatchSnapshotCodec.CODEC`, which requires
-   `play.presentation` (`MatchSnapshotCodec.java:485`) — added only by the later 6→7 `LegacyPresentation`
-   step. Any schema 3 save from `main` (M6) taken mid-combat fails to restore after upgrade. The fixtures
-   `match_v1..v4.json` hold no shots, so nothing catches it. Fix: read shot rows, units and buildings from
-   the raw `Dynamic`; add a released-shape v3 fixture with non-empty `play.shots.rows`. *(re-read: confirmed)*
-2. **`AttackSpread` bypasses fog.** `AttackRule.java:49-50,122` rejects a target the issuer cannot see
-   with `UNKNOWN_TARGET` under locked teams; `AttackSpreadRule.java:50` checks only `Engagement.gone`.
-   A client can probe hidden handles (accepted / `INVALID_ARGUMENT` for a hidden ally / `UNKNOWN_TARGET`
-   for a missing one), and lines 87-98 spread the order onto enemies near the target by true position,
-   unseen ones included. Contradicts §3.1 ("hidden and missing targets retain identical UNKNOWN_TARGET",
-   "does not bypass fog"). Fix: the same visibility guard; filter the spread set by the issuer's vision;
-   a test. *(re-read: confirmed)*
-3. **Stale-epoch packets are free.** `server/net/NetGateway.java:410-411` (from `C2sHandlers.java:51-54`):
-   `epoch <= 0` is charged, a stale `epoch > 0` is only counted as rejected — no violation, no auxiliary
-   token, no kick. Any logged-in client can flood `commands`/`ping`/`ui_query`/`mode_switch` with epoch 1;
-   each costs a decode, an allocation, lookups and a counter merge on the server thread. NET-06 asks for
-   bounded ingress. Fix: take an auxiliary token before the epoch check; kick after N consecutive stale epochs.
-4. **An ended match keeps its seats.** `MatchRegistry` frees seats only in `drop` (via
-   `/strategos match dispose`); `LobbyService.java:92` then refuses the host of a finished game
-   ("not an available host"), and a non-ENDED FAULTED match blocks `activeMatch()` for every lobby and
-   solo start. A second game on one server needs an operator. No test opens a lobby after ENDED.
-   Fix: unseat (or dispose) after a grace period, or have `seated`/`activeMatch` ignore ENDED and FAULTED.
-5. **A throwing lobby shutdown skips the stop-time save.** `StrategosServer.java:458-459`:
-   `lobby.shutdown()` may throw `IncompleteCleanupException` (`LobbyService.java:302-321`) before
-   `matches.prepareSave()`, with no try/catch. Fix: catch, log, always run `prepareSave()`; a composition test.
-6. **Build surface: the Gradle dependency cache is authenticated by run, not by content.**
-   `tools/ci_dependency_cache.py:20-60` with `verify.yml:68-84`, `perf.yml:93-107`, `nightly.yml:57-69`
-   restore a `modules-2` tarball from a same-branch nightly run into `~/.gradle/caches` with no checksum
-   of its contents (the repository has no `gradle/verification-metadata.xml`). Not a trust-boundary
-   escalation (dispatch needs write access, no secrets, read-only token, pull-request `verify` does not
-   use it), but no reviewer can read what that tarball puts on the build and plugin classpath of the
-   dispatched evidence runs, one of which published the playtest jar. Fix: a committed sha256 manifest of
-   the cached module files, or adopt `verification-metadata.xml` (security.md §4 "later"); record the
-   mechanism in security.md and 02-tooling.md. The owner decides which.
-
-#### Plausible (reported by an area review, not re-read by the maintainer)
-
-7. **Group restore is sent once and may be dropped silently.** `Replication.java:313-315` calls
-   `restoreGroups` only when `last == null`, after `authorities.put`; `NetGateway.java:268-285` returns
-   without sending when the wire view is missing or no longer current. The client now waits for that frame
-   before entering RTS (`RtsMode.enter`), so a dropped frame leaves the commander a spectator until a
-   rejoin. Needs a test of the race; fix by not recording the authority memory when the frame is dropped.
-8. **Lobby griefing.** Any online non-seated player may `JoinAvailable` a vacant seat and never ready;
-   there is no kick, and every join/leave clears all ready flags. Host-only kick, or invites. (D-20
-   hosting is the owner's decision; acceptable for private servers if recorded.)
-
-#### Minor
-
-- `AttackRule.java:72,138`: `Attack` on an allied unit or building is accepted, then never completes
-  (`DamageOrigins.permits` drops every hit); use `alliedFactions` as `AttackSpreadRule` does.
-- `IngestSystem.java:84`: `expire` throws on a faction ≥ `factions()` inside tick ingest, while the journal
-  accepts 0..15 — log and ignore as `configureDiplomacy` does.
-- `MatchState.java:586`: a late or malformed `DiplomacySetup` is only warn-logged; the match stays legacy
-  identity and allies fight. Return a result the adapter must handle.
-- `AiSystem.java:55`: an AI faction without a bound seat is skipped silently — document or refuse the setup.
-- `MatchRuntime.java:261,289`: the command inbox and damage list grow without a cap while PAUSED.
-- `LobbyService`: FAILED is terminal until restart with no operator reset; `lobby().tick()` runs unguarded.
-- `DamageBridge.java:50`: `>` should be `>=`.
-- `perf.yml:30-34`: the default `dependency_cache_run` points at an expired artifact; `perf.yml:242-310`
-  (`t7-completion`) can never run again and measures 4dd51afa — delete or mark historical.
-- `verify.yml:119-135` / `jmh_pair_reports.py:15-35`: the paired-JMH candidate SHA is not tied to the
-  verified head.
-- `verify.yml:9`: `paths-ignore: tools/**` now hides changes to the CI gates themselves.
-- `nightly.yml:140`: bare `tar -xzf` instead of the guarded restore.
-- `TeamPingRenderer.java:25`: a new list per frame.
-- `C2sHandlers.java:29-31`: the doc promises every handler's fault is contained; six handlers do not catch.
-
-#### Spec deviations not in "Decisions taken"
-
-- `Skirmishes.start` now refuses while any non-ENDED match exists (behaviour change for operators).
-- A restored PAUSED match on a dedicated server resumes only by `/strategos match resume`; undocumented.
-- A stale lobby `Ready` or a join into an empty lobby counts as a protocol violation, against the
-  "audit without kick" decision.
-- Schema 3→8 (five bumps) against §3.2's single schema 4 — covered by ADR-0028..0032; listed for the owner.
-
-#### Records
-
-- "Depends on unfinished work" still says T3b/T7/T5 remain and gives the initial order; update it to the
-  final state.
-- This "Review" section holds the developer's own log entries of 2026-11-18; move them to "Log".
-- The M7 assignment is not on `main` (no merged claim pull request; `main`'s STATE lists the M7 cards as
-  `proposed` pending the owner's scope approval). The owner approvals cited in "Now" are confirmed with
-  the owner directly; until then they are not counted.
-
+Moved from Review on 2026-12-01; these are development notes, not independent review findings.
 
 - 2026-11-18 · T7.2 test-first: both victory rules must emit ordered surviving winners once, exclude defeated allies, draw on simultaneous elimination, retain unlocked legacy individual wins, and restore terminal results. T7.1 verify 44217598204 remains in progress; shared final T7 slow/soak and paired JMH gates will cover both substeps without superseding an active required run.
 
@@ -1268,3 +1052,234 @@ the fix, then hand in again; the re-review covers only the commits since f2d5e73
 - 2026-11-22 · Actual client 44967938081 isolates the camera failure before any Town spawn/freeze: the new 600-tick origin gate fails with effective edgePan=true despite the first-tick override, focus exactly (144,144) and displaced body. Setup pair matches already inspected bytes; new empty-town failure image inspected. Maintain the fixture's required edge-pan-off setting on each scenario tick only when the effective value differs, so later configuration loading cannot silently invalidate it. Preserve the origin-arrival/full-map/original-settle gates and all timeouts. Pending actual retry; no client-fog acceptance yet.
 
 - 2026-11-22 · Operator requested PAUSE and a fast handoff to another chat, explicitly not completion of the phase. Current source checkpoint bda6fae5 is pushed. Client-profile verify 44968393924 passes all 3,063 cases; actual Sodium movement 44968610434 and full fog/town 44968388209 pass, all unique new frames inspected, with native fog review. Full S 44966357778 finished successfully while preparing the pause: all 23 jobs, 249 nightly XML cases with zero failures/errors/skips, exact seeds 1-20, twenty matches/896,421 ticks and aggregate commit 715bede7149e09cad8c0dc8efb1aa6bb2d79649a. Normal/server/client gates share unchanged production/core trees. Records 44968388172 still fails only the pre-existing main M6 claim status (roadmap 245 cards passes); owner item 6 remains unchanged. T13.4/NET-09 closing records deliberately remain pending, parent T13 unchecked/count15of28, T14 not started. Resume from docs/handoffs/m7-2026-11-22.md; do not reconstruct the long debugging history or repeat unchanged passing tests. No new manual runs started after the pause request.
+
+## For the owner
+
+1. Independently review and merge the assignment PR. The operator explicitly waived the development wait in this session; independent review and human merge remain required.
+2. Planning PR #32 and persistence PR #30 are delivered on current main. D-20 was explicitly resolved in this M7 session on 2026-10-30: dedicated plus LAN, one active match. Reconcile its main STATE record at review. D-03 themes, deferred first-person fighting/scouting, the MVP fun verdict and art acceptance remain separate owner gates.
+3. The two-client measurement is recorded in S11. The owner accepted the T25 evidence on 2026-11-26. QA-14 remains an independent platform decision.
+
+4. Cloud verify takes 6m 46s on the readiness baseline and 7m 20s with the foundation, beyond the procedure's 5-minute target. Keep all existing gates; recommend accepting the cloud duration. Moving checks or changing a Done gate requires an explicit owner decision.
+
+5. Independently review the measured Linux JMH-profiler repair included here. The same allocation pollution occurs on delivered main; extracting the tested measurement-only change before full M7 delivery would unblock other Linux branches. Keep the accepted validity and allocation policies; no main merge or baseline promotion was performed by this session.
+
+6. Main PR #55 merged M6, but `docs/branches/o-e-lytvynskyi-m6-t2-t17.md` still says `ready for review`. `tools/claims.py check --base origin/main` therefore reports one inherited record error. The maintainer must reconcile that status on main; this developer branch does not rewrite another claim's delivery record.
+
+7. **Resolved 2026-11-16:** full cloud soak 43763260481 passed the complete 20-seed set and aggregate evidence gate. The operator authorized the repair and continuation; no decision is pending here. Review the workflow/harness changes normally with the M7 hand-in.
+
+8. Resolved 2026-11-22. The owner approved the three inspected Linux/llvmpipe team HUD frames. The owner accepted the cloud ping evidence for T25 hand-in on 2026-11-26.
+
+9. D-03 and artwork scope resolved 2026-11-22. The first civilisation is Roman antiquity. The owner described M6 as playable but difficult and delegated all ART-03 assets to this session. The existing vanilla-faithful D-04 direction applies. QA-13 retains its other release-candidate checks.
+
+10. **Resolved 2026-11-26.** The owner approved the combined cloud and recorded native results for T25 hand-in. The evidence records which details were observed natively.
+
+## Decisions taken
+
+- 2026-12-01 · Eliminate cross-run arbitrary Gradle module-cache import rather than pin an unaudited archive. Resolve normally and keep only the bounded same-run AI cache and checksum-pinned formatter coordinate. Undo only with independently reviewed content verification; workflow provenance alone is insufficient.
+- 2026-12-01 · Limit each paused command/damage queue to 4,096 entries; reject a complete over-capacity wire batch with QUEUE_FULL and consume its sequence range. Preserve bounded rare-stale tolerance with a separate 80-burst/40-per-second stale bucket, charging excess to the existing violation policy. Undo by replacing these with another tested finite bound, never restoring unbounded accumulation.
+- 2026-12-01 · Keep ended result views until actual transfer while releasing start eligibility; FAULTED still requires operator cleanup. Record open-to-connected-player lobby admission and manual dedicated-server restore/resume in the playtest protocol; invites/kick are outside approved M7 scope.
+- 2026-12-01 · trial implementer/reviewer: static review found and corrected shutdown exception propagation, missing solo-batch cleanup and feedback target counting; cloud verdict pending. Extend the existing developer skill with a cloud-only test-first review-correction route, validated against authorized corrections and a read-only counterexample.
+
+- **2026-11-26, T25 hand-in.** Use the recorded native observations and automated team victory, ping, control and reconnect evidence as accepted by the owner. A full native replay of the protocol would supersede this decision if the owner requests one.
+- **2026-11-26, compact Team Skirmish.** Remove unused northern and southern terrain to reduce import work and retain the original ten-second admission budget. The four starts keep their relative positions. Revert the generator and matching 96-tile package together to restore the previous extent.
+- **2026-11-25, shipped 2v2.** The owner delegated the decision to complete the allied match. Ship Team Skirmish as a separate four-start map with a dedicated lobby preset. The original solo map and two-player preset retain their existing files and configuration. The team map was generated by [45642135184](https://github.com/o-e-lytvynskyi/strategos/actions/runs/45642135184). To revert, remove the team preset and package together.
+- **2026-11-25, lobby entry golden.** Adopt the inspected Linux/llvmpipe entry frame from [45643900024](https://github.com/o-e-lytvynskyi/strategos/actions/runs/45643900024). The new button is the only changed frame. The other six frames matched exactly, including the existing two-player flow. Undo by reverting the entry golden with the button. Keep the existing threshold and altered-image guard.
+
+- **2026-11-25, PERF-10 reference.** The owner accepted run 45088024574 on the hosted AMD EPYC 7763. Archive its A–E, stress and path reports with unchanged thresholds. To supersede this reference, approve and archive a complete measurement on the replacement host.
+
+- 2026-11-23 · The sustained-load diagnostic 45068257346 held at least 137 live units per normal faction and 276 per stress faction. The lowest population means were 149.985 and 299.747, so the exact load gate rejected them. Keep the gate and give each active bot one reserve worker after the exact initial census. This measures a slightly more demanding workload and covers casualties between replenishment ticks. Undo by removing the one-worker reserve and retaining the same workload guard.
+
+
+- 2026-11-22 · Do not use the first PERF-10 diagnostic (45064656511) as a reference. Its numeric budgets passed at 24,000 and 6,000 measured ticks, but standard play fell from 560 to 58 live units. Keep all existing budgets and add fixture replenishment plus second-by-second census validation. This changes only the test workload and its evidence, preserving production rules. Undo together with the sustained-load requirement if the owner formally revises it.
+
+
+- 2026-11-22 · T21 updates the four inspected editing-state lobby images only where the civilisation control is now enabled. The exact changed bounds are x=356–413 and y=119–202 at 640×360. The three other lobby images are identical. The scenario also selects Roman in the actual lobby and checks its loaded public style. Undo the fixture images with the UI control change if the selection design is reverted.
+
+- 2026-11-22 · Roman art uses the existing faction style and keeps original building footprints, collision classes and damage ranks. The palette is shared by construction, repair and restore. Existing saves and neutral fixtures keep their original appearance; new lobby matches can select Roman per faction. To undo, remove the selectable style and retain its material mapping for saves that already chose it.
+
+- 2026-11-22 · Keep the full validated S11 mock reports as losslessly compressed files beside the summary. T18 can still compare against the same sample after the temporary cloud artifact expires. Remove this archive only with a replacement accepted mock baseline.
+
+
+- 2026-11-22 · T16 uses separate 512-byte-per-tick allowances per recipient for summary records and queued FX. Capacity allows one wire-cap-sized frame, and summary retries keep at most one live offer for 100 ticks. The next full snapshot carries removals, and vision deltas keep their existing ordered delivery. FX under pressure expire with separate counts. These allowances can be tuned with S11 evidence without changing the E threshold. Revert the two lanes independently to restore the previous eager delivery.
+
+- 2026-11-22 · T15 assistance requires an idle army, a visible allied civic centre and a visible hostile soldier near it. Own defence and active waves have priority. Wave coordination reads only peer bots' forecast departure times for the same wave ordinal, with a 1,200-tick limit on delaying nominal muster. The existing warning durations, faction ordering and opportunistic early attacks retain their timing. Revert the allied forecast and assistance hooks independently to restore the previous schedule.
+
+- 2026-11-22 · T14 uses a middle click on the RTS minimap, a 40-server-tick cooldown per match seat that survives reconnect, and one visible marker per sender for 100 client ticks. Middle click preserves camera and order controls. Reuse the existing bounded public roster, with one team byte per human and protocol 8 for its changed layout. Private perspective still comes from the authenticated primary. Reverting these changes restores the previous roster layout and protocol 7.
+
+- 2026-11-21 · Adopt the three inspected 640 x 360 llvmpipe m7-reconnect frames from 44918194693 as automated behavior goldens: a preserved 1:1 group and exact camera after actual reopen, reset selection/private details, then an empty group/default camera in another world with colliding identities. The forced fixture viewport has no missing chunks. Keep the existing global image threshold and require normal plus inverted-copy rejection before accepting the visual gate. Human/native multiplayer and art acceptance stay separate. Undo by replacing/removing only this scene goldens and evidence; rerun the same image gates.
+
+- 2026-11-20 · Bound well-formed auxiliary C2S intents with a separate per-connection 80-burst/40-per-20-tick budget, retaining tighter existing per-type rates. Preserve the command/handle budget independently and malformed-frame violation semantics. This bounds auxiliary processing without reducing the published command allowance. Revert the auxiliary bucket and handler admission calls together.
+
+- 2026-11-20 · Enforce finite camera/mode request fields and finite match-control speed in typed-record constructors; SPEED accepts only its already offered values. Preserve raw IEEE primitive reading and finite unused PAUSE/RESUME speed values. Decode constructor failures as WireException, retaining protocol 6 layout and save schema. Revert the three message-domain guards together if the approved contract changes.
+
+- 2026-11-20 · Use one RtsMode-owned command sequence across orders and placements, and one bounded non-overlapping range cursor per live recipient view on the server. Permit gaps, reject overlap/overflow before submission, and prune stale contexts. Bump the payload protocol to 6 because older clients use independent placement counters; retain the binary layout and saved schema. Undo by reverting this paired client/server/protocol change together.
+
+- 2026-11-20 · Apply the existing M6 primary-faction visibility floor to individual world/shot FX before encoding; 16-block pages batch data but confer no visibility. Keep the existing either-shot-end, revealed-map and explicit observer policies. No shared ally vision or grant-derived vision; revert the bounded gateway projection if a later approved visibility policy replaces it.
+
+- 2026-11-20: full joins renew one live recipient generation without reseating, persisting a transport token or extending a reservation. Context changes reset only that recipient's private memories and prime its primary full-vision snapshot. Undo requires an equivalent origin boundary and initial-snapshot protocol; retaining old private caches is not a valid replacement.
+
+- 2026-11-20: retain exact ServerPlayer object identity in recipient contexts, with a method-local documented ReferenceEquality exclusion because verified Entity.equals compares reusable numeric entity ids. All global lint gates stay enabled; undo by an equivalently identity-safe origin representation, never by value equality.
+
+- 2026-11-18 · Version only the adapter match blob to 2, requiring explicit remaining-duration rows and the launch transaction flag, while retaining core schema 4 and registry schema 1. Keep the five-minute default and bound stored durations to 24 hours for safe monotonic arithmetic; future runtime policy can be narrower. Restore all sessions disconnected and refuse interrupted launches. ADR-0029 records alternatives; changing the bound requires boundary tests, and reverting the format requires a compatible migration.
+
+- 2026-11-18 · Accept the seven personally inspected Linux/Mesa lobby presentation frames from scenario 44201293302 as the initial visual baseline. The real transport path still needs its corrected final assertion and strict cloud rerun; no gate is waived. Undo by replacing the frames only after inspecting an intended UI change.
+
+- 2026-11-15 · Execute all 20 M6 AI seeds on isolated cloud runners and require an exact same-commit evidence set before the full gate can pass. The unchanged local aggregate remains available. The existing 25-minute slow/core job remains bounded; each new AI job is bounded at 90 minutes, separate from the unchanged 45-game-minute match limit and 240-minute local task bound. Undo by restoring one sequential cloud job only when its runner can execute the complete workload. This applies the operator's explicit continuation/cloud-tests instruction; no further approval pause is needed for branch implementation.
+
+- 2026-10-30 · Split T3a immutable lobby contract from T3b authenticated production service — configuration/readiness transitions can be proved independently while M6/start and D-20 remain open — recombine the task records after both parts pass; no NET-02 runtime criterion is removed or declared complete by T3a.
+
+- 2026-10-30 · Undo diagnostic slow-gate scheduling after true process isolation still failed — overlap was not sufficient to explain the timeout — investigate a matched server control before changing execution policy again; retain telemetry and all unsuccessful evidence.
+
+- 2026-10-30 · Serialize full-ci test projects and retain vmstat — the failed run overlapped core soak with a server on two cores — restore parallel scheduling only after evidence establishes safe coexistence within unchanged timeouts.
+
+- 2026-10-29 · Keep immutable authority directly in Play and validate one value at decode — avoids repeated per-seat reconstruction while retaining detached snapshots — change only the internal representation behind the codec/value boundary if measurements justify it.
+- 2026-10-29 · Use schema 4 with explicit legacy identity migration and required current authority — old readers must reject rather than ignore rights — any future format interpretation requires a new migration/version.
+
+- 2026-10-29 · Give the standard perf Actions job 90 minutes after the observed 55-minute cancellation at 16/22 cases — allows completion of the same measurements without changing their acceptance criteria — restore the old resource limit if a reviewed execution layout fits the full suite within it.
+- 2026-10-29 · Share the final full L6 acceptance across composition and authority installation — dependency code already passes verify/slow/soak; the remaining issue is a runner deadline, not an accepted performance result — require separate complete runs if review needs independent predecessor L6 evidence.
+
+- 2026-10-29 · Explicitly stack our corrected PR #30 as a prerequisite — its persistence contract is needed to avoid competing schema changes; combined gates must pass and its own review/delivery remains separate — base M7 on the delivered equivalent when that PR merges.
+- 2026-10-29 · Renumber the imported save-identity ADR to 0027 — main already owns 0026 for performance validity — reconcile the number with the eventual dependency delivery without changing either policy.
+
+- 2026-10-29 · Make the standalone diplomacy state immutable and use it as the read view — old query/snapshot references cannot observe later mutation; canonical snapshots and a hash contribution are tested separately from match-schema integration — replace the representation behind DiplomacyView if measured setup costs justify it.
+- 2026-10-29 · Grants are faction-owned, primary-only and non-transitive; rebind/team changes revoke stale authority — prevents a reused seat or alliance change from retaining old control — change the explicit policy and regression tests together if the product model changes. Disconnect does not unbind.
+
+- 2026-10-29 · Keep whole-milestone ownership as requested, with per-task readiness gates — prevents competing claims without pretending missing dependencies are delivered — release or narrow the assignment through the normal registry PR if ownership changes.
+- 2026-10-29 · Start with independent core identity/diplomacy/grant foundations after readiness reconciliation — they can be tested without unmerged M6 runtime code — revisit the order when prerequisites merge.
+
+- 2026-11-19 · Preserve selected civilisation/colour in a separate immutable public core registry, with first-tick journal tag 11 and schema 7 legacy migration (ADR-0032, proposed pending cloud gates). This avoids interpreting player slots as colours or losing lobby choices on restore; released default appearance and hashes remain unchanged. Undo by removing the new setup/registry and refusing schema-7 saves rather than downgrading their meaning.
+
+- 2026-11-19 · Public name/style frames use an adapter revision independent of simulation ticks, so paused connection changes remain ordered. Human-name teams use an isolated scoreboard and recipient-only packets; vanilla supports sixteen text colours, so choose the closest text RGB to the selected dye. This preserves server teams and limits match metadata to admitted viewers. Undo by disabling this public publisher/name-colour presentation; never move unit identities into a global team.
+
+- 2026-11-20 · Close ingress diagnostics over an explicit IngressReason catalog. Preserve existing violation totals and kick rules; add a separate aggregate rejections view including normal skirmish/camera/mode/query refusals without spending the protocol violation budget. Replace dynamic debug/config and lifecycle text with stable codes, retaining human refusal messages. Revert the catalog/audit adapter to undo; no wire or save format changes.
+
+- 2026-11-20 · Enforce the existing singleplayer-only match-control contract as owner + unpublished integrated world + RUNNING/PAUSED runtime. Pinned Minecraft sources confirm isSingleplayer() remains true after LAN publication; isPublished() must be checked separately. Prevent guests and inactive runtimes from changing server-wide tick rate. Keep unavailable controls non-punitive and auditable. Nine L2 policy contracts precede implementation; extend the real dedicated-server refusal fixture with all three control actions and actual owner/peer movement. Revert MatchControlPolicy/gate to undo; no multiplayer pause feature is introduced.
+
+- 2026-11-20 · Split T12 readiness explicitly: decoder-only T12.1 depends on already accepted T11.2 and can be built while T11's final per-type subscription fixture verifies. State/handler T12.2 still depends on completed T11. No rate, protocol or completion gate is relaxed; undo by restoring the whole-parent dependency. Keep the nine existing decoder fixtures unchanged when sharing their catalog.
+
+- 2026-11-20 · Prepared reclaim admission decision (implementation held for its primitive counterexample): linearize at the reserved seat's monotonic remaining-duration check: strictly positive accepts the same UUID/slot; zero denies without rotating generation or restarting its timer. Current connected lifecycle notifications remain idempotent for preassigned online seats and existing engine fixtures. Propagate the denial before commander entry/private handshake through ReconnectService; expired login is a semantic audit/message, never a protocol kick. Existing core orders, bindings/grants and save schema stay intact. Revert the connect/result/service adapter to undo; configured expiry actions and lifecycle identity guards remain separate T10 work.
+
+- 2026-11-21 · Faction expiry requires every primary human reservation of that faction to be expired. A connected co-op owner or any positive remaining co-op duration retains it; observers and grants to another primary faction do not become ownership. Emit one ordered faction decision for simultaneous expiry. This preserves shared ownership and prevents delegated control from renewing an absent owner's UUID lease. Undo by changing the pure eligibility projection/plan; no core action is applied by this selector.
+
+## Pitfalls
+
+- Runtime admission must wait for installed authority and resolve player-to-faction bindings; the first-tick queue is transient, not a durable launch transaction ([lobby readiness](../kb/lobby-readiness.md)).
+
+- Added [lobby readiness](../kb/lobby-readiness.md) and the unresolved [frozen damage provenance](../kb/frozen-damage-authority.md) finding for T7. No allied-damage runtime acceptance is inferred from that source audit.
+
+- Added [diplomacy restore](../kb/diplomacy-restore.md): current authority versus legacy fallback, immutable sharing, compatible live writers and hash preservation.
+
+- Use `python -X utf8` for bookkeeping on Windows; a legacy-code-page run can misleadingly report zero cards. Existing toolchain KB documents this.
+
+## Review
+
+### Maintainer review 2026-11-26 — head f2d5e739
+
+Independent maintainer session (it built neither M7 nor any branch it touches). Read from the diff
+`e18bcddb..f2d5e739` (322 commits; ~8.9k production lines, ~15.9k test lines), the M7 spec and this
+file. Three area reviews (core; mod server; client, dev tools and build surface) and a records check;
+the two core majors were re-read by the maintainer in the code.
+
+**Recommendation: back to the developer.** Fix the majors below with a test each that fails before
+the fix, then hand in again; the re-review covers only the commits since f2d5e739.
+
+#### Gates
+
+- `verify` (pull request, head): pass — run 45740758072, 8 m 8 s.
+- `full-ci` (label, head): pass — run 45786865123, all 23 jobs (harness, nightly with 250 tests and all 29 required GameTests in 7 m 16 s, 20 AI-soak shards, complete-soak).
+- `perf`: not re-run. PERF-10 reference 45088024574 / paired JMH 45088571229 on bd23adc2; the only
+  hot-path change since is `UnitFilter.enemiesOf` reading the precomputed `DiplomacyState.enemyMask`
+  (an array lookup).
+- `roadmap.py check`: 245 cards, 0 problems. Spec §5.3: 27 of 28 checked (T24 / QA-14 outside M7 Done),
+  every cited hash exists; 19 evidence paths, none missing; card statuses agree in ROADMAP and the card file.
+- `claims.py check --base origin/main`: 1 problem, not M7's — `o-e-lytvynskyi-m6-t2-t17.md` was merged
+  (#55) without its records; it is fixed on `main`, and every hand-in's `records` check stays red until then.
+- No new runtime dependencies, `.claude/settings.json` and the agent roster untouched, no tool traces in
+  commit messages, no personal data in the diff.
+
+#### Major (fix before merge)
+
+1. **Pre-schema-7 saves with shots in flight no longer load.** `core/.../persist/FrozenDamageSources.java:27`
+   (the 4→5 step) parses the old snapshot with the current `MatchSnapshotCodec.CODEC`, which requires
+   `play.presentation` (`MatchSnapshotCodec.java:485`) — added only by the later 6→7 `LegacyPresentation`
+   step. Any schema 3 save from `main` (M6) taken mid-combat fails to restore after upgrade. The fixtures
+   `match_v1..v4.json` hold no shots, so nothing catches it. Fix: read shot rows, units and buildings from
+   the raw `Dynamic`; add a released-shape v3 fixture with non-empty `play.shots.rows`. *(re-read: confirmed)*
+2. **`AttackSpread` bypasses fog.** `AttackRule.java:49-50,122` rejects a target the issuer cannot see
+   with `UNKNOWN_TARGET` under locked teams; `AttackSpreadRule.java:50` checks only `Engagement.gone`.
+   A client can probe hidden handles (accepted / `INVALID_ARGUMENT` for a hidden ally / `UNKNOWN_TARGET`
+   for a missing one), and lines 87-98 spread the order onto enemies near the target by true position,
+   unseen ones included. Contradicts §3.1 ("hidden and missing targets retain identical UNKNOWN_TARGET",
+   "does not bypass fog"). Fix: the same visibility guard; filter the spread set by the issuer's vision;
+   a test. *(re-read: confirmed)*
+3. **Stale-epoch packets are free.** `server/net/NetGateway.java:410-411` (from `C2sHandlers.java:51-54`):
+   `epoch <= 0` is charged, a stale `epoch > 0` is only counted as rejected — no violation, no auxiliary
+   token, no kick. Any logged-in client can flood `commands`/`ping`/`ui_query`/`mode_switch` with epoch 1;
+   each costs a decode, an allocation, lookups and a counter merge on the server thread. NET-06 asks for
+   bounded ingress. Fix: take an auxiliary token before the epoch check; kick after N consecutive stale epochs.
+4. **An ended match keeps its seats.** `MatchRegistry` frees seats only in `drop` (via
+   `/strategos match dispose`); `LobbyService.java:92` then refuses the host of a finished game
+   ("not an available host"), and a non-ENDED FAULTED match blocks `activeMatch()` for every lobby and
+   solo start. A second game on one server needs an operator. No test opens a lobby after ENDED.
+   Fix: unseat (or dispose) after a grace period, or have `seated`/`activeMatch` ignore ENDED and FAULTED.
+5. **A throwing lobby shutdown skips the stop-time save.** `StrategosServer.java:458-459`:
+   `lobby.shutdown()` may throw `IncompleteCleanupException` (`LobbyService.java:302-321`) before
+   `matches.prepareSave()`, with no try/catch. Fix: catch, log, always run `prepareSave()`; a composition test.
+6. **Build surface: the Gradle dependency cache is authenticated by run, not by content.**
+   `tools/ci_dependency_cache.py:20-60` with `verify.yml:68-84`, `perf.yml:93-107`, `nightly.yml:57-69`
+   restore a `modules-2` tarball from a same-branch nightly run into `~/.gradle/caches` with no checksum
+   of its contents (the repository has no `gradle/verification-metadata.xml`). Not a trust-boundary
+   escalation (dispatch needs write access, no secrets, read-only token, pull-request `verify` does not
+   use it), but no reviewer can read what that tarball puts on the build and plugin classpath of the
+   dispatched evidence runs, one of which published the playtest jar. Fix: a committed sha256 manifest of
+   the cached module files, or adopt `verification-metadata.xml` (security.md §4 "later"); record the
+   mechanism in security.md and 02-tooling.md. The owner decides which.
+
+#### Plausible (reported by an area review, not re-read by the maintainer)
+
+7. **Group restore is sent once and may be dropped silently.** `Replication.java:313-315` calls
+   `restoreGroups` only when `last == null`, after `authorities.put`; `NetGateway.java:268-285` returns
+   without sending when the wire view is missing or no longer current. The client now waits for that frame
+   before entering RTS (`RtsMode.enter`), so a dropped frame leaves the commander a spectator until a
+   rejoin. Needs a test of the race; fix by not recording the authority memory when the frame is dropped.
+8. **Lobby griefing.** Any online non-seated player may `JoinAvailable` a vacant seat and never ready;
+   there is no kick, and every join/leave clears all ready flags. Host-only kick, or invites. (D-20
+   hosting is the owner's decision; acceptable for private servers if recorded.)
+
+#### Minor
+
+- `AttackRule.java:72,138`: `Attack` on an allied unit or building is accepted, then never completes
+  (`DamageOrigins.permits` drops every hit); use `alliedFactions` as `AttackSpreadRule` does.
+- `IngestSystem.java:84`: `expire` throws on a faction ≥ `factions()` inside tick ingest, while the journal
+  accepts 0..15 — log and ignore as `configureDiplomacy` does.
+- `MatchState.java:586`: a late or malformed `DiplomacySetup` is only warn-logged; the match stays legacy
+  identity and allies fight. Return a result the adapter must handle.
+- `AiSystem.java:55`: an AI faction without a bound seat is skipped silently — document or refuse the setup.
+- `MatchRuntime.java:261,289`: the command inbox and damage list grow without a cap while PAUSED.
+- `LobbyService`: FAILED is terminal until restart with no operator reset; `lobby().tick()` runs unguarded.
+- `DamageBridge.java:50`: `>` should be `>=`.
+- `perf.yml:30-34`: the default `dependency_cache_run` points at an expired artifact; `perf.yml:242-310`
+  (`t7-completion`) can never run again and measures 4dd51afa — delete or mark historical.
+- `verify.yml:119-135` / `jmh_pair_reports.py:15-35`: the paired-JMH candidate SHA is not tied to the
+  verified head.
+- `verify.yml:9`: `paths-ignore: tools/**` now hides changes to the CI gates themselves.
+- `nightly.yml:140`: bare `tar -xzf` instead of the guarded restore.
+- `TeamPingRenderer.java:25`: a new list per frame.
+- `C2sHandlers.java:29-31`: the doc promises every handler's fault is contained; six handlers do not catch.
+
+#### Spec deviations not in "Decisions taken"
+
+- `Skirmishes.start` now refuses while any non-ENDED match exists (behaviour change for operators).
+- A restored PAUSED match on a dedicated server resumes only by `/strategos match resume`; undocumented.
+- A stale lobby `Ready` or a join into an empty lobby counts as a protocol violation, against the
+  "audit without kick" decision.
+- Schema 3→8 (five bumps) against §3.2's single schema 4 — covered by ADR-0028..0032; listed for the owner.
+
+#### Records
+
+- "Depends on unfinished work" still says T3b/T7/T5 remain and gives the initial order; update it to the
+  final state.
+- This "Review" section holds the developer's own log entries of 2026-11-18; move them to "Log".
+- The M7 assignment is not on `main` (no merged claim pull request; `main`'s STATE lists the M7 cards as
+  `proposed` pending the owner's scope approval). The owner approvals cited in "Now" are confirmed with
+  the owner directly; until then they are not counted.

@@ -1,13 +1,9 @@
 package dev.strategos.core.sim.persist;
 
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.Dynamic;
 import dev.strategos.core.shared.Handle;
-import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.build.BuildingStore;
-import dev.strategos.core.sim.combat.Damage;
-import dev.strategos.core.sim.combat.ShotStore;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -20,53 +16,65 @@ final class FrozenDamageSources implements MigrationStep {
 
     @Override
     public <T> Dynamic<T> apply(Dynamic<T> input) {
-        if (input.get("play").get("shots").get("rows").result().isEmpty()) return input;
-        if (input.get("play").get("diplomacy").result().isEmpty()) {
-            throw new IllegalArgumentException("schema 4 snapshot needs diplomacy");
+        var rows = input.get("play").get("shots").get("rows");
+        if (rows.result().isEmpty()) return input;
+        var play = input.get("play").get().getOrThrow();
+        var shots = play.get("shots").get().getOrThrow();
+        var diplomacy = play.get("diplomacy")
+                .result()
+                .orElseThrow(() -> new IllegalArgumentException("schema 4 snapshot needs diplomacy"));
+        boolean locked = DiplomacyCodec.STATE.parse(diplomacy).getOrThrow().teamsLocked();
+        var savedRows = rows.asStreamOpt().getOrThrow().toList();
+        if (savedRows.isEmpty()) return input;
+
+        // Read only schema 4 fields. The current snapshot codec can require fields from later migrations.
+        Map<Integer, Integer> owners = locked ? owners(input) : Map.of();
+        return input.set(
+                "play",
+                play.set(
+                        "shots",
+                        shots.set(
+                                "rows", input.createList(savedRows.stream().map(row -> freeze(row, owners, locked))))));
+    }
+
+    private static int integer(Dynamic<?> entry, String name) {
+        return entry.get(name).asNumber().getOrThrow().intValue();
+    }
+
+    private static void remember(Map<Integer, Integer> owners, int handle, int faction) {
+        if (owners.putIfAbsent(handle, faction) != null) {
+            throw new IllegalArgumentException("duplicate handle in legacy damage source");
         }
-        MatchSnapshot old = MatchSnapshotCodec.CODEC.parse(input).getOrThrow();
-        if (old.play().shots().rows().isEmpty()) return input;
+    }
+
+    private static Map<Integer, Integer> owners(Dynamic<?> input) {
         Map<Integer, Integer> owners = new TreeMap<>();
-        for (var unit : old.units()) {
-            if (owners.putIfAbsent(unit.handle(), unit.faction().value()) != null) {
-                throw new IllegalArgumentException("duplicate handle in legacy damage source");
-            }
-        }
-        for (int index = 0; index < old.buildings().size(); index++) {
-            BuildingStore.Saved building = old.buildings().get(index);
-            if (building.alive()
-                    && owners.putIfAbsent(
-                                    Handle.of(BuildingStore.BASE + index, building.generation()), building.faction())
-                            != null) {
-                throw new IllegalArgumentException("duplicate handle in legacy damage source");
-            }
-        }
-        List<ShotStore.Shot> rows = new ArrayList<>();
-        for (ShotStore.Shot shot : old.play().shots().rows()) {
-            int source = Damage.UNATTRIBUTED;
-            if (old.diplomacy().teamsLocked() && shot.shooter() != Handle.NONE) {
-                source = owners.getOrDefault(shot.shooter(), Damage.UNATTRIBUTED);
-                if (source == Damage.UNATTRIBUTED) {
-                    throw new IllegalArgumentException("cannot recover legacy locked-shot source faction");
+        input.get("units")
+                .asStreamOpt()
+                .getOrThrow()
+                .forEachOrdered(unit -> remember(owners, integer(unit, "handle"), integer(unit, "faction")));
+        var savedBuildings = input.get("buildings");
+        if (savedBuildings.result().isPresent()) {
+            var buildings = savedBuildings.asStreamOpt().getOrThrow().toList();
+            for (int index = 0; index < buildings.size(); index++) {
+                var building = buildings.get(index);
+                if (Codec.BOOL.parse(building.get("alive").get().getOrThrow()).getOrThrow()) {
+                    int handle = Handle.of(BuildingStore.BASE + index, integer(building, "generation"));
+                    remember(owners, handle, integer(building, "faction"));
                 }
             }
-            rows.add(new ShotStore.Shot(
-                    shot.id(),
-                    shot.shooter(),
-                    shot.target(),
-                    shot.landTick(),
-                    shot.landingX(),
-                    shot.landingY(),
-                    shot.landingZ(),
-                    shot.damage().withSourceFaction(source),
-                    shot.release()));
         }
-        T encoded = MatchSnapshotCodec.SHOTS
-                .encodeStart(
-                        input.getOps(),
-                        new ShotStore.Snapshot(old.play().shots().nextId(), rows))
-                .getOrThrow();
-        return input.set(
-                "play", input.get("play").orElseEmptyMap().set("shots", new Dynamic<>(input.getOps(), encoded)));
+        return owners;
+    }
+
+    private static <T> Dynamic<T> freeze(Dynamic<T> row, Map<Integer, Integer> owners, boolean locked) {
+        int shooter = integer(row, "shooter");
+        var damage = row.get("damage").get().getOrThrow();
+        if (!locked || shooter == Handle.NONE) return row.set("damage", damage.remove("sourceFaction"));
+        Integer faction = owners.get(shooter);
+        if (faction == null) {
+            throw new IllegalArgumentException("cannot recover legacy locked-shot source faction");
+        }
+        return row.set("damage", damage.set("sourceFaction", row.createInt(faction)));
     }
 }

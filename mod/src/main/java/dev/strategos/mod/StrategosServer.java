@@ -455,8 +455,25 @@ public final class StrategosServer {
     public static void onStopping(ServerStoppingEvent event) {
         StrategosServer s = current;
         if (s != null) {
-            s.lobby.shutdown();
-            s.matches.prepareSave();
+            prepareStop(s.lobby::shutdown, s.matches::prepareSave);
+        }
+    }
+
+    static void prepareStop(Runnable closeLobby, Runnable saveMatches) {
+        Throwable cleanupFailure = null;
+        try {
+            closeLobby.run();
+        } catch (RuntimeException | Error failure) {
+            cleanupFailure = failure;
+            LOG.error("Lobby cleanup failed during server shutdown", failure);
+        }
+        try {
+            saveMatches.run();
+        } catch (RuntimeException | Error saveFailure) {
+            if (cleanupFailure != null && cleanupFailure != saveFailure) {
+                saveFailure.addSuppressed(cleanupFailure);
+            }
+            throw saveFailure;
         }
     }
 

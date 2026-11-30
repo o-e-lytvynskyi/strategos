@@ -51,6 +51,12 @@ stranger; building it runs it (Gradle build scripts, tests, tools).
   compatible licence and is recorded in "Decisions taken" and `NOTICE` where it requires.
 - **Pinned:** versions in `gradle/libs.versions.toml`; GitHub Actions pinned to commit SHAs; the
   Gradle wrapper's checksum verified.
+- **Cloud module caches:** dispatched workflows do not import arbitrary `modules-2` archives
+  from another run. Dependencies resolve through the configured repositories and the normal
+  Gradle cache. The full-ci AI matrix may reuse its own prerequisite job's module archive,
+  with bounded path/type/size validation before extraction. This is a same-run optimization,
+  not independent verification of dependency contents. The narrowly scoped formatter recovery
+  remains available because both its POM and JAR have independently pinned SHA-256 values.
 - **Dependabot** (`.github/dependabot.yml`): monthly, capped update pull requests for Gradle and
   Actions; NeoForge, Minecraft and ModDevGradle are moved by hand.
 - **Dependency review** (`.github/workflows/dependency-review.yml`): on pull requests that change

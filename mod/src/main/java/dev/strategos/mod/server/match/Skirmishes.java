@@ -70,7 +70,7 @@ public final class Skirmishes {
      */
     public MatchRuntime start(StrategosServer server, SkirmishSetup setup, UUID player, Placer placer) {
         // a skirmish still importing seats nobody yet: its player counts as playing it
-        if (server.matches().seatOf(player) != null
+        if (server.matches().occupiesMatchStart(player)
                 || pending.stream().anyMatch(p -> p.player().equals(player))) {
             throw new MatchRefusedException("you already play a match");
         }

@@ -3,11 +3,14 @@ package dev.strategos.core.sim;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.DamageType;
 import dev.strategos.core.sim.combat.ShotStore;
@@ -15,7 +18,10 @@ import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.testkit.SimHarness;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /** Current origins are required for locked-team shots; legacy provenance is recovered only when it is knowable. */
@@ -120,11 +126,12 @@ class FrozenDamagePersistenceTest {
     }
 
     @Test
-    void releasedSchemaThreeWithAnActiveShotPreservesHashesAndMeaning() {
+    void unlockedLegacyShotWithADeadSourcePreservesHashesAndMeaning() {
         SimHarness h = shot(false, true);
         JsonObject old = legacyShot(h, 3);
         MatchCore back = restore(old);
-        assertThat(back.snapshot().play().shots()).isEqualTo(h.core().snapshot().play().shots());
+        assertThat(back.snapshot().play().shots())
+                .isEqualTo(h.core().snapshot().play().shots());
         assertThat(back.stateHash()).isEqualTo(h.stateHash());
         for (int tick = 0; tick < 6; tick++) {
             long next = h.tick() + 1;
@@ -132,6 +139,51 @@ class FrozenDamagePersistenceTest {
             back.step(TickInputs.empty(next));
             assertThat(back.stateHash()).isEqualTo(h.stateHash());
         }
+    }
+
+    @Test
+    void releasedSchemaThreeActiveShotFixtureRestoresAndContinues() throws IOException {
+        // The released schema-three canary with one idle target and one shot from its first civic centre.
+        JsonObject legacy;
+        try (var in = Objects.requireNonNull(getClass().getResourceAsStream("/fixtures/match_v3_active_shot.json"))) {
+            legacy = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+        }
+        assertThat(legacy.get("v").getAsInt()).isEqualTo(3);
+        MatchCore restored = restore(legacy);
+
+        int shooter = Handle.of(BuildingStore.BASE, 1);
+        int target = Handle.of(0, 1);
+        long impact = 12;
+        ShotStore.Snapshot expectedShot = new ShotStore.Snapshot(
+                2,
+                List.of(new ShotStore.Shot(
+                        1,
+                        shooter,
+                        target,
+                        impact,
+                        15.5,
+                        1.5,
+                        7.5,
+                        Damage.of(target, shooter, DamageType.PIERCE, 5),
+                        new ShotStore.Release(5.5, 3.0, 5.5, 9))));
+        assertThat(restored.snapshot().play().shots()).isEqualTo(expectedShot);
+
+        legacy.remove("play");
+        MatchCore reference = restore(legacy);
+        KernelAccess.state(reference).shots().restore(expectedShot);
+        assertThat(restored.stateHash()).isEqualTo(reference.stateHash());
+        for (long tick = legacy.get("tick").getAsLong() + 1; tick <= impact + 1; tick++) {
+            TickInputs input = TickInputs.empty(tick);
+            TickOutputs resumed = restored.step(input);
+            TickOutputs expected = reference.step(input);
+            assertThat(resumed.events()).isEqualTo(expected.events());
+            assertThat(restored.stateHash()).as("tick %s", tick).isEqualTo(reference.stateHash());
+            if (tick == impact) {
+                assertThat(resumed.events()).anyMatch(event -> event instanceof ShotLanded);
+            }
+        }
+        assertThat(restored.snapshot().play().shots().rows()).isEmpty();
     }
 
     @Test

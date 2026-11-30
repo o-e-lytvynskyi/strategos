@@ -52,6 +52,9 @@ import org.slf4j.LoggerFactory;
  * server thread touches it; only the match registry makes one.
  */
 public final class MatchRuntime {
+    /** Each paused input queue leaves ample headroom for the journal's per-tick event limit. */
+    public static final int PAUSED_INPUT_LIMIT = 4_096;
+
     private dev.strategos.mod.server.world.WorldReconciler.@org.jspecify.annotations.Nullable Result reconciled;
     private @Nullable DiplomacySetup diplomacySetup;
     private @Nullable PresentationSetup presentationSetup;
@@ -257,6 +260,7 @@ public final class MatchRuntime {
         if (lifecycle != MatchLifecycle.RUNNING && lifecycle != MatchLifecycle.PAUSED && !initializing) {
             throw new MatchRefusedException("match " + id + " is " + lifecycle + " and takes no commands");
         }
+        requireCommandCapacity();
         int seq = nextClientSeq++;
         inbox.add(new CommandEnvelope(issuer, seq, requireCore().queries().tick(), command));
         return seq;
@@ -271,9 +275,22 @@ public final class MatchRuntime {
         this.reconciled = result;
     }
 
-    /** Damage one of the match's bodies took, for the next step's inputs, after the commands. */
-    public void damage(ExternalDamage hit) {
-        damage.add(hit);
+    /** Queue damage for the next step, or refuse it if a paused match has no capacity or a match has finished. */
+    public boolean damage(ExternalDamage hit) {
+        if (lifecycle == MatchLifecycle.ENDED
+                || lifecycle == MatchLifecycle.FAULTED
+                || lifecycle == MatchLifecycle.DISPOSED
+                || (lifecycle == MatchLifecycle.PAUSED && damage.size() >= PAUSED_INPUT_LIMIT)) return false;
+        return damage.add(hit);
+    }
+
+    /** Whether a complete batch fits alongside already admitted commands. */
+    public boolean canQueueCommands(int count) {
+        return lifecycle != MatchLifecycle.PAUSED || count <= PAUSED_INPUT_LIMIT - inbox.size();
+    }
+
+    private void requireCommandCapacity() {
+        if (!canQueueCommands(1)) throw new MatchRefusedException("the paused command queue is full");
     }
 
     /**
@@ -284,6 +301,7 @@ public final class MatchRuntime {
         if (lifecycle != MatchLifecycle.RUNNING && lifecycle != MatchLifecycle.PAUSED) {
             throw new MatchRefusedException("match " + id + " is " + lifecycle + " and takes no commands");
         }
+        requireCommandCapacity();
         CommandEnvelope submission =
                 new CommandEnvelope(issuer, clientSeq, requireCore().queries().tick(), command);
         inbox.add(submission);

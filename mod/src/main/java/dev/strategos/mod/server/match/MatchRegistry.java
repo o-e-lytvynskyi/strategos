@@ -772,6 +772,12 @@ public final class MatchRegistry {
         return rt == null || slot == null ? null : new Seat(rt, slot);
     }
 
+    /** Terminal results retain a view until transfer, but an ended seat no longer reserves the player. */
+    public boolean occupiesMatchStart(UUID player) {
+        Seat seat = seatOf(player);
+        return seat != null && seat.match().lifecycle() != MatchLifecycle.ENDED;
+    }
+
     /** Invalidates the previous private view without changing a live member's seat or persisted reservation. */
     public void renewRecipient(UUID player) {
         Seat seat = seatOf(player);

@@ -86,7 +86,7 @@ public final class LobbyPreparation implements LobbyService.Preparation {
         for (MatchLobby.Seat seat : humans) {
             UUID member = Objects.requireNonNull(seat.occupant());
             ServerPlayer player = server.server().getPlayerList().getPlayer(member);
-            if (player == null || player.hasDisconnected() || server.matches().seatOf(member) != null) {
+            if (player == null || player.hasDisconnected() || server.matches().occupiesMatchStart(member)) {
                 throw new IllegalArgumentException("lobby member is unavailable");
             }
         }
@@ -164,7 +164,7 @@ public final class LobbyPreparation implements LobbyService.Preparation {
         if (!admitted) {
             if (!match.roster().isEmpty()) return Status.FAILED;
             for (MatchLobby.Seat seat : humans) {
-                if (server.matches().seatOf(Objects.requireNonNull(seat.occupant())) != null) return Status.FAILED;
+                if (server.matches().occupiesMatchStart(Objects.requireNonNull(seat.occupant()))) return Status.FAILED;
             }
             try {
                 for (MatchLobby.Seat seat : humans) {

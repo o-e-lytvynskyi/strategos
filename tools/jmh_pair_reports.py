@@ -16,7 +16,7 @@ FIELDS = ("mode", "threads", "forks", "jvm", "jvmArgs", "jdkVersion", "jmhVersio
           "measurementTime", "measurementBatchSize")
 
 
-def validate_producer(run, jobs, repository, branch, run_id):
+def validate_producer(run, jobs, repository, branch, run_id, expected_candidate):
     if not (run.get("id") == run_id
             and (run.get("repository") or {}).get("full_name") == repository
             and (run.get("head_repository") or {}).get("full_name") == repository
@@ -24,6 +24,8 @@ def validate_producer(run, jobs, repository, branch, run_id):
             and run.get("path") == ".github/workflows/perf.yml"
             and re.fullmatch(r"[0-9a-f]{40}", run.get("head_sha", ""))):
         raise ValueError("archived measurements must come from this branch's own dispatched perf workflow")
+    if run["head_sha"] != expected_candidate:
+        raise ValueError("archived measurements must match the current checkout SHA")
     matched = [j for j in jobs.get("jobs", []) if j.get("name") == "paired-jmh"]
     if len(matched) != 1 or matched[0].get("status") != "completed" or matched[0].get("conclusion") != "failure":
         raise ValueError("expected the completed paired job with its known wrapper failure")
@@ -97,6 +99,7 @@ def main():
     producer.add_argument("--run", type=positive_run, required=True)
     producer.add_argument("--repository", required=True)
     producer.add_argument("--branch", required=True)
+    producer.add_argument("--expected-candidate", required=True)
     producer.add_argument("--github-output", type=Path, required=True)
     report = commands.add_parser("reports")
     report.add_argument("--root", type=Path, required=True)
@@ -111,7 +114,7 @@ def main():
             parser.error("invalid repository name")
         base = f"repos/{args.repository}/actions/runs/{args.run}"
         sha = validate_producer(github_json(base), github_json(base + "/jobs?per_page=100"),
-                                args.repository, args.branch, args.run)
+                                args.repository, args.branch, args.run, args.expected_candidate)
         with args.github_output.open("a", encoding="utf-8") as output:
             output.write(f"candidate_sha={sha}\n")
         print(f"Validated original measurements of {sha}; only the wrapper failed")

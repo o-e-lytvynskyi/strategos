@@ -11,6 +11,21 @@ import org.junit.jupiter.api.Test;
 
 class TeamPingModelTest {
     @Test
+    void unchangedMarkersReuseTheirImmutableRenderSnapshot() {
+        var markers = new TeamPingModel();
+        markers.join(7, joined(1, 3, 1));
+        markers.accept(ping(7, 1, 1, 4));
+        var first = markers.active();
+        markers.tick();
+        assertThat(markers.active()).isSameAs(first);
+        markers.accept(ping(7, 1, 1, 8));
+        assertThat(markers.active()).containsExactly(ping(7, 1, 1, 8).ping());
+        assertThat(first).containsExactly(ping(7, 1, 1, 4).ping());
+        IntStream.range(0, 100).forEach(i -> markers.tick());
+        assertThat(markers.active()).isEmpty();
+    }
+
+    @Test
     void markerExpiresByClientTicksAndARepeatReplacesThatPlayersMarker() {
         var markers = new TeamPingModel();
         markers.join(7, joined(1, 3, 1));

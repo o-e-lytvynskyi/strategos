@@ -175,17 +175,14 @@ tracking range (M6: vision 12, the enemy 20 blocks off), and pair a visible enem
 A cloud run can fail in build-logic compilation because Maven Central returns HTTP 429 for
 an unchanged Gradle plugin dependency. Record the failed run and its zero executed tests;
 never count it as functional evidence, substitute dependency versions or retry until green.
-The optional verify dispatch input `dependency_cache_run` restores the existing
-`cloud-gradle-modules` artifact from a successful same-branch manual full-ci nightly producer.
-It changes neither the Gradle verification command nor any allowance or test selection.
-
-`tools/ci_dependency_cache.py` validates the repository, source repository, branch, workflow,
-trigger and successful producer jobs before the pinned artifact download. The parent AI
-aggregate need not be finished: this is a dependency cache, not an acceptance verdict.
-Only bounded regular files/directories under modules-2 are extracted; traversal, links,
-other caches, oversized archives and escaping existing symlinks fail before any module is
-written. No credentials, init scripts or project outputs are restored. Cloud unit
-counterexamples run before this optional hand-off. The ordinary empty-input path is unchanged.
+Cross-run `dependency_cache_run` recovery was removed after the M7 review: provenance of
+a workflow run does not authenticate the module bytes on its build classpath. Resolve
+dependencies through the configured repositories. The full-ci AI matrix still shares the
+module archive produced by its own successful prerequisite. `tools/ci_dependency_cache.py`
+validates all members before extraction; traversal, links, other caches, oversized archives
+and escaping existing symlinks fail before any module is written. No credentials, init
+scripts or project outputs are restored. The separately checksum-pinned formatter recovery
+remains available; see [cloud gates](cloud-gates.md#recover-a-pinned-formatter-without-changing-it).
 
 ## Deferred sequences own their multiplayer fixture lifetime
 

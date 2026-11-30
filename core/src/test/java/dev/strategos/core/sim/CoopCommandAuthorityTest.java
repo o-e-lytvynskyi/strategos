@@ -14,6 +14,7 @@ import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.Train;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
@@ -265,19 +266,36 @@ class CoopCommandAuthorityTest {
     @Test
     void spreadAssignsBothAttackersToTheVisibleTargetWhenItsNeighborIsHidden() {
         Scene s = scene(false, false);
-        int second = s.h().spawn(F0, new Vec2d(17.5, 11.5), 1, 0)[0];
+        s.h().submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, F0, new Vec2d(15.5, 12.5), 2, 2));
+        int[] attackers = s.h().step().events().stream()
+                .filter(UnitCreated.class::isInstance)
+                .map(UnitCreated.class::cast)
+                .mapToInt(UnitCreated::handle)
+                .toArray();
+        assertThat(attackers).hasSize(2);
+        for (int attacker : attackers) {
+            assertThat(s.state().stats().canAttack(Handle.index(attacker))).isTrue();
+        }
         int hiddenNeighbor = s.h().spawn(F2, new Vec2d(28.5, 8.5), 1, 0)[0];
         int target = s.enemy();
+        int targetIndex = Handle.index(target);
+        int neighborIndex = Handle.index(hiddenNeighbor);
+        double separation = Math.hypot(
+                s.state().motion().x(targetIndex) - s.state().motion().x(neighborIndex),
+                s.state().motion().z(targetIndex) - s.state().motion().z(neighborIndex));
+        assertThat(separation).isLessThan(s.state().stats().vision(targetIndex));
         var visibility = Objects.requireNonNull(s.state().visionSystem()).visibility(0);
         // Fix the command-phase view independently of the flat test map's sight radius.
         visibility.restoreHysteresis(List.of((long) Handle.index(target), s.h().tick()));
         assertThat(visibility.isVisible(target)).isTrue();
         assertThat(visibility.isVisible(hiddenNeighbor)).isFalse();
-        assertThat(s.command(P1, new AttackSpread(UnitSet.of(s.own(), second), target, QueueMode.REPLACE))
-                        .outcome())
+        CommandResult result = s.command(P1, new AttackSpread(UnitSet.of(attackers), target, QueueMode.REPLACE));
+        assertThat(result.outcome())
+                .as("first refusal: %s", result.firstReason())
                 .isEqualTo(CommandOutcome.ACCEPTED);
-        assertThat(s.state().orders().target(Handle.index(s.own()))).isEqualTo(target);
-        assertThat(s.state().orders().target(Handle.index(second))).isEqualTo(target);
+        for (int attacker : attackers) {
+            assertThat(s.state().orders().target(Handle.index(attacker))).isEqualTo(target);
+        }
     }
 
     @Test
@@ -290,7 +308,8 @@ class CoopCommandAuthorityTest {
         }
         assertThat(building).isNotEqualTo(-1);
         for (int target : new int[] {ally, building}) {
-            assertThat(s.command(P1, Attack.replace(UnitSet.of(s.own()), target)).firstReason())
+            assertThat(s.command(P1, Attack.replace(UnitSet.of(s.own()), target))
+                            .firstReason())
                     .isEqualTo(RejectReason.INVALID_ARGUMENT);
         }
     }

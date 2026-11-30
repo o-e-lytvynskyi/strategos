@@ -47,7 +47,8 @@ final class AttackSpreadRule implements CommandRule<AttackSpread> {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.INVALID_ARGUMENT);
         }
         int target = spread.target();
-        if (Engagement.gone(state, target)) {
+        boolean locked = state.diplomacy().teamsLocked();
+        if (Engagement.gone(state, target) || (locked && !Ownership.unitVisible(envelope.issuer(), target, state))) {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
         }
         int t = Handle.index(target);
@@ -88,7 +89,12 @@ final class AttackSpreadRule implements CommandRule<AttackSpread> {
         state.spatial()
                 .forEachInRadius(
                         x, z, state.stats().vision(t), UnitFilter.enemiesOf(attackerFaction, state.diplomacy()), j -> {
-                            if (state.entities().aliveAt(j)) {
+                            if (state.entities().aliveAt(j)
+                                    && (!locked
+                                            || Ownership.unitVisible(
+                                                    envelope.issuer(),
+                                                    state.entities().handleAt(j),
+                                                    state))) {
                                 enemies.add(new Ranked(
                                         j,
                                         DetMath.length(

@@ -45,7 +45,10 @@ public final class LobbyNetworkTests {
                 .operator(2);
         MockViewer peer = MockViewer.join(h.getLevel(), "stg-lnet-peer", at.getX(), at.getY() + 16, at.getZ(), 2);
         MockViewer outsider = MockViewer.join(h.getLevel(), "stg-lnet-out", at.getX(), at.getY() + 16, at.getZ(), 2);
-        LobbyService service = StrategosServer.get().lobby().service();
+        var server = StrategosServer.get();
+        LobbyService service = server.lobby().service();
+        int peerViolations = server.net().counters().violations("stg-lnet-peer");
+        peer.send(LobbyActionPayload.of(new LobbyAction.JoinAvailable()));
         host.send(LobbyActionPayload.of(new LobbyAction.Open(config(150))));
         int[] stage = {0};
         h.onEachTick(() -> {
@@ -105,6 +108,13 @@ public final class LobbyNetworkTests {
                             NetFixtures.payloads(outsider, LobbyReplyPayload.class).stream()
                                     .anyMatch(p -> p.reply() == LobbyReply.REFUSED),
                             "outsider did not receive its own bounded refusal");
+                    long peerRefusals = NetFixtures.payloads(peer, LobbyReplyPayload.class).stream()
+                            .filter(p -> p.reply() == LobbyReply.REFUSED)
+                            .count();
+                    check(peerRefusals == 2, "peer did not receive the empty-lobby and stale-ready refusals");
+                    check(
+                            server.net().counters().violations("stg-lnet-peer") == peerViolations,
+                            "ordinary lobby refusals spent the peer's violation budget");
                     check(!outsider.disconnected() && !peer.disconnected(), "bounded refusal disconnected client");
                     host.send(LobbyActionPayload.of(new LobbyAction.Cancel()));
                     stage[0] = 3;

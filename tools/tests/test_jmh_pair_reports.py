@@ -84,14 +84,16 @@ class JmhPairReportsTest(unittest.TestCase):
                  ("Build both benchmark jars before measuring", "Control JMH", "Candidate JMH")]
         steps.append({"name": "Require comparable complete results", "conclusion": "failure"})
         jobs = {"jobs": [{"name": "paired-jmh", "status": "completed", "conclusion": "failure", "steps": steps}]}
-        self.assertEqual(reports.validate_producer(run, jobs, "owner/repo", "dev/test/m7", 42), "b" * 40)
+        self.assertEqual(reports.validate_producer(run, jobs, "owner/repo", "dev/test/m7", 42, "b" * 40), "b" * 40)
+        with self.assertRaisesRegex(ValueError, "current checkout"):
+            reports.validate_producer(run, jobs, "owner/repo", "dev/test/m7", 42, "c" * 40)
         for problem in ("fork", "measurement", "performance"):
             bad_run, bad_jobs = copy.deepcopy(run), copy.deepcopy(jobs)
             if problem == "fork": bad_run["head_repository"]["full_name"] = "outsider/fork"
             elif problem == "measurement": bad_jobs["jobs"][0]["steps"][1]["conclusion"] = "failure"
             else: bad_jobs["jobs"][0]["steps"][-1]["name"] = "Existing 15 percent and allocation gates"
             with self.subTest(problem=problem), self.assertRaises(ValueError):
-                reports.validate_producer(bad_run, bad_jobs, "owner/repo", "dev/test/m7", 42)
+                reports.validate_producer(bad_run, bad_jobs, "owner/repo", "dev/test/m7", 42, "b" * 40)
 
 
 if __name__ == "__main__":

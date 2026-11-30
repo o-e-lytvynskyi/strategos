@@ -41,7 +41,7 @@ public final class LobbyBackend implements LobbyService.Backend {
 
     @Override
     public boolean seated(UUID member) {
-        return server.matches().seatOf(member) != null;
+        return server.matches().occupiesMatchStart(member);
     }
 
     @Override

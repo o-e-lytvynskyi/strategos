@@ -37,6 +37,20 @@ effect when the recipient's authority updates. Move a scout from the
 recipient's primary faction into sight of the delegated unit before issuing
 its order. Each faction still uses its own vision in M7.
 
+## Server lifecycle and lobby access
+
+Dedicated and LAN servers run one active match at a time, as selected in D-20.
+A finished match may retain its result view while its players start another match.
+A FAULTED match still requires an operator to inspect and dispose it before another start.
+On a dedicated server a restored unfinished match loads PAUSED; an operator uses
+`/strategos match resume <id>` after checking the roster and saved state.
+
+Lobby admission is open to available players already connected to the server. M7 has
+no per-lobby invitation or host-kick mechanism; run private games with the server's
+access controls and trusted participants. Joining or leaving resets ready flags.
+Ready packets for an outdated configuration and actions after a lobby closes are ordinary
+audited refusals. They do not themselves spend the malformed-packet violation budget.
+
 ## S11 live capture (T18)
 
 Use an isolated dedicated dev server with dev-only map resources and two real client

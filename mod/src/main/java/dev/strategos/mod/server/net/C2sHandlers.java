@@ -3,6 +3,7 @@ package dev.strategos.mod.server.net;
 import dev.strategos.core.protocol.MatchControl;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.match.LobbyUnavailableException;
 import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -54,6 +55,8 @@ public final class C2sHandlers {
                     if (!globalDebug && !active.net().acceptsEpoch(player, scoped.epoch())) return;
                 }
                 handler.handle(payload, context);
+            } catch (RuntimeException failure) {
+                LOG.error("Strategos client payload {} failed", payload.type().id(), failure);
             } finally {
                 StrategosServer server = StrategosServer.getOrNull();
                 if (server != null) {
@@ -259,7 +262,11 @@ public final class C2sHandlers {
         try {
             server.lobby().accept(player.getUUID(), action);
         } catch (IllegalArgumentException | IllegalStateException refused) {
-            server.net().refused(player, IngressReason.LOBBY_REFUSED);
+            if (refused instanceof LobbyUnavailableException) {
+                server.net().rejected(player, IngressReason.LOBBY_REFUSED);
+            } else {
+                server.net().refused(player, IngressReason.LOBBY_REFUSED);
+            }
             server.net().send(new Audience.Player(player), new LobbyReplyPayload(LobbyReply.REFUSED));
             player.sendSystemMessage(Component.translatable("message.strategos.lobby_refused"));
         } catch (RuntimeException failure) {

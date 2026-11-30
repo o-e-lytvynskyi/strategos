@@ -17,6 +17,7 @@ public final class TeamPingModel {
     private record Marker(TeamPingPayload.Ping ping, long expiresAt) {}
 
     private final Map<PlayerSlot, Marker> markers = new LinkedHashMap<>();
+    private @Nullable List<TeamPingPayload.Ping> active;
     private @Nullable MatchJoin join;
     private long epoch;
     private int allies;
@@ -33,11 +34,13 @@ public final class TeamPingModel {
         if (allies != authority.alliedMask()) {
             allies = authority.alliedMask();
             markers.clear();
+            active = List.of();
         }
     }
 
     public void clear() {
         markers.clear();
+        active = List.of();
         join = null;
         epoch = 0;
         allies = 0;
@@ -45,7 +48,7 @@ public final class TeamPingModel {
 
     public void tick() {
         tick++;
-        markers.values().removeIf(marker -> marker.expiresAt() <= tick);
+        if (markers.values().removeIf(marker -> marker.expiresAt() <= tick)) active = null;
     }
 
     public boolean accept(TeamPingPayload frame) {
@@ -58,11 +61,16 @@ public final class TeamPingModel {
                 || ping.x() >= current.sizeX()
                 || ping.z() >= current.sizeZ()) return false;
         markers.put(ping.player(), new Marker(ping, tick + LIFETIME));
+        active = null;
         return true;
     }
 
     public List<TeamPingPayload.Ping> active() {
-        if (markers.isEmpty()) return List.of();
-        return markers.values().stream().map(Marker::ping).toList();
+        var snapshot = active;
+        if (snapshot == null) {
+            snapshot = markers.values().stream().map(Marker::ping).toList();
+            active = snapshot;
+        }
+        return snapshot;
     }
 }

@@ -163,7 +163,7 @@ public final class MatchLobby {
     public MatchLobby withReady(UUID member, boolean value, long expectedConfigurationRevision) {
         requireEditing();
         if (expectedConfigurationRevision != configurationRevision) {
-            throw new IllegalStateException("lobby settings changed; ready acknowledgement is stale");
+            throw new LobbyUnavailableException("lobby settings changed; ready acknowledgement is stale");
         }
         PlayerSlot player = seats.stream()
                 .filter(s -> s.kind() == Kind.HUMAN && member.equals(s.occupant()))

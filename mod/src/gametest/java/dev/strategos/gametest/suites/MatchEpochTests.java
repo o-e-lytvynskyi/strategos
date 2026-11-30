@@ -4,18 +4,27 @@ import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.Build;
 import dev.strategos.core.protocol.CameraJump;
 import dev.strategos.core.protocol.CommandBatch;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.DebugSubscribe;
 import dev.strategos.core.protocol.Feedback;
+import dev.strategos.core.protocol.Gather;
 import dev.strategos.core.protocol.MatchControl;
 import dev.strategos.core.protocol.ModeSwitch;
 import dev.strategos.core.protocol.Move;
+import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.QueueMode;
+import dev.strategos.core.protocol.RejectReason;
+import dev.strategos.core.protocol.Research;
+import dev.strategos.core.protocol.Train;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.gametest.MatchFixture;
@@ -41,6 +50,129 @@ import net.minecraft.world.phys.Vec3;
 /** The same open transport and account are insufficient after a new full recipient view. */
 public final class MatchEpochTests {
     private MatchEpochTests() {}
+
+    @StrategosTest(timeoutTicks = 100)
+    public static void stalePositiveEpochsAreForgivenBrieflyButBounded(GameTestHelper h) {
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 2, 8.5));
+        var viewer = MockViewer.join(h.getLevel(), "stg-stale-rate", at.x, at.y, at.z, 2);
+        var stale = new ModeSwitchPayload(1, ModeSwitch.BACK);
+        viewer.send(stale);
+        h.startSequence()
+                .thenExecuteAfter(1, () -> {
+                    check(!viewer.disconnected(), "one old epoch disconnected the client");
+                    for (int i = 0; i < 200 && !viewer.disconnected(); i++) viewer.send(stale);
+                })
+                .thenExecuteAfter(1, () -> {
+                    viewer.poll();
+                    check(viewer.disconnected(), "sustained stale epoch traffic bypassed ingress enforcement");
+                    viewer.close();
+                })
+                .thenSucceed();
+    }
+
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 100)
+    public static void pausedInputsHaveAnExplicitCapacity(GameTestHelper h) {
+        var server = StrategosServer.get();
+        var kit = MultiplayerHarness.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        MatchRuntime rt = kit.match();
+        h.startSequence()
+                .thenWaitUntil(() -> check(kit.ready(), "pause fixture not ready"))
+                .thenExecute(() -> {
+                    server.matches().pause(rt.id());
+                    var hit = new dev.strategos.core.sim.ExternalDamage(
+                            1,
+                            dev.strategos.core.sim.ExternalDamage.Kind.HACK,
+                            1,
+                            dev.strategos.core.sim.ExternalDamage.SourceKind.NONE);
+                    for (int i = 0; i < MatchRuntime.PAUSED_INPUT_LIMIT; i++)
+                        check(rt.damage(hit), "damage queue refused before capacity");
+                    check(!rt.damage(hit), "damage queue accepted an input beyond capacity");
+                    var move = Move.replace(UnitSet.of(1), new Vec2d(8, 8));
+                    for (int i = 0; i < MatchRuntime.PAUSED_INPUT_LIMIT; i++) rt.submit(PlayerSlot.ADMIN, move);
+                    check(!rt.canQueueCommands(1), "command queue accepted a batch beyond capacity");
+                    try {
+                        rt.submit(PlayerSlot.ADMIN, move);
+                        throw new AssertionError("command submission bypassed capacity");
+                    } catch (dev.strategos.mod.server.match.MatchRefusedException expected) {
+                        check(rt.lifecycle() == dev.strategos.core.sim.MatchLifecycle.PAUSED, "capacity faulted match");
+                    }
+                    kit.close();
+                })
+                .thenSucceed();
+    }
+
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 100)
+    public static void aFullPausedQueueRejectsEveryWireCommandAndConsumesTheSequenceRange(GameTestHelper h) {
+        var server = StrategosServer.get();
+        var kit = MultiplayerHarness.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        var rt = kit.match();
+        int building = Handle.of(2, 1);
+        var units = UnitSet.of(Handle.of(0, 1), Handle.of(1, 1));
+        var train = new Train(building, TemplateSet.DEBUG_WALKER);
+        var batch = new CommandBatch(
+                1,
+                List.of(
+                        new Gather(units, 8, 2, 8, QueueMode.REPLACE),
+                        new Build(units, building, QueueMode.REPLACE),
+                        new PlaceBuilding(TemplateSet.DEBUG_WALKER, 8, 8, 0, units, QueueMode.REPLACE),
+                        train,
+                        new Research(building, new TechId("strategos:test"))));
+        int[] violations = {0};
+        h.startSequence()
+                .thenWaitUntil(() -> check(kit.ready(), "pause fixture not ready"))
+                .thenExecute(() -> {
+                    kit.admit("cap", List.of(new PlayerSlot(0)));
+                    server.matches().pause(rt.id());
+                    var filler = Move.replace(units, new Vec2d(8, 8));
+                    for (int i = 0; i < MatchRuntime.PAUSED_INPUT_LIMIT; i++) rt.submit(PlayerSlot.ADMIN, filler);
+                    var viewer = kit.viewer(0);
+                    violations[0] = server.net().counters().violations("cap-0");
+                    viewer.send(CommandsPayload.of(batch, epoch(viewer)));
+                })
+                .thenWaitUntil(() -> check(feedback(kit.viewer(0)).size() >= 5, "capacity feedback missing"))
+                .thenExecute(() -> {
+                    var viewer = kit.viewer(0);
+                    var expected = List.of(
+                            new Feedback(1, CommandOutcome.REJECTED, RejectReason.QUEUE_FULL, 0, 2),
+                            new Feedback(2, CommandOutcome.REJECTED, RejectReason.QUEUE_FULL, 0, 2),
+                            new Feedback(3, CommandOutcome.REJECTED, RejectReason.QUEUE_FULL, 0, 2),
+                            new Feedback(4, CommandOutcome.REJECTED, RejectReason.QUEUE_FULL, 0, 1),
+                            new Feedback(5, CommandOutcome.REJECTED, RejectReason.QUEUE_FULL, 0, 1));
+                    check(
+                            feedback(viewer).equals(expected),
+                            "overflow reply had incorrect command sequence or targets");
+                    check(
+                            server.net().counters().violations("cap-0") == violations[0],
+                            "queue capacity refusal spent the violation budget");
+                    long epoch = epoch(viewer);
+                    viewer.send(CommandsPayload.of(new CommandBatch(5, List.of(train)), epoch));
+                    viewer.send(CommandsPayload.of(new CommandBatch(6, List.of(train)), epoch));
+                })
+                .thenWaitUntil(() -> check(feedback(kit.viewer(0)).size() >= 6, "next sequence received no feedback"))
+                .thenExecute(() -> {
+                    var replies = feedback(kit.viewer(0));
+                    check(
+                            replies.size() == 6
+                                    && replies.getLast()
+                                            .equals(new Feedback(
+                                                    6, CommandOutcome.REJECTED, RejectReason.QUEUE_FULL, 0, 1)),
+                            "overlap was accepted or the next sequence was refused");
+                    check(
+                            server.net().counters().violations("cap-0") == violations[0] + 1,
+                            "overlap did not consume exactly one sequence violation");
+                    kit.close();
+                })
+                .thenSucceed();
+    }
+
+    private static List<Feedback> feedback(MockViewer viewer) {
+        viewer.poll();
+        return NetFixtures.payloads(viewer, FeedbackPayload.class).stream()
+                .map(FeedbackPayload::message)
+                .filter(Feedback.class::isInstance)
+                .map(Feedback.class::cast)
+                .toList();
+    }
 
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
     public static void oldEpochsCannotReachAnyMatchScopedHandlerOrPoisonTheFreshCommandWindow(GameTestHelper h) {

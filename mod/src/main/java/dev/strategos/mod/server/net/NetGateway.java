@@ -7,23 +7,38 @@ import dev.strategos.core.protocol.AllClear;
 import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackMove;
 import dev.strategos.core.protocol.AttackSpread;
+import dev.strategos.core.protocol.Build;
+import dev.strategos.core.protocol.CancelBuilding;
+import dev.strategos.core.protocol.CancelTrain;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandBatch;
+import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.DebugFeedMsg;
+import dev.strategos.core.protocol.Demolish;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.core.protocol.Feedback;
 import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.Follow;
 import dev.strategos.core.protocol.Fx;
 import dev.strategos.core.protocol.Garrison;
+import dev.strategos.core.protocol.Gather;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.Move;
+import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.PlayerAuthority;
+import dev.strategos.core.protocol.RejectReason;
+import dev.strategos.core.protocol.Research;
+import dev.strategos.core.protocol.Reseed;
 import dev.strategos.core.protocol.RingBell;
+import dev.strategos.core.protocol.SetAutoReseed;
+import dev.strategos.core.protocol.SetRally;
 import dev.strategos.core.protocol.SetStance;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.Stop;
+import dev.strategos.core.protocol.Train;
+import dev.strategos.core.protocol.TrainBatch;
 import dev.strategos.core.protocol.Ungarrison;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.protocol.WireCodec;
@@ -146,6 +161,7 @@ public final class NetGateway {
     private final NetCounters counters = new NetCounters();
     private final RateLimiter limiter = new RateLimiter();
     private final RateLimiter auxiliaryLimiter = new RateLimiter();
+    private final RateLimiter staleEpochLimiter = new RateLimiter();
     private static final int PING_COOLDOWN = 40;
     private final Map<Integer, long[]> pingAllowedAt = new HashMap<>();
 
@@ -407,8 +423,11 @@ public final class NetGateway {
                 && view.epoch() == epoch
                 && online != null
                 && view.origin().current(online, matches.get())) return true;
-        if (epoch <= 0) refused(player, IngressReason.STALE_MATCH_EPOCH);
-        else rejected(player, IngressReason.STALE_MATCH_EPOCH);
+        if (epoch > 0 && staleEpochLimiter.take(player.getUUID(), server.getTickCount(), 1, 0)) {
+            rejected(player, IngressReason.STALE_MATCH_EPOCH);
+        } else {
+            refused(player, IngressReason.STALE_MATCH_EPOCH);
+        }
         return false;
     }
 
@@ -460,6 +479,19 @@ public final class NetGateway {
             return;
         }
         commandSequences.put(player.getUUID(), sequenced);
+        if (!rt.canQueueCommands(batch.commands().size())) {
+            for (int k = 0; k < batch.commands().size(); k++) {
+                send(
+                        new Audience.Player(player),
+                        new FeedbackPayload(new Feedback(
+                                batch.clientSeq() + k,
+                                CommandOutcome.REJECTED,
+                                RejectReason.QUEUE_FULL,
+                                0,
+                                feedbackTargets(batch.commands().get(k)))));
+            }
+            return;
+        }
         faults.run(rt, "commands", () -> {
             for (int k = 0; k < batch.commands().size(); k++) {
                 int seq = batch.clientSeq() + k;
@@ -501,6 +533,7 @@ public final class NetGateway {
         wireViews.remove(player.getUUID());
         limiter.forget(player.getUUID());
         auxiliaryLimiter.forget(player.getUUID());
+        staleEpochLimiter.forget(player.getUUID());
         queued.remove(player.getUUID());
         fxLanes.remove(player.getUUID());
     }
@@ -588,6 +621,7 @@ public final class NetGateway {
         if (limiter.violation(player.getUUID(), tick)) {
             limiter.forget(player.getUUID());
             auxiliaryLimiter.forget(player.getUUID());
+            staleEpochLimiter.forget(player.getUUID());
             player.connection.disconnect(Component.literal(TOO_MANY));
         }
     }
@@ -762,6 +796,37 @@ public final class NetGateway {
                         : ungarrison.units().size();
             case RingBell bell -> EVERYONE_INSIDE; // every worker within reach, as many as a holder takes
             case AllClear clear -> EVERYONE_INSIDE;
+            default -> 0;
+        };
+    }
+
+    /** Counts targets declared by a refused command without consulting match state. */
+    private static int feedbackTargets(Command command) {
+        return switch (command) {
+            case Move move -> move.units().size();
+            case Stop stop -> stop.units().size();
+            case Attack attack -> attack.units().size();
+            case AttackMove move -> move.units().size();
+            case Follow follow -> follow.units().size();
+            case AttackSpread spread -> spread.units().size();
+            case SetStance stance -> stance.units().size();
+            case Garrison garrison -> garrison.units().size();
+            case Ungarrison ungarrison -> Math.max(1, ungarrison.units().size());
+            case Build build -> build.units().size();
+            case Gather gather -> gather.units().size();
+            case PlaceBuilding place -> place.builders().size();
+            case SetRally rally -> rally.buildings().size();
+            case SpawnUnits spawn -> Math.max(0, spawn.count());
+            case AllClear ignored -> 1;
+            case CancelBuilding ignored -> 1;
+            case CancelTrain ignored -> 1;
+            case Demolish ignored -> 1;
+            case Research ignored -> 1;
+            case Reseed ignored -> 1;
+            case RingBell ignored -> 1;
+            case SetAutoReseed ignored -> 1;
+            case Train ignored -> 1;
+            case TrainBatch ignored -> 1;
             default -> 0;
         };
     }

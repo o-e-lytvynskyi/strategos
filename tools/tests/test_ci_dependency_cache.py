@@ -1,6 +1,5 @@
 """Cloud cache hand-off must not authorize foreign code or extract outside Maven modules."""
 
-import copy
 import importlib.util
 import io
 import tarfile
@@ -15,55 +14,6 @@ spec.loader.exec_module(cache)
 
 
 class DependencyCacheTest(unittest.TestCase):
-    def producer(self):
-        return {
-            "id": 42,
-            "head_repository": {"full_name": "owner/repo"},
-            "repository": {"full_name": "owner/repo"},
-            "head_branch": "dev/test/m7",
-            "event": "workflow_dispatch",
-            "path": ".github/workflows/nightly.yml",
-        }
-
-    def jobs(self):
-        return {"jobs": [
-            {"name": "nightly", "status": "completed", "conclusion": "success"},
-            {"name": "validate-harness", "status": "completed", "conclusion": "success"},
-        ]}
-
-    def test_successful_producer_is_independent_of_unfinished_ai_aggregate(self):
-        run = self.producer()
-        run["status"] = "in_progress"
-        cache.validate_producer(run, self.jobs(), "owner/repo", "dev/test/m7", 42)
-
-    def test_wrong_repository_branch_workflow_trigger_or_run_is_refused(self):
-        variants = []
-        for key, value in (
-            ("head_repository", {"full_name": "outsider/fork"}),
-            ("repository", {"full_name": "outsider/fork"}),
-            ("head_branch", "dev/other/work"),
-            ("path", ".github/workflows/outsider.yml"),
-            ("event", "pull_request"),
-            ("id", 41),
-        ):
-            run = self.producer()
-            run[key] = value
-            variants.append(run)
-        for run in variants:
-            with self.subTest(run=run), self.assertRaises(ValueError):
-                cache.validate_producer(run, self.jobs(), "owner/repo", "dev/test/m7", 42)
-
-    def test_failed_or_missing_producer_job_is_refused(self):
-        for name in ("nightly", "validate-harness"):
-            jobs = copy.deepcopy(self.jobs())
-            for job in jobs["jobs"]:
-                if job["name"] == name:
-                    job["conclusion"] = "failure"
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                cache.validate_producer(self.producer(), jobs, "owner/repo", "dev/test/m7", 42)
-        with self.assertRaises(ValueError):
-            cache.validate_producer(self.producer(), {"jobs": []}, "owner/repo", "dev/test/m7", 42)
-
     def archive(self, root, entries):
         target = root / "modules.tar.gz"
         with tarfile.open(target, "w:gz") as archive:

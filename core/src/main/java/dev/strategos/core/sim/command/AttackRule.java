@@ -28,7 +28,7 @@ import dev.strategos.core.sim.order.OrderQueues;
  * animal's meat, which slaughters it first (ECO-16). A building as the target is burned by the units with a torch
  * (CMB-03), or a log (CMB-09), unless the unit's restricted classes name the building's. A unit whose melee attack
  * restricts a class refuses a target of it. A forced attack (ORD-05) may also target the issuer's own units and buildings, never Gaia's animals, which
- * are gathered; without the flag an own target is an invalid argument.
+ * are gathered. Locked teams refuse all allied targets.
  */
 final class AttackRule implements CommandRule<Attack> {
     @Override
@@ -69,7 +69,7 @@ final class AttackRule implements CommandRule<Attack> {
                 continue;
             }
             int i = Handle.index(handle);
-            if (i == t || (state.identity().faction(i) == targetFaction && !attack.force())) {
+            if (i == t || friendlyTarget(state, i, targetFaction, attack.force())) {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
                 continue;
             }
@@ -110,6 +110,12 @@ final class AttackRule implements CommandRule<Attack> {
         return tally.result(envelope, kind());
     }
 
+    private static boolean friendlyTarget(MatchState state, int attacker, int targetFaction, boolean force) {
+        int attackerFaction = state.identity().faction(attacker);
+        return (state.diplomacy().teamsLocked() && state.diplomacy().alliedFactions(attackerFaction, targetFaction))
+                || (attackerFaction == targetFaction && !force);
+    }
+
     /**
      * An attack on a building (CMB-03): each owned unit with a torch burns it ({@link OrderKind#BURN}), from a place
      * round its footprint; a unit without one is unsupported, the issuer's own building an invalid argument unless forced.
@@ -135,7 +141,7 @@ final class AttackRule implements CommandRule<Attack> {
                 continue;
             }
             int i = Handle.index(handle);
-            if (state.identity().faction(i) == buildings.faction(target) && !attack.force()) {
+            if (friendlyTarget(state, i, buildings.faction(target), attack.force())) {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
                 continue;
             }

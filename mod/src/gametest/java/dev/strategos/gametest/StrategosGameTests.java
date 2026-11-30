@@ -432,6 +432,11 @@ public final class StrategosGameTests {
         afterBatch(level, "lobby_network");
     }
 
+    @AfterBatch(batch = "ended_lobby_transfer")
+    public static void afterEndedLobbyTransfer(ServerLevel level) {
+        afterBatch(level, "ended_lobby_transfer");
+    }
+
     @AfterBatch(batch = "lobby_preflight")
     public static void afterLobbyPreflight(ServerLevel level) {
         afterBatch(level, "lobby_preflight");

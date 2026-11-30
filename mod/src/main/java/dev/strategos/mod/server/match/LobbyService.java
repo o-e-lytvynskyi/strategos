@@ -84,7 +84,7 @@ public final class LobbyService {
 
     public Snapshot snapshot() {
         Snapshot value = current;
-        if (value == null) throw new IllegalStateException("no lobby is open");
+        if (value == null) throw new LobbyUnavailableException("no lobby is open");
         return value;
     }
 
@@ -240,7 +240,7 @@ public final class LobbyService {
             if (snapshot().state() == State.FAILED) return;
             before = snapshot();
         }
-        if (before.state() != State.EDITING) throw new IllegalStateException("lobby is not editable");
+        if (before.state() != State.EDITING) throw new LobbyUnavailableException("lobby is not editable");
         if (member.equals(host)) {
             current = new Snapshot(before.lobby(), before.setup(), State.CLOSED, "host_left");
             publish();
@@ -341,7 +341,7 @@ public final class LobbyService {
 
     private Snapshot editing() {
         Snapshot before = snapshot();
-        if (before.state() != State.EDITING) throw new IllegalStateException("lobby is not editable");
+        if (before.state() != State.EDITING) throw new LobbyUnavailableException("lobby is not editable");
         return before;
     }
 

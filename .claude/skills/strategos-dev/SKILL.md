@@ -26,6 +26,12 @@ session at a prompt.
 `docs/branches/<developer>-<work>.md`. `<developer>` is a short lowercase handle, the same on
 every claim — your GitHub login (`o-e-lytvynskyi`, `lev1pes`, …), as in docs/people.md.
 
+Explicit session restrictions take precedence over command examples below. Under a cloud-only
+restriction, execute every required build/test gate in the cloud and record its commit and result;
+local source inspection and edits do not replace those gates. Standalone source formatting is an edit.
+For a read-only review request, inspect only: skip lock writes, branch updates, builds, edits,
+commits and pushes. The implementation loop applies only when development is authorized.
+
 ## 1. Orient (start of every session)
 
 1. **Lock.** The lock file is `.session.lock` in the working copy's root; git ignores it.
@@ -142,6 +148,14 @@ approved roadmap; ideas go to "For the owner" as proposals.
      javap -cp <jar> net.neoforged.fml.ModList
      ```
 4. **Tests first,** at the lowest level that can express the behaviour: L1 before L3.
+   - **Review corrections under a cloud-only restriction:** preserve a test-only patch before
+     production edits. Publish a clearly labelled WIP checkpoint when the cloud needs a pushed
+     commit; record its expected failing cases before publishing the fix. A setup, compilation
+     or formatter failure alone does not reproduce the reported behaviour. Use released-shape
+     persistence fixtures and real admission/transport paths when those boundaries are at issue.
+     Review the integrated worker diffs and repeat the required gates on the corrected commit;
+     keep producer reports separate from candidate evidence and do not supersede an active
+     required run. A read-only review does not invoke this correction/publish sequence.
 5. **Small steps:**
    - `./gradlew verifyFast` after each edit batch;
    - the task's verification command at the end;
