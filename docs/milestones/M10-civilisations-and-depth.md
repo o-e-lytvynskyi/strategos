@@ -173,6 +173,8 @@ view and the first Minecraft twist, day and night.
 | 31 | City as a capability (T25b) | Unopposed, the depth path first reached City in 0 of 12 seeds: the map gives each start about 1,065 iron before expansion (one small mine; the large one lies past `FAR_NODE`), and the iron went on archers, horsemen, healers, rams and a second barracks before City's reserve existed. What made it a capability, all behind `Depth.late` (the shipped AI's opening balance is identical, `-Pseeds=4`): the phase's price is the reserve as soon as it heads the plan and an own building would research it but for its requirements; above the army floor (`attack.min`) no spend takes a resource of the price below its amount, below it soldiers spare only what the reserve lacks, and below half of it the cheapest soldier passes; healers and rams are always strict and no ram price is held while a phase is saved; Town-class buildings, houses and a dropsite by the lacking resource are exempt; a build step the reserve blocks is skipped and caught up (`Slots.SKIPPED`); gatherers follow the lack. `AiCityTest`: Normal with the depth block (a test resource: `techs.from` 720 s, `phaseHold` 36,000) against a script that never attacks, no conquest victory, 45 minutes — City in 11 of 12 seeds (26–32 minutes), tier 2 in 10, tier 3 in 9, healers in 12, formations in 12, charges in 9. `techs.keep` is gone |
 | 32 | The close's long runs (T29) | On T28 the perf batch gave up one order of `crowd_soak_600`'s 18,437, and a perf scene counts a given-up order as a violation. The order was a walker's a hair past a corner whose two sides link but whose diagonal does not (a one-block rise without the diagonal's clearance). The line-of-walk check crosses one column edge at a time and had passed the leg; the 0.25-block step crossed both edges in one tick, was refused as a diagonal, and slid into a pocket beside the leg. Every re-route began at its own cell centre and nearing it counted as progress, so the ladder never left its first rung, and the backstop gave the order up after 620 ticks. `MotionMoves.tryMove` now walks such a step's segment as `LineOfWalk` does, through the column it crosses first (`RampCornerTest`). A wall's corner stays refused: applied there, the rule changed every crowd's path through a gap, moved two golden journals' hashes and settled a unit 1.01 blocks off `head_on_groups_through_gap`'s 1.0. The scene's journal replayed with the fix gives up no order. On the fix: `verify verifySlow verifySoak` green (3 h 02 min; the aisoak's 20 matches replay), `jmhCompare` green against the approved baseline, the perf batch's 27 scenes pass (`crowd_soak_600` gives up none, `walk_600`'s verdict valid this time). The batch reached its 180-minute watchdog before its last scene, `battle_soak`, which passed alone on the same code: T27's two M10 scenes add 20 minutes of wall time and the watchdog was never raised for them. It is 210 minutes now, as M9 raised it; no budget changed |
 | 33 | The consent batch (T30) | The scenario runner pins the client's light to noon on every client tick, so that a frame does not depend on when the server's time packet lands. The night scene's level was at night on the server (13,060) while the client stayed at 6,000, and the demo's night chapter would have shown noon too: its L1 test runs on the fake stage, which has no client. A scene about the light now releases the pin (`ScenarioContext.worldLight()`): `m10_night` waits for the client's level to reach night, and the demo releases it for its whole run (its night chapter, shot, goes dark). PERF-14's pass is `rts_frame_veterans`, `rts_frame_battle`'s scene with every unit ranked, so the bars' timer holds the insignia; by the card's method (medians of three runs) every budget holds, the client tick p50 at 0.997 ms of 1 (runs 1.004, 0.973, 0.997). The insignia are not that cost: the same scene without ranks read 1.128 ms in its one run, the bare map 0.95 ms, our drawing 0.12 ms and the HUD's build 0.09–0.12 ms of the tick (M2's baseline 0.80 ms, M5's battle 0.96) — §10.4 |
+| 34 | The play's fields after M7 (T32) | `Play` has seventeen components; a record codec builder takes sixteen | M7's diplomacy and presentation share one map codec inside the play's: the saved JSON is unchanged and flat; the schema stays M7's 8 (M10 adds optional fields only) |
+| 35 | Authority after M7 (T32) | M7 replaced "a player slot is its faction" with `DiplomacyView` | the abilities' enemy filters follow the teams (`AbilityStore.enemiesOf` rebuilds a filter whose mask changed); the AI's allied centres use the civilisation's centre class; the client's guard target is the own or an ally's (as `GuardRule`), the idle hotkeys, the placement preview and the centre class read the join's primary faction |
 | 14 | T8's boundary rule | `MatchConfig`, `StateHasher`, `ScenarioSetup` (kits), the protocol and the HUD (names, phases, the card) hold or read civilisation ids by design; the rule forbids them in the systems' packages (`econ`, `build`, `prod`, `unitai`, `ai`, `combat`, `territory`, `capture`, `garrison`, `vision`, `nav`, `move`, `order`), where behaviour must come from `CivRules` |
 
 ### 1.7 Consent plan
@@ -600,6 +602,15 @@ A chapter per new visible mechanic (`DemoCatalog.CHAPTERS`). Verify: `verify`. S
 #### T31 · The close
 Results (§10), the cards' statuses, the hand-in. Size: docs.
 
+#### T32 · After M7
+M7 merged into `main` after the hand-in, and M9 took it (M9 T21). Merge M9; M7's `SetControl` holds wire id 32,
+so M10's commands are 36–40 (`UseAbility`, `Patrol`, `Guard`, `FormationMove`, `DeleteUnits`) after M9's 33–35;
+`MatchSnapshot.Play` holds seventeen components (M9's four lists, M10's `Depth`, M7's diplomacy and presentation),
+so its codec groups M7's two fields in one map codec and writes every field flat as before (§1.6 row 34); `MatchJoin`
+carries M7's authority and M10's civilisations, both appended; M10's rules and client ask M7's authority (row 35);
+the golden journals' command table is rebaselined. Depends: T31, M9 T21. Size: M. Verification: `verify verifySlow`,
+the AI soak in two shards, `:core:openingBalance`, `:core:jmhCompare`.
+
 ### 7.3 Progress
 
 - [x] T1 (2026-11-25)
@@ -635,6 +646,7 @@ Results (§10), the cards' statuses, the hand-in. Size: docs.
 - [x] T29 (2026-11-27)
 - [x] T30 (2026-11-27)
 - [x] T31 (2026-11-27)
+- [x] T32 (2026-12-01)
 
 ## 8. Acceptance checklist (M10 exit)
 
