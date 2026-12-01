@@ -1327,3 +1327,56 @@ Reconciled the completed dependency table and moved developer continuation notes
 Documented one-active-match hosting and manual dedicated-server restore/resume. The schema
 history remains covered by ADR-0028 through ADR-0032. Main's assignment/state and the inherited
 M6 delivery-status error remain the maintainer's records; no other developer's record was edited.
+
+### Maintainer re-review 2026-12-01 — head 5ff5a963
+
+Targeted re-review of `8096ebba..5ff5a963` only (5 commits; ~220 production and ~700 test lines),
+against the 2026-11-26 verdict and the developer response above. One area review over the whole diff;
+the spread-fog fix re-read by the maintainer.
+
+**Recommendation: merge, once the owner has settled the items under "For the owner" below.** Every
+major is fixed with a regression test that fails on the old code; what remains is minor.
+
+#### Gates
+
+- `verify` (pull request, head 5ff5a963): pass — run 46598418506, 3,110 tests, 0 failed or skipped, 8 m 6 s.
+- `full-ci` (label, head): pass — run 46598418469, all 23 jobs (nightly 8 m 0 s, 20 AI-soak shards, complete-soak).
+- Paired JMH: pass — run 46544543429 on b890feef (dispatch), 30 configurations, worst slowdown 3.28 %,
+  allocation growth 0.32 %. 5ff5a963 changes only docs and the skill on top of b890feef.
+- `roadmap.py check`: 245 cards, 0 problems. `claims.py check`: the same single inherited problem
+  (`o-e-lytvynskyi-m6-t2-t17.md` on `main`), nothing from M7.
+
+#### The 2026-11-26 items
+
+| # | Verdict | Where |
+|---|---|---|
+| 1 legacy shots | fixed — raw-`Dynamic` 4→5 step, released-shape v3 active-shot fixture through the full chain | `FrozenDamageSources.java:19-80`, `FrozenDamagePersistenceTest.java:144-187` |
+| 2 spread fog | fixed — same `UNKNOWN_TARGET` for hidden/missing, spread set filtered by the issuer's primary vision; allied `Attack` refused too | `AttackSpreadRule.java:50-52,92-98`, `AttackRule.java:72,113-117,144` |
+| 3 stale epochs | fixed — per-connection bucket, overflow through the violation policy, sequence window untouched | `NetGateway.java:426-430`, `C2sHandlers.java:49-56` |
+| 4 ended seats | fixed — ENDED no longer holds start eligibility; a real second lobby admits the old players; FAULTED still blocks, documented | `MatchRegistry.java:757-779` |
+| 5 shutdown | fixed — the save always runs; save failure primary, cleanup suppressed | `StrategosServer.java:455-478` |
+| 6 dependency cache | fixed by removal — no cross-run module archive; same-run fan-out restores through the guarded script; documented in security.md and 02-tooling.md | workflows, `tools/ci_dependency_cache.py` |
+| 7 group restore | disposition accepted — every drop condition coincides with a reset through `joined()` → `renew` → `forget`; no test of the drop-then-reset path | `NetGateway.java:283-299`, `Replication.java:166-168,313-316` |
+| 8 lobby admission | documented as open-to-connected-players for trusted servers — the owner's product decision (D-20) | `docs/testing/m7-multiplayer.md` |
+| minors | addressed or dispositioned in the response; paused queues capped at 4096 and rejected atomically | `MatchRuntime.java`, `NetGateway.java:482-494` |
+
+#### New, minor (may follow after merge)
+
+- `C2sHandlers.java:58`: the common fault wrapper has no test that makes a handler throw.
+- `AttackRule.java:113-117`: in locked teams a forced `Attack` on one's own units is now refused
+  (`alliedFactions(f, f)`); consistent with `DamageOrigins`, but ORD-05 says force attack covers
+  one's own — record the deviation or exempt the same faction.
+- `MatchRuntime.java:279-284`: `damage()`'s `false` (paused queue full, or match over) is ignored by
+  `BodyEvents.java:85` and `Protection.java:139` — log once per runtime.
+- `tools/t7_perf_completion.py` and its test are no longer run by any workflow — delete or add to `verify.yml`.
+- `NetGateway.java:426`: the stale bucket tolerates 40 stale packets a second indefinitely — bounded, worth a line.
+
+#### For the owner (before merge)
+
+1. The M7 assignment is not on `main`, and the owner approvals cited in "Now" are confirmed with the
+   owner directly (the 2026-11-26 records note stands).
+2. `.claude/skills/strategos-dev/SKILL.md` gains cloud-only and read-only-review rules — a change to the
+   shared developer procedure, the owner's to accept.
+3. Lobby admission policy (item 8).
+4. `main`'s records: the M6 delivery status (and STATE since 2026-10-30) is fixed on `main` before or
+   with this merge, so `records` turns green.
