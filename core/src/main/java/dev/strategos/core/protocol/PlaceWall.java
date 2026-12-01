@@ -33,7 +33,7 @@ public record PlaceWall(TemplateId wall, int x1, int z1, int x2, int z2, List<In
                     UnitSet.CODEC.fieldOf("builders").forGetter(PlaceWall::builders))
             .apply(i, PlaceWall::new));
 
-    /** Template, the two ends, the gate indices, the builders; wire id 34. */
+    /** Template, the two ends, the gate indices, the builders; wire id 35. */
     static final WireCodec<PlaceWall> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, PlaceWall value) {

@@ -1,8 +1,8 @@
 # m6-t2-t17 on dev/o-e-lytvynskyi/m6-t2-t17
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m6-t2-t17 · **Work:** M6 · **Base:** dev/dyadik/m6-t2-t17 @ 7f08f40 · **Claimed:** 2026-11-14 · **Status:** ready for review
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m6-t2-t17 · **Work:** M6 · **Base:** dev/dyadik/m6-t2-t17 @ 7f08f40 · **Claimed:** 2026-11-14 · **Status:** merged 2026-11-15
 
-**Note:** taken over on the owner's word, 2026-11-14 («давай перехватим задачу и добьем ее»); dyadik's claim was released by the owner in [PR #54](https://github.com/o-e-lytvynskyi/strategos/pull/54), not handed over by its holder; the work continues from dyadik's head 7f08f40 ([PR #53](https://github.com/o-e-lytvynskyi/strategos/pull/53)), whose commits and branch-file log stay in the history. Widened to the whole of M6 (T1 and T18–T28, unclaimed) on the owner's word, 2026-11-14 («продолжай до того момента как закончишь полностью веху»).
+**Note:** taken over on the owner's word, 2026-11-14 («давай перехватим задачу и добьем ее»); dyadik's claim was released by the owner in [PR #54](https://github.com/o-e-lytvynskyi/strategos/pull/54), not handed over by its holder; the work continues from dyadik's head 7f08f40 ([PR #53](https://github.com/o-e-lytvynskyi/strategos/pull/53)), whose commits and branch-file log stay in the history. Widened to the whole of M6 (T1 and T18–T28, unclaimed) on the owner's word, 2026-11-14 («продолжай до того момента как закончишь полностью веху»). Delivered in [PR #55](https://github.com/o-e-lytvynskyi/strategos/pull/55), merged by the owner on 2026-11-15; the merge records were folded into main on 2026-12-01 by the maintainer.
 
 ## Now
 

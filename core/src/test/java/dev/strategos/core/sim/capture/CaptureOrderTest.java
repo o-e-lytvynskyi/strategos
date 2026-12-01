@@ -108,6 +108,23 @@ class CaptureOrderTest {
         assertThat(s.orders().kind(Handle.index(rams[0]))).isEqualTo(OrderKind.NONE);
     }
 
+    /** MATCH-06's teams: an ally's building is never captured; with the teams apart, the same order is taken. */
+    @Test
+    void anAllysBuildingIsRefusedInARealTeamMatch() {
+        KernelAccess.teams(s, 0, 0);
+        int allied = building(BARRACKS, 1, 80, 80);
+        int[] infantry = units(TemplateSet.INFANTRY, 0, 60, 80, 2);
+        assertThat(send(P0, new Capture(UnitSet.of(infantry), allied)).firstReason())
+                .as("an ally's building")
+                .isEqualTo(RejectReason.INVALID_ARGUMENT);
+        assertThat(s.orders().size(Handle.index(infantry[0]))).isZero();
+
+        KernelAccess.teams(s, 0, 1);
+        assertThat(send(P0, new Capture(UnitSet.of(infantry), allied)).outcome())
+                .isEqualTo(CommandOutcome.ACCEPTED);
+        assertThat(s.orders().kind(Handle.index(infantry[0]))).isEqualTo(OrderKind.CAPTURE);
+    }
+
     @Test
     void twentyInfantryTakeAnUndefendedBarracksAndGoIdle() {
         int barracks = building(BARRACKS, 1, 80, 80);

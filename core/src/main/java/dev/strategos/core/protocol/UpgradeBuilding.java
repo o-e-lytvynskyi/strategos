@@ -14,7 +14,7 @@ public record UpgradeBuilding(int building) implements Command {
             i -> i.group(Codec.INT.fieldOf("building").forGetter(UpgradeBuilding::building))
                     .apply(i, UpgradeBuilding::new));
 
-    /** The building's handle; wire id 33. */
+    /** The building's handle; wire id 34. */
     static final WireCodec<UpgradeBuilding> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, UpgradeBuilding value) {

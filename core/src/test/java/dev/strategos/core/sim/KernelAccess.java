@@ -1,6 +1,8 @@
 package dev.strategos.core.sim;
 
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 
 /** Test-only access to a core's state, for tests in the kernel's subpackages. */
 public final class KernelAccess {
@@ -24,5 +26,14 @@ public final class KernelAccess {
     /** The pending commands' count, for the same. */
     public static int pending(MatchState s) {
         return s.pendingCommands().size();
+    }
+
+    /** Locked teams, one per faction ({@code teams[f]}), set as a restore sets them: MATCH-06's alliances for a test. */
+    public static void teams(MatchState s, int... teams) {
+        DiplomacyState d = DiplomacyState.identity(teams.length);
+        for (int f = 0; f < teams.length; f++) {
+            d = d.withTeam(new FactionSlot(f), teams[f]);
+        }
+        s.restoreDiplomacy(d.lockTeams());
     }
 }

@@ -18,10 +18,12 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -164,8 +166,8 @@ public final class WallTests {
     /**
      * PATH-12.1 on bodies: a wall of faction 0 across the arena with a gate; faction 0's unit west of it, ordered east
      * through the gate, ends on the far side and its fence gates open while it is near; faction 1's unit, ordered the
-     * same, ends its move at the foot of the wall and never passes it. (AFTER-M7: the same with an allied faction, when
-     * teams are in a match; the L1 {@code GateMovementTest} covers allies with a fake {@code Allies}.)
+     * same, ends its move at the foot of the wall and never passes it. An allied faction's unit: {@link
+     * #gate_passes_a_real_ally}.
      */
     @StrategosTest(timeoutTicks = 1_500)
     public static void gate_allies_only(GameTestHelper h) {
@@ -241,6 +243,42 @@ public final class WallTests {
                             h.getLevel().getBlockState(pos).getValue(FenceGateBlock.FACING)
                                     == net.minecraft.core.Direction.EAST,
                             "a gate in a wall along Z does not face east");
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * PATH-12.1 in a real team match (MATCH-06): faction 1 on faction 0's team walks through faction 0's gate to the far
+     * side, its fence gates opening for it, as the gate's owner does.
+     */
+    @StrategosTest(timeoutTicks = 1_500)
+    public static void gate_passes_a_real_ally(GameTestHelper h) {
+        MatchRuntime rt = Units.match(h);
+        rt.initializeDiplomacy(new DiplomacySetup(
+                DiplomacyState.identity(core(rt).queries().config().factions())
+                        .withTeam(F1, 0)
+                        .lockTeams()
+                        .snapshot()));
+        wallAcross(rt);
+        var state = new Object() {
+            int ally = -1;
+            boolean blocksOpened;
+        };
+        h.onEachTick(() -> state.blocksOpened |= state.ally >= 0 && gateBlocksOpen(h, rt));
+        h.startSequence()
+                .thenWaitUntil(() -> check(core(rt).queries().diplomacy().teamsLocked(), "the teams are not set"))
+                .thenWaitUntil(() -> wallStands(rt))
+                .thenExecute(() -> rt.submit(
+                        PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.DEBUG_WALKER, F1, new Vec2d(10.5, 13.5), 1, 0)))
+                .thenWaitUntil(() -> check(handles(rt).length == 1, "not spawned yet"))
+                .thenExecute(() -> {
+                    state.ally = handles(rt)[0];
+                    rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(state.ally), new Vec2d(22.5, 13.5)));
+                })
+                .thenWaitUntil(() -> {
+                    UnitView ally = unit(rt, state.ally);
+                    check(ally.x() == 22.5 && ally.z() == 13.5, "the ally is at " + ally.x() + ", " + ally.z());
+                    check(state.blocksOpened, "its fence gates never opened for the ally");
                 })
                 .thenSucceed();
     }

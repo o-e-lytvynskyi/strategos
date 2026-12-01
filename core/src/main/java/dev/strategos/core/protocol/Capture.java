@@ -16,7 +16,7 @@ public record Capture(UnitSet units, int building) implements Command {
                     Codec.INT.fieldOf("building").forGetter(Capture::building))
             .apply(i, Capture::new));
 
-    /** Units, the building's handle; wire id 32. */
+    /** Units, the building's handle; wire id 33. */
     static final WireCodec<Capture> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, Capture value) {
