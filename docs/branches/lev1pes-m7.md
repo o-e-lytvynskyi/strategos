@@ -50,6 +50,7 @@ and M8 shared vision retain their separate scopes.
 
 ### 2026-12-01 — Correct the independent M7 review
 
+- Checkpoint `0f77900e`: Verify 46541985563 ran 2,832 canonical cases with one architectural failure: FrozenDamageSources used forbidden Map.of(), even for an empty map. Replace it with a deterministic empty TreeMap; keep the B4 collection rule. The new behavioral regressions in that run passed.
 - First integrated checkpoint 1a4a8b99: Verify 46541336523 and full-ci 46541336633 stopped at ErrorProne ReferenceEquality in the shutdown helper, before mod tests. Use exception equality for duplicate suppression; keep -Werror and every gate unchanged. The paired JMH measures the unchanged core/build inputs independently.
 - Test-first checkpoint 1456051e: cloud Verify [46539941863](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941863) failed six core cases, including three missing-presentation migration cases and the hidden/allied attack contracts. The positive spread fixture also exposed a non-attacking test unit; replace it with explicitly verified infantry. Formatting violations were separate and corrected with the pinned standalone formatter.
 - Diagnostic full-ci [46539941589](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941589) was stopped after the baseline Verify established the regressions; its partial jobs are not acceptance evidence. Required corrected-commit gates remain pending.

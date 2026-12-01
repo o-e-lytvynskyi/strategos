@@ -28,7 +28,7 @@ final class FrozenDamageSources implements MigrationStep {
         if (savedRows.isEmpty()) return input;
 
         // Read only schema 4 fields. The current snapshot codec can require fields from later migrations.
-        Map<Integer, Integer> owners = locked ? owners(input) : Map.of();
+        Map<Integer, Integer> owners = locked ? owners(input) : new TreeMap<>();
         return input.set(
                 "play",
                 play.set(
