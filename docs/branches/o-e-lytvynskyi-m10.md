@@ -243,6 +243,7 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Pitfalls
 
+- 2026-12-01 · An appended, read-to-the-end wire tail cannot be embedded in another message: [lobby-readiness.md](../kb/lobby-readiness.md) (T32).
 - `docs/kb/rts-sim-ladder.md` (split out of rts-sim.md in T29): the rule that checks a leg and the rule that steps along it must cross the same columns; how to find a given-up order in a perf run by replaying its journal (T29).
 - `docs/kb/perf-tick-spacing.md`: a perf window shorter than the foreign-load sampler's interval reads invalid by chance (`walk_600`, T29).
 - `docs/kb/rts-sim-perf.md` (split out of rts-sim.md in T25): a for-each over a `List` in a hot path allocates its iterator (T3/T5).
