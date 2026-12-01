@@ -93,15 +93,15 @@ class WireCodecSizeTest {
         }
     }
 
-    /** UNIT-10: the ability command is wire id 35, as small as its target, and its decoder refuses what it cannot read. */
+    /** UNIT-10: the ability command is wire id 36, as small as its target, and its decoder refuses what it cannot read. */
     @Test
-    void useAbilityIsWireId35WithTheSizesOfItsFields() {
+    void useAbilityIsWireId36WithTheSizesOfItsFields() {
         UseAbility none = UseAbility.replace(UnitSet.of(5), new AbilityId("charge"), Target.none());
         UseAbility point =
                 new UseAbility(UnitSet.of(5), new AbilityId("charge"), Target.point(1, 2), QueueMode.PUSH_FRONT);
         UseAbility unit =
                 new UseAbility(UnitSet.of(5), new AbilityId("charge"), Target.unit(0x300007), QueueMode.QUEUE);
-        assertThat(CommandKinds.DEFAULT.of(none).wireId()).isEqualTo(35);
+        assertThat(CommandKinds.DEFAULT.of(none).wireId()).isEqualTo(36);
         assertThat(CommandKinds.DEFAULT.of(none).adminOnly()).isFalse();
         assertThat(size(UseAbility.WIRE, none))
                 .as("count and handle 2, id 7, kind 1, mode 1")
@@ -137,15 +137,15 @@ class WireCodecSizeTest {
                 .hasMessageContaining("target kind");
     }
 
-    /** ORD-06: the formation command is wire id 38 (after 36 Patrol and 37 Guard, before 39 DeleteUnits), as small as its fields, and refuses a bad shape. */
+    /** ORD-06: the formation command is wire id 39 (after 37 Patrol and 38 Guard, before 40 DeleteUnits), as small as its fields, and refuses a bad shape. */
     @Test
-    void formationMoveIsWireId38WithTheSizesOfItsFields() {
+    void formationMoveIsWireId39WithTheSizesOfItsFields() {
         FormationMove box = FormationMove.replace(UnitSet.of(5), new Vec2d(1, 2), FormationShape.BOX);
         FormationMove line =
                 new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.LINE, QueueMode.QUEUE);
-        assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(38);
+        assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(39);
         assertThat(CommandKinds.DEFAULT.of(box).adminOnly()).isFalse();
-        assertThat(CommandKinds.DEFAULT.byWireId(40)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(41)).isNull();
         assertThat(size(FormationMove.WIRE, box))
                 .as("count and handle 2, point 16, shape 1, mode 1")
                 .isEqualTo(20);
@@ -170,14 +170,14 @@ class WireCodecSizeTest {
                 .hasMessageContaining("formation shape");
     }
 
-    /** ORD-07: patrol is wire id 36 and guard 37, each as small as its fields, and a patrol past its points' cap does not decode. */
+    /** ORD-07: patrol is wire id 37 and guard 38, each as small as its fields, and a patrol past its points' cap does not decode. */
     @Test
-    void patrolAndGuardAreWireIds36And37WithTheSizesOfTheirFields() {
+    void patrolAndGuardAreWireIds37And38WithTheSizesOfTheirFields() {
         Patrol one = Patrol.replace(UnitSet.of(5), List.of(new Vec2d(1, 2)));
         Patrol two = new Patrol(UnitSet.of(5, 6), List.of(new Vec2d(1, 2), new Vec2d(-3.5, 9)), QueueMode.QUEUE);
         Guard guard = Guard.replace(UnitSet.of(5), 0x80007);
-        assertThat(CommandKinds.DEFAULT.of(one).wireId()).isEqualTo(36);
-        assertThat(CommandKinds.DEFAULT.of(guard).wireId()).isEqualTo(37);
+        assertThat(CommandKinds.DEFAULT.of(one).wireId()).isEqualTo(37);
+        assertThat(CommandKinds.DEFAULT.of(guard).wireId()).isEqualTo(38);
         assertThat(CommandKinds.DEFAULT.of(one).adminOnly()).isFalse();
         assertThat(CommandKinds.DEFAULT.of(guard).adminOnly()).isFalse();
         assertThat(size(Patrol.WIRE, one))
@@ -211,14 +211,14 @@ class WireCodecSizeTest {
         assertThatThrownBy(() -> WireCodec.decode(COMMANDS, tooMany)).isInstanceOf(WireException.class);
     }
 
-    /** UI-17: delete is wire id 39, as small as its unit set, and never admin only. */
+    /** UI-17: delete is wire id 40, as small as its unit set, and never admin only. */
     @Test
-    void deleteUnitsIsWireId39WithTheSizeOfItsUnitSet() {
+    void deleteUnitsIsWireId40WithTheSizeOfItsUnitSet() {
         DeleteUnits one = new DeleteUnits(UnitSet.of(5));
         DeleteUnits two = new DeleteUnits(UnitSet.of(5, 6));
-        assertThat(CommandKinds.DEFAULT.of(one).wireId()).isEqualTo(39);
+        assertThat(CommandKinds.DEFAULT.of(one).wireId()).isEqualTo(40);
         assertThat(CommandKinds.DEFAULT.of(one).adminOnly()).isFalse();
-        assertThat(CommandKinds.DEFAULT.byWireId(39)).isSameAs(CommandKinds.DELETE_UNITS);
+        assertThat(CommandKinds.DEFAULT.byWireId(40)).isSameAs(CommandKinds.DELETE_UNITS);
         assertThat(size(DeleteUnits.WIRE, one)).as("count and handle, 2 bytes").isEqualTo(2);
         assertThat(size(DeleteUnits.WIRE, two)).as("one more handle, 1 byte").isEqualTo(3);
         for (DeleteUnits delete : List.of(one, two)) {
@@ -315,8 +315,22 @@ class WireCodecSizeTest {
                 "{}",
                 List.of("t:lean", "strategos:default"));
         assertThat(size(MatchJoin.WIRE, withCivs))
-                .as("the base, the count, a length and the bytes of each id")
-                .isEqualTo(1 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 1 + 3 + 1 + (1 + 6) + (1 + 17));
+                .as("the base, M7's authority, the count, a length and the bytes of each id")
+                .isEqualTo(1
+                        + 2
+                        + 1
+                        + 2
+                        + 1
+                        + 1
+                        + 1
+                        + 2
+                        + 1
+                        + 1
+                        + 3
+                        + size(PlayerAuthority.WIRE, withCivs.authority())
+                        + 1
+                        + (1 + 6)
+                        + (1 + 17));
         assertThat(roundTrip(MatchJoin.WIRE, withCivs)).isEqualTo(withCivs);
         MatchJoin plain = new MatchJoin(1, 100, -60, -200, 48, 48, -64, 319, 2, new PlayerSlot(1), "{}");
         assertThat(plain.civs()).isEmpty();

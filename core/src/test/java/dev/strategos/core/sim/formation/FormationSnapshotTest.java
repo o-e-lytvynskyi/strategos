@@ -53,7 +53,7 @@ class FormationSnapshotTest {
         FormationFixtures f = marching();
         JsonObject json = encode(f.h.core().snapshot());
         assertThat(json.getAsJsonObject("play").getAsJsonArray("formations")).hasSize(1);
-        assertThat(SchemaVersion.CURRENT).isEqualTo(3);
+        assertThat(SchemaVersion.CURRENT).isEqualTo(8); // M7's; M10's sections need none
         json.getAsJsonObject("play").remove("formations");
         assertThat(decode(json).play().formations()).isEqualTo(MatchSnapshot.Play.EMPTY.formations());
     }
