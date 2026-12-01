@@ -3,9 +3,9 @@ package dev.strategos.core.testkit;
 import dev.strategos.core.sim.Allies;
 
 /**
- * Alliances for tests until MATCH-06 (M9 spec §2.1): teams given as a faction → team array; factions of one team are
- * allied, Gaia (index {@code teams.length} and beyond) with nobody. AFTER-M7: the allied GameTests run with M7's real
- * teams too.
+ * Alliances for L1 tests of the pure kernels (M9 spec §2.1): teams given as a faction → team array; factions of one
+ * team are allied, Gaia (index {@code teams.length} and beyond) with nobody. A match takes its teams from MATCH-06's
+ * diplomacy ({@code KernelAccess.teams}).
  */
 public record FakeAllies(int[] teams) implements Allies {
     public FakeAllies {

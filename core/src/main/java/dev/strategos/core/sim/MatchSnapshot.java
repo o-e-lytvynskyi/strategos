@@ -1,10 +1,12 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.ShotStore;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.formation.FormationStore;
@@ -13,10 +15,12 @@ import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A match at a completed tick: everything a restore needs, its terrain pages as references to the slices they were
- * built from, path requests in flight with their results computed, and stable template bindings (schema 3).
+ * built from, path requests in flight with their results computed, stable template bindings (schema 3),
+ * and immutable diplomacy authority (schema 4).
  * The schema version is not a field: the snapshot codec writes and migrates {@code "v"} (M0 spec 5.8).
  */
 @CoreApi
@@ -58,12 +62,14 @@ public record MatchSnapshot(
             List<Long> capture,
             List<Long> gates,
             List<Long> breaches,
-            Depth depth) {
+            Depth depth,
+            @Nullable DiplomacyState diplomacy,
+            @Nullable FactionPresentation presentation) {
         /**
          * What M10 adds to a play, each part saved only when non-empty (M10 spec §0.3): the abilities' cooldowns and
          * timed modifiers (UNIT-10), the experience and ranks (CMB-11) and the formations (ORD-06). The parts share one
-         * record because {@link Play} is at the sixteen components a record codec takes; the codec writes them as
-         * fields of the play all the same.
+         * record so the play's codec stays within the sixteen fields a record codec builder takes; the codec writes
+         * them as fields of the play all the same.
          */
         @CoreApi
         public record Depth(
@@ -99,6 +105,43 @@ public record MatchSnapshot(
 
         public FormationStore.Saved formations() {
             return depth.formations();
+        }
+
+        /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches,
+                Depth depth) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
+                    null,
+                    null);
         }
 
         /** A play without formations, as before ORD-06 saved them (M10 spec §0.3). */
@@ -204,7 +247,99 @@ public record MatchSnapshot(
                     capture,
                     gates,
                     breaches,
-                    AbilityStore.Saved.EMPTY);
+                    Depth.EMPTY);
+        }
+
+        /** A play without the M9 and M10 state, with diplomacy and presentation. */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                @Nullable DiplomacyState diplomacy,
+                @Nullable FactionPresentation presentation) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    Depth.EMPTY,
+                    diplomacy,
+                    presentation);
+        }
+
+        /** Compatibility construction through schema 6; the enclosing snapshot supplies legacy presentation. */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                @Nullable DiplomacyState diplomacy) {
+            this(outcome, ai, aiWake, alerts, progress, matchStats, vision, shots, stances, garrisons, diplomacy, null);
+        }
+
+        public Play withPresentation(FactionPresentation saved) {
+            return new Play(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
+                    diplomacy,
+                    saved);
+        }
+
+        public Play withDiplomacy(DiplomacyState saved) {
+            return new Play(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
+                    saved,
+                    presentation);
         }
 
         /** A play without breaches, as before the M9 soak's fix saved them (BLD-13). */
@@ -309,19 +444,19 @@ public record MatchSnapshot(
                 ShotStore.Snapshot shots,
                 List<StanceStore.Saved> stances,
                 List<GarrisonStore.Saved> garrisons) {
-            this(
-                    outcome,
-                    ai,
-                    aiWake,
-                    alerts,
-                    progress,
-                    matchStats,
-                    vision,
-                    shots,
-                    stances,
-                    garrisons,
-                    List.of(),
-                    List.of());
+            this(outcome, ai, aiWake, alerts, progress, matchStats, vision, shots, stances, garrisons, List.of());
+        }
+
+        /** A play before M6 introduced research, statistics and vision state. */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons) {
+            this(outcome, ai, aiWake, alerts, List.of(), List.of(), List.of(), shots, stances, garrisons, List.of());
         }
 
         /** A play without garrisons, as before BLD-16 saved them. */
@@ -466,7 +601,32 @@ public record MatchSnapshot(
     @CoreApi
     public record TemplateBinding(int index, TemplateId id) {}
 
+    /** Authority is non-null on every enclosing snapshot, including compatibility constructors. */
+    public DiplomacyState diplomacy() {
+        return java.util.Objects.requireNonNull(play.diplomacy());
+    }
+
+    public FactionPresentation presentation() {
+        return java.util.Objects.requireNonNull(play.presentation());
+    }
+
     public MatchSnapshot {
+        var savedDiplomacy = play.diplomacy();
+        if (savedDiplomacy == null) {
+            savedDiplomacy = DiplomacyState.identity(config.factions());
+            play = play.withDiplomacy(savedDiplomacy);
+        }
+        if (savedDiplomacy.factions() != config.factions()) {
+            throw new IllegalArgumentException("saved diplomacy faction count differs from match config");
+        }
+        var savedPresentation = play.presentation();
+        if (savedPresentation == null) {
+            savedPresentation = FactionPresentation.legacy(config.factions());
+            play = play.withPresentation(savedPresentation);
+        }
+        if (savedPresentation.styles().size() != config.factions()) {
+            throw new IllegalArgumentException("saved presentation faction count differs from match config");
+        }
         templateBindings = List.copyOf(templateBindings);
         buildings = List.copyOf(buildings);
         ledger = List.copyOf(ledger);

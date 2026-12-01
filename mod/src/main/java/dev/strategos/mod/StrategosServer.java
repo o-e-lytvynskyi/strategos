@@ -11,6 +11,7 @@ import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.mod.registry.ModDataMaps;
 import dev.strategos.mod.server.body.SpawnBudget;
+import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.commander.CommanderService;
 import dev.strategos.mod.server.content.ResourceFiles;
 import dev.strategos.mod.server.content.ServerTemplates;
@@ -24,6 +25,8 @@ import dev.strategos.mod.server.fog.TrackerRefresher;
 import dev.strategos.mod.server.jobs.PathThreads;
 import dev.strategos.mod.server.match.MapImports;
 import dev.strategos.mod.server.match.MatchRegistry;
+import dev.strategos.mod.server.match.ReconnectService;
+import dev.strategos.mod.server.match.ServerLobby;
 import dev.strategos.mod.server.match.Skirmishes;
 import dev.strategos.mod.server.net.NetGateway;
 import dev.strategos.mod.server.net.Replication;
@@ -81,7 +84,9 @@ public final class StrategosServer {
     private final CommanderService commanders = new CommanderService();
     private final Skirmishes skirmishes = new Skirmishes();
     private final MatchSky sky = new MatchSky();
+    private final ServerLobby lobby;
     private final NetGateway net;
+    private final ReconnectService reconnects;
     private final InterestSets interest = new InterestSets();
     private final DebugFeed debug;
     private final Replication replication;
@@ -116,6 +121,8 @@ public final class StrategosServer {
             }
         });
         this.net = new NetGateway(server, () -> this.matches, faults);
+        this.reconnects = new ReconnectService(server, matches, commanders, net);
+        this.lobby = new ServerLobby(this);
         this.debug =
                 new DebugFeed(server, () -> this.matches, net, StrategosConfig.INSTANCE.debugPermission.getAsInt());
         this.perf = new PerfDump(server, () -> this.matches);
@@ -169,6 +176,11 @@ public final class StrategosServer {
     /** The levels whose time a match with day and night drives (MATCH-16). */
     public MatchSky sky() {
         return sky;
+    }
+
+    /** The server-owned authenticated multiplayer lobby and transient launch transaction. */
+    public ServerLobby lobby() {
+        return lobby;
     }
 
     /** The skirmishes waiting for their import to be set up (QA-11.5). */
@@ -403,6 +415,7 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null) {
             long start = System.nanoTime();
+            CommanderGuard.tick(s); // also covers spectators whose Player.tick/Post was skipped
             s.protection.restoreAll(s); // the backstop: protected blocks changed behind the writer (BLD-07)
             s.perf.tick();
             s.debug.tick();
@@ -425,13 +438,7 @@ public final class StrategosServer {
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         StrategosServer s = current;
         if (s != null && event.getEntity() instanceof ServerPlayer player) {
-            MatchRegistry.Seat seat = s.matches.seatOf(player.getUUID());
-            if (seat != null) {
-                s.commanders.enter(player, seat.match());
-                s.net.joined(seat.match(), player, seat.slot());
-            } else {
-                s.commanders.leave(s.server, player); // its match ended while it was away
-            }
+            s.reconnects.loggedIn(player);
         }
     }
 
@@ -439,6 +446,8 @@ public final class StrategosServer {
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         StrategosServer s = current;
         if (s != null && event.getEntity() instanceof ServerPlayer player) {
+            if (!s.net.acceptsLogout(player)) return;
+            s.matches.connection(player.getUUID(), false);
             s.net.forget(player);
             s.commanders.forget(player);
             s.templateSync.forget(player);
@@ -466,7 +475,25 @@ public final class StrategosServer {
     public static void onStopping(ServerStoppingEvent event) {
         StrategosServer s = current;
         if (s != null) {
-            s.matches.prepareSave();
+            prepareStop(s.lobby::shutdown, s.matches::prepareSave);
+        }
+    }
+
+    static void prepareStop(Runnable closeLobby, Runnable saveMatches) {
+        Throwable cleanupFailure = null;
+        try {
+            closeLobby.run();
+        } catch (RuntimeException | Error failure) {
+            cleanupFailure = failure;
+            LOG.error("Lobby cleanup failed during server shutdown", failure);
+        }
+        try {
+            saveMatches.run();
+        } catch (RuntimeException | Error saveFailure) {
+            if (cleanupFailure != null && !cleanupFailure.equals(saveFailure)) {
+                saveFailure.addSuppressed(cleanupFailure);
+            }
+            throw saveFailure;
         }
     }
 

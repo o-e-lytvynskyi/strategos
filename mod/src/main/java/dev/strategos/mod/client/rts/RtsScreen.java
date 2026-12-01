@@ -103,6 +103,7 @@ public final class RtsScreen extends Screen {
             }
             case PAUSE -> {
                 if (!mode.standing().cancel()) { // Escape drops a patrol or guard being targeted first
+                    mc.setScreen(null);
                     mc.pauseGame(false);
                 }
             }

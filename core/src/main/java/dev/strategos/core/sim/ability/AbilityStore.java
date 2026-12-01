@@ -5,6 +5,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.EntityStore;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.spatial.UnitFilter;
@@ -137,14 +138,14 @@ public final class AbilityStore {
         return made;
     }
 
-    /** The filter of the units hostile to {@code faction} in a match of {@code players}, made once. */
-    UnitFilter enemiesOf(int faction, int players) {
+    /** The filter of the units hostile to {@code faction} under {@code diplomacy} (MATCH-06), made once per teams. */
+    UnitFilter enemiesOf(int faction, DiplomacyState diplomacy) {
         if (faction >= enemies.length) {
             enemies = Arrays.copyOf(enemies, faction + 1);
         }
         UnitFilter filter = enemies[faction];
-        if (filter == null) {
-            filter = UnitFilter.enemiesOf(faction, players);
+        if (filter == null || filter.factions() != diplomacy.enemyMask(faction)) { // teams set or restored
+            filter = UnitFilter.enemiesOf(faction, diplomacy);
             enemies[faction] = filter;
         }
         return filter;

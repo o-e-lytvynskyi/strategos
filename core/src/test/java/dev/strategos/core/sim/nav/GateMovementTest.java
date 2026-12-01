@@ -27,7 +27,6 @@ import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
-import dev.strategos.core.testkit.FakeAllies;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
@@ -52,7 +51,7 @@ class GateMovementTest {
         h.publishAll(world);
         h.step();
         s = KernelAccess.state(h.core());
-        s.setAllies(FakeAllies.twoAgainstRest(3)); // 0 and 1 allied, 2 against them
+        KernelAccess.teams(s, 0, 0, 1); // 0 and 1 allied, 2 against them
         for (int z = 0;
                 z < SIZE;
                 z += 4) { // a wall at x 40 across the whole map, a gate over z 48..51 (columns 49, 50)

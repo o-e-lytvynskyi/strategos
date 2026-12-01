@@ -4,8 +4,9 @@ import dev.strategos.core.shared.FactionSlot;
 
 /**
  * The first victory rule (MATCH-01, M3 spec §1.6 row 18), each FINAL under {@link PlayRules.Victory#CIVIC_CENTRE}: a
- * faction that holds a finished civic centre (its civilisation's {@code DefeatRule}) is in play; one in play that holds none any more is defeated, as one that
- * resigned is; once someone was defeated and at most one in play stands, the match ends, that one the winner. A centre
+ * faction that holds a finished civic centre (its civilisation's {@code DefeatRule}) is in play; one in play that holds
+ * none any more is defeated, as one that resigned is; once someone was defeated, the last faction or locked allied
+ * coalition wins; no survivors is a draw. A centre
  * still a foundation or a site counts as none. The same tick its last centre falls, so well within 20 ticks.
  */
 final class VictoryCheck {
@@ -19,7 +20,6 @@ final class VictoryCheck {
         int factions = s.config().factions();
         boolean anyDefeated = false;
         int standing = 0;
-        int last = Outcome.NONE;
         for (int f = 0; f < factions; f++) {
             boolean holds = s.civs().rules(f).defeat().holds(s, f);
             if (holds) {
@@ -31,14 +31,9 @@ final class VictoryCheck {
             }
             anyDefeated |= o.defeated(f);
             if (o.held(f) && !o.defeated(f)) {
-                standing++;
-                last = f;
+                standing |= 1 << f;
             }
         }
-        if (anyDefeated && standing <= 1) {
-            int winner = standing == 1 ? last : Outcome.NONE;
-            o.end(winner, s.tick());
-            s.outputs().add(new MatchEnded(winner, s.tick()));
-        }
+        VictoryResolution.finish(s, anyDefeated, standing);
     }
 }

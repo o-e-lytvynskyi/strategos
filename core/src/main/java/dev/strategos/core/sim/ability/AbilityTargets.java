@@ -49,7 +49,7 @@ public final class AbilityTargets {
                         s.motion().x(i),
                         s.motion().z(i),
                         look,
-                        s.play().abilities().enemiesOf(faction, s.config().factions()));
+                        s.play().abilities().enemiesOf(faction, s.diplomacy()));
         if (j < 0
                 || !s.entities().aliveAt(j)
                 || s.garrisoned(j)

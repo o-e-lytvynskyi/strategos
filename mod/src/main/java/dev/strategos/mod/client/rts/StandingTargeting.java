@@ -138,17 +138,17 @@ public final class StandingTargeting {
         }
     }
 
-    /** The handle of the own unit or building at {@code pick}, 0 for anything else. */
+    /** The handle of the own or an ally's unit or building at {@code pick} (ORD-07's guard, MATCH-06), 0 otherwise. */
     private int chargeAt(Pick pick, Minecraft mc, MatchJoin join) {
         if (pick.entityId() >= 0
                 && mc.level != null
                 && mc.level.getEntity(pick.entityId()) instanceof UnitEntity body
                 && body.spawnData() != null
                 && body.spawnData().matchId() == join.matchId()
-                && body.spawnData().faction() == join.slot().value()) {
+                && join.alliedFaction(body.spawnData().faction())) {
             return body.spawnData().handle();
         }
         BuildingState.Entry struck = mode.buildingAt(pick);
-        return struck != null && struck.faction() == join.slot().value() ? struck.handle() : 0;
+        return struck != null && join.alliedFaction(struck.faction()) ? struck.handle() : 0;
     }
 }

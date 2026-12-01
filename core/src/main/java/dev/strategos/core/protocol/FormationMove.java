@@ -18,7 +18,7 @@ public record FormationMove(UnitSet units, Vec2d target, FormationShape shape, Q
                     QueueMode.CODEC.fieldOf("mode").forGetter(FormationMove::mode))
             .apply(i, FormationMove::new));
 
-    /** Units, target, shape, queue mode; wire id 38. */
+    /** Units, target, shape, queue mode; wire id 39. */
     static final WireCodec<FormationMove> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, FormationMove value) {

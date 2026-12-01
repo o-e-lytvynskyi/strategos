@@ -27,7 +27,6 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
-import dev.strategos.core.testkit.FakeAllies;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.ArrayList;
@@ -144,8 +143,7 @@ class GarrisonTest {
 
     @Test
     void anAlliesUnitMayGarrisonAndAnEnemysMayNot() {
-        // AFTER-M7: MATCH-06's teams replace FakeAllies in the allied GameTest.
-        s.setAllies(FakeAllies.twoAgainstRest(3));
+        KernelAccess.teams(s, 0, 0, 1);
         int centre = building(0, 40, 30);
         int[] ally = units(TemplateSet.WORKER, 1, 40.5, 40.5, 1);
         int[] enemy = units(TemplateSet.WORKER, 2, 44.5, 40.5, 1);

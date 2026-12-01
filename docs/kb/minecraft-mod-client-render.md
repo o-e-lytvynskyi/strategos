@@ -141,3 +141,14 @@ gaps in the Sodium goldens, stable across frames, that `levelRenderer.allChanged
 vanilla drew them whole. Dirtying the same sections once more 10 client ticks later (after the
 builds in flight are done) fixed it at the cost of one extra re-mesh per change. Check such
 geometry under `-Pcompat` with a shot taken after the data settles, not only in vanilla.
+
+## Screen background dispatch can blur custom labels twice
+
+In pinned Minecraft 1.21.1 sources, `Screen.render` calls the virtual
+`renderBackground` before rendering widgets. A screen that explicitly calls
+`super.renderBackground`, paints its labels, then calls `super.render` therefore
+blurs those labels in the second background pass while buttons remain sharp.
+For that ordering, override the virtual background pass as empty and draw the
+superclass background once before custom content. Inspect the actual PNG rather
+than accepting a reference that normalizes the blur. M7's control-sharing panel
+exposed this; the corrected raw and normalized cloud captures were inspected.

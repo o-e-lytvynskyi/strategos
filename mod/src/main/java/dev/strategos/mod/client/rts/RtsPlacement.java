@@ -58,13 +58,10 @@ final class RtsPlacement {
     private static final int OK = 0x6040E040;
     private static final int REFUSED = 0x60E04040;
     private static final float INSET = 0.04F;
-    /** Client sequence numbers of placements, apart from the orders' own. */
-    private static final int SEQ_BASE = 1 << 30;
 
     private final RtsMode mode;
     private int armed = -1;
     private int rotation;
-    private int seq = SEQ_BASE;
     private @Nullable Ghost ghost;
     private long checkedAt;
     private boolean gateMiddle;
@@ -135,7 +132,7 @@ final class RtsPlacement {
     void tick(Minecraft mc, long ticks) {
         MatchJoin join = StrategosClient.match();
         ClientLevel level = mc.level;
-        if (!armed() || join == null || level == null) {
+        if (!armed() || join == null || level == null || !join.controlsFaction(join.primaryFaction())) {
             ghost = null;
             return;
         }
@@ -172,14 +169,9 @@ final class RtsPlacement {
                 armed,
                 StrategosClient.resources(),
                 faction == null ? null : faction.stock(),
-                StrategosClient.centreClass(join.slot().value()));
+                StrategosClient.centreClass(join.primaryFaction()));
         PlacementRules.Verdict verdict = PlacementRules.check(
-                StrategosClient.viewerRules().placement(),
-                world,
-                b,
-                at,
-                join.slot().value(),
-                params);
+                StrategosClient.viewerRules().placement(), world, b, at, join.primaryFaction(), params);
         double stand = Double.NEGATIVE_INFINITY;
         for (int cell : verdict.cells()) {
             double f = world.floor(cell >>> 16, cell & 0xFFFF);
@@ -254,10 +246,10 @@ final class RtsPlacement {
                 z2,
                 gates(x1, z1, x2, z2, length),
                 world,
-                join.slot().value(),
+                join.primaryFaction(),
                 StrategosClient.resources(),
                 faction == null ? null : faction.stock(),
-                StrategosClient.centreClass(join.slot().value()));
+                StrategosClient.centreClass(join.primaryFaction()));
     }
 
     /** The gate indices of the line: its middle segment while the gate key is on and the wall has a gate template. */
@@ -308,7 +300,8 @@ final class RtsPlacement {
                 UnitSet.of(mode.selection().handles().stream()
                         .mapToInt(Integer::intValue)
                         .toArray()));
-        ClientPayloads.toServer(new CommandsPayload(new CommandBatch(seq++, List.of(command)), ""));
+        ClientPayloads.toServer(
+                new CommandsPayload(new CommandBatch(mode.nextCommandSequence(), List.of(command)), ""));
         if (!shift) {
             cancel();
         }
@@ -339,7 +332,8 @@ final class RtsPlacement {
                         .mapToInt(Integer::intValue)
                         .toArray()),
                 shift ? QueueMode.QUEUE : QueueMode.REPLACE);
-        ClientPayloads.toServer(new CommandsPayload(new CommandBatch(seq++, List.of(command)), ""));
+        ClientPayloads.toServer(
+                new CommandsPayload(new CommandBatch(mode.nextCommandSequence(), List.of(command)), ""));
         if (!shift) {
             cancel();
         }

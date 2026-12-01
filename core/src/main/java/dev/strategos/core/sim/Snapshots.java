@@ -102,7 +102,9 @@ final class Snapshots {
                         new MatchSnapshot.Play.Depth(
                                 s.play().abilities().save(s),
                                 ranked,
-                                s.play().formations().save())),
+                                s.play().formations().save()),
+                        s.diplomacy(),
+                        s.presentation()),
                 s.buildings().empty()
                         ? List.of()
                         : s.templates().all().stream()
@@ -172,6 +174,8 @@ final class Snapshots {
         EntityStore entities = EntityStore.restore(snapshot.slots(), alive);
         MatchState state = new MatchState(snapshot.config(), templates, catalogue, entities, log);
         state.setTick(snapshot.tick());
+        state.restoreDiplomacy(snapshot.diplomacy());
+        state.restorePresentation(snapshot.presentation());
         state.setNextGroup(snapshot.nextGroup());
         state.progress().restore(snapshot.play().progress());
         state.matchStats().restore(snapshot.play().matchStats());
@@ -269,6 +273,11 @@ final class Snapshots {
         int missing = 0;
         List<TerrainPage> pages = new ArrayList<>();
         for (PageRef ref : snapshot.pages()) {
+            if (ref.pending()) {
+                state.expect(ref);
+                missing++;
+                continue;
+            }
             byte[] slice = slices.slice(ref.slice());
             if (slice == null) {
                 state.expect(ref);

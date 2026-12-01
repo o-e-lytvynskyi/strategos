@@ -57,6 +57,9 @@ final class HudCardPresentation {
                 Component.translatable("strategos.card.formation."
                                 + FormationShape.ofCode(b.template()).id())
                         .getString();
+            case CANCEL_NEXT -> "Cancel next production item";
+            case AUTO_RESEED_ENABLE -> "Enable auto-reseed";
+            case AUTO_RESEED_DISABLE -> "Disable auto-reseed";
         };
         List<String> resources = StrategosClient.resources();
         StringBuilder text = new StringBuilder(what);

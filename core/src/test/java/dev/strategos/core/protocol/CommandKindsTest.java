@@ -48,6 +48,7 @@ class CommandKindsTest {
                         "strategos:all_clear",
                         "strategos:attack_spread",
                         "strategos:research",
+                        "strategos:set_control",
                         "strategos:capture",
                         "strategos:upgrade_building",
                         "strategos:place_wall",

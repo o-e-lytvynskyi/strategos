@@ -57,7 +57,7 @@ final class RtsHotkeys {
         }
         IdleWorkers key = role == UnitRole.WORKER ? idleWorkers : idleSoldiers;
         UnitSummary.Entry e =
-                key.next(StrategosClient.model().units(), join.slot().value(), StrategosClient.templates());
+                key.next(StrategosClient.model().units(), join.primaryFaction(), StrategosClient.templates());
         if (e == null) {
             return;
         }
@@ -92,7 +92,7 @@ final class RtsHotkeys {
         if (join == null) {
             return;
         }
-        List<Integer> all = role.select(mode.seen(), join.slot().value(), StrategosClient.templates());
+        List<Integer> all = role.select(mode.seen(), join.primaryFaction(), StrategosClient.templates());
         if (!all.isEmpty()) {
             mode.selection().set(all);
         }
@@ -111,6 +111,12 @@ final class RtsHotkeys {
         if (place != null) {
             mode.centreOn(place[0], place[1]);
         }
+    }
+
+    /** Forgets a pending idle selection: the view was reset (M7's leave or rejoin). */
+    void clearPendingIdle() {
+        pendingIdle = -1;
+        pendingIdleTicks = 0;
     }
 
     /** Forgets the bookmarks: a new match starts with none. */

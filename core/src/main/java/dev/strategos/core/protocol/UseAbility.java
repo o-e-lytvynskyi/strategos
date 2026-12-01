@@ -18,7 +18,7 @@ public record UseAbility(UnitSet units, AbilityId ability, Target target, QueueM
                     QueueMode.CODEC.fieldOf("mode").forGetter(UseAbility::mode))
             .apply(i, UseAbility::new));
 
-    /** Units, the ability's id, the target, the queue mode; wire id 35. */
+    /** Units, the ability's id, the target, the queue mode; wire id 36. */
     static final WireCodec<UseAbility> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, UseAbility value) {

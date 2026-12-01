@@ -26,6 +26,7 @@ public record SkirmishSetup(
         List<CivId> civs,
         boolean dayNight) {
     public static final String FIRST_SKIRMISH = "strategos:first_skirmish";
+    public static final String TEAM_SKIRMISH = "strategos:team_skirmish";
     public static final int MIN_POPULATION = 50;
     public static final int MAX_POPULATION = 200;
     public static final int DEFAULT_POPULATION = 150;

@@ -28,7 +28,7 @@ public record Patrol(UnitSet units, List<Vec2d> points, QueueMode mode) implemen
                     QueueMode.CODEC.fieldOf("mode").forGetter(Patrol::mode))
             .apply(i, Patrol::new));
 
-    /** Units, a count and the points, queue mode; wire id 36. */
+    /** Units, a count and the points, queue mode; wire id 37. */
     static final WireCodec<Patrol> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, Patrol value) {

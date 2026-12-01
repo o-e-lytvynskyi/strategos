@@ -34,7 +34,7 @@ M6 §0.3 holds. Additions:
 | Topic | Rule |
 |---|---|
 | Snapshot | `MatchSnapshot.Play` gains `territory` (the source set's version and the delivered grid's hash; the grid is re-derived at restore, never saved) and `capture` (per building, its points per faction), each optional and saved only when non-empty, with the back-compat constructors of the M6 pattern; `SchemaVersion` stays 3 |
-| Commands | The next free wire id is 32: `Capture` 32, `UpgradeBuilding` 33, `PlaceWall` 34 |
+| Commands | The next free wire id is 33 (M7's `SetControl` took 32): `Capture` 33, `UpgradeBuilding` 34, `PlaceWall` 35 |
 | Randomness | None: territory, capture and gates are deterministic without a stream |
 | AI memory | `AiMemory.SIZE` 31 → 34: `CAPTURE` 31 (the target being captured), `CAPTURE_SINCE` 32, `GARRISONED` 33 (the tick of the last defensive garrison) |
 | Payloads | New S2C `strategos:territory` (§2.4); `BuildingState.Entry` gains the capture fraction per faction (a byte per faction present, at most 8) and the upgrade's progress; every cap pinned in `WireCodecSizeTest` and `PayloadRoundTripTest` |
@@ -99,10 +99,11 @@ The demo chapters (`-Pdemo=m9`): `territory`, `capture`, `garrison_heal`, `tower
 
 ### 1.5 Moved out of M9, with the reason
 
-- **Allied capture, allied gates and allied garrisons in a real team match** — AFTER-M7: MATCH-06's teams. M9's
-  tests cover them with a fake `Allies` (§2.1); the GameTests with two allied players run when M7 lands.
-- **PERF-16's multiplayer pass** (four clients) — AFTER-M7: PERF-10's batch. M9's gate runs the same budgets on one
-  server with four AI factions.
+- **Allied capture, allied gates and allied garrisons in a real team match** — were AFTER-M7; done in T21 after M7
+  merged (`MatchState.allies()` reads MATCH-06's teams).
+- **PERF-16's multiplayer pass** (four clients) — was AFTER-M7; T21: PERF-10's batch (`perf_m7_multiplayer`) runs
+  M9's systems in every match since the merge, so it is that batch on the merged code. M9's gate runs the same
+  budgets on one server with four AI factions.
 - **Territory decay** — TERR-04, as the cards say.
 
 ### 1.6 Differences resolved
@@ -124,6 +125,8 @@ The demo chapters (`-Pdemo=m9`): `territory`, `capture`, `garrison_heal`, `tower
 | 25 | Borders under Sodium, T19 | §2.11 dirties the touched sections once per territory version | Twice: once at once, once 10 client ticks later. Under Sodium some first marks were lost to builds already in flight, and the goldens showed gaps a full re-mesh closed |
 | 26 | The AI soak, T18 | The path store's "asks for a path in this tick's request pass" flag is per-tick and transient | It outlives its tick: MOVEMENT and the combat phases set it after the tick's request pass, for the next tick's. Saved with the unit's path (`UnitPath.wanted`) and hashed when set; the AI soak's seed 15 diverged on the first tick after its mid-match journal start, the restored archer giving its attack up as settled. Older saves read it false |
 | 27 | The cumulative perf batch, T20 | The earlier milestones' soaks keep their tick tail under budget A's 10 ms | `perftests.territory_soak` and `perftests.mvp_soak` broke budget A's p99 by about 2 %: 10.19 and 10.22 ms, foreign load 2 % (the batch before, on the same code, held both: the tail sits at the limit). The slowest ticks are the terrain rebuild every 20 ticks; a core-only tail diagnostic (hard against hard on MAP-02, per-system times of the slowest 1 % of ticks) put it at 1.85 ms of their mean, the same on `main` (p99 2.43 ms there, 2.48 here): no M9 growth. Each rebuilt page decoded its slice and edited it, and both copies hashed every voxel in the constructor, a hash a rebuild never reads; `VoxelSlice` now hashes on first use. The diagnostic's p99 1.90 ms, the terrain system's share of the slow ticks 0.69 ms |
+| 28 | Wire ids after M7 (T21) | M7 merged first and took wire id 32 (`SetControl`) | M9's commands move up by one: `Capture` 33, `UpgradeBuilding` 34, `PlaceWall` 35 (network only: journals and saves name commands by id string) |
+| 29 | Authority after M7 (T21) | M7 replaced "a player slot is its faction" with `DiplomacyView`: primary faction, control grants, an observer with none | M9's rules ask the diplomacy: `PlaceWall` places for the issuer's primary faction (as `PlaceBuilding`), a garrison into an ally's building needs control of an allied faction (`controlsFaction`), `UpgradeBuilding` hides exact shortfalls from a granted ally (`Tally.unaffordable`); the client's capture cursor, wall preview and border colours read the join's primary faction and allied mask |
 | 21 | Walls in the game (T14) | Units stopped at an allied gate because `Construction.evictBlocked` put them out of its columns every tick; group paths ignored gates; the spec named spruce fences, which `TemplateLint` refuses (they burn) | Allied gate columns are exempt from eviction and walkable in `LineOfWalk`, `PathRoutes`, `MotionMoves` and group jobs; crimson stems and fences; an attack-move that ends short attacks the nearest enemy wall within 6 blocks; doors set `FenceGateBlock.OPEN` every 4 ticks on change |
 | 20 | Walls in the core (T13) | A per-segment list does not fit the command result; a diagonal line; the gate's 3-high blueprint fails the style guide's rise rate | `PlaceWall` reports counts (laid, refused) and the first reason, PARTIAL on a mix, at most 64 segments; a diagonal snaps to its dominant axis; the gate is 4×4×1; walls are `Wall Decoration` (no conquest, skipped by the AI's mop-up) and not `Village` |
 | 19 | The AI's view (T15) | The AI could not read `Limit/count`, capture totals or garrison room | Read-only queries on `MatchQueries`/`AiView`; `Seize` decides capture or burn (effect > 1.5 × regeneration, give up after 90 s); a mop-up squad too weak to beat a barracks' regeneration is reinforced from idle soldiers; the second centre comes once the build order is done and twice its price is in stock |
@@ -230,7 +233,7 @@ emit a `NoticeKind` for both owners. Limits are checked only at placement: a cap
 - **Ownership** changes only when the owner's points reach zero: to the faction holding the most points, ties to the
   lowest faction index (`CaptureOwnershipTest`: a 60 % majority never flips it). Then `BuildingLife.transfer`, and
   the new owner holds every point.
-- **The order.** `Capture(UnitSet units, int building)`, wire id 32: units with `Capture/strength` > 0 walk into
+- **The order.** `Capture(UnitSet units, int building)`, wire id 33: units with `Capture/strength` > 0 walk into
   reach and capture; refused for allies' buildings, uncapturable templates and units without strength. UnitAi's new
   `CAPTURE` activity; when the target changes owner to the unit's faction or an ally, the unit goes idle.
 - **Client.** The capture bar in `HudBuildingCard` and over the building in `HealthBarOverlay` (the owner's share and
@@ -255,7 +258,7 @@ emit a `NoticeKind` for both owners. Limits are checked only at placement: a cap
   interval 40, range 24, vision 20, garrison 3, a 5 × 5 footprint like the defence tower.
 - **Defence tower** (BLD-17's `tower`) gains `GarrisonHolder` (5, `Infantry`) and `perGarrisoned 1`.
 - **Upgrade.** `Upgrade/to`, `Upgrade/Cost`, `Upgrade/time`, `Upgrade/requires`: the sentry tower upgrades to the
-  defence tower in Town for 50 wood, 100 stone, 50 s. `UpgradeBuilding(int building)`, wire id 33, puts an upgrade
+  defence tower in Town for 50 wood, 100 stone, 50 s. `UpgradeBuilding(int building)`, wire id 34, puts an upgrade
   entry at the head of the building's queue (training waits behind it; cancelling refunds it, as research). At its
   end the building's template changes in place: the health ratio is kept, the garrison stays (any occupants over the
   new capacity are ejected), the capture points are scaled by the new `points`. The mod replaces the blueprint's
@@ -277,7 +280,7 @@ emit a `NoticeKind` for both owners. Limits are checked only at placement: a cap
 ### 2.10 Palisades and gates (BLD-13)
 
 - **Line.** `PlaceWall(TemplateId wall, int x1, int z1, int x2, int z2, List<Integer> gates, UnitSet builders)`, wire
-  id 34. `WallLine` (pure): a straight line becomes segments of `Wall/segment` blocks (4) that follow the floor (each
+  id 35. `WallLine` (pure): a straight line becomes segments of `Wall/segment` blocks (4) that follow the floor (each
   segment's base at its middle's floor; a step over 2 blocks between neighbours starts a new segment with its own
   base); `gates` replaces the named segments by `palisade_gate`. Every segment is a foundation with its own
   placement check (territory included); a refused segment leaves a gap, and the order's outcome lists the refused
@@ -416,7 +419,7 @@ suites. Size: 700.
 `GateReachabilityTest`, the path suites; `verifySlow` (map tests). Size: 600.
 
 #### T13 · BLD-13 · Walls in the core
-`WallLine`, `PlaceWall` (34), the palisade and gate templates and provenance, per-segment foundations. Verify:
+`WallLine`, `PlaceWall` (35), the palisade and gate templates and provenance, per-segment foundations. Verify:
 `WallLineTest`, the placement tests. Size: 600.
 
 #### T14 · BLD-13 · Walls in the game
@@ -444,6 +447,14 @@ Size: records.
 
 #### T20 · The close
 Results, the health check, the hand-in. Size: records.
+
+#### T21 · After M7: real teams (MATCH-06)
+M7 merged into `main` after the hand-in. Merge `origin/main`; `MatchState.allies()` becomes an adapter over the
+match's `DiplomacyState` (`alliedFactions`), and setting or restoring the teams calls `gates().touch()`; the tests'
+`setAllies` seam goes (`KernelAccess.teams` sets real locked teams); M9's rules and client checks ask M7's authority
+(§1.6 rows 28–29); the allied GameTest `walltests.gate_passes_a_real_ally` and the L1
+`CaptureOrderTest.anAllysBuildingIsRefusedInARealTeamMatch`; PERF-16's four-client pass is PERF-10's batch on the
+merged code (§1.5). Depends: T20, M7 on `main`. Size: M. Verification: `verify verifySlow verifySoak`.
 
 ### 7.3 Progress
 

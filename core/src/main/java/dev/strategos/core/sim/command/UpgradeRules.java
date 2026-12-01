@@ -53,7 +53,7 @@ final class UpgradeRules {
             long[] cost = Upgrades.cost(state, building);
             long @Nullable [] missing = state.treasury().missing(faction, cost);
             if (missing != null) {
-                return Tally.unaffordable(envelope, kind(), 1, missing);
+                return Tally.unaffordable(envelope, kind(), 1, missing, state, faction);
             }
             state.treasury().pay(faction, cost);
             Upgrades.enqueue(state, building, to);

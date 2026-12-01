@@ -47,7 +47,8 @@ final class AttackSpreadRule implements CommandRule<AttackSpread> {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.INVALID_ARGUMENT);
         }
         int target = spread.target();
-        if (Engagement.gone(state, target)) {
+        boolean locked = state.diplomacy().teamsLocked();
+        if (Engagement.gone(state, target) || (locked && !Ownership.unitVisible(envelope.issuer(), target, state))) {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
         }
         int t = Handle.index(target);
@@ -62,7 +63,8 @@ final class AttackSpreadRule implements CommandRule<AttackSpread> {
             RejectReason reason = Ownership.check(envelope.issuer(), handle, state);
             if (reason == null) {
                 int i = Handle.index(handle);
-                reason = state.identity().faction(i) == targetFaction || targetFaction == state.gaia()
+                reason = state.diplomacy().alliedFactions(state.identity().faction(i), targetFaction)
+                                || targetFaction == state.gaia()
                         ? RejectReason.INVALID_ARGUMENT
                         : !state.stats().canAttack(i)
                                         || state.stats()
@@ -86,12 +88,13 @@ final class AttackSpreadRule implements CommandRule<AttackSpread> {
         List<Ranked> enemies = new ArrayList<>();
         state.spatial()
                 .forEachInRadius(
-                        x,
-                        z,
-                        state.stats().vision(t),
-                        UnitFilter.enemiesOf(attackerFaction, state.config().factions()),
-                        j -> {
-                            if (state.entities().aliveAt(j)) {
+                        x, z, state.stats().vision(t), UnitFilter.enemiesOf(attackerFaction, state.diplomacy()), j -> {
+                            if (state.entities().aliveAt(j)
+                                    && (!locked
+                                            || Ownership.unitVisible(
+                                                    envelope.issuer(),
+                                                    state.entities().handleAt(j),
+                                                    state))) {
                                 enemies.add(new Ranked(
                                         j,
                                         DetMath.length(

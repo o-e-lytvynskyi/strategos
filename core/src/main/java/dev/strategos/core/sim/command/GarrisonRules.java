@@ -6,7 +6,6 @@ import dev.strategos.core.protocol.Garrison;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.Ungarrison;
 import dev.strategos.core.protocol.UnitSet;
-import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
@@ -23,20 +22,14 @@ final class GarrisonRules {
 
     /** The refusal that stops a command naming building {@code handle} for every unit, or null: it is the issuer's own. */
     static @Nullable RejectReason building(CommandEnvelope envelope, MatchState state, int handle) {
-        BuildingStore buildings = state.buildings();
-        if (!BuildingStore.isBuilding(handle) || !buildings.alive(handle)) {
-            return RejectReason.UNKNOWN_TARGET;
-        }
-        if (!envelope.issuer().controls(new FactionSlot(buildings.faction(handle)))) {
-            return RejectReason.NOT_OWNER;
-        }
-        return null;
+        return Ownership.building(envelope.issuer(), handle, state);
     }
 
     /** Whether the issuer controls a faction allied with {@code faction}: an ally's holder takes the issuer's units. */
     private static boolean controlsAnAlly(CommandEnvelope envelope, MatchState state, int faction) {
         for (int f = 0; f < state.config().factions(); f++) {
-            if (envelope.issuer().controls(new FactionSlot(f)) && state.allies().allied(f, faction)) {
+            if (state.diplomacy().controlsFaction(envelope.issuer(), f)
+                    && state.allies().allied(f, faction)) {
                 return true;
             }
         }

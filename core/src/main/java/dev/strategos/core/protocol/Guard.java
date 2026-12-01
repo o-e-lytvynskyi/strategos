@@ -17,7 +17,7 @@ public record Guard(UnitSet units, int target, QueueMode mode) implements Comman
                     QueueMode.CODEC.fieldOf("mode").forGetter(Guard::mode))
             .apply(i, Guard::new));
 
-    /** Units, the charge's handle, queue mode; wire id 37. */
+    /** Units, the charge's handle, queue mode; wire id 38. */
     static final WireCodec<Guard> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, Guard value) {

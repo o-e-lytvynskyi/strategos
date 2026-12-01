@@ -120,10 +120,10 @@ public final class GateOverlay {
     }
 
     /**
-     * Moves the version: for a change the overlay cannot see, such as the diplomacy {@link Allies} answers by.
+     * Moves the version: for a change the overlay cannot see, such as the diplomacy {@link Allies} answers by;
+     * {@code MatchState} calls it whenever its teams are set or restored.
      * {@link GateLinks#pass} caches per faction per version with the alliances baked in.
      */
-    // AFTER-M7: MATCH-06's diplomacy adapter calls gates().touch() on every relation change.
     public void touch() {
         version++;
     }

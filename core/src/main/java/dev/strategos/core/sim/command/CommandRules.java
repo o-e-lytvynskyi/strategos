@@ -54,7 +54,8 @@ public final class CommandRules {
                 .register(new StandingRules.PatrolRule())
                 .register(new StandingRules.GuardRule())
                 .register(new FormationMoveRule())
-                .register(new DeleteUnitsRule());
+                .register(new DeleteUnitsRule())
+                .register(new SetControlRule());
     }
 
     /** A second rule for a kind throws. */

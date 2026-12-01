@@ -9,9 +9,9 @@ import dev.strategos.core.protocol.Train;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.build.BuildingStore;
-import dev.strategos.core.testkit.FakeAllies;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -62,8 +62,7 @@ class GarrisonRallyTest {
 
     @Test
     void anAlliesBuildingTakesTheUnitIn() {
-        // AFTER-M7: MATCH-06's teams replace FakeAllies in the allied GameTest.
-        g.s.setAllies(FakeAllies.twoAgainstRest(3));
+        KernelAccess.teams(g.s, 0, 0, 1);
         int source = g.building(0, 10, 10);
         int target = g.building(1, 60, 30);
         int unit = trainRallied(source, target, 0);

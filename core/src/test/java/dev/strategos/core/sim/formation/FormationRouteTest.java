@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.FormationShape;
-import dev.strategos.core.testkit.FakeAllies;
+import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
 import org.junit.jupiter.api.Test;
@@ -24,8 +24,7 @@ class FormationRouteTest {
         FormationFixtures f = FormationFixtures.flat(true, w);
         f.s.play().addGate(owner, GATE);
         if (allied) {
-            f.s.setAllies(new FakeAllies(new int[] {0, 0}));
-            f.s.play().gates().touch();
+            KernelAccess.teams(f.s, 0, 0); // MATCH-06's teams; setting them touches the gates
         }
         f.h.runTicks(3);
         return f;

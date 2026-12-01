@@ -40,9 +40,9 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
 
     @Override
     public CommandResult apply(CommandEnvelope envelope, PlaceWall place, MatchState state) {
-        int faction = envelope.issuer().value();
+        int faction = state.diplomacy().primaryFaction(envelope.issuer());
         UnitSet builders = place.builders();
-        if (envelope.issuer().isAdmin() || faction >= state.config().factions()) {
+        if (faction < 0 || faction >= state.config().factions()) {
             return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.NOT_PERMITTED);
         }
         UnitTemplate wall = state.templates().byId(place.wall());

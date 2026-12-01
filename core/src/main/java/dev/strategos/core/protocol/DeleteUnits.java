@@ -13,7 +13,7 @@ public record DeleteUnits(UnitSet units) implements Command {
             i -> i.group(UnitSet.CODEC.fieldOf("units").forGetter(DeleteUnits::units))
                     .apply(i, DeleteUnits::new));
 
-    /** The units; wire id 39. */
+    /** The units; wire id 40. */
     static final WireCodec<DeleteUnits> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, DeleteUnits value) {

@@ -6,6 +6,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Hex64;
@@ -26,6 +27,7 @@ import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.formation.FormationStore;
@@ -280,7 +282,8 @@ public final class MatchSnapshotCodec {
     private static final Codec<PageRef> PAGE = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("x").forGetter(PageRef::x),
                     Codec.INT.fieldOf("z").forGetter(PageRef::z),
-                    Hex64.CODEC.fieldOf("slice").forGetter(PageRef::slice))
+                    Hex64.CODEC.fieldOf("slice").forGetter(PageRef::slice),
+                    Codec.BOOL.optionalFieldOf("pending", false).forGetter(PageRef::pending))
             .apply(i, PageRef::new));
 
     /** A node's deposit or animal (ECO-08, -16), as two flat optional fields: a builder takes at most sixteen. */
@@ -426,7 +429,10 @@ public final class MatchSnapshotCodec {
                     Codec.FLOAT.fieldOf("crush").forGetter(Damage::crush),
                     Codec.FLOAT.fieldOf("fire").forGetter(Damage::fire),
                     SHOT_BONUS.listOf().fieldOf("bonuses").forGetter(Damage::bonuses),
-                    Codec.BOOL.fieldOf("lethal").forGetter(Damage::lethal))
+                    Codec.BOOL.fieldOf("lethal").forGetter(Damage::lethal),
+                    Codec.intRange(Damage.UNATTRIBUTED, FactionSlot.MAX + 1)
+                            .optionalFieldOf("sourceFaction", Damage.UNATTRIBUTED)
+                            .forGetter(Damage::sourceFaction))
             .apply(i, Damage::new));
 
     private static final Codec<ShotStore.Release> RELEASE = RecordCodecBuilder.create(i -> i.group(
@@ -451,7 +457,7 @@ public final class MatchSnapshotCodec {
                     (id, shooter, target, landTick, x, y, z, damage, release) ->
                             new ShotStore.Shot(id, shooter, target, landTick, x, y, z, damage, release.orElse(null))));
 
-    private static final Codec<ShotStore.Snapshot> SHOTS = RecordCodecBuilder.create(i -> i.group(
+    static final Codec<ShotStore.Snapshot> SHOTS = RecordCodecBuilder.create(i -> i.group(
                     Codec.LONG.fieldOf("nextId").forGetter(ShotStore.Snapshot::nextId),
                     SHOT.listOf().fieldOf("rows").forGetter(ShotStore.Snapshot::rows))
             .apply(i, ShotStore.Snapshot::new));
@@ -517,6 +523,14 @@ public final class MatchSnapshotCodec {
                             .forGetter(MatchSnapshot.Play.Depth::formations))
             .apply(i, MatchSnapshot.Play.Depth::new));
 
+    /** M7's diplomacy and presentation, two flat required fields of the play: a builder takes at most sixteen. */
+    private record Authority(DiplomacyState diplomacy, FactionPresentation presentation) {}
+
+    private static final MapCodec<Authority> AUTHORITY = RecordCodecBuilder.mapCodec(i -> i.group(
+                    DiplomacyCodec.STATE.fieldOf("diplomacy").forGetter(Authority::diplomacy),
+                    PresentationCodec.STATE.fieldOf("presentation").forGetter(Authority::presentation))
+            .apply(i, Authority::new));
+
     static final Codec<MatchSnapshot.Play> PLAY = RecordCodecBuilder.create(i -> i.group(
                     Codec.LONG.listOf().optionalFieldOf("outcome", List.of()).forGetter(MatchSnapshot.Play::outcome),
                     COMPUTER.listOf().optionalFieldOf("ai", List.of()).forGetter(MatchSnapshot.Play::ai),
@@ -538,8 +552,45 @@ public final class MatchSnapshotCodec {
                     Codec.LONG.listOf().optionalFieldOf("capture", List.of()).forGetter(MatchSnapshot.Play::capture),
                     Codec.LONG.listOf().optionalFieldOf("gates", List.of()).forGetter(MatchSnapshot.Play::gates),
                     Codec.LONG.listOf().optionalFieldOf("breaches", List.of()).forGetter(MatchSnapshot.Play::breaches),
-                    DEPTH.forGetter(MatchSnapshot.Play::depth))
-            .apply(i, MatchSnapshot.Play::new));
+                    DEPTH.forGetter(MatchSnapshot.Play::depth),
+                    AUTHORITY.forGetter(p -> new Authority(
+                            java.util.Objects.requireNonNull(p.diplomacy()),
+                            java.util.Objects.requireNonNull(p.presentation()))))
+            .apply(
+                    i,
+                    (outcome,
+                            ai,
+                            aiWake,
+                            alerts,
+                            progress,
+                            matchStats,
+                            vision,
+                            shots,
+                            stances,
+                            garrisons,
+                            territory,
+                            capture,
+                            gates,
+                            breaches,
+                            depth,
+                            authority) -> new MatchSnapshot.Play(
+                            outcome,
+                            ai,
+                            aiWake,
+                            alerts,
+                            progress,
+                            matchStats,
+                            vision,
+                            shots,
+                            stances,
+                            garrisons,
+                            territory,
+                            capture,
+                            gates,
+                            breaches,
+                            depth,
+                            authority.diplomacy(),
+                            authority.presentation())));
 
     private static final Codec<MatchSnapshot.TemplateBinding> BINDING = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("index").forGetter(MatchSnapshot.TemplateBinding::index),
@@ -633,12 +684,61 @@ public final class MatchSnapshotCodec {
         try {
             return migrations
                     .migrate(raw, SchemaVersion.CURRENT)
-                    .flatMap(CODEC::parse)
+                    .flatMap(migrated -> {
+                        if (migrated.get("play").get("diplomacy").result().isEmpty()) {
+                            return DataResult.error(() -> "schema 4 snapshot needs diplomacy");
+                        }
+                        if (migrated.get("play").get("presentation").result().isEmpty()) {
+                            return DataResult.error(() -> "schema 7 snapshot needs presentation");
+                        }
+                        return CODEC.parse(migrated);
+                    })
                     .flatMap(snapshot -> {
+                        List<Long> outcome = snapshot.play().outcome();
+                        if (!outcome.isEmpty()) {
+                            if (outcome.size() != 6) {
+                                return DataResult.error(() -> "schema 6 outcome needs its full winner mask");
+                            }
+                            var restored = new dev.strategos.core.sim.Outcome();
+                            restored.restore(outcome);
+                            long allowed = (1L << snapshot.config().factions()) - 1;
+                            if (((outcome.get(0) | outcome.get(1) | outcome.get(5)) & ~allowed) != 0
+                                    || outcome.get(2) < 0
+                                    || outcome.get(2) > 1
+                                    || outcome.get(4) < 0
+                                    || outcome.get(4) > snapshot.tick()
+                                    || (outcome.get(5) & outcome.get(1)) != 0
+                                    || (outcome.get(5) & ~outcome.get(0)) != 0
+                                    || (!restored.ended() && outcome.get(4) != 0)) {
+                                return DataResult.error(() -> "invalid terminal outcome metadata");
+                            }
+                            if (restored.winners().size() > 1) {
+                                if (!snapshot.diplomacy().teamsLocked()) {
+                                    return DataResult.error(() -> "coalition outcome requires locked teams");
+                                }
+                                for (int faction : restored.winners()) {
+                                    if (!snapshot.diplomacy().alliedFactions(restored.winner(), faction)) {
+                                        return DataResult.error(() -> "coalition winners must be allied");
+                                    }
+                                }
+                            }
+                        }
                         if (snapshot.templateBindings().isEmpty()
                                 && snapshot.buildings().stream().anyMatch(BuildingStore.Saved::alive)) {
                             return DataResult.error(
                                     () -> "schema 3 snapshot with live buildings needs template bindings");
+                        }
+                        for (ShotStore.Shot shot : snapshot.play().shots().rows()) {
+                            int source = shot.damage().sourceFaction();
+                            if (source > snapshot.config().factions()) {
+                                return DataResult.error(() -> "shot source faction is outside the match");
+                            }
+                            if (snapshot.diplomacy().teamsLocked()
+                                    && shot.shooter() != dev.strategos.core.shared.Handle.NONE
+                                    && source == Damage.UNATTRIBUTED) {
+                                return DataResult.error(
+                                        () -> "current locked-team shot needs its explicit source faction");
+                            }
                         }
                         return DataResult.success(snapshot);
                     });
