@@ -21,6 +21,7 @@ public final class CommandRules {
                 .register(new StanceRules.SetStanceRule())
                 .register(new GarrisonRules.GarrisonRule())
                 .register(new GarrisonRules.UngarrisonRule())
+                .register(new CaptureRule())
                 .register(new BellRules.RingBellRule())
                 .register(new BellRules.AllClearRule())
                 .register(new SpawnUnitsRule())
@@ -47,6 +48,8 @@ public final class CommandRules {
                 .register(new DemolishRule())
                 .register(new SpawnDepositRule())
                 .register(new ResearchRules.ResearchRule())
+                .register(new UpgradeRules.UpgradeBuildingRule())
+                .register(new PlaceWallRule())
                 .register(new SetControlRule());
     }
 

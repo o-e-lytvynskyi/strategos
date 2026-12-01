@@ -71,6 +71,17 @@ public final class CommandKinds {
             new CommandKind<>("strategos:research", 31, Research.class, Research.CODEC, Research.WIRE, false);
     public static final CommandKind<SetControl> SET_CONTROL =
             new CommandKind<>("strategos:set_control", 32, SetControl.class, SetControl.CODEC, SetControl.WIRE, false);
+    public static final CommandKind<Capture> CAPTURE =
+            new CommandKind<>("strategos:capture", 33, Capture.class, Capture.CODEC, Capture.WIRE, false);
+    public static final CommandKind<UpgradeBuilding> UPGRADE_BUILDING = new CommandKind<>(
+            "strategos:upgrade_building",
+            34,
+            UpgradeBuilding.class,
+            UpgradeBuilding.CODEC,
+            UpgradeBuilding.WIRE,
+            false);
+    public static final CommandKind<PlaceWall> PLACE_WALL =
+            new CommandKind<>("strategos:place_wall", 35, PlaceWall.class, PlaceWall.CODEC, PlaceWall.WIRE, false);
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
             STOP,
@@ -103,7 +114,10 @@ public final class CommandKinds {
             ALL_CLEAR,
             ATTACK_SPREAD,
             RESEARCH,
-            SET_CONTROL));
+            SET_CONTROL,
+            CAPTURE,
+            UPGRADE_BUILDING,
+            PLACE_WALL));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

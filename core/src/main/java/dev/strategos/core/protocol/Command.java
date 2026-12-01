@@ -38,4 +38,7 @@ public sealed interface Command extends Hashable
                 AllClear,
                 AttackSpread,
                 Research,
-                SetControl {}
+                SetControl,
+                Capture,
+                UpgradeBuilding,
+                PlaceWall {}

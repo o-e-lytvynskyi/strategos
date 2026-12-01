@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.Build;
 import dev.strategos.core.protocol.CancelBuilding;
 import dev.strategos.core.protocol.CancelTrain;
+import dev.strategos.core.protocol.Capture;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandBatch;
 import dev.strategos.core.protocol.CommandOutcome;
@@ -27,6 +28,7 @@ import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.PlaceWall;
 import dev.strategos.core.protocol.PlayerAuthority;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.Research;
@@ -790,6 +792,8 @@ public final class NetGateway {
             case AttackSpread spread -> spread.units().size();
             case SetStance stance -> stance.units().size();
             case Garrison garrison -> garrison.units().size();
+            case Capture capture -> capture.units().size();
+            case PlaceWall wall -> wall.builders().size();
             case Ungarrison ungarrison ->
                 ungarrison.units().size() == 0
                         ? EVERYONE_INSIDE

@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.capture.CaptureStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.DamageOrigins;
 import dev.strategos.core.sim.combat.HealthStore;
@@ -27,6 +28,7 @@ import dev.strategos.core.sim.econ.NodeIndex;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -38,6 +40,7 @@ import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
 import dev.strategos.core.sim.spatial.SpatialQueries;
 import dev.strategos.core.sim.stats.StatService;
+import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.unitai.ActivityTiers;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayDeque;
@@ -56,9 +59,12 @@ public final class MatchState {
 
     private long tick;
     private MatchConfig config;
+    private final CaptureStore capture;
+    private final GateOverlay gates;
     private DiplomacyState diplomacy;
     private FactionPresentation presentation;
     private boolean presentationConfigured;
+    private final Allies allies = (a, b) -> diplomacy.alliedFactions(a, b);
     private final Outcome outcome = new Outcome();
     private final AiSlots aiSlots = new AiSlots();
     private final MatchStats matchStats;
@@ -82,8 +88,10 @@ public final class MatchState {
     private final Population population;
     private final List<Damage> damage = new ArrayList<>();
     private final MatchBus bus = new MatchBus();
+    private final BreachLog breaches = new BreachLog(); // saved and hashed (Play.breaches)
     private final StatService stats;
     private @Nullable VisionSystem visionSystem;
+    private @Nullable TerritorySystem territorySystem;
     /** The map's start slots (AI-18); not saved — a restored match sets them from the map again. */
     private final SpatialQueries spatial;
 
@@ -108,9 +116,13 @@ public final class MatchState {
     private final EconomyTimes economyTimes = new EconomyTimes();
     private final dev.strategos.core.sim.combat.CombatTimes combatTimes =
             new dev.strategos.core.sim.combat.CombatTimes();
+    private final dev.strategos.core.diag.SystemTimes systemTimes = new dev.strategos.core.diag.SystemTimes();
 
     MatchState(MatchConfig config, TemplateSet templates, EntityStore entities, MatchLog log) {
         this.config = config;
+        this.capture = new CaptureStore(config.factions());
+        this.gates = new GateOverlay(
+                config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
         this.diplomacy = DiplomacyState.identity(config.factions());
         this.presentation = FactionPresentation.legacy(config.factions());
         this.templates = templates;
@@ -329,6 +341,11 @@ public final class MatchState {
         return combatTimes;
     }
 
+    /** PERF-16's times of the territory, garrison and capture systems; measured, never saved or hashed. */
+    public dev.strategos.core.diag.SystemTimes systemTimes() {
+        return systemTimes;
+    }
+
     /** Where the nodes are, built on first use after discovery or a restore. */
     public NodeIndex nodeIndex() {
         return nodeIndex.get();
@@ -497,6 +514,53 @@ public final class MatchState {
         return config.factions();
     }
 
+    /** What the units have breached lately (BLD-13). */
+    public BreachLog breaches() {
+        return breaches;
+    }
+
+    /** The gates of palisades and walls (PATH-12). */
+    public GateOverlay gates() {
+        return gates;
+    }
+
+    /** Adds a gate of {@code owner} over {@code columns} ({@code x << 16 | z}), blocking them for everyone; its id. */
+    public int addGate(int owner, int[] columns) {
+        int id = gates.add(owner, columns); // validates first: nothing is blocked for a bad gate
+        for (int c : columns) {
+            blockColumn(c >>> 16, c & 0xFFFF);
+        }
+        return id;
+    }
+
+    /** Removes gate {@code id} and releases its columns. */
+    public void removeGate(int id) {
+        for (int c : gates.columns(id)) {
+            releaseColumn(c >>> 16, c & 0xFFFF);
+        }
+        gates.remove(id);
+    }
+
+    /** A snapshot's gates, their columns blocked again, before the pages are published. */
+    void restoreGates(List<Long> saved) {
+        gates.restore(saved);
+        for (int id : gates.ids()) {
+            for (int c : gates.columns(id)) {
+                restoreColumn(c >>> 16, c & 0xFFFF);
+            }
+        }
+    }
+
+    /** The buildings being captured (CMB-10). */
+    public CaptureStore capture() {
+        return capture;
+    }
+
+    /** Who is a friend (M9 spec §2.1): MATCH-06's teams, read live from the current diplomacy. */
+    public Allies allies() {
+        return allies;
+    }
+
     /** What unit {@code i} takes of its faction's population: its {@code Cost/population}, 0 for none (ECO-06). */
     public int unitPopulation(int i) {
         return PopulationCost.ofUnit(stats, i);
@@ -589,6 +653,7 @@ public final class MatchState {
             return;
         }
         diplomacy = DiplomacyState.restore(setup.snapshot());
+        gates.touch(); // GateLinks.Pass caches per faction with the alliances baked in
     }
 
     void restoreDiplomacy(DiplomacyState saved) {
@@ -596,6 +661,7 @@ public final class MatchState {
             throw new IllegalArgumentException("saved diplomacy faction count differs from match config");
         }
         diplomacy = saved;
+        gates.touch();
     }
 
     public MatchConfig config() {
@@ -678,6 +744,15 @@ public final class MatchState {
 
     void setVisionSystem(VisionSystem vision) {
         this.visionSystem = vision;
+    }
+
+    /** Territory (TERR-01), once the core has made it. */
+    public @Nullable TerritorySystem territorySystem() {
+        return territorySystem;
+    }
+
+    void setTerritorySystem(TerritorySystem territory) {
+        this.territorySystem = territory;
     }
 
     /** The map's start slots for the AI (AI-18), the config's; empty for a match on no map. */
