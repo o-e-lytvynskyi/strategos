@@ -470,7 +470,7 @@ public final class StrategosServer {
         try {
             saveMatches.run();
         } catch (RuntimeException | Error saveFailure) {
-            if (cleanupFailure != null && cleanupFailure != saveFailure) {
+            if (cleanupFailure != null && !cleanupFailure.equals(saveFailure)) {
                 saveFailure.addSuppressed(cleanupFailure);
             }
             throw saveFailure;

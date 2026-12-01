@@ -50,6 +50,7 @@ and M8 shared vision retain their separate scopes.
 
 ### 2026-12-01 — Correct the independent M7 review
 
+- First integrated checkpoint 1a4a8b99: Verify 46541336523 and full-ci 46541336633 stopped at ErrorProne ReferenceEquality in the shutdown helper, before mod tests. Use exception equality for duplicate suppression; keep -Werror and every gate unchanged. The paired JMH measures the unchanged core/build inputs independently.
 - Test-first checkpoint 1456051e: cloud Verify [46539941863](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941863) failed six core cases, including three missing-presentation migration cases and the hidden/allied attack contracts. The positive spread fixture also exposed a non-attacking test unit; replace it with explicitly verified infantry. Formatting violations were separate and corrected with the pinned standalone formatter.
 - Diagnostic full-ci [46539941589](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941589) was stopped after the baseline Verify established the regressions; its partial jobs are not acceptance evidence. Required corrected-commit gates remain pending.
 - Implementation checkpoint: raw schema-four shot migration, locked-team spread visibility and allied-attack refusal, bounded stale-epoch ingress and paused inputs, terminal-seat transfer to another lobby, and cleanup-independent stop-time saving. Add actual wire feedback/sequence, second-lobby and released-shape v3 fixture coverage.
