@@ -9,6 +9,7 @@ import dev.strategos.core.client.input.ScreenKeys;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.select.Seen;
 import dev.strategos.core.client.select.Selection;
+import dev.strategos.core.client.select.UnitRole;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.MatchControl;
@@ -101,8 +102,10 @@ public final class RtsScreen extends Screen {
                 in.context(ActionContext.RTS);
             }
             case PAUSE -> {
-                mc.setScreen(null);
-                mc.pauseGame(false);
+                if (!mode.standing().cancel()) { // Escape drops a patrol or guard being targeted first
+                    mc.setScreen(null);
+                    mc.pauseGame(false);
+                }
             }
             case ACTIONS -> {
                 return actionKey(mc, in, keyCode, scanCode, modifiers);
@@ -193,7 +196,10 @@ public final class RtsScreen extends Screen {
             boolean shift = Modifiers.shift(e.modifiers());
             switch (e.action()) {
                 case SELECT -> {
-                    if (!mode.placement().place(shift)) {
+                    if (mode.fireArmed(x(e.x()), y(e.y()), shift)) {
+                        // an armed ability (UNIT-10), formation march (ORD-06) or patrol or guard (ORD-07) took the
+                        // click
+                    } else if (!mode.placement().place(shift)) {
                         RtsMode.Pick pick = pickAt(e.x(), e.y());
                         Seen unit = mode.seenAt(pick);
                         BuildingState.Entry building = unit == null ? mode.buildingAt(pick) : null;
@@ -203,6 +209,8 @@ public final class RtsScreen extends Screen {
                             selection.clickBuilding(building.handle(), building.faction());
                         } else if (deposit != null) {
                             selection.clickDeposit(deposit.node());
+                        } else if (unit != null && Modifiers.alt(e.modifiers())) {
+                            selection.clickFormation(onScreen(mode.seen()), unit, shift); // Alt: its whole formation
                         } else {
                             selection.click(unit, shift);
                         }
@@ -257,9 +265,20 @@ public final class RtsScreen extends Screen {
                         CARD_13,
                         CARD_14,
                         CARD_15 -> StrategosClient.hud().pressCard(e.action().cardSlot());
-                case NEXT_IDLE_WORKER -> mode.nextIdleWorker();
+                case NEXT_IDLE_WORKER -> mode.hotkeys().nextIdle(UnitRole.WORKER);
+                case NEXT_IDLE_SOLDIER -> mode.hotkeys().nextIdle(UnitRole.SOLDIER);
+                case SELECT_ALL_SOLDIERS -> mode.hotkeys().selectAll(UnitRole.SOLDIER);
+                case SELECT_ALL_WORKERS -> mode.hotkeys().selectAll(UnitRole.WORKER);
+                case BACK_TO_WORK -> mode.hotkeys().backToWork();
+                case GARRISON -> mode.hotkeys().garrison();
+                case DELETE_SELECTED -> mode.hotkeys().delete();
+                case SET_BOOKMARK_1, SET_BOOKMARK_2, SET_BOOKMARK_3, SET_BOOKMARK_4 ->
+                    mode.hotkeys().setBookmark(e.action().setsBookmark());
+                case JUMP_BOOKMARK_1, JUMP_BOOKMARK_2, JUMP_BOOKMARK_3, JUMP_BOOKMARK_4 ->
+                    mode.hotkeys().jumpToBookmark(e.action().jumpsToBookmark());
                 case JUMP_TO_ALERT -> StrategosClient.hud().jumpToAlert();
                 case CONTROLS -> StrategosClient.hud().toggleControls();
+                case TECH_TREE -> StrategosClient.hud().openTechTree();
                 case PAUSE_MATCH -> {
                     MatchStateMsg state = StrategosClient.state();
                     boolean paused = state != null && state.lifecycle() == MatchStateMsg.Lifecycle.PAUSED;

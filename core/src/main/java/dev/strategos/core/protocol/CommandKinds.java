@@ -82,6 +82,17 @@ public final class CommandKinds {
             false);
     public static final CommandKind<PlaceWall> PLACE_WALL =
             new CommandKind<>("strategos:place_wall", 35, PlaceWall.class, PlaceWall.CODEC, PlaceWall.WIRE, false);
+    public static final CommandKind<UseAbility> USE_ABILITY =
+            new CommandKind<>("strategos:use_ability", 36, UseAbility.class, UseAbility.CODEC, UseAbility.WIRE, false);
+    public static final CommandKind<Patrol> PATROL =
+            new CommandKind<>("strategos:patrol", 37, Patrol.class, Patrol.CODEC, Patrol.WIRE, false);
+    public static final CommandKind<Guard> GUARD =
+            new CommandKind<>("strategos:guard", 38, Guard.class, Guard.CODEC, Guard.WIRE, false);
+    public static final CommandKind<FormationMove> FORMATION_MOVE = new CommandKind<>(
+            "strategos:formation_move", 39, FormationMove.class, FormationMove.CODEC, FormationMove.WIRE, false);
+    public static final CommandKind<DeleteUnits> DELETE_UNITS = new CommandKind<>(
+            "strategos:delete_units", 40, DeleteUnits.class, DeleteUnits.CODEC, DeleteUnits.WIRE, false);
+
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
             STOP,
@@ -117,7 +128,12 @@ public final class CommandKinds {
             SET_CONTROL,
             CAPTURE,
             UPGRADE_BUILDING,
-            PLACE_WALL));
+            PLACE_WALL,
+            USE_ABILITY,
+            PATROL,
+            GUARD,
+            FORMATION_MOVE,
+            DELETE_UNITS));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

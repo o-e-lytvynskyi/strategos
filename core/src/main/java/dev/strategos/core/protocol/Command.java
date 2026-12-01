@@ -41,4 +41,9 @@ public sealed interface Command extends Hashable
                 SetControl,
                 Capture,
                 UpgradeBuilding,
-                PlaceWall {}
+                PlaceWall,
+                UseAbility,
+                Patrol,
+                Guard,
+                FormationMove,
+                DeleteUnits {}

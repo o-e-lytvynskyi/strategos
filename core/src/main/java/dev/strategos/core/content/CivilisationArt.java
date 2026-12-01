@@ -23,6 +23,7 @@ public final class CivilisationArt {
                     PlaceholderBlueprints.FARMSTEAD,
                     PlaceholderBlueprints.TOWER,
                     PlaceholderBlueprints.SENTRY_TOWER,
+                    PlaceholderBlueprints.TEMPLE,
                     PlaceholderBlueprints.ARSENAL -> romanMasonry(state);
             default -> state;
         };

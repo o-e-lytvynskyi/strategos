@@ -163,11 +163,11 @@ public final class Construction {
 
     /** Whether column (cx, cz) is one of a gate that unit {@code i} may walk through (PATH-12): it is no obstruction. */
     private static boolean passingGate(MatchState s, int i, int cx, int cz) {
-        if (s.gates().empty()) {
+        if (s.play().gates().empty()) {
             return false;
         }
         dev.strategos.core.sim.nav.GateLinks.Pass pass =
-                s.gates().passFor(s.surfacesFor(i), s.identity().faction(i), s.allies());
+                s.play().gates().passFor(s.surfacesFor(i), s.identity().faction(i), s.allies());
         return pass != null && pass.gate(cx, cz);
     }
 
@@ -271,9 +271,13 @@ public final class Construction {
      */
     public static void step(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
-        long add = work(buildings.tickBuilders(handle), buildings.tickRates(handle));
+        if (buildings.state(handle) != BuildingStore.CONSTRUCTING) {
+            buildings.clearTick(handle);
+            return;
+        }
+        long add = s.civs().rules(buildings.faction(handle)).construction().progress(s, handle);
         buildings.clearTick(handle);
-        if (add == 0 || buildings.state(handle) != BuildingStore.CONSTRUCTING) {
+        if (add == 0) {
             return;
         }
         long need = needed(s, handle);

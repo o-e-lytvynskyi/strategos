@@ -16,6 +16,7 @@ import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.civ.PopulationRule;
 import dev.strategos.core.sim.econ.Dropsites;
 import dev.strategos.core.sim.econ.Fields;
 import dev.strategos.core.sim.garrison.Garrisons;
@@ -38,9 +39,15 @@ public final class Production {
 
     private Production() {}
 
-    /** Whether building {@code handle} trains template {@code template}: its {@code Trainer/units} names it. */
+    /**
+     * Whether building {@code handle} trains template {@code template}: its {@code Trainer/units} names it, and its
+     * owner's civilisation has the template in its roster (a captured building trains its new owner's, CIV-01).
+     */
     public static boolean trains(MatchState s, int handle, int template) {
         BuildingStore b = s.buildings();
+        if (!s.civs().hasTemplate(b.faction(handle), template)) {
+            return false;
+        }
         int path = s.stats().tokenPath(TRAINER);
         List<String> units = path < 0 ? null : s.stats().blockTokens(b.template(handle), b.faction(handle), path);
         return units != null
@@ -121,10 +128,11 @@ public final class Production {
         Population pop = s.population();
         if (!b.queues().reserved(handle)) {
             int need = s.templatePopulation(template, faction) * count;
-            if (!pop.fits(faction, need)) {
+            PopulationRule rule = s.civs().rules(faction).population();
+            if (!rule.fits(pop, faction, need)) {
                 if (!b.queues().waiting(handle)) {
                     b.queues().setWaiting(handle, true);
-                    s.outputs().add(new Notice(new FactionSlot(faction), NoticeKind.HOUSING_NEEDED, handle, ""));
+                    s.outputs().add(new Notice(new FactionSlot(faction), rule.refusal(), handle, ""));
                 }
                 return; // it keeps its progress
             }
@@ -205,12 +213,7 @@ public final class Production {
             case BuildingStore.RALLY_NODE -> {
                 if (target >= 1
                         && target <= s.nodes().count()
-                        && s.gatherRates()
-                                .gathers(
-                                        s.stats(),
-                                        i,
-                                        s.nodes().resource(target),
-                                        s.nodes().subtype(target))) {
+                        && s.canGather(i, s.nodes().resource(target), s.nodes().subtype(target))) {
                     s.orders().replace(i, OrderKind.GATHER, x, z, 0, 0, target);
                 } else {
                     s.orders().replace(i, OrderKind.MOVE, x, z, 0, 0);

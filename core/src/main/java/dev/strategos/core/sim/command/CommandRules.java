@@ -50,6 +50,11 @@ public final class CommandRules {
                 .register(new ResearchRules.ResearchRule())
                 .register(new UpgradeRules.UpgradeBuildingRule())
                 .register(new PlaceWallRule())
+                .register(new UseAbilityRule())
+                .register(new StandingRules.PatrolRule())
+                .register(new StandingRules.GuardRule())
+                .register(new FormationMoveRule())
+                .register(new DeleteUnitsRule())
                 .register(new SetControlRule());
     }
 

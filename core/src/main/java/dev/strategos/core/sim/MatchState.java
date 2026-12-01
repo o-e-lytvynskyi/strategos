@@ -10,7 +10,9 @@ import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.BuildingStore;
-import dev.strategos.core.sim.capture.CaptureStore;
+import dev.strategos.core.sim.civ.CivBonuses;
+import dev.strategos.core.sim.civ.FactionCivs;
+import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.DamageOrigins;
 import dev.strategos.core.sim.combat.HealthStore;
@@ -28,7 +30,6 @@ import dev.strategos.core.sim.econ.NodeIndex;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.GarrisonStore;
-import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -40,7 +41,6 @@ import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
 import dev.strategos.core.sim.spatial.SpatialQueries;
 import dev.strategos.core.sim.stats.StatService;
-import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.unitai.ActivityTiers;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayDeque;
@@ -59,8 +59,7 @@ public final class MatchState {
 
     private long tick;
     private MatchConfig config;
-    private final CaptureStore capture;
-    private final GateOverlay gates;
+    private final PlayState play;
     private DiplomacyState diplomacy;
     private FactionPresentation presentation;
     private boolean presentationConfigured;
@@ -88,10 +87,9 @@ public final class MatchState {
     private final Population population;
     private final List<Damage> damage = new ArrayList<>();
     private final MatchBus bus = new MatchBus();
-    private final BreachLog breaches = new BreachLog(); // saved and hashed (Play.breaches)
     private final StatService stats;
     private @Nullable VisionSystem visionSystem;
-    private @Nullable TerritorySystem territorySystem;
+    private boolean nightApplied;
     /** The map's start slots (AI-18); not saved — a restored match sets them from the map again. */
     private final SpatialQueries spatial;
 
@@ -107,6 +105,8 @@ public final class MatchState {
     private final ActivityTiers tiers = new ActivityTiers();
     private final List<JobDelivery> deliveries = new ArrayList<>();
     private final MatchTerrain terrain;
+    private final RuleCatalogue catalogue;
+    private FactionCivs civs;
     private final MobilityCache mobilityCache = new MobilityCache(this);
     private final NodeStore nodes = new NodeStore();
     private final BuildingStore buildings = new BuildingStore();
@@ -119,12 +119,16 @@ public final class MatchState {
     private final dev.strategos.core.diag.SystemTimes systemTimes = new dev.strategos.core.diag.SystemTimes();
 
     MatchState(MatchConfig config, TemplateSet templates, EntityStore entities, MatchLog log) {
+        this(config, templates, RuleCatalogue.DEFAULT, entities, log);
+    }
+
+    MatchState(MatchConfig config, TemplateSet templates, RuleCatalogue catalogue, EntityStore entities, MatchLog log) {
         this.config = config;
-        this.capture = new CaptureStore(config.factions());
-        this.gates = new GateOverlay(
-                config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
+        this.catalogue = catalogue;
+        this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
         this.diplomacy = DiplomacyState.identity(config.factions());
         this.presentation = FactionPresentation.legacy(config.factions());
+        this.play = new PlayState(this, config);
         this.templates = templates;
         mobilityCache.rebuild();
         this.entities = entities;
@@ -153,6 +157,8 @@ public final class MatchState {
         this.input = TickInputs.empty(0);
         this.terrain = new MatchTerrain(this);
         ensureCapacity(entities.highWater());
+        CivBonuses.reapply(this); // the civilisations' bonuses, derived at the start as at every restore (CIV-01)
+        NightFactor.reapply(this); // night's vision, derived like them (MATCH-16)
     }
 
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */
@@ -446,6 +452,7 @@ public final class MatchState {
         health.ensureCapacity(size);
         carry.ensureCapacity(size);
         garrison.ensureCapacity(size);
+        play.experience().ensureCapacity(size);
     }
 
     /** The damage each unit has taken (CMB-01). */
@@ -514,46 +521,9 @@ public final class MatchState {
         return config.factions();
     }
 
-    /** What the units have breached lately (BLD-13). */
-    public BreachLog breaches() {
-        return breaches;
-    }
-
-    /** The gates of palisades and walls (PATH-12). */
-    public GateOverlay gates() {
-        return gates;
-    }
-
-    /** Adds a gate of {@code owner} over {@code columns} ({@code x << 16 | z}), blocking them for everyone; its id. */
-    public int addGate(int owner, int[] columns) {
-        int id = gates.add(owner, columns); // validates first: nothing is blocked for a bad gate
-        for (int c : columns) {
-            blockColumn(c >>> 16, c & 0xFFFF);
-        }
-        return id;
-    }
-
-    /** Removes gate {@code id} and releases its columns. */
-    public void removeGate(int id) {
-        for (int c : gates.columns(id)) {
-            releaseColumn(c >>> 16, c & 0xFFFF);
-        }
-        gates.remove(id);
-    }
-
-    /** A snapshot's gates, their columns blocked again, before the pages are published. */
-    void restoreGates(List<Long> saved) {
-        gates.restore(saved);
-        for (int id : gates.ids()) {
-            for (int c : gates.columns(id)) {
-                restoreColumn(c >>> 16, c & 0xFFFF);
-            }
-        }
-    }
-
-    /** The buildings being captured (CMB-10). */
-    public CaptureStore capture() {
-        return capture;
+    /** The territory, capture, gate and breach state of the match. */
+    public PlayState play() {
+        return play;
     }
 
     /** Who is a friend (M9 spec §2.1): MATCH-06's teams, read live from the current diplomacy. */
@@ -569,6 +539,11 @@ public final class MatchState {
     /** What a unit of {@code template} for {@code faction} takes of the population. */
     public int templatePopulation(int template, int faction) {
         return PopulationCost.ofTemplate(stats, template, faction);
+    }
+
+    /** The most population {@code faction} may use now: its {@code PopulationRule}'s cap, the one source of it. */
+    public int populationCap(int faction) {
+        return civs.rules(faction).population().cap(population, faction);
     }
 
     /** The factions' population counters (ECO-06). */
@@ -653,7 +628,7 @@ public final class MatchState {
             return;
         }
         diplomacy = DiplomacyState.restore(setup.snapshot());
-        gates.touch(); // GateLinks.Pass caches per faction with the alliances baked in
+        play.gates().touch(); // GateLinks.Pass caches per faction with the alliances baked in
     }
 
     void restoreDiplomacy(DiplomacyState saved) {
@@ -661,17 +636,25 @@ public final class MatchState {
             throw new IllegalArgumentException("saved diplomacy faction count differs from match config");
         }
         diplomacy = saved;
-        gates.touch();
+        play.gates().touch();
     }
 
     public MatchConfig config() {
         return config;
     }
 
+    /** Whether {@link NightFactor}'s modifiers are in the stats now: derived, never saved. */
+    boolean nightApplied() {
+        return nightApplied;
+    }
+
+    void setNightApplied(boolean applied) {
+        nightApplied = applied;
+    }
+
     /** A journaled rule change's rules (MATCH-01): the config carries them, and the population takes its maximum. */
     public void setRules(MatchRules rules) {
-        config =
-                new MatchConfig(config.id(), config.seed(), config.bounds(), config.factions(), rules, config.starts());
+        config = config.withRules(rules);
         population.setMax(rules.economy().populationMax());
     }
 
@@ -696,6 +679,26 @@ public final class MatchState {
 
     public TemplateSet templates() {
         return templates;
+    }
+
+    /**
+     * Whether unit {@code i} may gather {@code resource}'s {@code subtype}: it can (a rate and a capacity) and its
+     * faction's civilisation uses the resource (CIV-05). The one test every gather order, rally and AI choice makes.
+     */
+    public boolean canGather(int i, int resource, int subtype) {
+        int faction = identity.faction(i);
+        return gatherRates.gathers(stats, i, resource, subtype)
+                && civs.rules(faction).resource().uses(faction, resource);
+    }
+
+    /** The rule variants this match's civilisations may select; the same through restore and replay (CIV-05). */
+    public RuleCatalogue catalogue() {
+        return catalogue;
+    }
+
+    /** Each faction's civilisation bound to the set (CIV-01). */
+    public FactionCivs civs() {
+        return civs;
     }
 
     public EntityStore entities() {
@@ -744,15 +747,6 @@ public final class MatchState {
 
     void setVisionSystem(VisionSystem vision) {
         this.visionSystem = vision;
-    }
-
-    /** Territory (TERR-01), once the core has made it. */
-    public @Nullable TerritorySystem territorySystem() {
-        return territorySystem;
-    }
-
-    void setTerritorySystem(TerritorySystem territory) {
-        this.territorySystem = territory;
     }
 
     /** The map's start slots for the AI (AI-18), the config's; empty for a match on no map. */
@@ -842,6 +836,8 @@ public final class MatchState {
 
     void setTemplates(TemplateSet set) {
         templates = set;
+        civs = FactionCivs.bind(
+                config, set, catalogue); // TemplateSwap checked that the set has every civilisation in use
     }
 
     /** One guard for both the server reload and INGEST, before any template-dependent state changes. */

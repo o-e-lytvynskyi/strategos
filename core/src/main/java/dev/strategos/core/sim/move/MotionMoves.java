@@ -22,6 +22,15 @@ final class MotionMoves {
     }
 
     /**
+     * Unit {@code i} passed the last waypoint of a route that goes no further (a truncated one at its own feet, as a
+     * boxed-in unit is given again and again): the next tick measures from scratch, but the count of ticks without
+     * progress stays, as a route that moved the unit nowhere nearer is no progress.
+     */
+    static void passedLast(MotionStore motion, int i) {
+        motion.setProgress(i, motion.aimX(i), motion.aimZ(i), Double.POSITIVE_INFINITY, motion.stuck(i));
+    }
+
+    /**
      * Makes sure the unit's floor is a surface of its column: the same floor where it still exists, else the highest
      * passable surface at most a quarter block above the floor (or the unit's feet, for a unit that never stood on one),
      * else the lowest passable surface; false when the column has none.
@@ -114,7 +123,24 @@ final class MotionMoves {
             return false; // faster than a column a tick: never at M1's speeds
         }
         int layer = layerOf(grid, cx, cz, motion.floor(i));
-        int nl = grid.neighbour(cx, cz, layer, direction(ncx - cx, ncz - cz));
+        int dir = direction(ncx - cx, ncz - cz);
+        int nl = grid.neighbour(cx, cz, layer, dir);
+        if (nl < 0
+                && layer >= 0
+                && Dir.diagonal(dir)
+                && grid.neighbour(cx, cz, layer, Dir.left(dir)) >= 0
+                && grid.neighbour(cx, cz, layer, Dir.right(dir)) >= 0) {
+            // across a corner whose sides both link but whose diagonal does not (a rise or a ceiling the diagonal alone
+            // cannot take): the step walks its segment as the line-of-walk check walks a leg, through the column it
+            // crosses first. A leg passing a hair from the corner is clear to that check, and a step that slid on one
+            // axis instead could land in a pocket beside the leg (M10 T29, the crowd soak). A wall's corner, a side
+            // without a link, stays refused: a body passing a hair from it would cut into the wall. A segment exactly
+            // through the corner is a diagonal step to the walk too, and stays refused.
+            int end = LineOfWalk.walk(grid, grid.node(cx, cz, layer), x, z, nx, nz);
+            if (end >= 0) {
+                nl = SurfaceGrid.nodeLayer(end);
+            }
+        }
         if (nl < 0) {
             GateLinks.Pass gates = ncx != cx && ncz != cz ? null : gates(s, i);
             if (gates != null && gates.gate(ncx, ncz)) {
@@ -130,9 +156,9 @@ final class MotionMoves {
 
     /** What unit {@code i} may walk through of the gates of its allies (PATH-12), null while there are none. */
     static GateLinks.@Nullable Pass gates(MatchState s, int i) {
-        return s.gates().empty()
+        return s.play().gates().empty()
                 ? null
-                : s.gates().passFor(s.surfacesFor(i), s.identity().faction(i), s.allies());
+                : s.play().gates().passFor(s.surfacesFor(i), s.identity().faction(i), s.allies());
     }
 
     /**
@@ -187,7 +213,9 @@ final class MotionMoves {
         MotionStore motion = s.motion();
         double d = DetMath.length(tx - motion.x(i), tz - motion.z(i));
         if (motion.best(i) == Double.POSITIVE_INFINITY) {
-            motion.setProgress(i, tx, tz, d, 0); // the first tick of a walk, or after a waypoint
+            // The first tick of a walk, or after a waypoint: passed() has zeroed the count where progress was made,
+            // passedLast() kept it where a route ended at the unit's feet.
+            motion.setProgress(i, tx, tz, d, motion.stuck(i));
         } else if (tx != motion.aimX(i) || tz != motion.aimZ(i)) {
             motion.setProgress(i, tx, tz, d, motion.stuck(i) + 1); // a new route
         } else if (d < motion.best(i) - MotionSystem.PROGRESS) {

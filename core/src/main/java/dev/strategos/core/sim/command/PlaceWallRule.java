@@ -96,8 +96,13 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 continue;
             }
             Footprint at = Footprint.of(b, segment.x(), segment.z(), segment.rotation());
-            PlacementRules.Verdict verdict =
-                    PlacementRules.check(world, b, at, faction, Placing.params(state, template.netIndex(), faction));
+            PlacementRules.Verdict verdict = PlacementRules.check(
+                    state.civs().rules(faction).placement(),
+                    world,
+                    b,
+                    at,
+                    faction,
+                    Placing.params(state, template.netIndex(), faction));
             PlacementRules.Rule failed = verdict.failed();
             if (failed != null) {
                 refused++;
@@ -114,6 +119,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             int baseY = segment.baseY() == Integer.MIN_VALUE ? Placing.baseY(state, b, at) : segment.baseY();
             int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
             state.buildings().setSlots(handle, Placing.slots(state, at));
+            state.civs().rules(faction).construction().onPlaced(state, handle);
             if (builders.size() > 0) {
                 Builders.assign(envelope, state, builders, handle, at, laid == 0 ? QueueMode.REPLACE : QueueMode.QUEUE);
             }
@@ -137,7 +143,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
 
     // The gates in the overlay plus the gate buildings still to be finished, which will join it.
     private static int standingAndQueuedGates(MatchState state) {
-        int n = state.gates().count();
+        int n = state.play().gates().count();
         BuildingStore b = state.buildings();
         for (int handle : b.handles()) {
             if (b.state(handle) != BuildingStore.COMPLETE && WallGates.isGate(state, handle)) {

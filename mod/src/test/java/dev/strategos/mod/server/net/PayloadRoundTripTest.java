@@ -21,7 +21,9 @@ import dev.strategos.core.protocol.NoticeMsg;
 import dev.strategos.core.protocol.PlayerAuthority;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.TerritoryUpdate;
+import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.protocol.WireCodec;
 import dev.strategos.core.protocol.WireWriter;
 import dev.strategos.core.shared.PlayerSlot;
@@ -40,6 +42,8 @@ import dev.strategos.mod.server.net.payload.MatchStatePayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
+import dev.strategos.mod.server.net.payload.UnitDetailPayload;
+import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
 import io.netty.buffer.Unpooled;
 import java.util.List;
 import net.minecraft.core.RegistryAccess;
@@ -64,6 +68,22 @@ class PayloadRoundTripTest {
                 MatchJoinPayload.STREAM_CODEC,
                 new MatchJoinPayload(
                         new MatchJoin(1, 100, -60, -200, 48, 48, -64, 319, 2, new PlayerSlot(0), "{\"a\":1}")),
+                MatchJoinPayload.SPEC.cap());
+        roundTrip(
+                MatchJoinPayload.STREAM_CODEC,
+                new MatchJoinPayload(new MatchJoin(
+                        1,
+                        100,
+                        -60,
+                        -200,
+                        48,
+                        48,
+                        -64,
+                        319,
+                        2,
+                        new PlayerSlot(0),
+                        "{}",
+                        List.of("strategos:default", "t:lean"))),
                 MatchJoinPayload.SPEC.cap());
         roundTrip(
                 MatchStatePayload.STREAM_CODEC,
@@ -102,6 +122,45 @@ class PayloadRoundTripTest {
                 .isEqualTo(WireCodec.encode(GroupRestoreFrame.WIRE, restoration.frame()).length);
         assertThat(MatchPresentationPayload.SPEC.cap()).isLessThanOrEqualTo(4096);
         assertThat(MatchJoinPayload.SPEC.cap()).isLessThanOrEqualTo(4096);
+    }
+
+    /** UNIT-10: {@code unit_detail} with a unit's cooldowns round-trips through its stream codec within its cap. */
+    @Test
+    void aUnitDetailWithCooldownsRoundTripsWithinItsCap() {
+        UnitDetail detail = new UnitDetail(
+                1,
+                99,
+                List.of(new UnitDetail.Unit(
+                        5,
+                        2,
+                        1,
+                        100f,
+                        200f,
+                        0.34f,
+                        List.of(),
+                        -1,
+                        0,
+                        UnitDetail.NO_TARGET,
+                        UnitDetail.NO_STANCE,
+                        List.of(new UnitDetail.Cooldown(0, 600)))));
+        roundTrip(UnitDetailPayload.STREAM_CODEC, new UnitDetailPayload(detail), UnitDetailPayload.SPEC.cap());
+        assertThat(UnitDetailPayload.SPEC.cap()).isEqualTo(UnitDetail.WIRE.maxSize());
+    }
+
+    /** ORD-06: {@code unit_summary} with a formation id on some units round-trips through its stream codec within its cap. */
+    @Test
+    void aUnitSummaryWithFormationsRoundTripsWithinItsCap() {
+        UnitSummary summary = new UnitSummary(
+                1,
+                99,
+                List.of(
+                        UnitSummary.Entry.at(3, 0, 2, 1, 10.5, 20.25, 12),
+                        UnitSummary.Entry.at(4, 0, 2, 0, 11, 20, 12),
+                        UnitSummary.Entry.at(9, 0, 2, 0, 12, 20, 0, true),
+                        UnitSummary.Entry.at(7, 0, 5, 0, 40, 41, 0),
+                        UnitSummary.Entry.at(2, 1, 2, 0, 90, 41, 0)));
+        roundTrip(UnitSummaryPayload.STREAM_CODEC, new UnitSummaryPayload(summary), UnitSummaryPayload.SPEC.cap());
+        assertThat(UnitSummaryPayload.SPEC.cap()).isEqualTo(UnitSummary.WIRE.maxSize());
     }
 
     /** PATH-10's dev payloads (spec §2.7): {@code debug_subscribe} within 64 B, {@code debug_feed} within 64 KiB. */

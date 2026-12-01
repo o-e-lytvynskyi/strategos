@@ -36,7 +36,7 @@ class TemplateSetTest {
                 .as("ids sort the worker after the infantry: M2's indices stay")
                 .isEqualTo(2);
         assertThat(worker.classes()).containsExactly("Builder", "Gatherer", "Organic", "Unit", "Worker");
-        assertThat(set.all()).hasSize(24);
+        assertThat(set.all()).hasSize(27);
         assertThat(set.all().subList(0, 3)).containsExactly(walker, infantry, worker);
         assertThat(set.all().subList(3, 7))
                 .as("the buildings, appended after M2's pinned units, in id order")
@@ -88,14 +88,37 @@ class TemplateSetTest {
                         "strategos:gather_farm_1",
                         "strategos:gather_iron_1",
                         "strategos:gather_stone_1",
-                        "strategos:iron_weapons");
+                        "strategos:iron_weapons",
+                        "strategos:phase_city", // M10 T15's, appended
+                        "strategos:gather_wood_2",
+                        "strategos:gather_wood_3",
+                        "strategos:gather_farm_2",
+                        "strategos:gather_farm_3",
+                        "strategos:gather_stone_2",
+                        "strategos:gather_stone_3",
+                        "strategos:gather_iron_2",
+                        "strategos:gather_iron_3",
+                        "strategos:carry_2",
+                        "strategos:carry_3",
+                        "strategos:diamond_weapons",
+                        "strategos:netherite_weapons",
+                        "strategos:iron_armour",
+                        "strategos:diamond_armour",
+                        "strategos:masonry_1",
+                        "strategos:masonry_2",
+                        "strategos:arrow_slits",
+                        "strategos:carpentry",
+                        "strategos:guild_lumber",
+                        "strategos:guild_mining",
+                        "strategos:phalanx",
+                        "strategos:skirmish_drill"); // M10 T16's, appended
         assertThat(set.techByIndex(0)).isSameAs(tech);
         assertThat(tech.cost()).isEqualTo(java.util.Map.of("food", 100.0, "wood", 50.0));
         assertThat(tech.ticks()).isEqualTo(600);
         JsonObject storehouse = set.flattened(new TemplateId("strategos:building/storehouse"));
         assertThat(storehouse.getAsJsonObject("Researcher").get("techs").getAsString())
-                .isEqualTo(
-                        "strategos:gather_wood_1 strategos:gather_stone_1 strategos:gather_iron_1 strategos:carry_1");
+                .isEqualTo("strategos:gather_wood_1 strategos:gather_stone_1 strategos:gather_iron_1 strategos:carry_1"
+                        + " strategos:guild_lumber strategos:guild_mining");
         double rate = set.value(
                 set.byId(TemplateSet.WORKER).netIndex(),
                 set.valuePaths().byPath("ResourceGatherer/rates/wood/tree").id());
@@ -175,7 +198,7 @@ class TemplateSetTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> set(new UnitTemplate(walker.id(), 0, walker.bodyType(), 0, 0.6f, 1.8f)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(24)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(27)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher — pin after M5+M6 merge;
@@ -195,7 +218,7 @@ class TemplateSetTest {
     // holders (BLD-10); M9 T7: Capturable and Capture, Town's garrison regeneration (CMB-10); M9 T11: the sentry tower,
     // its blueprint, its place on the Village worker's list and its Upgrade (BLD-12); M9 T13: the palisade and its
     // gate, the worker's list (BLD-13). Rebaselined after merging M5 combat content into BuiltinTemplates.
-    private static final String BUILTIN_VERSION = "88d461f9d545718dc4aea1b38a695330d9a87ef04f83070a8cb549c0ba80d7b7";
+    private static final String BUILTIN_VERSION = "dc3b4420f0b695562e8355650b902c17d31ed8d4fae039632748c16d5d8535c6";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

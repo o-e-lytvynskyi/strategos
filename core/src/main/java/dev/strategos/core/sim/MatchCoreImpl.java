@@ -6,12 +6,15 @@ import dev.strategos.core.diag.PhaseTimers;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.CommandKinds;
 import dev.strategos.core.shared.TerritoryGrid;
+import dev.strategos.core.sim.ability.AbilitySystem;
 import dev.strategos.core.sim.capture.CaptureSystem;
+import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.combat.CombatSystem;
 import dev.strategos.core.sim.combat.ShotSystem;
 import dev.strategos.core.sim.combat.TownArrows;
 import dev.strategos.core.sim.command.CommandRules;
 import dev.strategos.core.sim.command.CommandSystem;
+import dev.strategos.core.sim.formation.FormationSystem;
 import dev.strategos.core.sim.garrison.GarrisonSystem;
 import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalWriter;
@@ -60,7 +63,7 @@ final class MatchCoreImpl implements MatchCore {
                 state.config().bounds().sizeZ(),
                 state.config().factions(),
                 ports.jobs());
-        state.setTerritorySystem(territory);
+        state.play().setTerritorySystem(territory);
         territory.restore(savedTerritory);
         this.timers = new PhaseTimers(Phase.names(), ports.clock(), TIMER_WINDOW);
         this.metrics = ports.metrics();
@@ -75,6 +78,8 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(commands);
         this.queries = new QueriesImpl(state, paths);
         scheduler.register(new AiSystem(queries)); // computer players, after the commands
+        scheduler.register(new AbilitySystem()); // UNIT-10: the tick boundary of cooldowns and buffs, and autocast
+        scheduler.register(new FormationSystem()); // ORD-06: the formations walk before their members' machines think
         scheduler.register(new UnitAiSystem(state));
         scheduler.register(new TownArrows()); // a centre's volley is an intent like a unit's, after the units'
         scheduler.register(paths.requests());
@@ -96,7 +101,18 @@ final class MatchCoreImpl implements MatchCore {
 
     static MatchCoreImpl create(
             MatchConfig config, TemplateSet templates, CorePorts ports, int checkpointEvery, int maxJournalTicks) {
-        MatchState state = new MatchState(config, templates, new EntityStore(), MatchLog.forSim(config.id()));
+        return create(config, templates, RuleCatalogue.DEFAULT, ports, checkpointEvery, maxJournalTicks);
+    }
+
+    static MatchCoreImpl create(
+            MatchConfig config,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            CorePorts ports,
+            int checkpointEvery,
+            int maxJournalTicks) {
+        MatchState state =
+                new MatchState(config, templates, catalogue, new EntityStore(), MatchLog.forSim(config.id()));
         return new MatchCoreImpl(
                 state, ports, SliceSource.NONE, checkpointEvery, maxJournalTicks, List.of(), List.of());
     }
@@ -104,12 +120,17 @@ final class MatchCoreImpl implements MatchCore {
     static MatchCoreImpl restore(
             MatchSnapshot snapshot,
             TemplateSet templates,
+            RuleCatalogue catalogue,
             CorePorts ports,
             SliceSource slices,
             int checkpointEvery,
             int maxJournalTicks) {
         MatchState state = Snapshots.restore(
-                snapshot, templates, MatchLog.forSim(snapshot.config().id()), slices);
+                snapshot,
+                templates,
+                catalogue,
+                MatchLog.forSim(snapshot.config().id()),
+                slices);
         return new MatchCoreImpl(
                 state,
                 ports,
@@ -179,13 +200,13 @@ final class MatchCoreImpl implements MatchCore {
 
     @Override
     public @Nullable TerritoryGrid territory() {
-        TerritorySystem t = state.territorySystem();
+        TerritorySystem t = state.play().territorySystem();
         return t == null || t.recomputes() == 0 ? null : t.grid();
     }
 
     @Override
     public long territoryVersion() {
-        TerritorySystem t = state.territorySystem();
+        TerritorySystem t = state.play().territorySystem();
         return t == null ? 0 : t.recomputes();
     }
 

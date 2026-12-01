@@ -69,3 +69,14 @@ server's STARTED acknowledgement, the matching `match_join`, an active camera ri
 the RTS screen. Requiring `Minecraft.screen == null` after admission can never be a
 stable success condition: the existing input controller immediately restores its screen.
 Keep private DTO presentation fixtures separate from this real transport assertion.
+
+## An "appended, read to the end" tail cannot be embedded
+
+A wire codec that keeps old bytes readable by appending optional fields and reading them while
+`remaining() > 0` (M10's `SkirmishSetup`: civilisations, day and night) owns the end of its buffer.
+Embedded in a larger message (M7's `LobbyConfiguration` inside `LobbyState`), its reader takes the
+outer message's following bytes as its tail and fails on them (`civilisation id '' is not
+namespace:path`), and only the round-trip tests of the outer message see it. Embed such a codec
+length-prefixed: `writeBytes(WireCodec.encode(inner, v))`, then `WireCodec.decode(inner,
+in.readBytes(inner.maxSize()))`, and add the prefix to the outer `maxSize`. When two branches merge,
+check every codec that gained an appended tail for other codecs that embed it.

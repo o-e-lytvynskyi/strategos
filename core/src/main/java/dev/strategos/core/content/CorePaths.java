@@ -177,6 +177,31 @@ public final class CorePaths {
                 STANCE);
     }
 
+    /**
+     * Abilities (UNIT-10): {@code Abilities/<id>/{target,range,radius,cooldown,autocast,pick,effects}} and {@code
+     * Abilities/<id>/Cost/resources/<r>}, read by {@link AbilityDef}. Optional, so they stay out of {@link #all()}; a
+     * timed effect's modifiers address ordinary value paths.
+     */
+    public static final String ABILITIES = "Abilities";
+
+    public static final String ABILITY_COST_RESOURCES = "Cost/resources/";
+
+    /**
+     * What killing or hurting a unit is worth to the one who does it (CMB-11): an ordinary number path, optional, so it
+     * stays out of {@link #all()}. A unit without it is worth nothing. Its ranks are {@code Promotion/thresholds} and
+     * {@code Promotion/ranks}, lists that {@link PromotionDef} reads.
+     */
+    public static final String PROMOTION_VALUE = "Promotion/value";
+
+    /**
+     * Day and night (MATCH-16): {@code Vision/night} is the multiplier a template's vision takes at night, and {@code
+     * Vision/light} the radius a building keeps at night (a torch or a campfire). Optional number paths, so they stay
+     * out of {@link #all()}.
+     */
+    public static final String VISION_NIGHT = "Vision/night";
+
+    public static final String VISION_LIGHT = "Vision/light";
+
     private CorePaths() {}
 
     public static double min(String path) {

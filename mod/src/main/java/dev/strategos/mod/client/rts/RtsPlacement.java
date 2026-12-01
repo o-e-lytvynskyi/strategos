@@ -91,7 +91,7 @@ final class RtsPlacement {
     /** The build key: the next building template, after the last none. */
     void cycle() {
         List<Integer> buildings = CommandCard.placeable(
-                StrategosClient.templates(), StrategosClient.model().faction());
+                StrategosClient.templates(), StrategosClient.model().faction(), StrategosClient.viewerCiv());
         int next = buildings.indexOf(armed) + 1;
         armed = next < buildings.size() ? buildings.get(next) : -1;
         ghost = null;
@@ -157,11 +157,21 @@ final class RtsPlacement {
         }
         checkedAt = ticks;
         PlacementRules.World world = ClientPlacement.world(
-                templates, StrategosClient.model().buildings(), join.sizeX(), join.sizeZ(), new Columns(level, join));
+                templates,
+                StrategosClient.model().buildings(),
+                join.sizeX(),
+                join.sizeZ(),
+                new Columns(level, join),
+                StrategosClient::centreClass);
         FactionState faction = StrategosClient.model().faction();
         PlacementRules.Params params = ClientPlacement.params(
-                templates, armed, StrategosClient.resources(), faction == null ? null : faction.stock());
-        PlacementRules.Verdict verdict = PlacementRules.check(world, b, at, join.primaryFaction(), params);
+                templates,
+                armed,
+                StrategosClient.resources(),
+                faction == null ? null : faction.stock(),
+                StrategosClient.centreClass(join.primaryFaction()));
+        PlacementRules.Verdict verdict = PlacementRules.check(
+                StrategosClient.viewerRules().placement(), world, b, at, join.primaryFaction(), params);
         double stand = Double.NEGATIVE_INFINITY;
         for (int cell : verdict.cells()) {
             double f = world.floor(cell >>> 16, cell & 0xFFFF);
@@ -219,9 +229,15 @@ final class RtsPlacement {
         wallZ2 = z2;
         int length = ClientWall.segmentLength(templates, armed);
         PlacementRules.World world = ClientPlacement.world(
-                templates, StrategosClient.model().buildings(), join.sizeX(), join.sizeZ(), new Columns(level, join));
+                templates,
+                StrategosClient.model().buildings(),
+                join.sizeX(),
+                join.sizeZ(),
+                new Columns(level, join),
+                StrategosClient::centreClass);
         FactionState faction = StrategosClient.model().faction();
         wall = ClientWall.preview(
+                StrategosClient.viewerRules().placement(),
                 templates,
                 armed,
                 x1,
@@ -232,7 +248,8 @@ final class RtsPlacement {
                 world,
                 join.primaryFaction(),
                 StrategosClient.resources(),
-                faction == null ? null : faction.stock());
+                faction == null ? null : faction.stock(),
+                StrategosClient.centreClass(join.primaryFaction()));
     }
 
     /** The gate indices of the line: its middle segment while the gate key is on and the wall has a gate template. */
