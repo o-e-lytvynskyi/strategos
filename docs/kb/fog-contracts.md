@@ -1,8 +1,8 @@
 # Fog contracts before live integration
 
 The owning APIs are `TeamVision`, `BuildingMemory`, `FogAudience` and
-`ScoutKnowledge`. They are cold contracts on the M4 runtime base, not installed
-fog, packet guards or an AI controller. M6/M7 adapters and final acceptance are
+`ScoutKnowledge`. They are cold contracts on the delivered M6 base, not installed
+multiplayer fog, packet guards or an AI controller. M7 adapters and final acceptance are
 explicit AFTER markers; isolated L1 decisions cannot establish live leak freedom.
 
 ## Handles are signed bit patterns
@@ -32,7 +32,11 @@ identity as TemplateId, never as a session-local numeric template index.
 
 An empty-site event must also advance the saved watermark. Otherwise an old
 queued observation can resurrect a cleared record after save/load. BuildingMemory
-enforces monotonic event times and a bounded, canonically ordered snapshot. Its
+enforces monotonic event times and a bounded, canonically ordered snapshot. A global
+watermark alone cannot distinguish a clear and a delayed observation of the same
+handle in the same tick. Preserve bounded clear markers at the current watermark,
+including across codec round trips; discard the markers when advancing to a newer
+tick. Other handles may still be observed in the current tick. Its
 standalone codec does not change MatchSnapshot, the gameplay hash or live saves.
 
 ## Visibility does not expose enemy intentions
@@ -43,6 +47,12 @@ an explicit public target projection (handle, faction, template, current positio
 not UnitView, MatchQueries or private orders. It separates remembered buildings
 from current unit targets and expires those targets at the next think tick.
 Actual commands must still go through normal authoritative target validation.
+
+Capture evidence for visited public starts once, together with observed targets.
+A live predicate supplied to a read method makes an allegedly immutable knowledge
+snapshot depend on later world mutation. Store the resulting map-ordered destinations;
+only a new capture may reflect new observations. The delivered M6 AiView is input,
+not permission to copy private enemy order fields or bypass later M7 hostility rules.
 
 ## Transport audiences do not filter fields
 

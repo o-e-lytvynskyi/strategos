@@ -78,7 +78,14 @@ tags; the README credits them as inspiration only. **Needed by:** the first publ
 
 Specification: [M8-fog-of-war.md](../milestones/M8-fog-of-war.md). The owner's
 2026-10-28 opening and merged claim #31 authorize only independent T1–T6; the
-full runtime acceptance below still waits for M6/M7.
+full runtime acceptance below still waits for merged M7; M6 is delivered on the refreshed base.
+
+Foundation hand-in, 2026-12-01: T1–T6 are complete. Captured scouting inputs, immutable
+building memory with same-tick clear ordering, direct shared-vision contracts and the
+exact M6 channel audit pass full local verify (2,599 canonical cases) and the existing
+bounded L4 smoke with inspected frames. See the specification's Results and branch record.
+This is partial delivery: the four runtime cards remain in_progress and PERF-15 specified
+until T7–T12 and their original full-card criteria are accepted.
 
 ## Cards
 

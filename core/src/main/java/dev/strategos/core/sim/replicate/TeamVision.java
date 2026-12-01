@@ -6,8 +6,8 @@ import dev.strategos.core.sim.UnitView;
 
 /**
  * Direct, directional union of tick-frozen solo queries; owns no grid or hysteresis. This cold contract is not
- * installed in the runtime. AFTER-M6: adapt the authoritative solo VisibilityIndex and visible/explored grids.
- * AFTER-M7: freeze diplomacy per tick, persist received exploration and materialize O(1) views for the tracking gate.
+ * installed in the runtime. AFTER-M7: at T7 adapt delivered M6 solo VisibilityIndex and visible/explored grids,
+ * freeze diplomacy per tick, persist received exploration and materialize O(1) views for the tracking gate.
  */
 @CoreApi
 public final class TeamVision implements Visibility {

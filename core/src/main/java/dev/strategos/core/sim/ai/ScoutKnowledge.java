@@ -13,8 +13,8 @@ import java.util.function.Predicate;
 
 /**
  * Cold, tick-scoped fog-fair knowledge, not an AI controller or reveal-map exception. No private enemy orders survive.
- * AFTER-M6: produce AI-18 observations and issue ordinary validated scouting commands.
- * AFTER-M7: supply diplomacy and viewer-authorized building memory.
+ * AFTER-M7: adapt delivered M6 AI-18 observations to diplomacy and viewer-authorized building memory at T10,
+ * then issue ordinary validated scouting commands.
  */
 @CoreApi
 public final class ScoutKnowledge {
@@ -24,16 +24,20 @@ public final class ScoutKnowledge {
     private final long observedAt;
     private final List<Target> targets;
     private final BuildingMemory buildings;
-    private final List<Vec2d> starts;
+    private final List<Vec2d> unscoutedStarts;
 
-    private ScoutKnowledge(long observedAt, List<Target> targets, BuildingMemory buildings, List<Vec2d> starts) {
+    private ScoutKnowledge(
+            long observedAt, List<Target> targets, BuildingMemory buildings, List<Vec2d> unscoutedStarts) {
         this.observedAt = observedAt;
         this.targets = List.copyOf(targets);
         this.buildings = buildings;
-        this.starts = List.copyOf(starts);
+        this.unscoutedStarts = List.copyOf(unscoutedStarts);
     }
 
-    /** All inputs must describe this viewer at one authoritative tick. No live query or mutable list is retained. */
+    /**
+     * All inputs must describe this viewer at one authoritative tick. The scouted predicate reports observations
+     * at the public start positions. No predicates or mutable lists are retained.
+     */
     public static ScoutKnowledge capture(
             long tick,
             FactionSlot viewer,
@@ -41,13 +45,18 @@ public final class ScoutKnowledge {
             Visibility visibility,
             Predicate<FactionSlot> enemy,
             BuildingMemory buildings,
-            List<Vec2d> starts) {
+            List<Vec2d> starts,
+            Predicate<Vec2d> scouted) {
         if (tick < 0 || buildings.updatedAt() > tick) {
             throw new IllegalArgumentException("knowledge predates observed building memory");
         }
+        List<Vec2d> unscoutedStarts = new ArrayList<>();
         for (Vec2d start : starts) {
             if (!Double.isFinite(start.x()) || !Double.isFinite(start.z())) {
                 throw new IllegalArgumentException("nonfinite map start");
+            }
+            if (!scouted.test(start)) {
+                unscoutedStarts.add(start);
             }
         }
         List<Target> observed = new ArrayList<>();
@@ -62,7 +71,7 @@ public final class ScoutKnowledge {
                 throw new IllegalArgumentException("duplicate observed unit handle");
             }
         }
-        return new ScoutKnowledge(tick, observed, buildings, starts);
+        return new ScoutKnowledge(tick, observed, buildings, unscoutedStarts);
     }
 
     public long observedAt() {
@@ -78,14 +87,8 @@ public final class ScoutKnowledge {
         return buildings;
     }
 
-    /** Public map starts in map order; the adapter supplies whether a start has actually been scouted. */
-    public List<Vec2d> unscoutedStarts(Predicate<Vec2d> scouted) {
-        List<Vec2d> out = new ArrayList<>();
-        for (Vec2d start : starts) {
-            if (!scouted.test(start)) {
-                out.add(start);
-            }
-        }
-        return List.copyOf(out);
+    /** Public starts still unscouted at capture time, in map order. */
+    public List<Vec2d> unscoutedStarts() {
+        return unscoutedStarts;
     }
 }

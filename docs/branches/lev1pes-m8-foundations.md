@@ -1,16 +1,16 @@
 # M8 T1–T6 on dev/lev1pes/m8-foundations
 
-**Developer:** lev1pes · **Branch:** dev/lev1pes/m8-foundations · **Work:** M8 T1–T6 · **Base:** main @ bb800d0e526bf4d05d5bf2bcc3b71797e52e1d6b · **Claimed:** 2026-10-28 · **Status:** in progress
+**Developer:** lev1pes · **Branch:** dev/lev1pes/m8-foundations · **Work:** M8 T1–T6 · **Base:** main @ bb800d0e526bf4d05d5bf2bcc3b71797e52e1d6b · **Claimed:** 2026-10-28 · **Status:** ready for review
 
 **Note:** owner requested M8 independent work in the operator session; assignment merged in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31), not an implementation delivery; specification and contract-tested foundations only; runtime M6/M7 integration and final M8 gates excluded until prerequisites merge
 
 ## Now
 
-- **Milestone:** M8 Fog of war; only independent T1–T6 are assigned. Claim merged in PR #31. T2–T4 are complete; T5–T6 remain.
-- **In progress:** T5 implementation and fast checks complete; the old full-gate timing failure is retained as historical evidence. Current main replaces that timing assertion with structural coverage, and fresh fast/targeted checks pass. T6 review/KB preparation is complete, but final full verification/handoff is not.
-- **Last finished task:** T4 audience decisions and outbound audit; fast/L2/full verify and existing L4 smoke passed.
-- **Next task:** complete full verification of T5/T6 on the updated base before handoff; the historical timing blocker is addressed by upstream main, not by this branch. Rebase-only checks do not mark T5/T6 complete. Full runtime integration remains unassigned T7–T12.
-- **Current main base:** 8111c0a (2026-10-30), merged without rewriting published history during the operator-requested branch refresh. T5/T6 full verification and handoff remain outstanding.
+- **2026-12-01 hand-in:** T1–T6 foundations are complete on merged main `e18bcddb` (merge `96f5a597`). Local unfiltered verify passes in 5m50s: 2,194 core and 405 mod canonical XML cases, zero failures/errors/skips; all harness, replay and L3/L5 guards pass. Existing bounded L4 smoke passes in 37s; all three raw and normalized frames were inspected, with all five units visible. Windows/NVIDIA has no approved smoke goldens, so no comparison or golden promotion is claimed. Evidence: [frames and result](../media/m8/foundations-2026-12-01/).
+- **Milestone:** M8 Fog of war; only independent T1–T6 are assigned and complete. Claim merged in PR #31. Full M8 acceptance is not claimed.
+- **Last finished tasks:** T5 captured observed AI knowledge and T6 foundation verification, review, documentation and handoff. The old timing failure remains historical; the current delivered base supplies its structural replacement.
+- **Next work:** T7–T12 are unassigned and await merged M7 plus a future claim. This session does not merge its own M7 or M8 work.
+- **Current main base:** e18bcddb, merged without rewriting published history. Independent maintainer review and human merge remain required.
 
 ## Scope and intended task split
 
@@ -27,18 +27,30 @@ T1–T6 are the bounded claim; task numbering is to be formalized by T1 because 
 
 ## Depends on unfinished work
 
-Main contains M0–M5 runtime. M5 delivery #33 is merged; M6's specification is merged, its runtime is not. M7 runtime is not merged. Read other developers' specifications as contract data; do not build, copy or alter their unfinished branches.
+Main `e18bcddb` contains delivered M0–M6 runtime, including M6 PR #55. M7 runtime is
+handed in with verified review corrections in PR #34, but is not merged. The current
+T1–T6 claim remains contract-only; T7–T12 require a future claim and the merged M7 prerequisite.
 
 | Milestone | What this work needs from it | Plan: independent / against a contract / after | AFTER markers planned |
 |---|---|---|---|
 | M5 (merged) | Projectile effects and combat-only outbound channels | Sender/endpoints audited against ShotFx, FxSender and NetGateway; T9 runtime guards still need M6/M7 | M5 audit dependency resolved; runtime positive/negative controls remain T9 |
-| M6 | FOW-01 VisionGrid/VisibilityIndex, FOW-07 explored/pairing, AI-18 observed-only AiView | Against query/event contracts, with fakes in L1. Do not recreate the solo grid, shroud or tracker refresher. Real adapters, live persistence and AI routing after M6 | AFTER-M6: solo-vision adapters, snapshot integration and observed AI inputs |
+| M6 (merged) | FOW-01 VisionGrid/VisibilityIndex, FOW-07 explored/pairing, AI-18 observed-only AiView | Delivered by PR #55. Preserve the bounded foundation contracts, use actual M6 sender facts in the audit, and integrate these APIs with M7 at T7–T10 rather than rebuilding them | No unfinished M6 dependency; future runtime adapters are AFTER-M7 |
 | M7 | MATCH-06 diplomacy/shared vision, NET-03 recipient state, NET-09 commander/first-person bodies | Against a diplomacy/recipient contract now. Actual diplomacy, commander protection, targeted mock-player tests and four-player setup after M7 | AFTER-M7: diplomacy/recipient adapters, commander leak tests and multiplayer fixtures |
 | M7 | PERF-10 multiplayer performance reference | After. PERF-15's 20-minute 4x150 scenario and stress acceptance cannot be certified on the M4 base | AFTER-M7: full PERF-15 and multiplayer performance reference |
 
 Full FOW-02 targeted tracking, FOW-03 live save/minimap ghosts, FOW-05 all-channel L3, AI-07 integrated AI/balance, PERF-15, compatibility runs and consent-batch/client acceptance are later integration tasks, excluded from this ready implementation claim. No full M8 completion will be reported from isolated contracts.
 
 ## Log
+
+### 2026-12-01 — Resume and verify the foundation contracts on delivered M6
+
+- Continued the assigned T1–T6 work after M7's reviewed corrections were verified and handed back. Merged main e18bcddb as 96f5a597 without conflicts or rewriting published history; M6 is delivered, while M7 runtime integration remains a future claim.
+- Independent review found mutable read-time scouting evidence, same-tick resurrection of cleared building memory, overbroad enemy DETAIL access, and a stale M6 payload inventory. The local red regression run failed those exact three behavioral/audit cases (12 core tests, two failures; one inventory test, one failure), before production corrections.
+- Captured scouting starts by value, preserved same-watermark clear handles through the standalone codec, kept DETAIL owner/explicit-observer-only, and updated the exact inventory to 14 S2C and eight C2S registrations. No runtime sender, tracker, live save schema or state hash was changed. Cross-review of both slices found no remaining defects.
+- Targeted green verification: 23 core and one mod test, zero failures/errors/skips. Unfiltered verifyFast passes in 3m18s with 1,921 core cases plus architecture/jar/fixture gates; no new warnings. Full unfiltered verify then passes in 5m50s, with 2,194 core and 405 mod canonical cases, all zero failures/errors/skips. Expected negative guard fixtures fail only inside their dedicated successful harness selftests; all main guards and smoke/restart/arena/jar markers pass.
+- One bounded local L4 smoke passes in 37s, ok=true, 1280x720, focused window, all five units visible. Personally inspected smoke-20/40/60 raw PNGs and all three 640x360 candidates. No approved Windows/NVIDIA goldens exist; preserve the [three inspected candidates and result](../media/m8/foundations-2026-12-01/) without promoting them. No second client run, timeout change or visual feature change was needed.
+- T5/T6 are complete and the bounded claim is ready for independent review. Roadmap: 245 cards, zero problems. Claims: one inherited main M6 delivery-status error; no M8 claim error. The four runtime cards stay in_progress and PERF-15 stays specified. No live fog/AI/save integration, multiplayer performance or full-card acceptance is inferred.
+- Automatic approval review declined pre-hand-in manual CI under the project's local-until-hand-in policy. The safe authorized path is local verification, followed by the finished hand-in. No unauthorized dispatch or helper copy ran.
 
 ### 2026-10-30 — synchronize with current main
 
@@ -130,10 +142,18 @@ Full FOW-02 targeted tracking, FOW-03 live save/minimap ghosts, FOW-05 all-chann
 1. Claim #31 is merged. Maintainer records may reflect the bounded M8 opening; this developer session does not write STATE.md or merge its own work. No new permission is needed to resume assigned T2–T6.
 2. M6/M7 runtime delivery remains a prerequisite for integrated M8 acceptance. The specification preserves all full-card criteria; specified does not mean implemented or accepted.
 
+   Updated 2026-12-01: M6 is delivered. M7 PR #34 still requires independent re-review
+   and human merge; only this claim's independent T1–T6 foundations are assigned.
+
 3. Serial Windows verify took 6m 8s for T1, 7m 37s for T2 and 8m 58s for T3 against the five-minute target. Owner may accept the platform duration or authorize a separate gate redesign; no task was moved or weakened. The existing timing-test variability above is not fixed by this documentation task.
 
 ## Decisions taken
 
+- 2026-12-01 · Resume the existing T1–T6 claim after M7 corrections, merge delivered main without rewriting history, and close verification/handoff before any future runtime claim. The operator delegated working decisions. M7 merge remains the prerequisite for T7–T12.
+- 2026-12-01 · Freeze start-observation evidence inside ScoutKnowledge.capture and remove the live read-time predicate API. This is an unreleased contract with no runtime consumer. Undo by an explicit replacement captured-value API, not a live hidden-state callback.
+- 2026-12-01 · Persist up to 4,096 same-watermark clear handles in BuildingMemory's optional cleared field. Clear wins for the same handle/tick, repeats are idempotent, unrelated handles can still update, and advancing time drops prior markers. Preserve the old two-argument constructor and old standalone records; no live save schema or state hash changes. Undo only with another round-trip-safe same-tick ordering rule.
+- 2026-12-01 · Match DETAIL decisions to delivered M6's owner/explicit-observer gate. A visible opponent may receive SUMMARY, never private DETAIL. Audit the actual M6 payloads and vanilla equipment without claiming installed M8 guards.
+- 2026-12-01 · Automatic approval review rejected manual pre-hand-in CI dispatch under the project local-test policy. Continue using authorized local tests and bounded client smoke, then use the finished hand-in route. No CI restriction, gate, threshold or baseline was changed.
 - 2026-10-28 · Use a dedicated main-based branch and one agent. Keep prior bug-fix and records PRs separate. Scope the assignment to specification and independent/contract-based foundations; undo by releasing this assignment, without touching others' work.
 - 2026-10-28 · Test vision, building memory and audience decisions over explicit inputs rather than importing or rebuilding M6/M7 internals. Actual adapters and end-to-end acceptance remain AFTER-M dependencies. Refine these boundaries in T1 before production edits.
 - 2026-10-28 · Specify the full T1–T12 acceptance path while implementing only assigned T1–T6. Keep all five cards specified until implementation starts, never done from isolated contracts. Undo by revising the spec/task mapping without dropping card criteria.
@@ -144,4 +164,4 @@ Full FOW-02 targeted tracking, FOW-03 live save/minimap ghosts, FOW-05 all-chann
 
 ## Review
 
-Assignment merged in #31. T2–T4 are green and pushed; T5 fast checks are green. The former timing assertion has been replaced by upstream main; final full verification of the updated base is still outstanding. T6 review/KB prepared; no hand-in PR or ready-for-review claim from the rebase-only checks. Runtime behavior is unchanged.
+Assignment merged in #31. All assigned T1–T6 foundations now pass the targeted and full local gates on delivered M6, including the existing L4 smoke with inspected evidence. Independent cross-review corrected the same-tick clear, live predicate, DETAIL and audit findings; both slices have no remaining findings. Runtime T7–T12 remain separate. Hand-in follows these completed gates; no main merge or full M8 acceptance is declared here.

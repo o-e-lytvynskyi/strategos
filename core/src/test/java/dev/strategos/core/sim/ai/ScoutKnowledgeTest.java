@@ -49,12 +49,13 @@ class ScoutKnowledgeTest {
                 (viewer, candidate) -> Handle.index(candidate.handle()) != 3,
                 faction -> faction.value() == 1,
                 memory(10),
-                List.of(new Vec2d(24, 24)));
+                List.of(new Vec2d(24, 24)),
+                point -> false);
         assertThat(knowledge.targets(20))
                 .extracting(ScoutKnowledge.Target::handle)
                 .containsExactly(Handle.of(2, 1));
         assertThat(knowledge.buildings()).isEqualTo(memory(10));
-        assertThat(knowledge.unscoutedStarts(point -> false)).containsExactly(new Vec2d(24, 24));
+        assertThat(knowledge.unscoutedStarts()).containsExactly(new Vec2d(24, 24));
         assertThat(knowledge.observedAt()).isEqualTo(20);
         assertThat(knowledge.targets(21))
                 .as("a later think must collect visibility again")
@@ -70,7 +71,8 @@ class ScoutKnowledgeTest {
                 (viewer, candidate) -> true,
                 faction -> true,
                 memory(10),
-                List.of());
+                List.of(),
+                point -> false);
         ScoutKnowledge changedPrivateOrder = ScoutKnowledge.capture(
                 20,
                 A,
@@ -78,7 +80,8 @@ class ScoutKnowledgeTest {
                 (viewer, candidate) -> true,
                 faction -> true,
                 memory(10),
-                List.of());
+                List.of(),
+                point -> false);
         assertThat(first.targets(20)).isEqualTo(changedPrivateOrder.targets(20));
         assertThat(first.targets(20))
                 .extracting(ScoutKnowledge.Target::position)
@@ -90,7 +93,8 @@ class ScoutKnowledgeTest {
                 (viewer, candidate) -> false,
                 faction -> true,
                 memory(10),
-                List.of());
+                List.of(),
+                point -> false);
         assertThat(hidden.targets(21)).isEmpty();
         assertThat(hidden.buildings()).isEqualTo(first.buildings());
     }
@@ -100,26 +104,56 @@ class ScoutKnowledgeTest {
         List<UnitView> units = new ArrayList<>(List.of(unit(3, 1, new Vec2d(3, 3)), unit(2, 1, new Vec2d(2, 2))));
         List<Vec2d> starts = new ArrayList<>(List.of(new Vec2d(32, 16), new Vec2d(8, 24)));
         ScoutKnowledge knowledge = ScoutKnowledge.capture(
-                20, A, units, (viewer, candidate) -> true, faction -> true, BuildingMemory.empty(), starts);
+                20,
+                A,
+                units,
+                (viewer, candidate) -> true,
+                faction -> true,
+                BuildingMemory.empty(),
+                starts,
+                point -> false);
         units.clear();
         starts.clear();
         assertThat(knowledge.targets(20))
                 .extracting(ScoutKnowledge.Target::handle)
                 .containsExactly(Handle.of(2, 1), Handle.of(3, 1));
-        assertThat(knowledge.unscoutedStarts(point -> point.x() == 32)).containsExactly(new Vec2d(8, 24));
-        assertThat(knowledge.unscoutedStarts(point -> false)).containsExactly(new Vec2d(32, 16), new Vec2d(8, 24));
+        assertThat(knowledge.unscoutedStarts()).containsExactly(new Vec2d(32, 16), new Vec2d(8, 24));
         assertThatThrownBy(() -> knowledge.targets(20).clear()).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> knowledge.unscoutedStarts(point -> false).clear())
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> knowledge.unscoutedStarts().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void freezesObservedStartsUntilTheNextCapture() {
+        Vec2d first = new Vec2d(32, 16);
+        Vec2d second = new Vec2d(8, 24);
+        Vec2d third = new Vec2d(4, 12);
+        List<Vec2d> starts = List.of(first, second, third);
+        List<Vec2d> scouted = new ArrayList<>(List.of(second));
+        ScoutKnowledge before = ScoutKnowledge.capture(
+                20, A, List.of(), (v, u) -> true, faction -> true, BuildingMemory.empty(), starts, scouted::contains);
+        scouted.clear();
+        scouted.add(first);
+        assertThat(before.unscoutedStarts()).containsExactly(first, third);
+        ScoutKnowledge after = ScoutKnowledge.capture(
+                21, A, List.of(), (v, u) -> true, faction -> true, BuildingMemory.empty(), starts, scouted::contains);
+        assertThat(after.unscoutedStarts()).containsExactly(second, third);
+        assertThat(before.unscoutedStarts()).containsExactly(first, third);
     }
 
     @Test
     void rejectsFutureMemoryConflictingHandlesAndNonfiniteStarts() {
-        assertThatThrownBy(() ->
-                        ScoutKnowledge.capture(5, A, List.of(), (v, u) -> true, faction -> true, memory(10), List.of()))
+        assertThatThrownBy(() -> ScoutKnowledge.capture(
+                        5, A, List.of(), (v, u) -> true, faction -> true, memory(10), List.of(), point -> false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ScoutKnowledge.capture(
-                        -1, A, List.of(), (v, u) -> true, faction -> true, BuildingMemory.empty(), List.of()))
+                        -1,
+                        A,
+                        List.of(),
+                        (v, u) -> true,
+                        faction -> true,
+                        BuildingMemory.empty(),
+                        List.of(),
+                        point -> false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ScoutKnowledge.capture(
                         20,
@@ -128,7 +162,8 @@ class ScoutKnowledgeTest {
                         (v, u) -> true,
                         faction -> true,
                         BuildingMemory.empty(),
-                        List.of()))
+                        List.of(),
+                        point -> false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ScoutKnowledge.capture(
                         20,
@@ -137,7 +172,8 @@ class ScoutKnowledgeTest {
                         (v, u) -> true,
                         faction -> true,
                         BuildingMemory.empty(),
-                        List.of(new Vec2d(Double.NaN, 8))))
+                        List.of(new Vec2d(Double.NaN, 8)),
+                        point -> false))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -1,0 +1,14 @@
+{
+  "windowFocused": true,
+  "contentScale": 1.0,
+  "windowWidth": 1280,
+  "windowHeight": 720,
+  "framebufferWidth": 1280,
+  "framebufferHeight": 720,
+  "guiScale": 2.0,
+  "glRenderer": "NVIDIA GeForce GTX 1060 6GB/PCIe/SSE2",
+  "camera": "0.5 -54.0 -5.5 0.0 45.0",
+  "ok": true,
+  "scenario": "smoke",
+  "platform": "windows-nvidia-geforce-gtx-1060-6gb-pcie-sse2"
+}

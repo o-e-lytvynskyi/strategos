@@ -21,7 +21,7 @@ class FogAudienceTest {
                     .isFalse();
             assertThat(FogAudience.allows(channel.name(), evidence(true, false, false, true, false, false)))
                     .as("visible %s", channel)
-                    .isTrue();
+                    .isEqualTo(channel != FogAudience.Channel.DETAIL);
         }
     }
 

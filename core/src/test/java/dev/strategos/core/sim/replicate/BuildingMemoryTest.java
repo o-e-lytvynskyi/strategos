@@ -74,6 +74,24 @@ class BuildingMemoryTest {
     }
 
     @Test
+    void sameTickClearSurvivesRoundTripAndBlocksOnlyThatHandleUntilNextTick() {
+        BuildingMemory cleared =
+                BuildingMemory.empty().observe(seen(7, 1, 125, 30)).scoutedEmpty(handle(7), 40);
+        assertThat(cleared.scoutedEmpty(handle(7), 40)).isEqualTo(cleared);
+        var encoded =
+                BuildingMemory.CODEC.encodeStart(JsonOps.INSTANCE, cleared).getOrThrow();
+        BuildingMemory restored =
+                BuildingMemory.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+
+        assertThatThrownBy(() -> restored.observe(seen(7, 1, 250, 40))).isInstanceOf(IllegalArgumentException.class);
+        BuildingMemory other = restored.observe(seen(9, 2, 125, 40));
+        assertThat(other.buildings()).containsExactly(seen(9, 2, 125, 40));
+        assertThatThrownBy(() -> other.observe(seen(7, 1, 250, 40))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(other.observe(seen(7, 1, 200, 41)).buildings())
+                .containsExactly(seen(7, 1, 200, 41), seen(9, 2, 125, 40));
+    }
+
+    @Test
     void codecRejectsMalformedDuplicateFutureAndOversizedRecords() {
         BuildingMemory memory = BuildingMemory.empty().observe(seen(7, 1, 125, 33));
         var json = BuildingMemory.CODEC.encodeStart(JsonOps.INSTANCE, memory).getOrThrow();
@@ -112,6 +130,61 @@ class BuildingMemoryTest {
         tooMany.add("buildings", oversized);
         assertThat(BuildingMemory.CODEC.parse(JsonOps.INSTANCE, tooMany).error())
                 .isPresent();
+    }
+
+    @Test
+    void clearedHandlesAreCanonicalImmutableAndScopedToTheWatermark() {
+        int low = handle(9);
+        int high = Handle.of(BuildingStore.BASE + 7, 2048);
+        List<Integer> input = new ArrayList<>(List.of(high, low));
+        BuildingMemory memory = new BuildingMemory(40, List.of(), input);
+        input.clear();
+        assertThat(memory.cleared()).containsExactly(low, high);
+        assertThatThrownBy(() -> memory.cleared().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(memory.scoutedEmpty(high, 40)).isEqualTo(memory);
+        assertThat(memory.scoutedEmpty(low, 41).cleared()).containsExactly(low);
+        assertThat(memory.observe(seen(8, 2, 200, 41)).cleared()).isEmpty();
+        var encoded = BuildingMemory.CODEC.encodeStart(JsonOps.INSTANCE, memory).getOrThrow();
+        assertThat(BuildingMemory.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow())
+                .isEqualTo(memory);
+    }
+
+    @Test
+    void codecDefaultsMissingClearsAndRejectsInvalidClearedHandles() {
+        BuildingMemory memory = BuildingMemory.empty().observe(seen(7, 1, 125, 40));
+        var encoded = BuildingMemory.CODEC
+                .encodeStart(JsonOps.INSTANCE, memory)
+                .getOrThrow()
+                .getAsJsonObject();
+        assertThat(encoded.has("cleared")).isFalse();
+        assertThat(BuildingMemory.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow())
+                .isEqualTo(memory);
+
+        for (List<Integer> invalid : List.of(
+                List.of(Handle.NONE), List.of(Handle.of(0, 1)), List.of(handle(9), handle(9)), List.of(handle(7)))) {
+            JsonArray cleared = new JsonArray();
+            invalid.forEach(cleared::add);
+            var malformed = encoded.deepCopy();
+            malformed.add("cleared", cleared);
+            assertThat(BuildingMemory.CODEC.parse(JsonOps.INSTANCE, malformed).error())
+                    .as("cleared handles %s", invalid)
+                    .isPresent();
+            assertThatThrownBy(() -> new BuildingMemory(40, memory.buildings(), invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        List<Integer> oversized = new ArrayList<>();
+        JsonArray cleared = new JsonArray();
+        for (int i = 0; i <= BuildingMemory.MAX_BUILDINGS; i++) {
+            int building = handle(10 + i);
+            oversized.add(building);
+            cleared.add(building);
+        }
+        encoded.add("cleared", cleared);
+        assertThat(BuildingMemory.CODEC.parse(JsonOps.INSTANCE, encoded).error())
+                .isPresent();
+        assertThatThrownBy(() -> new BuildingMemory(40, memory.buildings(), oversized))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

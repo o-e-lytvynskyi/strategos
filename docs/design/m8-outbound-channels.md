@@ -1,8 +1,8 @@
 # M8 outbound-channel audit
 
-Foundation inventory refreshed against main dcb5013 on 2026-10-29, including M5. Runtime senders are unchanged by this
-claim. `FogAudience` is an independently tested decision contract, not an installed
-guard. No all-channel leak-freedom claim is made before T9's mock-player tests.
+This inventory covers the delivered M6 base (main `e18bcddb`). The foundation
+claim changes no runtime senders. `FogAudience` is a decision contract. T9 must
+install the relevant guards and verify each real channel with mock players.
 
 ## Registered server-to-client payloads
 
@@ -17,30 +17,32 @@ Audiences below are declarations, not proof that every field is fog-filtered.
 | `strategos:match_state` | MATCH | NetGateway: public match lifecycle/clock | Preserve match isolation; no hidden position fields |
 | `strategos:feedback` | PLAYER, FACTION | NetGateway/OutputAppliers: command result and owner notices | Uniform hidden/missing rejection; never reveal hidden target stats |
 | `strategos:template_set` | PLAYER | TemplateSync: catalogue before entity pairing, also online reload sync | Public definitions, not instance state; preserve ordering and bounded decoding |
-| `strategos:unit_summary` | FACTION | Replication: Visibility query, currently ALL unless overridden | M6/M7 authoritative TeamVision; hidden-handle negative and visible control |
+| `strategos:unit_summary` | FACTION | [Replication] reads the M6 solo `VisibilityIndex` by default, with revealed-map, absent-vision and test-override paths | Integrate authoritative TeamVision; test hidden and visible handles |
+| `strategos:vision_delta` | FACTION | [Replication] sends M6 visible/explored grid deltas for each populated faction, using a tracker per match/faction | Materialize recipient-scoped team vision and preserve received exploration; test faction isolation and full initial view |
 | `strategos:unit_hud` | PLAYER | Replication: changed HP through the same visibility seam | Revoke cached HP on hide; observer/owner controls; never use remembered sight |
-| `strategos:unit_detail` | PLAYER | Replication: requested own-unit details | Preserve owner-only restriction and subscription cleanup; no hidden-handle oracle |
+| `strategos:unit_detail` | PLAYER | [ReplicationService] permits own live-unit details or explicit observer access; visibility gates the attack-target index embedded in own orders | Preserve the owner/observer gate and subscription cleanup; visible enemy summary is a separate channel |
 | `strategos:faction_state` | PLAYER | Replication: seat's own treasury/population/workers | Keep owner-scoped even when another faction's units are visible |
-| `strategos:building_state` | PLAYER | Replication: all live buildings; own-only queue/rally fields | Visible live buildings versus immutable remembered records; hidden destruction/capture cannot refresh ghosts |
+| `strategos:building_state` | PLAYER | [Replication] sends own buildings and live enemy buildings on explored anchor cells. Observer, revealed/explored map, missing vision and pristine grid paths keep the full list. Queue/rally fields remain owner-scoped in [ReplicationService] | Replace explored-cell live data with immutable last-seen records; hidden destruction/capture cannot refresh ghosts |
 | `strategos:deposit_state` | PLAYER | Replication: live deposits and current amounts | Audit unseen depletion/location by cell; current all-deposit frame is not fog-safe |
 | `strategos:fx` | TRACKERS_OF, SEES_CELL, SEES_EITHER, PLAYER | FxSender: unit hits/deaths to trackers, world effects grouped by 16-block pages; ShotFx groups launch/impact endpoints; SeesCell and SeesEither currently send to every member | Per-event cell/endpoints; page visibility alone cannot reveal hidden events elsewhere on the page |
 | `strategos:match_event` | MATCH, FACTION | OutputAppliers: defeat/end and WAVE public, attack alerts to owner faction | Preserve public WAVE telegraph (M6 spec §1.6 row 17), owner alerts and match isolation; classify any new event fields |
 | `strategos:debug_feed` | PLAYER | DebugFeed: permission-gated operator subscription; global diagnostic state | Explicit privileged channel, never ordinary gameplay visibility; sanitize subscriptions on permission/role changes |
 
-Seven registered C2S payloads are not outbound channels: commands, ui_query,
-template_ack, camera_jump, mode_switch, match_control and debug_subscribe. Their
+Eight registered C2S payloads are not outbound channels: commands, ui_query,
+template_ack, camera_jump, mode_switch, match_control, skirmish and debug_subscribe. Their
 connection identity, rate limits and target validation remain independent gates.
 
 ## Vanilla and semantic channels
 
 | Channel | Current source/evidence | Required guard and T9 control |
 |---|---|---|
-| Unit body pairing | UnitEntity.broadcastToPlayer; M6/M7 runtime absent | Authoritative unit visibility; stationary viewer, chunk arrival, hide/unpair and visible control |
+| Unit body pairing | `UnitEntity.broadcastToPlayer` reaches [BodyEvents] and [FogGate]. M6 uses solo visibility for valid enemy faction views; the no-seat/viewer-match-zero path currently allows pairing. An explicit ADMIN seat also sees all. The gate treats an out-of-range viewer as unrestricted if it reaches that branch | Keep the explicit ADMIN observer path separate from absent or invalid classification; test stationary viewer, chunk arrival, hide/unpair and visible controls |
+| Unit equipment | [NetGateway] `equipment` sends vanilla equipment updates to the body's current trackers | Verify equipment follows authorized pairing and that hidden bodies send no updates to excluded viewers |
 | Sounds | UnitEntity suppresses server positional playSound; FxSender plays unit FX on client | Tracker/cell audience, plus PlayLevelSoundEvent.AtEntity backstop when integrated; never rely on AtPosition to identify a unit |
 | Particles | FxSender world/attached effects; InspectCommands sends server debug path particles | Per-event visible source; permission to invoke a debug command does not authorize broadcasting its hidden path to nearby nonoperators |
 | Projectile FX | M5 ShotFx.events/group -> FxSender -> Audience.SeesEither; NetGateway currently broadcasts to match members | Either endpoint visible, no unrelated target fields; hidden/visible source and destination controls; page grouping alone is insufficient |
 | Health bars | unit_hud, no HP mirrored in vanilla synced body health | Current sight, not exploration or building memory; positive/negative HP update controls |
-| Selection details | unit_detail owns subscriptions | Connection ownership and current sight where enemy summaries are permitted; denied and valid request controls |
+| Selection details | `unit_detail` uses subscriptions and the owner/observer rule in [ReplicationService] | Test that visible enemies receive summary data only; test denied and valid detail requests |
 | Map summaries | unit_summary, building_state, deposit_state | Separate current view, last-seen buildings and resource knowledge; no hidden live fallback |
 | Pings | No gameplay ping sender on this base; notices are not an undeclared ping implementation | Classify per recipient/source when introduced; known-start coordinates do not authorize hidden entity pings |
 | Block-break progress | BlockCracked -> FxSender world effects -> client destroyBlockProgress | Guard transient progress by observed event cell; terrain block-state exception does not authorize progress leaks |
@@ -58,8 +60,8 @@ payload may carry different event classes (notably fx and match_event), so decla
 its Audience.Kind is necessary but insufficient. Unknown semantic IDs deny, even
 for an observer/owner; outside-match evidence always denies. Only explicitly
 classified observers and owners bypass ordinary entity sight. Direct sharing
-authorizes allied body/commander/first-person channels; it is not a blanket
-permission for enemy details. The decision switch is exhaustive: a new semantic
+authorizes allied body/commander/first-person channels. Only owners and explicit
+observers can receive detail; visual contact alone can authorize summary. The decision switch is exhaustive: a new semantic
 channel must acquire an explicit policy to compile.
 Projectile destination sight authorizes only PROJECTILE; remembered information
 authorizes only MIRAGE. SCOREBOARD_TEAM always denies. Public catalogue/lifecycle
@@ -67,15 +69,20 @@ and the intentional WAVE telegraph are classified separately from hidden entity
 channels; owner-only faction state is not made public by sight.
 
 M5 projectile/combat sender audit completed on 2026-10-29. Runtime endpoint filtering
-still belongs to T9 and requires the M6/M7 visibility and recipient adapters.
-AFTER-M6: supply authoritative cell/unit views, update cache revocation, integrate
-memory and compare each field against solo fog/AI-18 behavior.
+still belongs to T9. Use the delivered M6-authoritative cell/unit views when wiring
+cache revocation and memory. Compare each field with solo fog/AI-18 behavior.
 AFTER-M7: classify viewer roles/sharing, protect commander/first-person bodies and
 run one mock-player negative/positive test per real channel. Operator diagnostics
 need an explicit privileged path; inspect every alternative/vanilla send route.
 
 At T9, enumerate all registered payloads again and search actual sends, sounds,
 particles, progress, scoreboard changes and player pairing in the merged code.
-The 13-type table is a base-specific audit, not a declaration about future M5–M7.
+The 14-type table describes the delivered M6 base. Recheck the table when M7 merges.
 Run L2 inventory/audience gates, L3 packet controls and L5; then T11 measures
 vision, re-tracking and pairing under the unchanged A–E and stress gates.
+
+[BodyEvents]: ../../mod/src/main/java/dev/strategos/mod/server/body/BodyEvents.java
+[FogGate]: ../../mod/src/main/java/dev/strategos/mod/server/fog/FogGate.java
+[NetGateway]: ../../mod/src/main/java/dev/strategos/mod/server/net/NetGateway.java
+[Replication]: ../../mod/src/main/java/dev/strategos/mod/server/net/Replication.java
+[ReplicationService]: ../../core/src/main/java/dev/strategos/core/sim/replicate/ReplicationService.java

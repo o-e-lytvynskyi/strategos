@@ -1,7 +1,7 @@
 # M8 · Fog of war
 
 Status: independent foundations authorized by the owner on 2026-10-28; assignment
-merged in PR #31. Full runtime integration is blocked on M6/M7. This is a partial
+merged in PR #31. M6 is delivered; full runtime integration still awaits merged M7. This is a partial
 delivery plan, not an assertion that the proposed cards are already implemented.
 
 ## 1. Goal, demo and scope
@@ -14,11 +14,10 @@ list, destroyed unseen buildings remain ghosts until scouted, and AI scouts star
 ### 1.1 Authority and prerequisites
 
 The five cards in [M8](../roadmap/M8-fog-of-war.md), ADR-0016 and the cumulative
-Definition of Done remain authoritative. Main has M0–M5 runtime as of the 2026-10-29
-refresh to dcb5013; M5 was delivered in PR #33. M6's merged
-specification defines `sim.vision.VisionGrid`, `VisibilityIndex` and observed
-`AiView`; these implementations are not available on this base. Do not duplicate
-them. M7 supplies diplomacy, recipient roles, commander gates and PERF-10.
+Definition of Done remain authoritative. The 2026-12-01 refresh includes main
+`e18bcddb` and delivered M6 (PR #55), including `sim.vision.VisionGrid`,
+`VisibilityIndex` and observed `AiView`. Consume these implementations; do not
+duplicate them. M7 supplies diplomacy, recipient roles, commander gates and PERF-10.
 Only T1–T6 are assigned here; T7–T12 need future claims and merged prerequisites.
 
 ### 1.2 Traceability and acceptance matrix
@@ -36,14 +35,14 @@ Only T1–T6 are assigned here; T7–T12 need future claims and merged prerequis
 | Item | Decision and reason | Final obligation |
 |---|---|---|
 | Partial opening | Owner authorized independent foundations before M6/M7 runtime | Full cards remain in_progress until integration acceptance passes |
-| Solo fog | M8 card prose assumes M6 already exists; it does not on this base | Consume merged M6, never replace its grid/hysteresis |
+| Solo fog | M6 is now delivered on the refreshed base | Consume its grid/hysteresis at T7 after the M7 recipient/diplomacy prerequisite lands |
 | Memory persistence | Standalone codec over immutable observed records only, not MatchSnapshot edits | T8 wires save/hash/schema migration against actual merged persistence version |
 | Audience guards | Pure decisions are not installed in the gateway yet | T9 wires every sender and proves real packets with mock players |
 | Building handles | Handle uses generation bits; valid signed-negative building handles must round-trip. Reject generation zero/unit indices, not the sign bit | T3 pins signed handles and full generations; T8 integrates actual saved identity |
-| Memory event order | Persist a global observation watermark so old events cannot resurrect cleared sites | T3 stale-event regression and snapshot round-trip |
+| Memory event order | Persist a global observation watermark and bounded clear markers at that watermark; clear wins over an observation of the same handle in the same tick | T3 older/same-tick regressions, independent same-tick handles and snapshot round-trip |
 | Audit test input | Track the Markdown inventory as a Gradle test input so doc-only changes invalidate L2 results | Existing L4 smoke also validates the supporting build metadata; no golden promotion |
 | AI public projection | UnitView includes a private order target even for a visible enemy; copy only whitelisted public target fields and expire targets by tick | T5 noninterference/stale-target regressions; actual AI-18 routing remains T10 |
-| AI | Knowledge input is separate from the currently omniscient AiView | T10 supplies it from AI-18; no scouting/balance claim from a contract |
+| AI | Knowledge input remains a separate captured value; delivered AiView exposes observed enemy units but its UnitView includes private order fields | T10 projects public fields and applies M7 hostility/recipient policy; no scouting/balance claim from a contract |
 
 No card criterion, timing target, threshold or baseline is removed or weakened.
 PERF-15 stays specified while runtime cards may be in_progress for foundations.
@@ -78,6 +77,14 @@ Explicit `observe` replaces a record, while `scoutedEmpty` removes it only after
 the adapter positively observes that remembered site empty. Missing from a live
 building list is not evidence of an empty site. Hidden damage, capture, template
 changes and destruction do not create observations. No last-seen units.
+
+At one watermark tick, persist up to 4,096 sorted cleared handles separately from
+remembered rows. Repeated clears are idempotent, and a clear rejects any later
+same-tick observation of that handle, including after a snapshot round trip.
+Independent handles can still update at that tick. Advancing the watermark drops
+the prior tick's clear markers because older observations are already rejected.
+The standalone codec's optional cleared field preserves older foundation records;
+it does not change live MatchSnapshot or its schema.
 
 The standalone codec round-trips the observed records with stable template IDs,
 not session-local net indices. Reject negative ticks, invalid building handles, invalid owner,
@@ -114,11 +121,14 @@ stable template and position); UnitView.target/private enemy orders are excluded
 Targets are available only for the captured tick; future thinks must recapture.
 A remembered building is a scouting destination, never
 an attackable handle. No MatchQueries/BuildingView/world reference is accepted.
-Visited starts are derived from observations at the start, not the enemy's current
-position. Deterministic map ordering and immutable copies prevent hidden mutation.
+Visited starts are derived from observations at the start during capture, not the enemy's
+current position or a predicate invoked by later reads. The start-evidence predicate is
+evaluated once at capture; unscoutedStarts() returns that immutable tick's result.
+Deterministic map ordering and immutable copies prevent hidden mutation.
 This is input preparation, not a second AI controller. It cannot grant a
 reveal-map exception; the labelled top-level exception remains the existing D-19
-rule for T10. Supply genuinely observed-only inputs from AI-18 after M6.
+rule for T10. Project genuinely observed-only inputs from delivered AI-18 at T10,
+after the M7 hostility and recipient contracts are available.
 
 ### 2.5 Runtime integration (T7–T12)
 
@@ -181,8 +191,8 @@ implementation if it exceeds 1,500 lines. It is not assigned by this document.
 - [x] T2 Shared visibility policy
 - [x] T3 Last-seen building memory
 - [x] T4 Channel inventory and audience decisions
-- [ ] T5 Observed AI/scouting knowledge
-- [ ] T6 Foundation verification and handoff
+- [x] T5 Observed AI/scouting knowledge
+- [x] T6 Foundation verification and handoff
 - [ ] T7 Team fog and targeted tracking integration
 - [ ] T8 Live memory, persistence and minimap integration
 - [ ] T9 All-channel guards and mock-player integration
@@ -229,5 +239,21 @@ T5 implementation passes verifyFast (1m 47s), including all four new AI cases.
 Full verify failed at the unchanged ProtectedBlockIndexTest timing limit: ratio
 3.219218, required <3. One isolated diagnostic passed, establishing variability
 but no root cause or repair. Original reports are preserved in the branch log.
-T5/T6 remain unchecked; T6 API/KB review is prepared, but final gate and handoff
-await an owner scope decision for the existing measurement defect.
+This is historical failed-run evidence. The delivered main base subsequently replaced
+that timing assertion with structural coverage; this branch did not weaken the check.
+
+T5/T6 completed 2026-12-01 on delivered M6. Independent review corrected mutable
+start-evidence queries, same-tick cleared-memory resurrection and visible-enemy DETAIL
+access, and refreshed the exhaustive audit to 14 S2C and eight C2S registrations.
+The local red run reproduced the three regressions; targeted green passes 23 core and
+one mod case. Unfiltered verifyFast passes in 3m18s (1,921 core cases), and full verify
+passes in 5m50s (2,194 core plus 405 mod canonical cases), all zero failures/errors/skips.
+Replay, harness, GameTests and all server smoke/restart/arena/jar guards pass.
+
+Existing bounded L4 smoke passes in 37s. All three raw and normalized frames were
+inspected, with five rendered units and a valid focused framebuffer. The [three
+normalized candidates and result](../media/m8/foundations-2026-12-01/) are evidence,
+not approved goldens: this Windows/NVIDIA platform has no smoke reference images.
+No thresholds, baselines, runtime senders, live save schemas or state hashes changed.
+The T1–T6 claim is ready for independent review. Full runtime cards remain in_progress,
+PERF-15 remains specified, and unassigned T7–T12 await merged M7 and a future claim.

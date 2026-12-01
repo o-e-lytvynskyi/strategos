@@ -9,15 +9,17 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.build.BuildingStore;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * One viewer's immutable observed buildings. The event watermark prevents stale events resurrecting cleared sites.
- * AFTER-M6: wire match/viewer-scoped saves and hashing against the merged snapshot schema.
- * AFTER-M7: authorize recipients and positively observe remembered footprints before removing a mirage.
+ * One viewer's immutable observed buildings. The watermark rejects older events, and cleared handles prevent
+ * observations from the current watermark tick from resurrecting sites.
+ * AFTER-M7: at T8 wire delivered M6 saves/hashing with authorized recipients and positively observed
+ * remembered footprints before removing a mirage.
  */
 @CoreApi
-public record BuildingMemory(long updatedAt, List<Seen> buildings) {
+public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer> cleared) {
     public static final int MAX_BUILDINGS = 4096;
     private static final Codec<Long> TICK = Codec.LONG.validate(
             tick -> tick >= 0 ? DataResult.success(tick) : DataResult.error(() -> "negative observation tick"));
@@ -26,13 +28,31 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings) {
                             Seen.CODEC
                                     .listOf(0, MAX_BUILDINGS)
                                     .fieldOf("buildings")
-                                    .forGetter(Saved::buildings))
+                                    .forGetter(Saved::buildings),
+                            Seen.BUILDING_HANDLE
+                                    .listOf(0, MAX_BUILDINGS)
+                                    .optionalFieldOf("cleared", List.of())
+                                    .forGetter(Saved::cleared))
                     .apply(i, Saved::new))
-            .comapFlatMap(BuildingMemory::read, memory -> new Saved(memory.updatedAt(), memory.buildings()));
+            .comapFlatMap(
+                    BuildingMemory::read,
+                    memory -> new Saved(memory.updatedAt(), memory.buildings(), memory.cleared()));
+
+    public BuildingMemory(long updatedAt, List<Seen> buildings) {
+        this(updatedAt, buildings, List.of());
+    }
 
     public BuildingMemory {
-        if (updatedAt < 0 || buildings.size() > MAX_BUILDINGS) {
+        if (updatedAt < 0 || buildings.size() > MAX_BUILDINGS || cleared.size() > MAX_BUILDINGS) {
             throw new IllegalArgumentException("invalid building memory watermark or size");
+        }
+        List<Integer> sortedCleared = new ArrayList<>(cleared);
+        sortedCleared.sort(Integer::compareUnsigned);
+        for (int i = 0; i < sortedCleared.size(); i++) {
+            int handle = sortedCleared.get(i);
+            if (!Seen.validHandle(handle) || (i > 0 && sortedCleared.get(i - 1) == handle)) {
+                throw new IllegalArgumentException("invalid or duplicate cleared building handle");
+            }
         }
         List<Seen> sorted = new ArrayList<>(buildings);
         sorted.sort((a, b) -> Integer.compareUnsigned(a.handle(), b.handle()));
@@ -40,11 +60,15 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings) {
             if (sorted.get(i).tick() > updatedAt) {
                 throw new IllegalArgumentException("building observation after snapshot watermark");
             }
+            if (containsHandle(sortedCleared, sorted.get(i).handle())) {
+                throw new IllegalArgumentException("remembered building handle was cleared at watermark");
+            }
             if (i > 0 && sorted.get(i - 1).handle() == sorted.get(i).handle()) {
                 throw new IllegalArgumentException("duplicate remembered building handle");
             }
         }
         buildings = List.copyOf(sorted);
+        cleared = List.copyOf(sortedCleared);
     }
 
     public static BuildingMemory empty() {
@@ -54,6 +78,10 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings) {
     /** Replace only with a fresh positive observation, never a read of the hidden world. */
     public BuildingMemory observe(Seen observed) {
         requireFresh(observed.tick());
+        List<Integer> currentClears = observed.tick() == updatedAt ? cleared : List.of();
+        if (containsHandle(currentClears, observed.handle())) {
+            throw new IllegalArgumentException("building handle was cleared at observation tick");
+        }
         List<Seen> out = new ArrayList<>();
         for (Seen old : buildings) {
             if (old.handle() != observed.handle()) {
@@ -61,7 +89,7 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings) {
             }
         }
         out.add(observed);
-        return new BuildingMemory(observed.tick(), out);
+        return new BuildingMemory(observed.tick(), out, currentClears);
     }
 
     /** Positive empty-site observation; omission from the current live building list is not evidence. */
@@ -70,13 +98,21 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings) {
             throw new IllegalArgumentException("invalid empty-site building handle");
         }
         requireFresh(tick);
+        List<Integer> currentClears = tick == updatedAt ? cleared : List.of();
+        if (containsHandle(currentClears, handle)) return this;
+        List<Integer> nextClears = new ArrayList<>(currentClears);
+        nextClears.add(handle);
         List<Seen> out = new ArrayList<>();
         for (Seen old : buildings) {
             if (old.handle() != handle) {
                 out.add(old);
             }
         }
-        return new BuildingMemory(tick, out);
+        return new BuildingMemory(tick, out, nextClears);
+    }
+
+    private static boolean containsHandle(List<Integer> handles, int handle) {
+        return Collections.binarySearch(handles, handle, Integer::compareUnsigned) >= 0;
     }
 
     private void requireFresh(long tick) {
@@ -87,13 +123,13 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings) {
 
     private static DataResult<BuildingMemory> read(Saved saved) {
         try {
-            return DataResult.success(new BuildingMemory(saved.updatedAt(), saved.buildings()));
+            return DataResult.success(new BuildingMemory(saved.updatedAt(), saved.buildings(), saved.cleared()));
         } catch (IllegalArgumentException e) {
             return DataResult.error(() -> "invalid building memory: " + e.getMessage());
         }
     }
 
-    private record Saved(long updatedAt, List<Seen> buildings) {}
+    private record Saved(long updatedAt, List<Seen> buildings, List<Integer> cleared) {}
 
     /** Last observed stable identity, owner, placement and health in 255ths; no live queue or world references. */
     public record Seen(
