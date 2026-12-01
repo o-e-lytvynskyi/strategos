@@ -459,7 +459,7 @@ merged code (§1.5). Depends: T20, M7 on `main`. Size: M. Verification: `verify 
 ### 7.3 Progress
 
 - [x] T1 (2026-11-24) · [x] T2 (2026-11-24) · [x] T3 (2026-11-24) · [x] T4 (2026-11-24) · [x] T5 (2026-11-24) · [x] T6 (2026-11-24, goldens in T19) · [x] T10 (2026-11-24, regeneration with T7) · [x] T11 (2026-11-24) · [x] T12 (2026-11-24) · [x] T7 (2026-11-24)
-- [x] T8 (2026-11-24) · [x] T9 (2026-11-24) · [x] T13 (2026-11-24) · [x] T14 (2026-11-24) · [x] T15 (2026-11-24) · [x] T16 (2026-11-24, the measured run in T18) · [x] T17 (2026-11-24) · [x] T18 (2026-11-24) · [x] T19 (2026-11-24) · [x] T20 (2026-11-25)
+- [x] T8 (2026-11-24) · [x] T9 (2026-11-24) · [x] T13 (2026-11-24) · [x] T14 (2026-11-24) · [x] T15 (2026-11-24) · [x] T16 (2026-11-24, the measured run in T18) · [x] T17 (2026-11-24) · [x] T18 (2026-11-24) · [x] T19 (2026-11-24) · [x] T20 (2026-11-25) · [x] T21 (2026-12-01)
 
 ## 8. Acceptance checklist (M9 exit)
 
@@ -531,8 +531,8 @@ Findings rows 1–27 (§1.6). The ones a reviewer should read first:
 
 1. Split `MatchState` (815 lines, over the 800 limit): the territory, capture, gate and breach accessors
    into a play-state facet. The first task of the next milestone that touches the core.
-2. AFTER-M7: the `Allies` adapter over `DiplomacyView.allied`, `GateOverlay.touch()` on a relation
-   change, the allied GameTests with real teams, and PERF-10's four-client pass of `perf_territory`.
+2. Done in T21 (2026-12-01): the `Allies` adapter over M7's diplomacy, `touch()` on a relation change, the
+   allied tests with real teams; PERF-16's four-client pass is PERF-10's batch on the merged code.
 3. A shared check for "every store a step reads is saved": the three soak findings were state outside the
    snapshot. Candidate: an L1 test that restores mid-match on every seeded scene and compares hashes over
    the next ticks.

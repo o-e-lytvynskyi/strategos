@@ -39,7 +39,6 @@ import org.jspecify.annotations.Nullable;
  *
  * Everything the scene sends is an admin command, the same for the same match.
  */
-// AFTER-M7: PERF-10's four-client pass of this scene.
 public final class TerritoryScene implements SoakScene {
     /** The soak's length: 15 game minutes at 20 ticks a second. */
     public static final int SOAK_TICKS = 18_000;
