@@ -72,7 +72,8 @@ JOML or Netty ([ADR-0003](adr/0003-module-layout-and-core-merge.md)).
   ModernFix 5.27.26 and FerriteCore 7.0.3 on the server.
 - **Config and mixins** (M1): `serverconfig/strategos-server.toml` per world (`pathThreads`,
   `journal`, `writerBudget`, `importBudget`, the command limits `commandRate`, `commandBurst`,
-  `handleRate`, `violationsPerMinute`, `maxMatches`, `debugPermission`) and
+  `handleRate`, `violationsPerMinute`, `maxMatches`, `debugPermission`,
+  `reconnectSeconds`, `reconnectPolicy`) and
   `config/strategos-client.toml` (`panSpeed`, `rotateSpeed`, `edgePan`), both NeoForge
   `ModConfigSpec`s with the generated screen. One mixin, `LevelChunkMixin` in
   `strategos.mixins.json`, routes block changes in match spaces (BLD-15, PATH-15).
@@ -87,6 +88,10 @@ JOML or Netty ([ADR-0003](adr/0003-module-layout-and-core-merge.md)).
 3. `core` never gains a dependency Minecraft does not already ship.
 4. Licences: GPL and all-rights-reserved code is never copied. MIT/Apache-2.0 code may be
    adapted with its notice kept in `NOTICE`. Assets are never copied.
+5. Cloud workflows resolve dependencies normally; they do not accept a module-cache archive
+   from a previous workflow run. Only the full-ci matrix shares its own successful prerequisite's
+   bounded module archive. The optional pinned formatter recovery validates its POM and JAR
+   against committed SHA-256 values. See [security](security.md#3-dependencies).
 
 ## Version strategy and the 26.x decision gate
 
