@@ -104,7 +104,7 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
-- 2026-12-01 · M9's wire ids after M7's: 33–35 (unmerged work yields to `main`'s ids); network only. Undo: none needed.
+- 2026-12-01 · M9's wire ids after M7's: 33–35 (unmerged work yields to `main`'s ids). A journal recorded on M9's earlier ids does not replay (journals carry their command table); none is shipped. Undo: none needed.
 - 2026-12-01 · The palisade and its gate keep their wood under the Roman art (`CivilisationArt`, M7's ART-03); the sentry tower takes the masonry. Undo: add them to `CivilisationArt.material`'s list and the test's.
 - 2026-12-01 · The AI soak's seeds 17–20 on the merged code are covered by M10's sharded soak rather than a second unsharded run here (the owner asked for no extra runs). Undo: `./gradlew :mod:runGameTestSoak -Paisoak.firstSeed=17 -Paisoak.seeds=4` on this branch.
 - 2026-11-24 · `runGameTestPerf`'s task timeout 150 → 180 minutes (`mod/build.gradle`), as M1, M3, M4 and M6 each raised it for their scenes: M9's territory scene and its stress pass add 24 minutes and the batch no longer fits. A wall-clock guard, no budget changed. Undo: set it back and drop a scene from the batch.
