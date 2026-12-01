@@ -257,3 +257,9 @@ not approved goldens: this Windows/NVIDIA platform has no smoke reference images
 No thresholds, baselines, runtime senders, live save schemas or state hashes changed.
 The T1–T6 claim is ready for independent review. Full runtime cards remain in_progress,
 PERF-15 remains specified, and unassigned T7–T12 await merged M7 and a future claim.
+
+Completed hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), source
+`6699c80b`, also passes automatic Verify
+[46602925798](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46602925798):
+2,599 canonical cases, zero failures/errors/skips. Main's inherited M6 delivery-status
+record remains the only known records-check problem; no other claim's record was edited.

@@ -2,11 +2,12 @@
 
 **Developer:** lev1pes · **Branch:** dev/lev1pes/m8-foundations · **Work:** M8 T1–T6 · **Base:** main @ bb800d0e526bf4d05d5bf2bcc3b71797e52e1d6b · **Claimed:** 2026-10-28 · **Status:** ready for review
 
-**Note:** owner requested M8 independent work in the operator session; assignment merged in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31), not an implementation delivery; specification and contract-tested foundations only; runtime M6/M7 integration and final M8 gates excluded until prerequisites merge
+**Note:** owner requested M8 independent work in the operator session; assignment merged in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); completed T1–T6 hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), source `6699c80b`. Runtime integration and final M8 gates remain outside this claim until prerequisites merge and the next work is assigned.
 
 ## Now
 
 - **2026-12-01 hand-in:** T1–T6 foundations are complete on merged main `e18bcddb` (merge `96f5a597`). Local unfiltered verify passes in 5m50s: 2,194 core and 405 mod canonical XML cases, zero failures/errors/skips; all harness, replay and L3/L5 guards pass. Existing bounded L4 smoke passes in 37s; all three raw and normalized frames were inspected, with all five units visible. Windows/NVIDIA has no approved smoke goldens, so no comparison or golden promotion is claimed. Evidence: [frames and result](../media/m8/foundations-2026-12-01/).
+- **Hand-in CI:** Verify [46602925798](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46602925798) on source `6699c80b` passes the same 2,599 canonical cases, zero failures/errors/skips. Dependency review passes. The records check retains only main's inherited M6 delivery-status error.
 - **Milestone:** M8 Fog of war; only independent T1–T6 are assigned and complete. Claim merged in PR #31. Full M8 acceptance is not claimed.
 - **Last finished tasks:** T5 captured observed AI knowledge and T6 foundation verification, review, documentation and handoff. The old timing failure remains historical; the current delivered base supplies its structural replacement.
 - **Next work:** T7–T12 are unassigned and await merged M7 plus a future claim. This session does not merge its own M7 or M8 work.
@@ -50,6 +51,7 @@ Full FOW-02 targeted tracking, FOW-03 live save/minimap ghosts, FOW-05 all-chann
 - Targeted green verification: 23 core and one mod test, zero failures/errors/skips. Unfiltered verifyFast passes in 3m18s with 1,921 core cases plus architecture/jar/fixture gates; no new warnings. Full unfiltered verify then passes in 5m50s, with 2,194 core and 405 mod canonical cases, all zero failures/errors/skips. Expected negative guard fixtures fail only inside their dedicated successful harness selftests; all main guards and smoke/restart/arena/jar markers pass.
 - One bounded local L4 smoke passes in 37s, ok=true, 1280x720, focused window, all five units visible. Personally inspected smoke-20/40/60 raw PNGs and all three 640x360 candidates. No approved Windows/NVIDIA goldens exist; preserve the [three inspected candidates and result](../media/m8/foundations-2026-12-01/) without promoting them. No second client run, timeout change or visual feature change was needed.
 - T5/T6 are complete and the bounded claim is ready for independent review. Roadmap: 245 cards, zero problems. Claims: one inherited main M6 delivery-status error; no M8 claim error. The four runtime cards stay in_progress and PERF-15 stays specified. No live fog/AI/save integration, multiplayer performance or full-card acceptance is inferred.
+- Opened completed hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61) after local gates passed. Automatic Verify [46602925798](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46602925798) on `6699c80b` passes 2,599 cases with zero failures/errors/skips; dependency review passes. The following record-only commit adds the PR/CI links without changing the verified runtime/test/build source.
 - Automatic approval review declined pre-hand-in manual CI under the project's local-until-hand-in policy. The safe authorized path is local verification, followed by the finished hand-in. No unauthorized dispatch or helper copy ran.
 
 ### 2026-10-30 — synchronize with current main
