@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-10-30 · **Owner last seen:** 2026-10-30 · **Milestones done:** M0–M5 (M0 accepted) · **Open for claims:** none
+**Last update:** 2026-12-01 · **Owner last seen:** 2026-12-01 · **Milestones done:** M0–M6 (M0 accepted) · **Open for claims:** none
 
 ## For the owner
 
@@ -19,7 +19,7 @@ Answer in chat or here; the next session applies the answers.
    use confirms ADR-0022, the one thing your acceptance left open.
 3. **Open decisions,** none urgent:
    - D-03 civilisation themes (M7);
-   - D-20 multiplayer hosting (M7);
+   - D-20 (hosting): decided — a dedicated server plus LAN, one active match (the owner's word in the M7 session, 2026-10-30; confirmed 2026-12-01).
    - D-21 public release and name (first public release);
    - D-06 map generation (M12).
 4. **The M2 demo, when you have an hour (T22's last part, L7):** [milestones/M2-command.md §1.3](milestones/M2-command.md):
@@ -84,16 +84,16 @@ Items 11–22 come from the M5 branch file's "For the owner" 3–14; references 
 21. **M5 (dev/o-e-lytvynskyi/m5):** `perftests.first_loop_soak`'s per-unit A gate (base 11,648 + 15 %) lies inside this Mac's run-to-run spread on unchanged code (11,123–13,399 ns, foreign CPU 0.10–0.14), so it will fail now and then without a code change. Options: (a) keep it and rerun once on a red as the rule allows; (b) re-measure the base as the median of several runs on a quiet machine (a baseline decision: yours). Recommend (b) before M6's first perf gate.
     2026-10-30: under [ADR-0026](adr/0026-perf-measurement-validity.md) ([PR #41](https://github.com/o-e-lytvynskyi/strategos/pull/41), [PR #45](https://github.com/o-e-lytvynskyi/strategos/pull/45)) the runs quoted here (foreign load 10–14 %) would be `invalid environment`, above this Mac's 7.5 % limit; whether the spread stays inside the gate on valid runs is not yet measured. The base decision (b) is still yours.
 22. **M5 (dev/o-e-lytvynskyi/m5):** Demo for your playtest: `scripts/playtest.sh`, then `/strategos match create map strategos:proving_ground`, `/strategos match join 1 0`, `/strategos match scenario strategos:battle_at_the_ford` (spec §1.3); the M5 chapters alone: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m5 -Pscenario.timeoutSeconds=1200`. Your verdict (win once, lose once, the questionnaire, the silhouettes at 60 blocks for UNIT-07 check 4) goes into the spec's Acceptance.
-Items 23–26 come from the branch files of perf-validity, perf-validity-b and the M7 spec, merged without their records; folded on 2026-10-30.
+Items 23–25 come from the branch files of perf-validity, perf-validity-b and netty-advisories, merged without their records; folded on 2026-10-30. Item 26 comes from M6's branch file, folded on 2026-12-01.
 
 23. **perf-validity (#41):** `CameraTests` (an L3 GameTest in `verify`) asserts that coverage after a camera jump takes at most 3,000 ms of wall time — generous, but wall time without a load guard; the same check in ticks would be load-proof. Not changed (it is a card criterion); say if it should move to ticks.
 24. **perf-validity-b (#45), for your veto only:** the perf validity limit is `min(10 %, 0.9 / N)` of the machine's CPU, 7.5 % on this Mac ([ADR-0026](adr/0026-perf-measurement-validity.md) round 5): a simulated typical desktop (browser with video, chat, messenger, two editors) reads 4–6.5 %, one busy CPU at least 9.10 %. It replaces QA-07's 25 %. Nothing needed unless you veto.
-25. **M7 spec (lev1pes, #32):** the M7 implementation plan is specified ([M7](milestones/M7-multiplayer.md), 25 tasks); its 13 cards stay `proposed` until you approve the scope and open ready tasks for claims. D-20 (hosting) and D-03 (civilisation themes) stay yours (item 3); confirm the D-04 style direction and name your asset tasks before ART-03.
-26. **netty-advisories (#43), for your information:** the 38 known advisories in libraries pinned by Minecraft 1.21.1 and NeoForge's build (Netty, LZ4 Java, Commons Compress, Log4j, Guava and others) are not fixed, only no longer reported on every pull request; they are judged again when Minecraft or NeoForge moves ([security.md](security.md)).
+25. **netty-advisories (#43), for your information:** the 38 known advisories in libraries pinned by Minecraft 1.21.1 and NeoForge's build (Netty, LZ4 Java, Commons Compress, Log4j, Guava and others) are not fixed, only no longer reported on every pull request; they are judged again when Minecraft or NeoForge moves ([security.md](security.md)).
+26. **M6 (dev/o-e-lytvynskyi/m6-t2-t17): your part of the MVP gate** (QA-13.7): the playtest protocol in docs/testing/playtest.md — one match per AI level (Easy, Normal, Hard) and one on a dedicated server (`scripts/playtest.sh`); M6 is Accepted after it.
 
 ## Since the owner's last visit
 
-Nothing yet: the owner was here on 2026-10-30.
+Nothing yet: the owner was here on 2026-12-01.
 
 ## Milestones
 
@@ -105,10 +105,12 @@ Nothing yet: the owner was here on 2026-10-30.
 | M3 First loop | Done 2026-10-24 | the owner's sessions (`o-e-lytvynskyi`) | [M3](milestones/M3-first-loop.md) | Started 2026-10-23 at the owner's word; 31 tasks; Accepted waits for the L7 demo (item 7) |
 | M4 Economy and construction | Done 2026-10-24 | the owner's sessions (`o-e-lytvynskyi`) | [M4](milestones/M4-economy-and-construction.md) | Started 2026-10-24 as M3 closed; 24 tasks, closed by T28 (2026-10-24: Results written, [§8.1](milestones/M4-economy-and-construction.md); the health check's follow-ups are M5's first tasks); Accepted waits for the L7 demo (item 9); item 8 asks your word on the perf base; save/reload repairs by `lev1pes` merged 2026-10-30 (PR #30) |
 | M5 Combat | Done 2026-10-28 | the owner's sessions (`o-e-lytvynskyi`) | [M5](milestones/M5-combat.md) | 24 tasks; merged by [PR #33](https://github.com/o-e-lytvynskyi/strategos/pull/33) without a separate maintainer review; the owner closed it 2026-10-29; Accepted waits for the L7 playtest (item 22) |
-| M6 First skirmish (MVP) | approved, specified 2026-10-25; not open for claims | `dyadik` (T2–T17, claimed) | [M6](milestones/M6-first-skirmish.md) | Spec by `dyadik` merged in [PR #16](https://github.com/o-e-lytvynskyi/strategos/pull/16) (27 tasks, 23 cards `specified`); T2–T17 assigned to `dyadik` in [PR #17](https://github.com/o-e-lytvynskyi/strategos/pull/17), not started; T1 and T18–T28 unclaimed; opening M6 is the owner's word |
-| M7 Multiplayer | proposed; spec written 2026-10-28 | — (spec: `lev1pes`) | [M7](milestones/M7-multiplayer.md) | Planning spec by `lev1pes` merged in [PR #32](https://github.com/o-e-lytvynskyi/strategos/pull/32) (25 tasks, 13 cards traced); cards stay `proposed` until the owner approves the scope (item 25); a draft pull request #34 (`dev/lev1pes/m7`) is open, not assigned |
-| M8 Fog of war | proposed | `lev1pes` (T1–T6, claimed) | — | Specification and contract-tested foundations only, on the owner's request of 2026-10-28; assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); runtime M6/M7 integration excluded until they merge |
-| M9–M15 | proposed | — | — | Approved by the owner closer to their time |
+| M6 First skirmish (MVP) | Done 2026-11-15 | the owner's sessions (`o-e-lytvynskyi`), taken over from `dyadik` | [M6](milestones/M6-first-skirmish.md) | 28 tasks; delivered by [PR #55](https://github.com/o-e-lytvynskyi/strategos/pull/55), merged by the owner 2026-11-15; the owner's word on the hand-in 2026-11-15: goldens and the JMH baseline approved, nine cards done, buildings above the shroud left for M8; merge records folded 2026-12-01; Accepted waits for the QA-13 playtest (the last "For the owner" item) |
+| M7 Multiplayer | approved 2026-12-01; hand-in under review | `lev1pes` | [M7](milestones/M7-multiplayer.md) | Scope and assignment approved by the owner on 2026-12-01, after the work (the claim was never merged on main); hand-in [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34): review 2026-11-26 (six majors), re-review 2026-12-01 (all fixed, merge recommended) |
+| M8 Fog of war | proposed | `lev1pes` (T1–T6, claimed) | — | Specification and contract-tested foundations only, on the owner's request of 2026-10-28; assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); runtime M6/M7 integration excluded until they merge; hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61) open |
+| M9 Territory, capture and defence | approved 2026-11-24, claimed | the owner's sessions (`o-e-lytvynskyi`) | — | Claim merged in [PR #56](https://github.com/o-e-lytvynskyi/strategos/pull/56); hand-in [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58) open |
+| M10 Civilisations and depth | approved 2026-11-25, claimed | the owner's sessions (`o-e-lytvynskyi`) | — | Claim merged in [PR #59](https://github.com/o-e-lytvynskyi/strategos/pull/59), reshaped on the owner's word (one default civilisation and a civilisation foundation); hand-in [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60) open |
+| M11–M15 | proposed | — | — | Approved by the owner closer to their time |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
 
@@ -117,9 +119,8 @@ Overview of the roadmap: `python3 tools/roadmap.py summary`.
 Milestones whose tasks any developer may claim (AGENTS.md "Developers and claims"), opened on the owner's word.
 Planning work (the next milestone's spec) is always claimable.
 
-- None open. M6 opens on the owner's word.
-- Assigned before opening, on the owner's word: M6 T2–T17 (`dyadik`, [PR #17](https://github.com/o-e-lytvynskyi/strategos/pull/17), waits for M6 to open) and M8 T1–T6
-  (`lev1pes`, [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31), independent foundations only).
+- None open.
+- Assigned on the owner's word: M7 (`lev1pes`, approved 2026-12-01), M8 T1–T6 (`lev1pes`, [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31), independent foundations only), M9 and M10 (`o-e-lytvynskyi`). M6 T2–T17 (`dyadik`) was released on the owner's word in [PR #54](https://github.com/o-e-lytvynskyi/strategos/pull/54) and delivered with M6 in #55.
 
 ## Standing restrictions
 
@@ -210,6 +211,27 @@ branch), and the maintainer's own: what, why, how to undo. The owner vetoes by a
 - (dev/o-e-lytvynskyi/m5) 2026-10-26 · trial reviewer: pass — reviewed immutable T1 source without edits/builds, verified semantic preservation and scene guard behavior; T2 findings are being validated separately.
 - (dev/o-e-lytvynskyi/m5) 2026-10-26 · Follow the owner's explicit takeover authorization through a release PR followed by an assignment PR; retain all historical branches and evidence. Undo by rejecting the release or assigning M5 back by PR.
 - (dev/o-e-lytvynskyi/m5) 2026-10-26 · Prefer selective reuse of legacy T1-T2 over reimplementation, subject to review and current verification. Keep Windows evidence labeled and sanitize personal paths without changing numbers; discard the import if validation reveals an unsuitable design.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · The owner on PR #55's items: «3 - c, остальное прими решениея самые подходящие и если все готово, дай ссылку, я смержаю». So: item 5 (buildings above the shroud) is (c), left until M8's leak audit (FOW-05); item 1, the minimap's changed chunks stay as built; items 2–3, `perf/baseline-m4pro.proposed.json` becomes `perf/baseline-m4pro.json` (ADR-0019 "M6 baseline"); item 4, the proposed goldens move into `goldens/macos/` (m3, m4, m5, m6, rts_goldens, art_look) and `goldens/macos-sodium/m4_goldens`; nine cards whose last check was a golden become `done`; FOW-07 stays `in_progress` (its Sodium and Iris-with-a-pack goldens). Undo: revert the commit «M6: the owner's word on the hand-in».
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · The claim covers all of M6, not only T2–T17, and M6 counts as opened for this branch — the owner's word «продолжай … до того момента как закончишь полностью веху»; the maintainer records the opening in STATE at the merge — undo: narrow `Work` back to `M6 T2–T17` and release T1, T18–T28.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · The claim and the delivery go in one pull request (#55, a draft until the hand-in), and development starts before a separate claim merge — the owner's word «продолжай автономную разработку, принимай все рекомендуемые решения» after merging the release #54; the precedent is #39 and #43 — undo: split out a claim-only pull request of this file.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · trial implementer ×4 (T13; T14 with T17; T15; T16): pass — each built its tests, found real bugs (wire fault, double start, J's target, the T16 extraction), and reported its gaps; the orchestrator found two more in review (the feed across matches, tiles of new and destroyed buildings). The isolated worktrees the Agent tool creates start from `main`, not the branch: the workers were given detached worktrees at the branch head instead.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · Trace-table test names replaced by the tests' real names (spec §1.4 rows for MATCH-02, UI-20, UI-21, UI-14) — the planned names were intents, one check became several tests — undo: rename the tests.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · MATCH-02 check 2 is split between a GameTest and the arena smoke (row 47) — a GameTest world has no arena slots — undo: an arena GameTest harness.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · The released `dyadik-m6-t2-t17.md` keeps dyadik's log from 7f08f40 with `main`'s released header and note (the merge's resolution) — undo: take `main`'s version of that file.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · Town's wood cost 500 → 600 (spec row 63): with storehouses and Town's price reserved, Normal reached Town near 10:00, below the 12:00 target; 600 puts it at 10:00–12:06 inside DifficultyTest's unchanged window. Undo: `phase_town.json`, `BuiltinTemplates`, its provenance row.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · A net-progress backstop beside the stuck ladder (spec row 61), saved and hashed; five goldens re-recorded (walking_skeleton and canary keep every checkpoint hash), one line in REBASELINE.md. Undo: revert the T23 round-6 commit.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · QA-12.1 amended on the owner's word in this session («да, согласен, давай так, чтобы закончить это дело не сильно затягивая»): ≥ 75% of matches by conquest within 45 minutes instead of every match (first 90%); no exception and no stall in any match; 200 seeds per pairing kept (spec row 65). Then, at 74.5% after four rounds, the owner chose 75% (AskUserQuestion, «Lower the bar to 75%»). Undo: restore "every match" in QA-12.1, the done gate and spec §2.21/§8.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-14 · R6 taken (spec rows 9, 68): Hard is the labelled top level with an open bonus, gather ×3.0 and train ×0.35 (row 70; 2.6/0.4 first, 130 of 200, until Town was put back on time), listed in its setup text; 142 of 200 against Normal. Undo: drop `handicap` from Hard in `skirmish.json` and `Levels.TOP`.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · Early soldiers only from the surplus (spec row 70): a skirmish AI trains a soldier while a build step is due only if the stock pays both; `early` is an opening knob (base 0, rush 1) for soldiers that pass the reserve; the second barracks follows Town (population 23). Keeps AI-05's Town at 12:00 ± 2. Undo: `early` in `skirmish.json`'s openings and script, the barracks step back to 21.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · The AI's start positions are part of the match (spec row 69): `MatchConfig.starts`, filled from the map manifest; `setStartPositions` removed. Undo: none sensible — without it the AI never attacks under fog.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · The pre-M6 L4 scenarios build their matches with `ScenarioWorld.REVEALED`, the rules their goldens were made under (M6 made fog the default); `rts_frame` stays PERF-14's revealed baseline and `rts_frame_shroud` adds the shroud. Undo: `PlayRules.DEFAULTS` in those scenarios.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · m6's `setup_screen` golden takes a 1e-4 threshold (the blurred world behind the screen varies 1–2e-5 run to run), and m5's `volley_impact` mask follows the arrows to their new place (spec row 72). Undo: `goldens.json` in the proposals.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · PERF-09's per-unit check (§2.22) holds A's p95 per unit without the AI's phase to M5's battle soak (1.139 × M4's base, M5 spec §11; no `perf/battle-m4pro.json` was archived), within 15 %; the AI is M6's own new cost and the report gives A with it beside (12.2 µs a unit with, about 7.4 without, against 7.8). Resolves the AFTER-M5 marker. Undo: `PerfVerdicts.mvp`, A with the AI.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · R8 left open (spec row 71): the MVP soak's costs are not compared with a grown match's, because the headless matches keep no per-system times; the scene is placed, as §6 says. Undo: a real clock under a flag in `HeadlessMatch`, summing the phase timers at about 150 population.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · The stress pass runs 6,000 ticks (PERF-09.3 names no length; M5's ran the short first-loop length). Undo: `strategos.mvpStress.ticks`.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · `runGameTestPerf`'s wall-clock bound 110 → 150 min: the MVP soak is 36,000 ticks paced at 50 ms (30 min) and its stress pass six, and the whole perf batch ran out of time in `mvp_soak` at tick 19,058 (2026-11-15), as M1, M3 and M4 raised it for their soaks; it bounds the run, not a budget. Undo: `mod/build.gradle`'s timeout, with the MVP soak in its own task.
+- (dev/o-e-lytvynskyi/m6-t2-t17) 2026-11-15 · The net-progress count belongs to an order (spec row 68's exceptions): a new order starts it again; a path delivered after its start column was built over stands as found. Undo: `StuckLadder.orderKey`, `PathService.startFrom`'s guard.
+- (maintainer) 2026-12-01 · M6's merge records were folded on main 16 days after the merge, because #55 was merged on GitHub without them. Undo: none needed.
 
 ## Blocked
 

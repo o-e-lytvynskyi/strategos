@@ -9,6 +9,52 @@ Append-only session log, newest first. Each entry says:
 The owner reads it to see what happened since the last visit; [STATE.md](STATE.md) shows where
 things stand now. Commits are named `Mx Tn: …`, so `git log --grep "M0 T3"` finds a task's work.
 
+## 2026-12-01 — maintainer: main's records for #55 (M6) and the owner's word on M7
+
+- M6's merge records were folded into main 16 days late. The owner merged [PR #55](https://github.com/o-e-lytvynskyi/strategos/pull/55) on GitHub on 2026-11-15 without them, and `claims.py check` was red on every later pull request, because the M6 branch file still said `ready for review`.
+- STATE.md was brought up from its last update (2026-10-30): the M6 merge, the milestone table, the open claims, the decisions taken (the M6 branch's decisions, tagged with the branch) and the owner's items.
+- The owner's word on 2026-12-01 («принимаю все что надо, если от тебя что-то надо - сделай рекомендуемые решения») accepts M7's scope, its assignment to `lev1pes` (never merged as a claim on main) and the approvals cited in the M7 branch file.
+- M7 hand-in [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34) was reviewed on 2026-11-26 (six majors, back to the developer) and re-reviewed on 2026-12-01: all fixed, merge recommended.
+- The M6 branch file's log (five entries, 2026-11-14 to 2026-11-15) is copied below, newest first; the file stays in `docs/branches/`.
+
+## 2026-11-15 — M6: T23, T24, T27, T28 (dev/o-e-lytvynskyi/m6-t2-t17)
+
+- **T23 · QA-12** — the AI under fog, the net-progress backstop, openings and levels tuned (rows 60–70); QA-12.1 amended twice on the owner's word (≥ 75 % by conquest, median 20–38). Final `:core:openingBalance`: 1,000 matches in 19.3 min; openings 80, 81, 89 of 200 against each other; Hard 142 against Normal, Normal 169 against Easy; starts 60–92; medians 26:24–38:23; every criterion holds.
+- **T24 · PERF-09** — `MvpScene`, `perftests.mvp_soak` and `mvp_stress`; the AI's placement world cached per tick (row 71); `perf/mvp-m4pro.json`.
+- **T27 · the consent batch** — `m6_goldens` (23 frames) and new sets for m3, m4, m5, rts_goldens and art_look proposed, each three runs in agreement; seven fixes the windows found (row 72); PERF-14 archived in `perf/client/m4pro.json`.
+- **T28 · the close** — `constructiontests` for every MVP blueprint (arsenal, storehouse, farmstead, field built and staged; deposits as their blueprints); `runClientSmokeJar`; the per-unit check without the AI.
+- **Gates** (M4 Pro, 2026-11-15): `verify verifySlow` green, 4 min 47 s (258 GameTests); `runServerSmokeJar` green; `verifySoak` green, 3 h 13 min; `:core:openingBalance` green; `runGameTestPerf` green, 2 h 11 min (A per unit without the AI 6.66 µs against 7.83); `runClientSmokeJar` green, 13 s; `jmhCompare` red on `step600` only (item 3).
+
+## 2026-11-14/15 — M6: T18–T22, T25, T28.1 (dev/o-e-lytvynskyi/m6-t2-t17)
+
+- **T18 · TECH-03** — five Village techs and two Town techs (iron weapons, chainmail) with sheet and provenance rows; the tiers as faction values on `match_state`'s `looks` (cap 1,024 → 1,056), redressing bodies (`UnitLook`). Rows 50–51.
+- **T19 · CMB-09** — `unit_large`, the ram (own cube model; crush through the BURN states; restricted targets refused and never picked), the arsenal; the worker's build list `Builder/buildings` (Town adds the tower and the arsenal; the B key and the card follow it). Two rams 49 s on a centre, torch-bearers ~348 s on stone. Row 53. CMB-09 done.
+- **T20 · BLD-17** — the defence tower (100 wood 150 stone; 10 pierce every 40 ticks to 28 blocks; vision 24). Row 52. BLD-17 done.
+- **T21 · AI-04** — openings, waves at a marked camp (`camp.minDistance`, 40 by default, 0 for M3–M5's scripts so their tests keep their timings), the raid bar, DefenceManager, RebuildManager. Found on the way: the battle bot re-ordered a wave on its target every think, resetting the stuck count, so units in a burners' lane never gave up (a 641-tick stall; `FieldWaveTest`, kb rts-sim); and its own GameTest lane collided with `SkirmishTests`' (the "b is not seated yet" flake). Rows 54–56.
+- **T22 · AI-05** — `ai/skirmish.json`, three levels resolved into `SetAi`'s script, `ai_handicap` (penalties only), research and phase steps; Normal's Town 10.7–11.9 min over 10 seeds; the skirmish seats `ai:skirmish` at the setup's level. Rows 57–59.
+- **T25** — the m6 demo chapters (research, town, fog, raid, siege, tower, notices); the demo stage runs revealed by default, only the fog chapter fogged; `docs/testing/playtest.md` the MVP protocol. Chapters not yet run (the window batch).
+- **T28.1** — `checkNaming` (verifyFast), `CommandCardIconsTest`, `runServerSmokeJar` (verify, ~10 s), `docs/provenance.md`, spec §8.1's regression map.
+- **Gates** after T21's merge: `verify` 249 GameTests and `verifySlow` 23, 4 min 51 s; each later task's `verify` green.
+- **Delegation:** implementer trials pass for T1 (×3), T18–T22, T25, T28.1; one T18 worker looped on its report and was stopped; workers' own diffs were read and two more fixes asked (the B key's list, the demo's fog default).
+
+## 2026-11-14 — M6: T1 and the vision fix (dev/o-e-lytvynskyi/m6-t2-t17)
+
+- **M6 T1 · health check from M5's close** — the classes over 800 lines split by moves only: `RtsHud` 1,100 → 756 (`HudNews`, `HudBuildingCard`, `HudOverlays`, `HudTooltips`), `TemplateCompiler` 1,013 → 597 (`TechChecks`, `Fields`), `MatchState` 897 → 732 (`MobilityCache`, `TemplateSwap`, `BuildingRestore`, `UnitLifecycle`, `NodeIndexCache`, `DamageRankCache`, `PopulationCost`); same API, pinned set SHA and hashes (1,795 core tests rerun). The largest class is now `BuildingStore` (798). M5's other follow-ups: cavalry and buildings and the bots' trees stay with the owner and T23's tuning; the thin perf margins are measured at the close (`verifyPerf`). `verify` 1 min 31 s, `verifySlow` 22 GameTests in 3 min 27 s.
+- **Vision** — `jmhCompare` red on `MovementBench.step600` (+51 % against the M4 Pro baseline; 34.4 µs against main's 24.7 here), bisected to the T2–T6 merge and profiled: the fog's stamping (24.7 µs with `VisionSystem` stubbed). On the way: no per-tick pass over the explored grid (a stamp marks its cells), building stamps revisited only when buildings or a faction's modifiers change, and buildings see by their faction's `Vision/range` (`BuildingVisionTest`: fails without it). For the owner 3.
+
+## 2026-11-14 — M6: T13–T17: tests, fixes, gates (dev/o-e-lytvynskyi/m6-t2-t17)
+
+- **M6 T13 · MATCH-02** — `SkirmishSetupTest` (8: defaults, every combination on the wire, the cap's bounds, the map id, resource presets, stable codes, malformed input), `SkirmishOptionsTest` (3: the command's options), GameTests `skirmishtests.setup_makes_the_match_with_the_chosen_settings`, `a_second_skirmish_is_a_match_of_its_own` (both `map_` batches, slow) and `the_payload_needs_the_host_or_an_operator`; the arena smoke's run 2 checks two skirmishes take slots 3 and 4. Fixes: a malformed `SkirmishSetup` is a `WireException`, not an `IllegalArgumentException`; a player with a skirmish still importing cannot start another. Spec rows 46–47.
+- **M6 T14 · UI-21** — `NotificationFeedTest` (8), `AlertSoundPlanTest` (2), `PhaseNewsTest` (2), `NoticeKindCodecTest`, TRAINED/BUILT/RESEARCHED cases in `ProductionTest`, `ConstructionTest`, `ResearchTest`, `PhaseTest`. The sound mapping and its limit move into core `AlertSoundPlan` (`AlertSounds` is its adapter; ids checked in the sources). Fixes: J keeps the newest alert after it fades; the feed and the HUD's news counts reset when the model forgets a match (`clears()`), else a second match's first alerts, waves and phases went unheard (row 49).
+- **M6 T15 · UI-13** — `PhasePanelTest.theChecklistMirrorsTheServer` (eight states of a real match, through the wire into `ClientFactionView`), `anEnemyBuildingOrAFoundationIsNeverCounted`, `CommandCardResearchTest` (6), two `WireCodecSizeTest` cases for `faction_state`'s new fields, GameTest `persistencetests.research_progress_survives_save_and_load`. No production fix needed; `CommandCardTest`'s unused local removed (ErrorProne).
+- **M6 T16 · UI-20** — `MinimapOrderTest` (3), `MinimapTilesTest` (5), GameTest `nettests.a_minimap_order_applies`, `MinimapBench` (0.76 µs a tile, M4 Pro, under load). `MinimapOrders`, `MinimapPings` and `DirtyTiles` are pure core; `RtsMinimap` and `RtsHud` adapt them. Fix: a building that appears or goes away marks its tiles too (row 48).
+- **M6 T17 · UI-14** — `HintBookTest` (8), `ControlsOverlayTest` (3); the overlay's rows come from core `ControlsOverlay`.
+- **Gates** (M4 Pro, 2026-11-14): `verify` green after each task (1 min 24–34 s); `verifySlow` green, 3 min 24 s; `verifySoak` green (200 seeded replays, up to date on the same inputs); `:core:jmh` ran, `jmhCompare` **invalid environment** for all 30 benchmarks (foreign load 8.8–16.3 % against the 7.5 % limit: chat, editor and window server of the person at the machine) — not a failure (ADR-0026), not yet a pass: to rerun on a quiet machine.
+
+## 2026-11-14 — M6: claim (dev/o-e-lytvynskyi/m6-t2-t17)
+
+- **Claim** — M6 T2–T17 taken over from dyadik on the owner's word; the release is #54 (merged by the owner). Merged dyadik's head 7f08f40 and `origin/main` a24572d; the code equals 7f08f40, on which `verifySlow` (20 required GameTests, 3 min 19 s) and `verifySoak` passed locally. Draft pull request #55.
+
 ## 2026-10-30 — maintainer: main's records for #32, #36, #39, #41, #43, #45
 
 - On the owner's word («наводить красоту по всем фронтам»), STATE.md caught up with the merges whose branch files
