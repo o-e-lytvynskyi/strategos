@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
  * in without a refusal, the churn driver completes, destroys and transfers buildings, units sit garrisoned, and the
  * territory recomputes, never twice within {@value TerritorySystem#CADENCE} ticks.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 final class TerritorySceneTest {
     private static final int CHURN = 100;
     private static final long TICKS = 1_800;

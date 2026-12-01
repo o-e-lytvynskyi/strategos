@@ -16,12 +16,14 @@ import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.testkit.SimHarness;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * AI-08 in L1 (M9 §2.12): no placement a computer player sends is refused for territory, over a hundred seeded short
  * matches; and its second civic centre in Town goes to neutral land, beyond the centres' spacing.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class AiTerritoryPlacementTest {
     static final int MATCHES = 100;
 

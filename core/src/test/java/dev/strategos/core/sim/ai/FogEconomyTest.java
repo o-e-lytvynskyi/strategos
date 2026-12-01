@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.shared.FactionSlot;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
  * on ground the faction never explored is rejected, so the AI sends a worker to explore a resource with no explored
  * node before it gathers there; and the watchdog of a fogged match watches the state, not the commands.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 final class FogEconomyTest {
     private static final long MINUTE = 1_200;
 

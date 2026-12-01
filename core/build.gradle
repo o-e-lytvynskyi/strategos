@@ -42,7 +42,8 @@ tasks.named('test', Test) {
 }
 
 // [M4 T28] QA-02's slow L1 tests: M4's economy matches (AI-02's and QA-11's on M4, PERF-07's scene), minutes on CI's
-// two cores, past the commit gate's five; they run in verifySlow, nightly, and with every task locally.
+// two cores, past the commit gate's five; they run in verifySlow, nightly, and with every task locally. From
+// core-test-budget (2026-12-02) also the whole matches and perf scenes of M6–M10 that pushed :core:test past it.
 tasks.register('slowTest', Test) {
     group = 'verification'
     description = 'The L1 tests tagged slow: long seeded matches.'
@@ -50,6 +51,8 @@ tasks.register('slowTest', Test) {
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'slow' }
     timeout = java.time.Duration.ofMinutes(20)
+    // [core-test-budget] the scene tests moved here read the shipped AI scripts from the repository
+    systemProperty 'strategos.repoRoot', rootDir.absolutePath
     inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
 }
 

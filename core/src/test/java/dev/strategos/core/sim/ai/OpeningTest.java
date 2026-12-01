@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
  * player's first think and kept in its memory; different seeds draw different openings, the same seed the same ones,
  * and an opening changes the script's numbers.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class OpeningTest {
     /** The first-loop script with the skirmish's three openings added (the shipped one has none until T22). */
     private static final String SCRIPT = withOpenings(HeadlessMatch.read("ai/first_loop.json"));

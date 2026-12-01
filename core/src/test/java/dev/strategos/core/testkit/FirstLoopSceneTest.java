@@ -12,6 +12,7 @@ import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnitDied;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
  * the proving ground. The 20 buildings stand from the first tick, four in five workers gather, the three constructions
  * run in at least 95 % of the seconds after the first half minute, and the waves fight and die.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class FirstLoopSceneTest {
     private static final int TICKS = 18_000;
 
