@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone:** M9 Territory, capture and defence, 20 of 20 tasks done, handed in; spec [M9](../milestones/M9-territory-capture-and-defence.md).
+- **Milestone:** M9 Territory, capture and defence, 21 of 21 tasks done, handed in; spec [M9](../milestones/M9-territory-capture-and-defence.md).
 - **In progress:** none.
-- **Last finished task:** T20 (2026-11-25).
-- **Next task:** none: the review, and the owner's playtest (spec §8).
-- **Merged from main last:** 05cd50b (2026-11-24).
+- **Last finished task:** T21 (2026-12-01): after M7, real teams.
+- **Next task:** none: the review, and the owner's playtest (spec §8). The AI soak's seeds 17–20 on the merged code run with M10's gate (log, 2026-12-01).
+- **Merged from main last:** c138b66e (2026-12-01, M7).
 
 ## Depends on unfinished work
 
@@ -20,12 +20,17 @@ From the assessment before the claim (procedure §2a step 0). Every other depend
 
 | Milestone | What this work needs from it | Plan: independent / against a contract / after | `AFTER-M<n>` markers |
 |---|---|---|---|
-| M7 | MATCH-06 teams and diplomacy: who is an ally for capture (CMB-10), allied gates (PATH-12, BLD-13) | against a contract: `Allies` (spec §2.1), the same faction today, `FakeAllies` in the tests; an adapter over M7's `DiplomacyView.allied` | `AFTER-M7` at `core/.../sim/Allies.java:10`, `MatchState.java:541` (`allies()`), `nav/GateOverlay.java:126` (`touch()` on a relation change), `GarrisonRallyTest.java:65`, `GarrisonTest.java:147`, `testkit/FakeAllies.java:7` (spec §1.5) |
-| M7 | PERF-10 multiplayer perf gate: PERF-16's final run builds on it | after, for its multiplayer pass only: PERF-16's one-server scene with four AI factions first (spec §2.13) | `AFTER-M7` at `testkit/TerritoryScene.java:42` (PERF-10's four-client pass of `perf_territory`) |
+| M7 | MATCH-06 teams and diplomacy: who is an ally for capture (CMB-10), allied gates (PATH-12, BLD-13) | done in T21 (2026-12-01), M7 merged: `MatchState.allies()` reads the match's `DiplomacyState` | none left |
+| M7 | PERF-10 multiplayer perf gate: PERF-16's four-client pass | done in T21 as a plan: PERF-10's batch (`perf_m7_multiplayer`) runs M9's systems in every match since the merge, so it is that batch on the merged code; its measured run goes with the next quiet-machine perf batch | none left |
 
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-01 — M9 T21 (after M7)
+
+- **M9 T21 · after M7: real teams** — M7 merged into `main` (c138b66e) after the hand-in; merged it here, 25 files in conflict. M7's `SetControl` took wire id 32, so `Capture`, `UpgradeBuilding` and `PlaceWall` are 33–35 (spec §1.6 row 28); `MatchSnapshot.Play` holds M9's four lists and M7's diplomacy and presentation (16 fields). `MatchState.allies()` is an adapter over the match's `DiplomacyState`; setting or restoring the teams calls `gates().touch()`; the tests' `setAllies` went (`KernelAccess.teams` sets real locked teams). M9's rules and client checks ask M7's authority (row 29). New tests: `walltests.gate_passes_a_real_ally`, `CaptureOrderTest.anAllysBuildingIsRefusedInARealTeamMatch`. Two of main's tests met M9: `CivilisationArtTest` (the sentry tower takes the Roman masonry, the palisade stays wood) and `CoopCommandAuthorityTest`'s house (moved into its faction's land: TERR-02). Gates: `verify` and `verifySlow` green (338 + 29 GameTests); `verifySoak` stopped at its 4-hour task limit after seeds 1–16, every one conquered at 27.9–43.0 game minutes with its journal replaying to its hash. Not a slowdown of the merge: seed 1 took 21.5 min of wall time before it (fdc2c38, alone) and 22.0 after; 20 seeds at 12–15 min each do not fit 4 hours unsharded. Seeds 17–20 run with M10's sharded soak, which holds all of M9. All AFTER-M7 markers are gone.
+- **Next:** M10's merge of this branch and its gate.
 
 ### 2026-11-24 — M9 spec, T1–T20
 
@@ -99,6 +104,9 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-01 · M9's wire ids after M7's: 33–35 (unmerged work yields to `main`'s ids); network only. Undo: none needed.
+- 2026-12-01 · The palisade and its gate keep their wood under the Roman art (`CivilisationArt`, M7's ART-03); the sentry tower takes the masonry. Undo: add them to `CivilisationArt.material`'s list and the test's.
+- 2026-12-01 · The AI soak's seeds 17–20 on the merged code are covered by M10's sharded soak rather than a second unsharded run here (the owner asked for no extra runs). Undo: `./gradlew :mod:runGameTestSoak -Paisoak.firstSeed=17 -Paisoak.seeds=4` on this branch.
 - 2026-11-24 · `runGameTestPerf`'s task timeout 150 → 180 minutes (`mod/build.gradle`), as M1, M3, M4 and M6 each raised it for their scenes: M9's territory scene and its stress pass add 24 minutes and the batch no longer fits. A wall-clock guard, no budget changed. Undo: set it back and drop a scene from the batch.
 - 2026-11-24 · M9's numbers at ×0.4 of 0 A.D.'s distances and its capture ratios to Health (spec §1.6 row 6) — the first map is 384 blocks against ~1,000 m — undo: new provenance notes and `:core:balanceSheet`.
 - 2026-11-24 · trial implementer: pass — T1's three moves in a worktree at the branch head, first try, gate green.
