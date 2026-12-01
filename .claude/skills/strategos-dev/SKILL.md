@@ -155,7 +155,9 @@ approved roadmap; ideas go to "For the owner" as proposals.
      persistence fixtures and real admission/transport paths when those boundaries are at issue.
      Review the integrated worker diffs and repeat the required gates on the corrected commit;
      keep producer reports separate from candidate evidence and do not supersede an active
-     required run. A read-only review does not invoke this correction/publish sequence.
+     required run. Poll mutable run/job metadata without stale response caches and compare
+     full UTC timestamps to the current clock and timeout before extending an unchanged wait.
+     A read-only review does not invoke this correction/publish sequence.
 5. **Small steps:**
    - `./gradlew verifyFast` after each edit batch;
    - the task's verification command at the end;

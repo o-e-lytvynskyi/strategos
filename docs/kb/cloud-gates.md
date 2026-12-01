@@ -1,5 +1,18 @@
 # Cloud gate diagnosis
 
+- Live status polling needs fresh API responses. During the M7 review corrections, repeated
+  requests to an unchanged run/jobs URL retained an old in-progress response long after the
+  workflow had succeeded. Compare full UTC start/update timestamps with the current clock
+  and the workflow's timeout. Before extending an unchanged wait, make an uncached request
+  (a unique query nonce works through this environment's cache). Do this for mutable run/job
+  metadata; retain and reuse verified immutable artifacts. Do not infer that an old job is
+  still running from an indefinitely cached response.
+- For a pull-request workflow, `run.head_sha` identifies the branch head, while checkout and
+  `GITHUB_SHA` normally identify GitHub's synthetic merge. Verify the merge parents and tree
+  when reconciling exact-commit aggregate evidence. M7 full-ci 46543451286 built `c3ae035b`
+  (parents `e18bcddb`, `b890feef`); its tree exactly equals `b890feef`. A different string alone
+  is not proof of different tested code, and an unverified different tree is not equivalent.
+
 - A successful XML subset does not establish a successful gate. M7 full-ci run 40972193346
   reported 216 passing core cases, but `runGameTestSlow` exceeded its unchanged ten-minute
   task timeout before the server wrote its final report. Eighteen of nineteen server cases

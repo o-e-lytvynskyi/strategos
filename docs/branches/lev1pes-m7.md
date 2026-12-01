@@ -1,12 +1,12 @@
 # M7 on dev/lev1pes/m7
 
-**Developer:** lev1pes · **Branch:** dev/lev1pes/m7 · **Work:** M7 · **Base:** main @ 267da40 · **Claimed:** 2026-10-29 · **Status:** in progress
+**Developer:** lev1pes · **Branch:** dev/lev1pes/m7 · **Work:** M7 · **Base:** main @ 267da40 · **Claimed:** 2026-10-29 · **Status:** ready for review
 
 **Note:** whole M7 requested by the operator on 2026-10-29; draft [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34); explicit pre-merge development authorization persists on resume. Assignment is represented by this branch file after main removed the shared registry.
 
 ## Now
 
-- **Review corrections in progress, 2026-12-01:** address the independent review of `f2d5e739`: legacy shot migration, fog-safe spread attacks, bounded stale-epoch ingress, terminal-seat reuse, stop-time save isolation and dependency-cache integrity. Add regression coverage before production changes. Keep cloud-only build/test execution and independent re-review; previous milestone acceptance does not cover these changes.
+- **Review corrections complete, 2026-12-01:** corrected source `b890feef` passes Verify 46543451293 (3,110 cases), full-ci 46543451286 (all 23 jobs, 250 nightly cases, all 20 AI seeds / 896,421 ticks), and paired JMH 46544543429 (30 configurations; maximum slowdown 3.2752%, allocation growth 0.3192%). XML contains zero failures, errors or skips. Full-ci built GitHub's PR merge `c3ae035b`, whose tree exactly matches `b890feef`. See the developer response in Review for each finding. Independent maintainer re-review and human merge remain required.
 
 - **T25 acceptance:** The owner accepted the [native and cloud evidence](../testing/m7-multiplayer.md#acceptance-record) for hand-in on 2026-11-26. The compact Team Skirmish passed the ten-second admission and allied victory checks. The allied grant and revoke passed on real server connections, and the actual client opened Share control via Escape from RTS. Shared team vision remains M8 FOW-02.
 
@@ -50,6 +50,8 @@ and M8 shared vision retain their separate scopes.
 
 ### 2026-12-01 — Correct the independent M7 review
 
+- Final acceptance: Verify [46543451293](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46543451293), full-ci [46543451286](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46543451286) and paired JMH [46544543429](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46544543429) pass. All 23 full-ci jobs succeed, with 250 nightly cases and all 20 distinct AI seeds / 896,421 ticks. Aggregate commit `c3ae035bbdccfd63b8e2570d3832881ed27b154e` is the normal PR merge of `e18bcddb` and `b890feef`; its tree `05d733b386f33c46d35a77b13cc41c1c387119a5` exactly equals the tested branch source. Verify has 3,110 cases and zero failures/errors/skips. JMH validates 30 matching configurations and passes the original comparison; maxima are 3.2752% time and 0.3192% normalized allocation growth.
+- Monitoring correction: repeated unchanged API URLs returned stale in-progress data after successful completion. A fresh query nonce established the actual final status and artifacts; record UTC start/update times and force fresh mutable metadata before extending a wait. This did not require repeating a passing test. Main's M6 delivery-status records error remains inherited.
 - Checkpoint `0f77900e`: Verify 46541985563 ran 2,832 canonical cases with one architectural failure: FrozenDamageSources used forbidden Map.of(), even for an empty map. Replace it with a deterministic empty TreeMap; keep the B4 collection rule. The new behavioral regressions in that run passed.
 - First integrated checkpoint 1a4a8b99: Verify 46541336523 and full-ci 46541336633 stopped at ErrorProne ReferenceEquality in the shutdown helper, before mod tests. Use exception equality for duplicate suppression; keep -Werror and every gate unchanged. The paired JMH measures the unchanged core/build inputs independently.
 - Test-first checkpoint 1456051e: cloud Verify [46539941863](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46539941863) failed six core cases, including three missing-presentation migration cases and the hidden/allied attack contracts. The positive spread fixture also exposed a non-attacking test unit; replace it with explicitly verified infantry. Formatting violations were separate and corrected with the pinned standalone formatter.
@@ -1285,3 +1287,43 @@ the fix, then hand in again; the re-review covers only the commits since f2d5e73
 - The M7 assignment is not on `main` (no merged claim pull request; `main`'s STATE lists the M7 cards as
   `proposed` pending the owner's scope approval). The owner approvals cited in "Now" are confirmed with
   the owner directly; until then they are not counted.
+
+### Developer response 2026-12-01
+
+Corrected production source: `b890feef`. Verify [46543451293](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46543451293)
+passes 3,110 canonical cases with zero failures, errors or skips. Full-ci
+[46543451286](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46543451286) passes all 23 jobs,
+250 nightly cases and all 20 exact-commit AI seeds / 896,421 ticks. Its normal PR merge
+commit has the identical branch-source tree. Paired JMH
+[46544543429](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46544543429) passes all
+30 matching configurations and the original comparison gates, with maximum slowdown
+3.2752% and normalized-allocation growth 0.3192%. The corrections are ready for independent re-review.
+
+| Review item | Resolution and regression evidence |
+|---|---|
+| 1: legacy shots | Migrate only raw schema-four shot/source fields. The separate released-shape v3 active-shot fixture restores the complete payload, preserves the reference hash and continues through impact. Locked-source recovery and fail-closed cases remain covered. |
+| 2: spread fog | Apply issuer-primary visibility before target faction/capability checks and to every alternate target. Hidden enemies/allies match missing handles; explicitly attack-capable infantry cannot receive a hidden neighbor. |
+| 3: stale epochs | A separate finite bucket tolerates ordinary stale packets; overflow uses the existing violation/disconnect policy. The real C2S stale flood disconnects, without poisoning a current connection's sequence window. |
+| 4: ended seats | Retain the result view until transfer, but release start eligibility. A real second lobby imports and admits both old players, empties the old roster and preserves terminal views before admission. FAULTED remains fail-closed. |
+| 5: shutdown | Log cleanup failure and still prepare every match for the engine's normal save. A save failure remains the primary exception with cleanup attached. Composition tests cover cleanup-only and combined failure. |
+| 6: dependency cache | Remove the cross-run module archive mechanism instead of authenticating its unchecked contents by workflow identity. Retain normal resolution, the bounded same-run AI fanout and checksum-pinned formatter recovery. Security/tooling documentation records the boundary. |
+| 7: group restore | No reproducible loss in an unchanged recipient context: connection, seat, primary and full-view generation changes reset authority memory. Existing recipient/reconnect regressions remain; no speculative retry was added. |
+| 8: lobby admission | Document the existing open-to-connected-player policy and trusted/private-server limitation. Invitation or host-kick product scope is not added by these corrections. |
+
+Additional corrections: reject allied Attack before weapon checks in locked teams; bound both
+paused input queues and reject an over-capacity wire batch atomically with accurate target counts
+and consumed sequence numbers; contain unexpected runtime failures in the common C2S wrapper;
+audit stale Ready and unavailable-lobby intents without charging them as malformed packets;
+reuse immutable ping render snapshots. CI now covers tools-only changes, binds imported JMH
+to the checkout SHA, guards same-run tar extraction, and removes expired/historical cache dispatches.
+
+The raw-core expiry, diplomacy and unbound-AI notes do not establish an unguarded production
+launch: constructors/runtime admission constrain those values and bind active AI seats.
+FAILED cleanup remains deliberately fail-closed; no unsafe reset or guard relaxation was added.
+The DamageBridge boundary note has no demonstrated valid producer of the out-of-range faction.
+These dispositions do not weaken the existing validation or fault policy.
+
+Reconciled the completed dependency table and moved developer continuation notes into Log.
+Documented one-active-match hosting and manual dedicated-server restore/resume. The schema
+history remains covered by ADR-0028 through ADR-0032. Main's assignment/state and the inherited
+M6 delivery-status error remain the maintainer's records; no other developer's record was edited.
