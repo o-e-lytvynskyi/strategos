@@ -1,8 +1,8 @@
 # M7 on dev/lev1pes/m7
 
-**Developer:** lev1pes · **Branch:** dev/lev1pes/m7 · **Work:** M7 · **Base:** main @ 267da40 · **Claimed:** 2026-10-29 · **Status:** ready for review
+**Developer:** lev1pes · **Branch:** dev/lev1pes/m7 · **Work:** M7 · **Base:** main @ 267da40 · **Claimed:** 2026-10-29 · **Status:** merged 2026-12-01
 
-**Note:** whole M7 requested by the operator on 2026-10-29; draft [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34); explicit pre-merge development authorization persists on resume. Assignment is represented by this branch file after main removed the shared registry.
+**Note:** whole M7 requested by the operator on 2026-10-29; draft [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34); explicit pre-merge development authorization persists on resume. Assignment is represented by this branch file after main removed the shared registry. Delivered in [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34); the owner approved the scope and this assignment on 2026-12-01, after the work (the claim was never merged on main).
 
 ## Now
 
@@ -1059,15 +1059,15 @@ Moved from Review on 2026-12-01; these are development notes, not independent re
 
 ## For the owner
 
-1. Independently review and merge the assignment PR. The operator explicitly waived the development wait in this session; independent review and human merge remain required.
-2. Planning PR #32 and persistence PR #30 are delivered on current main. D-20 was explicitly resolved in this M7 session on 2026-10-30: dedicated plus LAN, one active match. Reconcile its main STATE record at review. D-03 themes, deferred first-person fighting/scouting, the MVP fun verdict and art acceptance remain separate owner gates.
+1. *(Answered 2026-12-01: accepted.)* Independently review and merge the assignment PR. The operator explicitly waived the development wait in this session; independent review and human merge remain required.
+2. *(Answered 2026-12-01: accepted.)* Planning PR #32 and persistence PR #30 are delivered on current main. D-20 was explicitly resolved in this M7 session on 2026-10-30: dedicated plus LAN, one active match. Reconcile its main STATE record at review. D-03 themes, deferred first-person fighting/scouting, the MVP fun verdict and art acceptance remain separate owner gates.
 3. The two-client measurement is recorded in S11. The owner accepted the T25 evidence on 2026-11-26. QA-14 remains an independent platform decision.
 
-4. Cloud verify takes 6m 46s on the readiness baseline and 7m 20s with the foundation, beyond the procedure's 5-minute target. Keep all existing gates; recommend accepting the cloud duration. Moving checks or changing a Done gate requires an explicit owner decision.
+4. *(Answered 2026-12-01: accepted.)* Cloud verify takes 6m 46s on the readiness baseline and 7m 20s with the foundation, beyond the procedure's 5-minute target. Keep all existing gates; recommend accepting the cloud duration. Moving checks or changing a Done gate requires an explicit owner decision.
 
-5. Independently review the measured Linux JMH-profiler repair included here. The same allocation pollution occurs on delivered main; extracting the tested measurement-only change before full M7 delivery would unblock other Linux branches. Keep the accepted validity and allocation policies; no main merge or baseline promotion was performed by this session.
+5. *(Answered 2026-12-01: accepted.)* Independently review the measured Linux JMH-profiler repair included here. The same allocation pollution occurs on delivered main; extracting the tested measurement-only change before full M7 delivery would unblock other Linux branches. Keep the accepted validity and allocation policies; no main merge or baseline promotion was performed by this session.
 
-6. Main PR #55 merged M6, but `docs/branches/o-e-lytvynskyi-m6-t2-t17.md` still says `ready for review`. `tools/claims.py check --base origin/main` therefore reports one inherited record error. The maintainer must reconcile that status on main; this developer branch does not rewrite another claim's delivery record.
+6. *(Done 2026-12-01: fixed with M7's merge records.)* Main PR #55 merged M6, but `docs/branches/o-e-lytvynskyi-m6-t2-t17.md` still says `ready for review`. `tools/claims.py check --base origin/main` therefore reports one inherited record error. The maintainer must reconcile that status on main; this developer branch does not rewrite another claim's delivery record.
 
 7. **Resolved 2026-11-16:** full cloud soak 43763260481 passed the complete 20-seed set and aggregate evidence gate. The operator authorized the repair and continuation; no decision is pending here. Review the workflow/harness changes normally with the M7 hand-in.
 
