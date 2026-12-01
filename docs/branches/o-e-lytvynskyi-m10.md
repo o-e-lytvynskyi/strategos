@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone:** M10, all 33 tasks done (T25 split into T25a and T25b); spec [M10](../milestones/M10-civilisations-and-depth.md).
+- **Milestone:** M10, all 34 tasks done (T25 split into T25a and T25b; T32 after M7); spec [M10](../milestones/M10-civilisations-and-depth.md).
 - **In progress:** none — M10 is handed in (2026-11-27, [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60)).
-- **Last finished task:** M10 T31 (2026-11-27).
+- **Last finished task:** M10 T32 (2026-12-01): after M7, its gates green but three JMH benchmarks invalid on foreign load (log).
 - **Next task:** none ready: M11's cards are `proposed` ("For the owner" 7).
-- **Merged from main last:** e18bcdd (2026-11-25, the claim's merge); dev/o-e-lytvynskyi/m9 @ fdc2c38 merged in at aec0d46.
+- **Merged from main last:** c138b66e (2026-12-01, M7), through dev/o-e-lytvynskyi/m9 @ 4b3fa798 (M9 T21).
 
 ## Depends on unfinished work
 
@@ -28,6 +28,12 @@ MATCH-02, ORD-03, ORD-04, PATH-09, QA-12, TECH-02, TECH-03, UI-08, UI-13, UNIT-0
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-01 — M10 T32 (after M7)
+
+- **M10 T32 · after M7** — M7 merged into `main` after the hand-in; M9 took it first (M9 T21) and M10 merged M9: 31 files in conflict. M10's commands moved to wire ids 36–40 after M7's `SetControl` (32) and M9's 33–35; the golden journals were rebaselined for their command table (journals carry it). `MatchSnapshot.Play` has seventeen components, so its codec groups M7's diplomacy and presentation in one map codec; the saved JSON is unchanged and the schema stays M7's 8 (spec §1.6 row 34). `MatchJoin` carries M7's authority, then M10's civilisations, both appended. M10's code asks M7's authority (row 35): ability target filters follow the teams, the AI's allied centres use the civilisation's centre class, the client's guard target may be an ally's, the hotkeys and the placement preview read the primary faction. Two merges of behaviour: `CombatSystem` keeps M10's allocation-free loop with M7's team-damage filter; Escape drops a standing-order target first, else leaves the screen as M7's does. Found by the gate: M7's lobby embeds M10's `SkirmishSetup`, whose civilisations and day-and-night are appended to its end, so the lobby now carries it length-prefixed; the client mixins are listed by full name in the engine inventory; the temple takes the Roman masonry. Gates so far: `verifyFast` green (3,192 core tests); `:core:openingBalance` every criterion holds (8 min 26 s); `verify verifySlow` green but for the lobby and inventory tests fixed after it (348 + 30 GameTests); `jmhCompare` invalid on foreign load (9.97 % on `CrossingBench.cross512`), rerun overnight. The commits e1061b5a, ded981b0 and a944f525 say "T31" by mistake: they are T32.
+- **M10 T32 · the overnight gates** — `verify verifySlow` green, 5 min 48 s (348 + 30 GameTests; the one failure is `selftests.two_of_three`, the retry self-test). The AI soak in two shards, seeds 1–10 (1 h 33 min) and 11–20 (1 h 36 min): every seed's journal replays to its hash; hard mirrors conquer at 18.9–30.1 min, normal at 26.8–35.0 min with seeds 5 and 12 at the 45-minute limit, every easy mirror at the limit (the known flag, "For the owner" 8). This covers M9 T21's seeds 17–20 on the merged code. `jmhCompare`: no regression, no allocation finding; three benchmarks (`ShotBench.volley60` collateral and miss, `TerrainEditBench.rebuildOnePage`) invalid on foreign load 11–12 % (the window server with the screen on), to rerun on a quiet machine: `./gradlew :core:jmh :core:jmhCompare`.
+- **Next:** none ready; the review of PR #60.
 
 ### 2026-11-27 — M10 T29–T31
 
@@ -110,9 +116,20 @@ Newest first; one entry per session in the worklog's shape.
 9. **Decided by the owner, 2026-11-26** («принимай решения рекомендованые сам»): the `volley60` baseline row
    (6.636 µs/op), AI-09 as a capability with the `depth` block on in M11, and the matrix without the easy mirror
    until M11. Applied.
+10. **Two meanings of "civilisation".** M7's lobby offers an art style per seat (placeholder or Roman, ART-03,
+    `FactionPresentation`); M10's civilisation is the gameplay record (`CivId`, the default only so far). They do not
+    collide: a lobby match plays M10's default with M7's art. When M14 adds the second civilisation (CIV-02), the
+    lobby should pick M10's civilisation and its art should follow it. Recommendation: a card for M14; nothing now.
+11. **JMH on a quiet machine.** Three benchmarks had no verdict after T32 (foreign load 11–12 %, the window server
+    with the screen on): `./gradlew :core:jmh :core:jmhCompare` with the screen asleep or the lid closed. Nothing
+    is blocked meanwhile; every other benchmark held.
 
 ## Decisions taken
-- 2026-11-27 · `m10_goldens` taken as the goldens for macos and macos-sodium after looking at every frame (the tree with Felling axes researched; ranks 0, 1 and 3 at 40 blocks; the west and east idle soldiers; the orthographic village; the village at night with its lights) — undo: delete `mod/src/devtools/goldens/*/m10_goldens`.
+-- 2026-12-01 · M10's wire ids 36–40 after M7's and M9's (unmerged work yields). Journals recorded on the old ids do not replay; the goldens were rebaselined. Undo: none needed.
+- 2026-12-01 · The play codec in two groups rather than a nested record: the saved JSON and every accessor stay as they were. Undo: a nested `Play.Authority` record and its migration.
+- 2026-12-01 · The lobby's skirmish setup is length-prefixed (one varint) instead of making `SkirmishSetup`'s tail fixed: `skirmish` payloads stay as they were. Undo: write the setup's tail always and drop the prefix.
+- 2026-12-01 · The AI soak runs in two shards of ten seeds: unsharded, twenty seeds at 12–15 min each pass the task's 4-hour limit (M9 T21). Undo: one unsharded run once PR #57's sharding or a faster machine is in.
+ 2026-11-27 · `m10_goldens` taken as the goldens for macos and macos-sodium after looking at every frame (the tree with Felling axes researched; ranks 0, 1 and 3 at 40 blocks; the west and east idle soldiers; the orthographic village; the village at night with its lights) — undo: delete `mod/src/devtools/goldens/*/m10_goldens`.
 - 2026-11-27 · PERF-14's verdict is the card's own method, the medians of three vanilla runs (client tick 0.997 ms; one run read 1.004); all three runs are archived — undo: none; the budget is unchanged.
 - 2026-11-27 · PERF-14's M10 scene is `rts_frame_veterans`, `rts_frame_battle`'s scene with every unit ranked, since the insignia are M10's per-unit drawing; the orthographic view and the night are covered by goldens, not by a frame budget — undo: drop the variant.
 - 2026-11-27 · The scenario runner's noon pin is released per run (`ScenarioContext.worldLight()`): by `m10_goldens` at its night scene and by the demo for its whole run; every other scenario keeps the pin — undo: revert the T30 runner change and shoot the night as a tint.
