@@ -328,6 +328,14 @@ public final class Replication {
         VisionGrid grid = vision.grid(viewer.value());
         if (grid.pristine()) return raw;
         var diplomacy = queries.diplomacy();
+        int alliedMask = 1 << viewer.value();
+        if (diplomacy.teamsLocked()) {
+            for (int f = 0; f < diplomacy.factions(); f++) {
+                if (diplomacy.allied(viewer, new FactionSlot(f))) {
+                    alliedMask |= 1 << f;
+                }
+            }
+        }
         int tilesX = raw.tilesX();
         int tilesZ = raw.tilesZ();
         TerritoryGrid out = new TerritoryGrid(tilesX, tilesZ);
@@ -337,8 +345,7 @@ public final class Replication {
                 int owner = raw.owner(tx, tz);
                 if (owner < 0) {
                     out.set(idx, TerritoryGrid.NEUTRAL);
-                } else if (owner == viewer.value()
-                        || diplomacy.alliedFactions(viewer.value(), owner)
+                } else if ((owner <= FactionSlot.MAX && (alliedMask & (1 << owner)) != 0)
                         || tileExplored(grid, tx, tz)) {
                     out.set(idx, raw.value(idx));
                 } else {
