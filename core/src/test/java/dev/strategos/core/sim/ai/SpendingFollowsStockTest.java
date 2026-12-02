@@ -374,8 +374,14 @@ class SpendingFollowsStockTest {
     @Test
     void anOldSaveWithAShorterMemoryStillRestores() {
         AiMemory old = new AiMemory();
-        old.restore(java.util.Collections.nCopies(AiMemory.SIZE - 1, 7L));
+        old.restore(java.util.Collections.nCopies(Slots.SKIPPED, 7L));
         assertThat(old.get(Slots.TECH_DUE)).isEqualTo(7);
         assertThat(old.get(Slots.SKIPPED)).as("the new slot starts empty").isZero();
+        assertThat(old.get(Slots.STARTS_SCOUTED))
+                .as("the scouting mask starts empty")
+                .isZero();
+        assertThat(old.get(Slots.SCOUT_TARGET))
+                .as("the scouting target starts empty")
+                .isZero();
     }
 }

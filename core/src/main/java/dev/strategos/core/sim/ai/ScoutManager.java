@@ -144,7 +144,10 @@ final class ScoutManager implements AiModule {
         int handle = (int) memory.get(Slots.SCOUT_UNIT);
         if (handle == 0) return null;
         for (UnitView u : view.units()) {
-            if (u.handle() == handle && u.state() != UnitState.GARRISONED && !view.building(u)) {
+            if (u.handle() == handle
+                    && u.state() != UnitState.GARRISONED
+                    && !view.building(u)
+                    && view.health(u) >= DefenceManager.WOUNDED) {
                 return u;
             }
         }
@@ -161,7 +164,7 @@ final class ScoutManager implements AiModule {
         int soldiers = 0;
         int workers = 0;
         for (UnitView u : view.units()) {
-            if (u.state() == UnitState.GARRISONED) continue;
+            if (u.state() == UnitState.GARRISONED || view.health(u) < DefenceManager.WOUNDED) continue;
             int role = view.role(u);
             if (role != AiView.ROLE_NONE) {
                 soldiers++;

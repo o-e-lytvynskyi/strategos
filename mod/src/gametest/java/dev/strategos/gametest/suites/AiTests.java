@@ -69,7 +69,7 @@ public final class AiTests {
     private AiTests() {}
 
     /** The computer sees through fog (no map starts to march on in a GameTest): AI-17's tests are not about fog. */
-    private static final PlayRules AI_SEES = new PlayRules(PlayRules.Victory.NONE, false, true, true);
+    private static final PlayRules AI_SEES = new PlayRules(PlayRules.Victory.NONE, true, true, false);
 
     /** Both factions' centres on the 48 arena, five workers and 300 food each. */
     static MatchRuntime town(GameTestHelper h, long seed) {

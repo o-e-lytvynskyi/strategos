@@ -115,7 +115,7 @@ class ObservedAiTest {
     @Test
     void fogFairAiScoutsEveryStartWithinFiveMinutesAndPersistsVisitedStarts() {
         verifyScoutingAllStarts(HeadlessMatch.FOGGED);
-        verifyScoutingAllStarts(HeadlessMatch.EXPLORED);
+        verifyScoutingAllStarts(new PlayRules(PlayRules.Victory.CONQUEST, false, true, false));
     }
 
     private static void verifyScoutingAllStarts(PlayRules play) {

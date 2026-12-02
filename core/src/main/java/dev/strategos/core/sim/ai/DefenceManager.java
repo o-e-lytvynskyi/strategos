@@ -165,8 +165,7 @@ final class DefenceManager implements AiModule {
         List<Integer> go = new ArrayList<>();
         List<Integer> home = new ArrayList<>();
         for (UnitView u : view.units()) {
-            if (u.handle() == scout
-                    || view.role(u) == AiView.ROLE_NONE
+            if (view.role(u) == AiView.ROLE_NONE
                     || held.contains(u.handle())
                     || u.state() == UnitState.GARRISONED
                     || DetMath.length(u.x() - base.x(), u.z() - base.z()) > REACH) {
@@ -178,7 +177,9 @@ final class DefenceManager implements AiModule {
                         && (t == null || DetMath.length(t.x() - centre.x(), t.z() - centre.z()) > 6)) {
                     home.add(u.handle()); // already walking home or there: left alone
                 }
-            } else if (view.attackTarget(u) == 0 && (t == null || DetMath.length(t.x() - at.x(), t.z() - at.z()) > 8)) {
+            } else if (u.handle() != scout
+                    && view.attackTarget(u) == 0
+                    && (t == null || DetMath.length(t.x() - at.x(), t.z() - at.z()) > 8)) {
                 go.add(u.handle());
             }
         }
