@@ -3,15 +3,19 @@ package dev.strategos.core.testkit;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.AttackMove;
 import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.SpawnDeposit;
+import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchQueries;
+import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.build.BuildingStore;
 import java.util.ArrayList;
@@ -26,6 +30,8 @@ public final class MultiplayerScene implements SoakScene {
     private static final int BUILD_GRID = 7;
     private static final int BUILD_STEP = 13;
     private static final int REFILL_TICKS = 5;
+    private static final int SKIRMISH_STEP_TICKS = 60;
+    private static final int SKIRMISH_SQUAD = 16;
     private final Config config;
     private final List<RosterPart> roster;
     private final List<List<TownSite>> sites = new ArrayList<>();
@@ -53,7 +59,11 @@ public final class MultiplayerScene implements SoakScene {
 
     private boolean startedAi;
 
-    public record Config(MvpScene.Config scale) implements SoakScene.Spec {
+    public record Config(MvpScene.Config scale, boolean fogEdge) implements SoakScene.Spec {
+        public Config(MvpScene.Config scale) {
+            this(scale, false);
+        }
+
         @Override
         public SoakScene create(List<StartSlot> starts) {
             return new MultiplayerScene(this);
@@ -175,7 +185,37 @@ public final class MultiplayerScene implements SoakScene {
                 }
             }
         }
+        if (config.fogEdge() && q.tick() > 0 && q.tick() % SKIRMISH_STEP_TICKS == 0) {
+            skirmishFogEdge(q, out);
+        }
         return out;
+    }
+
+    /**
+     * PERF-15: oscillates one fighting squad per faction across the north/south fog boundary on each river bank so
+     * opposing teams repeatedly cross sight hysteresis and drive live targeted re-tracking and pairing passes.
+     */
+    private static void skirmishFogEdge(MatchQueries q, List<Issue> out) {
+        boolean advance = ((q.tick() / SKIRMISH_STEP_TICKS) % 2) == 0;
+        for (int f = 0; f < FACTIONS; f++) {
+            var faction = new FactionSlot(f);
+            List<Integer> squad = new ArrayList<>(SKIRMISH_SQUAD);
+            for (int handle : q.unitHandlesOf(faction)) {
+                var unit = q.unit(handle);
+                if (unit == null || unit.state() == UnitState.GARRISONED) continue;
+                var template = unit.template();
+                if (template.equals(TemplateSet.WORKER) || template.equals(MvpScene.RAM)) continue;
+                squad.add(handle);
+                if (squad.size() == SKIRMISH_SQUAD) break;
+            }
+            if (squad.isEmpty()) continue;
+            double x = (f % 2 == 0) ? 80.5 : 300.5;
+            boolean north = f < 2;
+            double z = advance ? (north ? 186.5 : 197.5) : (north ? 148.5 : 235.5);
+            UnitSet set = UnitSet.of(squad.stream().mapToInt(Integer::intValue).toArray());
+            Vec2d target = new Vec2d(x, z);
+            out.add(new Issue(PlayerSlot.ADMIN, advance ? AttackMove.replace(set, target) : Move.replace(set, target)));
+        }
     }
 
     public static int[] finishedBuildings(MatchQueries queries) {

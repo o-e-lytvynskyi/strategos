@@ -105,7 +105,12 @@ public final class VisionSystem implements MatchSystem {
 
     @Override
     public void run(MatchState state) {
-        update(state, true);
+        long start = state.systemTimes().start();
+        try {
+            update(state, true);
+        } finally {
+            state.systemTimes().vision(start);
+        }
     }
 
     private void update(MatchState state, boolean accumulate) {

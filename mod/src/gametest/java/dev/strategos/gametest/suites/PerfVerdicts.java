@@ -206,6 +206,9 @@ final class PerfVerdicts {
             if (costs.depth() != null) {
                 json.add("systems", depth(costs.depth()));
             }
+            if (costs.fog() != null) {
+                json.add("fog", fog(costs.fog()));
+            }
         }
         if (melee) {
             json.addProperty("waves", r.fights()[0]);
@@ -262,6 +265,36 @@ final class PerfVerdicts {
         result.addProperty("buildingReplacements", load.buildingReplacements());
         result.add("factions", factions);
         return result;
+    }
+
+    /** PERF-15: vision, targeted re-tracking and pairing costs over the sampled window. */
+    private static JsonObject fog(SoakCosts.Fog f) {
+        JsonObject json = new JsonObject();
+        JsonObject vision = spread(f.vision());
+        vision.addProperty("meanPerTick", Arrays.stream(f.vision()).average().orElse(0));
+        vision.addProperty("totalNanos", Arrays.stream(f.vision()).sum());
+        json.add("vision", vision);
+
+        JsonObject retracking = spread(f.retracking());
+        retracking.addProperty(
+                "meanPerTick", Arrays.stream(f.retracking()).average().orElse(0));
+        retracking.addProperty("totalNanos", Arrays.stream(f.retracking()).sum());
+        long[] activeRetrack = Arrays.stream(f.retracking()).filter(v -> v > 0).toArray();
+        retracking.addProperty("activeTicks", activeRetrack.length);
+        retracking.add("active", spread(activeRetrack));
+        json.add("retracking", retracking);
+
+        long totalPairs = Arrays.stream(f.pairing()).sum();
+        long activePairTicks = Arrays.stream(f.pairing()).filter(v -> v > 0).count();
+        JsonObject pairing = new JsonObject();
+        pairing.addProperty("totalPairs", totalPairs);
+        pairing.addProperty("meanPerTick", Arrays.stream(f.pairing()).average().orElse(0));
+        pairing.addProperty("maxPerTick", Arrays.stream(f.pairing()).max().orElse(0));
+        pairing.addProperty("activeTicks", activePairTicks);
+        pairing.addProperty(
+                "meanPerActiveRefresh", activeRetrack.length == 0 ? 0.0 : (double) totalPairs / activeRetrack.length);
+        json.add("pairing", pairing);
+        return json;
     }
 
     /**

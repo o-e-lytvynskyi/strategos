@@ -251,6 +251,17 @@ final class PerfSoaks {
                 h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
     }
 
+    /** PERF-15: 2v2 4x150 (or 2x stress) under fog with active fog-edge skirmishing and vision/re-tracking/pairing telemetry. */
+    static void m8Fog(GameTestHelper h, boolean stress) {
+        Window window = new Window();
+        var scale = stress ? MvpScene.Config.STRESS : MvpScene.Config.SOAK;
+        var scene = new MultiplayerScene.Config(mvp(h, scale), true);
+        var config = CrowdSoak.Config.multiplayer(
+                stress ? "m8_fog_stress" : "m8_fog", scene, stress ? 6_000 : 24_000, stress ? 48 : 47);
+        CrowdSoak.start(
+                h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
+    }
+
     static void firstLoopFast(GameTestHelper h) {
         Window window = new Window();
         CrowdSoak.start(

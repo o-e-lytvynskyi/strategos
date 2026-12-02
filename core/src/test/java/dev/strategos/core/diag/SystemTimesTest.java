@@ -34,7 +34,10 @@ final class SystemTimesTest {
         clock.advance(17);
         times.fauna(start);
         times.fauna(times.start());
-        assertThat(times.stats()).isEqualTo(new SystemTimes.Stats(350, 50, 70, 9, 11, 13, 17));
+        start = times.start();
+        clock.advance(23);
+        times.vision(start);
+        assertThat(times.stats()).isEqualTo(new SystemTimes.Stats(350, 50, 70, 9, 11, 13, 17, 23));
     }
 
     @Test

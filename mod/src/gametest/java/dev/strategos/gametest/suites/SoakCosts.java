@@ -27,6 +27,32 @@ final class SoakCosts {
     private final long[] trackers;
     private final @Nullable Territory territory;
     private final @Nullable Depth depth;
+    private final @Nullable Fog fog;
+
+    /** PERF-15: per sampled tick, vision system nanoseconds, tracker refresh nanoseconds and targeted pair updates. */
+    static final class Fog {
+        private final long[] vision;
+        private final long[] retracking;
+        private final long[] pairing;
+
+        Fog(long[] vision, long[] retracking, long[] pairing) {
+            this.vision = vision;
+            this.retracking = retracking;
+            this.pairing = pairing;
+        }
+
+        long[] vision() {
+            return vision;
+        }
+
+        long[] retracking() {
+            return retracking;
+        }
+
+        long[] pairing() {
+            return pairing;
+        }
+    }
 
     /**
      * PERF-17: per sampled tick in nanoseconds, the formation system's run, the wild animals' thinking and the ability
@@ -113,7 +139,8 @@ final class SoakCosts {
             @Nullable Combat combat,
             long[] trackers,
             @Nullable Territory territory,
-            @Nullable Depth depth) {
+            @Nullable Depth depth,
+            @Nullable Fog fog) {
         this.writer = writer;
         this.fx = fx;
         this.adapter = adapter;
@@ -130,6 +157,7 @@ final class SoakCosts {
         this.trackers = trackers;
         this.territory = territory;
         this.depth = depth;
+        this.fog = fog;
     }
 
     long[] writer() {
@@ -204,5 +232,10 @@ final class SoakCosts {
     /** PERF-17: the formation, fauna and ability costs; null for the other scenes. */
     @Nullable Depth depth() {
         return depth;
+    }
+
+    /** PERF-15: vision, targeted re-tracking and pairing costs; null for non-multiplayer scenes. */
+    @Nullable Fog fog() {
+        return fog;
     }
 }

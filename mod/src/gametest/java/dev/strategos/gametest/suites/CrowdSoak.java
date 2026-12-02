@@ -17,6 +17,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchQueries;
@@ -27,6 +28,7 @@ import dev.strategos.core.sim.UnitDied;
 import dev.strategos.core.sim.UnitHurt;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.combat.CombatTimes;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.testkit.BattleScene;
@@ -202,6 +204,10 @@ final class CrowdSoak {
     private long buildingReplacementsBefore;
     private final long[] trackers;
     private long trackersBefore;
+    private final long[] vision;
+    private final long[] paired;
+    private long visionBefore;
+    private long pairedBefore;
     /** PERF-16: per sampled tick, the territory system's run, its join wait, the garrison's and the capture's time, and the grids delivered. */
     private final long[][] territory;
     /** PERF-17: per sampled tick, the formation system's run, the wild animals' thinking and the ability system's run. */
@@ -243,6 +249,13 @@ final class CrowdSoak {
                         ? MapTests.firstSkirmish(
                                 h, config.lane(), true, territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
                         : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
+        if (config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge()) {
+            this.rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(MultiplayerScene.FACTIONS)
+                    .withTeam(new FactionSlot(1), 0)
+                    .withTeam(new FactionSlot(3), 2)
+                    .lockTeams()
+                    .snapshot()));
+        }
         this.manifest = skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
         this.orders = new SoakOrders(seed, ProvingGround.generate());
         this.done = done;
@@ -261,6 +274,8 @@ final class CrowdSoak {
                 || scene instanceof M10Scene
                 || multiplayer; // the computer's matches
         this.trackers = new long[mvp ? samples : 0];
+        this.vision = new long[multiplayer ? samples : 0];
+        this.paired = new long[multiplayer ? samples : 0];
         this.territory = new long[territoryScene ? 5 : 0][territoryScene ? samples : 0];
         this.depth = new long[m10Scene ? 3 : 0][m10Scene ? samples : 0];
         this.combat = new long[4][battle ? samples : 0];
@@ -442,6 +457,12 @@ final class CrowdSoak {
                     long now = StrategosServer.get().trackerRefresher().nanos();
                     trackers[i] = now - trackersBefore; // the refresh runs one tick in five
                 }
+                if (multiplayer) {
+                    long nowVision = q.systemTimes().visionNanos();
+                    vision[i] = nowVision - visionBefore;
+                    long nowPaired = StrategosServer.get().trackerRefresher().targetedPairs();
+                    paired[i] = nowPaired - pairedBefore;
+                }
                 if (placing) {
                     placement.add(core(rt).timers().lastPhaseNanos()[COMMANDS]);
                 }
@@ -487,6 +508,8 @@ final class CrowdSoak {
             writerBefore = StrategosServer.get().writer().writeNanos();
             fxBefore = rt.fxNanos();
             trackersBefore = StrategosServer.get().trackerRefresher().nanos();
+            visionBefore = q.systemTimes().visionNanos();
+            pairedBefore = StrategosServer.get().trackerRefresher().targetedPairs();
             placing = false;
             for (SoakScene.Issue issue : scene.next(q)) {
                 boolean place = issue.command() instanceof PlaceBuilding;
@@ -614,7 +637,8 @@ final class CrowdSoak {
                                 m10.marches(),
                                 m10.charges(),
                                 m10.researches(),
-                                m10.phaseNames(q)));
+                                m10.phaseNames(q)),
+                multiplayer ? new SoakCosts.Fog(vision, trackers, paired) : null);
     }
 
     /** Budget G in the window: one save of the match's blob, as an autosave would make it. */

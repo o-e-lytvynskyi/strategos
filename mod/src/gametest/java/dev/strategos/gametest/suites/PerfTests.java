@@ -967,6 +967,16 @@ public final class PerfTests {
         PerfSoaks.multiplayer(h, true);
     }
 
+    @StrategosTest(batch = "perf_m8_fog", arena = "arena_flat_48", timeoutTicks = 45_000)
+    public static void m8Fog(GameTestHelper h) {
+        PerfSoaks.m8Fog(h, false);
+    }
+
+    @StrategosTest(batch = "perf_m8_stress", arena = "arena_flat_48", timeoutTicks = 20_000)
+    public static void m8FogStress(GameTestHelper h) {
+        PerfSoaks.m8Fog(h, true);
+    }
+
     @StrategosTest(batch = "perf_s11_battle", arena = "arena_flat_48", timeoutTicks = 8_000)
     public static void s11Battle(GameTestHelper h) {
         S11Bandwidth.start(h, S11Bandwidth.Scene.BATTLE);
