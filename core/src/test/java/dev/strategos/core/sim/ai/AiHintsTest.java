@@ -22,6 +22,7 @@ import dev.strategos.core.sim.civ.DeliveryRule;
 import dev.strategos.core.sim.civ.PopulationRule;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
  * army keep growing, it never stalls, and it does nothing its hint excludes: no house, no dropsite, no builder sent. The
  * default civilisation keeps every hint, so its decisions (the existing AI tests and pinned hashes) are unchanged.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class AiHintsTest {
     private static final CivId VARIANT = new CivId("t:variant");
     private static final TemplateId HOUSE = new TemplateId("strategos:building/house");

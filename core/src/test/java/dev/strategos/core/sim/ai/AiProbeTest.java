@@ -17,6 +17,7 @@ import dev.strategos.core.testkit.ProbeCiv;
 import dev.strategos.core.testkit.SimHarness;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
  * gather bonus shows in the rate of the worker and of the infantry; and, as in {@code AiHintsTest}, it keeps growing and
  * never stalls.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class AiProbeTest {
     private static final long MINUTE = 1_200;
     private static final long LIMIT = 16 * MINUTE;

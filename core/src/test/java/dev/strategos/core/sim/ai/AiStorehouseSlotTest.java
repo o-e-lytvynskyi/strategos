@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
  * progress" exception; seeds 5, 7 and 12 of the AI-09 match did it, and a storehouse flush with a slot's cell left a one-block lane that jammed the same way). A site now keeps every live node's work slots
  * free, and a lane beside them: no building the computer players place stands on one, and the matches end without an exception.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 final class AiStorehouseSlotTest {
     static final long[] SEEDS = {5, 7, 12};
     static final long GRANT_AT = 12_000;

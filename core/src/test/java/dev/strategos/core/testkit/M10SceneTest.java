@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
  * of 40, the herds of wild boar are in every quadrant, the horsemen's charge cools down and every faction reaches City
  * (played by no computer: its armies' fights in a four-way match end an L1 run on the harness's stuck-unit invariant).
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 final class M10SceneTest {
     private static FirstSkirmish map;
     private static String skirmish;

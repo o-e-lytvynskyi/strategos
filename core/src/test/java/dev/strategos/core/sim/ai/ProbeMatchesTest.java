@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
  * it is reported and not asserted: it is the control); a match that a conquest ends sooner ends. The fast subset plays
  * three seeds for eight minutes, where the probe has its barracks and its first soldiers.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class ProbeMatchesTest {
     private static final long MINUTE = 1_200;
     private static final long FAST = 8 * MINUTE;

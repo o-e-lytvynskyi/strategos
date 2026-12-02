@@ -11,6 +11,7 @@ import dev.strategos.core.testkit.JournalFiles;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
  * QA-11.1–2 in L1: ten seeded bot matches run from one call and write a summary with their telemetry; an exception, a
  * stall or a match unfinished at the limit fails its run, and a failing seed's journal replays to its hash.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class HeadlessMatchesTest {
     @Test
     void tenSeededMatchesWriteASummary(@TempDir Path dir) throws Exception {

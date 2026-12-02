@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
  * faction holds its population and its finished buildings from the first tick, both are handed to the computer at
  * Hard, no command of the setup is refused, and a short run is the same every time.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 final class MvpSceneTest {
     private static final long SHORT = 200;
     private static FirstSkirmish map;
