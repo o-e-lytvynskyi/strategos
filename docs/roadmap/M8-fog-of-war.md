@@ -143,7 +143,8 @@ until T7–T12 and their original full-card criteria are accepted.
   2. A new payload type without declared audiences fails the audience test (L2).
   3. The audit table is in the docs, with the accepted leaks stated (D).
 - **Tests:** L0, L2, L3, D · **Depends on:** FOW-02, NET-09 · **Size:** M · **Tier:** T1
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-03 — `docs/design/m8-outbound-channels.md` audits all 22 registered S2C payloads and 17 vanilla/semantic routes (including M9 `strategos:territory` fog masking and accepted terrain/entity-ID leaks); `PlayLevelSoundEvent.AtEntity` suppresses server unit sounds, `InspectCommands.showPath` is operator-only, `HudMemory` revokes cached HP on sight loss, `CaptureRule` checks building visibility; L2 `PayloadAudienceTest`/`FogOutboundAuditTest` and L3 mock-player positive/negative controls in `FogTests`, `RecipientFxTests`, `CommanderIsolationTests`, `CoopReplicationTests`, `ReplicationTests` pass cloud `verify.yml` run `46919976010` (`75dbac20`, 4,350/4,350 tests, 7m 34s).
 
 #### AI-07 · Fog-fair AI scouting and memory
 - **Value:** The AI plays by the same information you have, and it scouts for it (P5).

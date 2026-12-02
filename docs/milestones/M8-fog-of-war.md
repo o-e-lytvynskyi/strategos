@@ -205,7 +205,7 @@ if it exceeds 1,500 lines. Runtime implementation is authorized by the operator'
   - [x] T7b Query and command visibility boundaries (2026-12-02)
   - [x] T7c Targeted engine re-tracking and compatibility (2026-12-02)
 - [x] T8 Live memory, persistence and minimap integration (2026-12-02)
-- [ ] T9 All-channel guards and mock-player integration
+- [x] T9 All-channel guards and mock-player integration (2026-12-03)
 - [ ] T10 Integrated AI scouting and balance
 - [ ] T11 Multiplayer fog performance
 - [ ] T12 Client compatibility and owner acceptance
