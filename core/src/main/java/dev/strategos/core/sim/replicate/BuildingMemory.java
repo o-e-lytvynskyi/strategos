@@ -7,6 +7,7 @@ import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.build.BuildingStore;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -133,11 +134,22 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
 
     /** Last observed stable identity, owner, placement and health in 255ths; no live queue or world references. */
     public record Seen(
-            int handle, TemplateId template, int owner, int x, int y, int z, int rotation, int health, long tick) {
+            int handle,
+            TemplateId template,
+            int owner,
+            int x,
+            int y,
+            int z,
+            int rotation,
+            int health,
+            long tick,
+            int spanX,
+            int spanZ) {
         private static final Codec<Integer> BUILDING_HANDLE = Codec.INT.validate(handle ->
                 validHandle(handle) ? DataResult.success(handle) : DataResult.error(() -> "invalid building handle"));
         private static final Codec<Long> OBSERVED_TICK = Codec.LONG.validate(
                 value -> value >= 0 ? DataResult.success(value) : DataResult.error(() -> "negative observation tick"));
+        private static final Codec<Integer> SPAN = Codec.intRange(1, MatchBounds.MAX_SIZE);
         public static final Codec<Seen> CODEC = RecordCodecBuilder.create(i -> i.group(
                         BUILDING_HANDLE.fieldOf("handle").forGetter(Seen::handle),
                         TemplateId.CODEC.fieldOf("template").forGetter(Seen::template),
@@ -147,11 +159,19 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
                         Codec.INT.fieldOf("z").forGetter(Seen::z),
                         Codec.intRange(0, 3).fieldOf("rotation").forGetter(Seen::rotation),
                         Codec.intRange(0, 255).fieldOf("health").forGetter(Seen::health),
-                        OBSERVED_TICK.fieldOf("tick").forGetter(Seen::tick))
+                        OBSERVED_TICK.fieldOf("tick").forGetter(Seen::tick),
+                        SPAN.optionalFieldOf("spanX", 1).forGetter(Seen::spanX),
+                        SPAN.optionalFieldOf("spanZ", 1).forGetter(Seen::spanZ))
                 .apply(i, Seen::new));
 
         private static boolean validHandle(int handle) {
             return Handle.generation(handle) > 0 && Handle.index(handle) >= BuildingStore.BASE;
+        }
+
+        /** Legacy observations recorded the anchor alone. */
+        public Seen(
+                int handle, TemplateId template, int owner, int x, int y, int z, int rotation, int health, long tick) {
+            this(handle, template, owner, x, y, z, rotation, health, tick, 1, 1);
         }
 
         public Seen {
@@ -162,7 +182,11 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
                     || rotation > 3
                     || health < 0
                     || health > 255
-                    || tick < 0) {
+                    || tick < 0
+                    || spanX < 1
+                    || spanX > MatchBounds.MAX_SIZE
+                    || spanZ < 1
+                    || spanZ > MatchBounds.MAX_SIZE) {
                 throw new IllegalArgumentException("invalid observed building");
             }
         }

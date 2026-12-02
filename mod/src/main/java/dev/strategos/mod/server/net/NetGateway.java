@@ -8,6 +8,7 @@ import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackMove;
 import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.Build;
+import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.CancelBuilding;
 import dev.strategos.core.protocol.CancelTrain;
 import dev.strategos.core.protocol.Command;
@@ -57,6 +58,7 @@ import dev.strategos.mod.registry.ModPayloads;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
+import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.CommandsPayload;
 import dev.strategos.mod.server.net.payload.DebugFeedPayload;
 import dev.strategos.mod.server.net.payload.FeedbackPayload;
@@ -839,6 +841,7 @@ public final class NetGateway {
                 UnitSummary.WIRE.write(out, p.summary());
                 yield out.size();
             }
+            case BuildingMemoryStatePayload p -> WireCodec.encode(BuildingMemoryState.WIRE, p.state()).length;
             case TeamPingPayload p -> TeamPingPayload.SPEC.cap();
             case MatchPresentationPayload p -> WireCodec.encode(MatchPresentation.WIRE, p.presentation()).length;
             case GroupRestorePayload p -> WireCodec.encode(GroupRestoreFrame.WIRE, p.frame()).length;

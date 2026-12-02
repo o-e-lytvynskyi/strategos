@@ -5,6 +5,7 @@ import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.diag.PhaseTimers;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.CommandKinds;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.combat.CombatSystem;
 import dev.strategos.core.sim.combat.ShotSystem;
 import dev.strategos.core.sim.combat.TownArrows;
@@ -14,6 +15,7 @@ import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalWriter;
 import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.nav.PathService;
+import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.unitai.UnitAiSystem;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.List;
@@ -40,16 +42,19 @@ final class MatchCoreImpl implements MatchCore {
             SliceSource slices,
             int checkpointEvery,
             int maxJournalTicks,
-            List<Long> savedVision) {
+            List<Long> savedVision,
+            FogSnapshot savedFog) {
         CommandRules rules = CommandRules.m0();
         rules.verifyCovers(CommandKinds.DEFAULT);
         this.state = state;
         VisionSystem vision = new VisionSystem(state.config());
         state.setVisionSystem(vision);
-        if (!savedVision.isEmpty()) {
+        if (!savedVision.isEmpty() || !savedFog.received().isEmpty()) {
             vision.restore(savedVision);
+            vision.restoreReceived(savedFog.received());
             vision.rebuild(state);
         }
+        state.buildingMemories().restore(savedFog.memories(), state.tick());
         this.timers = new PhaseTimers(Phase.names(), ports.clock(), TIMER_WINDOW);
         this.metrics = ports.metrics();
         this.journal = new JournalWriter(Snapshots.take(state), slices, checkpointEvery, maxJournalTicks);
@@ -72,6 +77,7 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(new EconomySystem());
         scheduler.register(vision); // FOW-01: the grids and the visibility, before the terrain's edits
         scheduler.register(new TerrainSystem());
+        scheduler.register(state.buildingMemories());
         scheduler.register(new GearSystem());
         scheduler.register(new AlertSystem());
         this.finalSystem = new FinalSystem(metrics, timers, journal, ports.journal());
@@ -81,7 +87,8 @@ final class MatchCoreImpl implements MatchCore {
     static MatchCoreImpl create(
             MatchConfig config, TemplateSet templates, CorePorts ports, int checkpointEvery, int maxJournalTicks) {
         MatchState state = new MatchState(config, templates, new EntityStore(), MatchLog.forSim(config.id()));
-        return new MatchCoreImpl(state, ports, SliceSource.NONE, checkpointEvery, maxJournalTicks, List.of());
+        return new MatchCoreImpl(
+                state, ports, SliceSource.NONE, checkpointEvery, maxJournalTicks, List.of(), FogSnapshot.EMPTY);
     }
 
     static MatchCoreImpl restore(
@@ -99,7 +106,8 @@ final class MatchCoreImpl implements MatchCore {
                 slices,
                 checkpointEvery,
                 maxJournalTicks,
-                snapshot.play().vision());
+                snapshot.play().vision(),
+                snapshot.play().fog());
     }
 
     @Override
@@ -147,6 +155,11 @@ final class MatchCoreImpl implements MatchCore {
     @Override
     public PhaseTimers timers() {
         return timers;
+    }
+
+    @Override
+    public BuildingMemory buildingMemory(FactionSlot viewer) {
+        return state.buildingMemories().get(viewer);
     }
 
     @Override

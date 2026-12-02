@@ -5,6 +5,7 @@ import dev.strategos.core.client.pick.View;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.UnitSummary;
 import java.util.ArrayList;
@@ -72,6 +73,17 @@ public record Minimap(HudRect rect, int sizeX, int sizeZ) {
             out.add(new Dot(p[0] - unit / 2, p[1] - unit / 2, unit, unit, u.faction()));
         }
         return out;
+    }
+
+    /** Last-observed footprints in a separate layer so the renderer can dim them independently. */
+    public List<Dot> memoryDots(List<BuildingMemoryState.Entry> entries) {
+        List<Dot> out = new ArrayList<>(entries.size());
+        double s = scale();
+        for (BuildingMemoryState.Entry entry : entries) {
+            double[] p = toMap(entry.x(), entry.z());
+            out.add(new Dot(p[0], p[1], Math.max(2, entry.spanX() * s), Math.max(2, entry.spanZ() * s), entry.owner()));
+        }
+        return List.copyOf(out);
     }
 
     /**

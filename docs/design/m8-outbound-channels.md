@@ -1,7 +1,7 @@
 # M8 outbound-channel audit
 
-This inventory covers the delivered M6 base (main `e18bcddb`). The foundation
-claim changes no runtime senders. `FogAudience` is a decision contract. T9 must
+This inventory covers the delivered M6/M7 base (main `c138b66e`) and the
+M8 runtime work in progress. `FogAudience` is a decision contract. T9 must
 install the relevant guards and verify each real channel with mock players.
 
 ## Registered server-to-client payloads
@@ -14,6 +14,12 @@ Audiences below are declarations, not proof that every field is fog-filtered.
 | Payload | Declared audience | Sender/current behavior | Remaining integration |
 |---|---|---|---|
 | `strategos:match_join` | PLAYER | NetGateway: connection's assigned match and slot | M7 recipient identity/role controls; no enemy instance state |
+| `strategos:group_restore` | PLAYER | NetGateway: the assigned player's own saved groups on reconnect | Preserve recipient generation and owner scope; never copy enemy groups |
+| `strategos:player_authority` | PLAYER | NetGateway: primary faction, control/alliance masks and authority epoch | Identity metadata only; grants never imply hidden instance visibility |
+| `strategos:match_presentation` | PLAYER | NetGateway: public lobby/player presentation | Keep public names and team identity separate from hidden commander positions |
+| `strategos:lobby_state` | PLAYER | NetGateway: bounded public lobby roster/settings | Preserve connection identity and omit hidden simulation data |
+| `strategos:lobby_reply` | PLAYER | NetGateway: requester's lobby action result | Do not route another player's private feedback |
+| `strategos:team_ping` | PLAYER | NetGateway: same-team recipients under the current authority epoch | Check direct alliance, recipient generation and reset on role change |
 | `strategos:match_state` | MATCH | NetGateway: public match lifecycle/clock | Preserve match isolation; no hidden position fields |
 | `strategos:feedback` | PLAYER, FACTION | NetGateway/OutputAppliers: command result and owner notices | Uniform hidden/missing rejection; never reveal hidden target stats |
 | `strategos:template_set` | PLAYER | TemplateSync: catalogue before entity pairing, also online reload sync | Public definitions, not instance state; preserve ordering and bounded decoding |
@@ -22,14 +28,15 @@ Audiences below are declarations, not proof that every field is fog-filtered.
 | `strategos:unit_hud` | PLAYER | Replication: changed HP through the same visibility seam | Revoke cached HP on hide; observer/owner controls; never use remembered sight |
 | `strategos:unit_detail` | PLAYER | [ReplicationService] permits own live-unit details or explicit observer access; visibility gates the attack-target index embedded in own orders | Preserve the owner/observer gate and subscription cleanup; visible enemy summary is a separate channel |
 | `strategos:faction_state` | PLAYER | Replication: seat's own treasury/population/workers | Keep owner-scoped even when another faction's units are visible |
+| `strategos:building_memory` | PLAYER | Replication: immutable positive observations, hidden-only markers for this viewer | Never read live hidden state; clear only positively scouted full sites; reset on recipient changes |
 | `strategos:building_state` | PLAYER | [Replication] sends own buildings and live enemy buildings on explored anchor cells. Observer, revealed/explored map, missing vision and pristine grid paths keep the full list. Queue/rally fields remain owner-scoped in [ReplicationService] | Replace explored-cell live data with immutable last-seen records; hidden destruction/capture cannot refresh ghosts |
 | `strategos:deposit_state` | PLAYER | Replication: live deposits and current amounts | Audit unseen depletion/location by cell; current all-deposit frame is not fog-safe |
 | `strategos:fx` | TRACKERS_OF, SEES_CELL, SEES_EITHER, PLAYER | FxSender: unit hits/deaths to trackers, world effects grouped by 16-block pages; ShotFx groups launch/impact endpoints; SeesCell and SeesEither currently send to every member | Per-event cell/endpoints; page visibility alone cannot reveal hidden events elsewhere on the page |
 | `strategos:match_event` | MATCH, FACTION | OutputAppliers: defeat/end and WAVE public, attack alerts to owner faction | Preserve public WAVE telegraph (M6 spec §1.6 row 17), owner alerts and match isolation; classify any new event fields |
 | `strategos:debug_feed` | PLAYER | DebugFeed: permission-gated operator subscription; global diagnostic state | Explicit privileged channel, never ordinary gameplay visibility; sanitize subscriptions on permission/role changes |
 
-Eight registered C2S payloads are not outbound channels: commands, ui_query,
-template_ack, camera_jump, mode_switch, match_control, skirmish and debug_subscribe. Their
+Ten registered C2S payloads are not outbound channels: commands, ui_query,
+template_ack, camera_jump, mode_switch, match_control, skirmish, lobby_action, ping and debug_subscribe. Their
 connection identity, rate limits and target validation remain independent gates.
 
 ## Vanilla and semantic channels
@@ -77,7 +84,7 @@ need an explicit privileged path; inspect every alternative/vanilla send route.
 
 At T9, enumerate all registered payloads again and search actual sends, sounds,
 particles, progress, scoreboard changes and player pairing in the merged code.
-The 14-type table describes the delivered M6 base. Recheck the table when M7 merges.
+The 21-type table includes the delivered M7 channels. Recheck it whenever a payload is added.
 Run L2 inventory/audience gates, L3 packet controls and L5; then T11 measures
 vision, re-tracking and pairing under the unchanged A–E and stress gates.
 

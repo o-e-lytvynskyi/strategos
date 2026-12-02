@@ -88,7 +88,12 @@ final class Snapshots {
                         s.stances().save(),
                         s.garrison().save(),
                         s.diplomacy(),
-                        s.presentation()),
+                        s.presentation(),
+                        new FogSnapshot(
+                                s.visionSystem() == null
+                                        ? List.of()
+                                        : s.visionSystem().saveReceived(),
+                                s.buildingMemories().save())),
                 s.buildings().empty()
                         ? List.of()
                         : s.templates().all().stream()

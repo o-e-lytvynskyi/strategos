@@ -16,6 +16,7 @@ public final class VisionGrid {
     private final int cellsZ;
     private final short[] counts;
     private final long[] explored;
+    private final long[] visible;
     private final DiscOffsets offsets = new DiscOffsets();
 
     public VisionGrid(int sizeXBlocks, int sizeZBlocks) {
@@ -23,6 +24,7 @@ public final class VisionGrid {
         this.cellsZ = (sizeZBlocks + DiscOffsets.CELL - 1) / DiscOffsets.CELL;
         this.counts = new short[cellsX * cellsZ];
         this.explored = new long[(counts.length + 63) / 64];
+        this.visible = new long[explored.length];
     }
 
     /** The cell of a match-local coordinate. */
@@ -52,10 +54,7 @@ public final class VisionGrid {
         if (cx - rr >= 0 && cx + rr < cellsX && cz - rr >= 0 && cz + rr < cellsZ) {
             for (int k = 0; k < o.length; k += 2) {
                 int i = (cz + o[k + 1]) * cellsX + cx + o[k];
-                counts[i] += (short) delta;
-                if (delta > 0) {
-                    explored[i >> 6] |= 1L << (i & 63);
-                }
+                change(i, delta);
             }
             return;
         }
@@ -64,12 +63,46 @@ public final class VisionGrid {
             int z = cz + o[k + 1];
             if (x >= 0 && x < cellsX && z >= 0 && z < cellsZ) {
                 int i = z * cellsX + x;
-                counts[i] += (short) delta;
-                if (delta > 0) {
-                    explored[i >> 6] |= 1L << (i & 63);
-                }
+                change(i, delta);
             }
         }
+    }
+
+    private void change(int cell, int delta) {
+        int word = cell >>> 6;
+        long bit = 1L << (cell & 63);
+        boolean wasVisible = counts[cell] > 0;
+        counts[cell] += (short) delta;
+        if (delta > 0) explored[word] |= bit;
+        if (wasVisible != (counts[cell] > 0)) visible[word] ^= bit;
+    }
+
+    /** Reuse the ordinary read API for effective team vision; projected counts are zero or one. */
+    void project(VisionGrid[] solo, int viewer, int sources, long[] received, boolean accumulate) {
+        int allies = sources & ~(1 << viewer);
+        for (int word = 0; word < visible.length; word++) {
+            long sight = solo[viewer].visible[word];
+            long alliedExplored = 0;
+            for (int remaining = allies; remaining != 0; remaining &= remaining - 1) {
+                VisionGrid source = solo[Integer.numberOfTrailingZeros(remaining)];
+                sight |= source.visible[word];
+                alliedExplored |= source.explored[word];
+            }
+            alliedExplored &= validBits(word);
+            if (accumulate) received[word] |= alliedExplored;
+            explored[word] = solo[viewer].explored[word] | received[word] | alliedExplored;
+            long changed = visible[word] ^ sight;
+            for (; changed != 0; changed &= changed - 1) {
+                int bit = Long.numberOfTrailingZeros(changed);
+                counts[(word << 6) + bit] = (short) ((sight >>> bit) & 1);
+            }
+            visible[word] = sight;
+        }
+    }
+
+    long validBits(int word) {
+        int remaining = counts.length - (word << 6);
+        return remaining >= 64 ? -1L : (1L << remaining) - 1;
     }
 
     public int count(int cellX, int cellZ) {
@@ -134,8 +167,9 @@ public final class VisionGrid {
     /** Every cell seen and explored, for a match that reveals its map. */
     public void revealAll() {
         Arrays.fill(counts, (short) 1);
-        for (int i = 0; i < counts.length; i++) {
-            explored[i >> 6] |= 1L << (i & 63);
+        for (int word = 0; word < visible.length; word++) {
+            visible[word] = validBits(word);
+            explored[word] |= visible[word];
         }
     }
 
@@ -146,5 +180,6 @@ public final class VisionGrid {
 
     public void clearCounts() {
         Arrays.fill(counts, (short) 0);
+        Arrays.fill(visible, 0);
     }
 }

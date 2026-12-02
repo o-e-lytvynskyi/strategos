@@ -66,6 +66,12 @@ final class ScenarioWorld {
 
     /** A match of {@code size} x {@code size} centred on the anchor, with {@code count} units at its centre. */
     static MatchRuntime matchAtAnchor(IntegratedServer server, int size, int count, boolean persistent) {
+        return matchAtAnchor(server, size, count, persistent, false);
+    }
+
+    /** Rendering-only harnesses may request a real observer after match creation. */
+    static MatchRuntime matchAtAnchor(
+            IntegratedServer server, int size, int count, boolean persistent, boolean observer) {
         ServerLevel level = player(server).serverLevel();
         BlockPos feet = anchor(server);
         MatchRuntime match = StrategosServer.get()
@@ -77,6 +83,8 @@ final class ScenarioWorld {
                                 .withPlay(REVEALED)
                                 .withPersistent(persistent)
                                 .withSeed(SEED));
+        // Rendering harnesses use an explicit observer; an unseated client has no match visibility.
+        if (observer) StrategosServer.get().matches().join(match, player(server).getUUID(), PlayerSlot.ADMIN);
         for (int left = count; left > 0; left -= 300) {
             match.submit(
                     PlayerSlot.ADMIN,

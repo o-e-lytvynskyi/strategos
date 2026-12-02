@@ -93,12 +93,12 @@ public final class BodyEvents {
      */
     public static boolean canSee(UnitSpawnData body, ServerPlayer player) {
         StrategosServer server = StrategosServer.getOrNull();
-        if (server == null) {
-            return FogGate.decide(body.matchId(), 0);
+        if (server == null || !server.server().isSameThread() || !server.net().acceptsLogin(player)) {
+            return false;
         }
         MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
-        if (seat == null) {
-            return FogGate.decide(body.matchId(), 0);
+        if (seat == null || !seat.match().roster().isConnected(player.getUUID())) {
+            return false;
         }
         int viewerMatch = seat.match().id().value();
         if (viewerMatch != body.matchId()) {
@@ -121,7 +121,14 @@ public final class BodyEvents {
             visibility = vision.visibility(viewerFaction);
         }
         return FogGate.canSee(
-                body.matchId(), body.handle(), body.faction(), viewerMatch, viewerFaction, factions, visibility);
+                body.matchId(),
+                body.handle(),
+                body.faction(),
+                viewerMatch,
+                viewerFaction,
+                factions,
+                seat.slot().isAdmin(),
+                visibility);
     }
 
     /** A pairing began ({@code seen}) or ended: the player's interest set follows. */

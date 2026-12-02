@@ -3,7 +3,9 @@ package dev.strategos.core.sim;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.diag.PhaseTimers;
 import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.journal.Journal;
+import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.vision.VisionSystem;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +30,10 @@ public interface MatchCore {
 
     default @Nullable VisionSystem vision() {
         return null;
+    }
+
+    default BuildingMemory buildingMemory(FactionSlot viewer) {
+        return BuildingMemory.empty();
     }
 
     static MatchCore create(MatchConfig config, TemplateSet templates, CorePorts ports) {

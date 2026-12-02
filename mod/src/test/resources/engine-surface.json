@@ -16,8 +16,12 @@
     "dev.strategos.mod.mixin.ServerPlayerMixin#attack",
     "dev.strategos.mod.mixin.ServerPlayerMixin#broadcastToPlayer"
   ],
-  "accessTransformers": [],
+  "accessTransformers": [
+    "public net.minecraft.server.level.ChunkMap entityMap",
+    "public net.minecraft.server.level.ChunkMap$TrackedEntity"
+  ],
   "payloads": [
+    "strategos:building_memory",
     "strategos:building_state",
     "strategos:camera_jump",
     "strategos:commands",

@@ -247,6 +247,11 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_s11_pan");
     }
 
+    @AfterBatch(batch = "fog_no_match_pairs")
+    public static void afterFogNoMatchPairs(ServerLevel level) {
+        afterBatch(level, "fog_no_match_pairs");
+    }
+
     @AfterBatch(batch = "perf_s11_fog")
     public static void afterPerfS11Fog(ServerLevel level) {
         afterBatch(level, "perf_s11_fog");

@@ -8,14 +8,14 @@ import org.jspecify.annotations.Nullable;
 /**
  * The fog gate (NET-01, ADR-0016, FOW-07): whether vanilla's tracking may pair a player with a match's unit body, asked
  * through {@code UnitEntity#broadcastToPlayer} (Entity.java:3021). A member of another match never sees the body; a
- * member of the same match, and a player in no match, do. Any failure hides the body: the gate fails closed.
+ * member of the same match still needs a valid perspective and sight. Any failure hides the body: the gate fails closed.
  */
 public final class FogGate {
     private FogGate() {}
 
     /** Over match ids, 0 for a player in no match (spec §1.6 row 8). */
     public static boolean decide(int bodyMatch, int viewerMatch) {
-        return viewerMatch == 0 || viewerMatch == bodyMatch;
+        return bodyMatch > 0 && viewerMatch == bodyMatch;
     }
 
     /** {@code matchOf} finds the match a player sits in, 0 for none; if it throws, the body stays hidden. */
@@ -28,7 +28,7 @@ public final class FogGate {
     }
 
     /**
-     * With fog: own faction true; an observer or admin true; an enemy only while the viewer faction's visibility holds
+     * With fog: own faction true; an explicit observer true; an enemy only while the viewer faction's visibility holds
      * it.
      */
     public static boolean canSee(
@@ -38,16 +38,13 @@ public final class FogGate {
             int viewerMatch,
             int viewerFaction,
             int factions,
+            boolean observer,
             @Nullable VisibilityIndex viewerVisibility) {
-        if (viewerMatch == 0) {
-            return true;
-        }
-        if (viewerMatch != bodyMatch) {
+        if (!decide(bodyMatch, viewerMatch)) {
             return false;
         }
-        if (viewerFaction == bodyFaction || viewerFaction < 0 || viewerFaction >= factions) {
-            return true;
-        }
-        return viewerVisibility == null || viewerVisibility.isVisible(bodyHandle);
+        if (observer) return true;
+        if (viewerFaction < 0 || viewerFaction >= factions) return false;
+        return viewerFaction == bodyFaction || (viewerVisibility != null && viewerVisibility.isVisible(bodyHandle));
     }
 }

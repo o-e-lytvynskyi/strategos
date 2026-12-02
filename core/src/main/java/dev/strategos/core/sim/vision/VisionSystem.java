@@ -13,6 +13,7 @@ import dev.strategos.core.sim.Phase;
 import dev.strategos.core.sim.build.BuildingStore;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,33 @@ public final class VisionSystem implements MatchSystem {
 
     private final VisionGrid[] grids;
     private final VisibilityIndex[] indices;
+    private final TeamView[] teamViews;
+    private final BitSet unitUnion = new BitSet();
+
+    private static final class TeamView {
+        private final VisionGrid grid;
+        private final VisibilityIndex units;
+        private final long[] received;
+
+        private TeamView(VisionGrid grid, VisibilityIndex units, long[] received) {
+            this.grid = grid;
+            this.units = units;
+            this.received = received;
+        }
+
+        private VisionGrid grid() {
+            return grid;
+        }
+
+        private VisibilityIndex units() {
+            return units;
+        }
+
+        private long[] received() {
+            return received;
+        }
+    }
+
     private int[] lastCellX = new int[0];
     private int[] lastCellZ = new int[0];
     private int[] lastRadius = new int[0];
@@ -44,6 +72,7 @@ public final class VisionSystem implements MatchSystem {
         int factions = config.factions();
         grids = new VisionGrid[factions];
         indices = new VisibilityIndex[factions];
+        teamViews = new TeamView[factions];
         for (int f = 0; f < factions; f++) {
             grids[f] = new VisionGrid(config.bounds().sizeX(), config.bounds().sizeZ());
             indices[f] = new VisibilityIndex();
@@ -55,22 +84,30 @@ public final class VisionSystem implements MatchSystem {
         return Phase.WORLD;
     }
 
+    /** Effective vision for queries only. Stamp counts are boolean in a team projection. */
     public VisionGrid grid(int faction) {
-        return grids[faction];
+        TeamView view = teamViews[faction];
+        return view == null ? grids[faction] : view.grid();
     }
 
     /** Whether cell ({@code x}, {@code z}) is explored by {@code faction}; true when no cell was ever explored. */
     public boolean isExplored(int faction, int x, int z) {
-        VisionGrid g = grids[faction];
+        VisionGrid g = grid(faction);
         return g.pristine() || g.isExplored(x, z);
     }
 
+    /** Effective unit sight, using each contributing faction's existing hysteresis. */
     public VisibilityIndex visibility(int faction) {
-        return indices[faction];
+        TeamView view = teamViews[faction];
+        return view == null ? indices[faction] : view.units();
     }
 
     @Override
     public void run(MatchState state) {
+        update(state, true);
+    }
+
+    private void update(MatchState state, boolean accumulate) {
         var play = state.config().rules().play();
         if (play.explored() && !allExplored) {
             for (VisionGrid g : grids) {
@@ -96,6 +133,7 @@ public final class VisionSystem implements MatchSystem {
             stampBuildings(state);
         }
         updateIndices(state);
+        projectTeams(state, accumulate);
     }
 
     /** Clears the counts and stamps every viewer again from where it stands, after a restore. */
@@ -103,7 +141,7 @@ public final class VisionSystem implements MatchSystem {
         resetStamps();
         revealed = false;
         allExplored = false;
-        run(state);
+        update(state, false);
     }
 
     private void resetStamps() {
@@ -119,6 +157,32 @@ public final class VisionSystem implements MatchSystem {
         for (int f = 0; f < indices.length; f++) {
             indices[f].update(f, state.tick(), state.entities(), state.identity(), state.motion(), grids[f]);
         }
+    }
+
+    private void projectTeams(MatchState state, boolean accumulate) {
+        var diplomacy = state.diplomacy();
+        int participants = (1 << grids.length) - 1;
+        for (int viewer = 0; viewer < grids.length; viewer++) {
+            int own = 1 << viewer;
+            int sources = diplomacy.teamsLocked() ? own | (participants & ~diplomacy.enemyMask(viewer)) : own;
+            TeamView view = teamViews[viewer];
+            if (view == null) {
+                if (sources == own) continue;
+                view = createTeamView(viewer);
+            }
+            view.grid().project(grids, viewer, sources, view.received(), accumulate);
+            view.units().project(indices, sources, state.entities(), unitUnion);
+        }
+    }
+
+    private TeamView createTeamView(int viewer) {
+        VisionGrid solo = grids[viewer];
+        TeamView view = new TeamView(
+                new VisionGrid(solo.cellsX() * DiscOffsets.CELL, solo.cellsZ() * DiscOffsets.CELL),
+                new VisibilityIndex(indices[viewer].version()),
+                new long[solo.exploredWords()]);
+        teamViews[viewer] = view;
+        return view;
     }
 
     private void stampUnits(MatchState state) {
@@ -273,6 +337,66 @@ public final class VisionSystem implements MatchSystem {
             indices[f].restoreHysteresis(data.subList(at, at + 2 * pairs));
             at += 2 * pairs;
         }
+    }
+
+    /** Fixed viewer/word order; empty when no viewer has ever received exploration from an ally. */
+    public List<Long> saveReceived() {
+        if (!hasReceived()) return List.of();
+        int words = grids[0].exploredWords();
+        List<Long> out = new ArrayList<>(grids.length * words);
+        for (TeamView view : teamViews) {
+            for (int word = 0; word < words; word++) {
+                out.add(view == null ? 0L : view.received()[word]);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Restore the received section before rebuilding the effective projections against current diplomacy. */
+    public void restoreReceived(List<Long> data) {
+        int words = grids[0].exploredWords();
+        if (!data.isEmpty() && data.size() != grids.length * words) {
+            throw new IllegalArgumentException("invalid received exploration length");
+        }
+        for (int at = 0; at < data.size(); at++) {
+            if ((data.get(at) & ~grids[0].validBits(at % words)) != 0) {
+                throw new IllegalArgumentException("received exploration outside the map");
+            }
+        }
+        for (int viewer = 0; viewer < grids.length; viewer++) {
+            TeamView view = teamViews[viewer];
+            if (view != null) Arrays.fill(view.received(), 0);
+            if (data.isEmpty()) continue;
+            for (int word = 0; word < words; word++) {
+                long received = data.get(viewer * words + word);
+                if (received == 0) continue;
+                if (view == null) view = createTeamView(viewer);
+                view.received()[word] = received;
+            }
+        }
+    }
+
+    /** Hash the saved received section separately from the unchanged solo vision format. */
+    public long mixReceived(long h) {
+        if (!hasReceived()) return h;
+        h = Hasher.mix(h, grids.length);
+        int words = grids[0].exploredWords();
+        for (TeamView view : teamViews) {
+            for (int word = 0; word < words; word++) {
+                h = Hasher.mix(h, view == null ? 0L : view.received()[word]);
+            }
+        }
+        return h;
+    }
+
+    private boolean hasReceived() {
+        for (TeamView view : teamViews) {
+            if (view == null) continue;
+            for (long word : view.received()) {
+                if (word != 0) return true;
+            }
+        }
+        return false;
     }
 
     /** Hashes the explored cells and the hysteresis; nothing while pristine, so older states keep their hashes. */

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * NET-01.7 / FOW-07: the fog gate over match ids and per-unit visibility: another match's member never sees a body;
- * the same match's member and a player in no match do; when the lookup of the viewer's match throws, the body stays
+ * a player outside the match cannot see its bodies; when the lookup of the viewer's match throws, the body stays
  * hidden. Under fog an enemy needs the viewer's VisibilityIndex.
  */
 class FogGateTest {
@@ -15,7 +15,7 @@ class FogGateTest {
 
     @Test
     void decidesByMatch() {
-        assertThat(FogGate.decide(3, 0)).as("a player in no match").isTrue();
+        assertThat(FogGate.decide(3, 0)).as("a player in no match").isFalse();
         assertThat(FogGate.decide(3, 3)).as("a member of the body's match").isTrue();
         assertThat(FogGate.decide(3, 4)).as("a member of another match").isFalse();
     }
@@ -32,12 +32,29 @@ class FogGateTest {
 
     @Test
     void perUnitVisibility() {
-        assertThat(FogGate.canSee(3, 10, 1, 3, 0, 2, null))
-                .as("null visibility shows the enemy (fail open only for the index)")
+        assertThat(FogGate.canSee(3, 10, 1, 3, 0, 2, false, null))
+                .as("an unavailable index cannot expose enemies")
+                .isFalse();
+        assertThat(FogGate.canSee(3, 10, 0, 3, 0, 2, false, null))
+                .as("own faction")
                 .isTrue();
-        assertThat(FogGate.canSee(3, 10, 0, 3, 0, 2, null)).as("own faction").isTrue();
-        assertThat(FogGate.canSee(3, 10, 1, 3, -1, 2, null)).as("observer").isTrue();
-        assertThat(FogGate.canSee(3, 10, 1, 4, 0, 2, null)).as("other match").isFalse();
-        assertThat(FogGate.canSee(3, 10, 1, 0, 0, 2, null)).as("no match").isTrue();
+        assertThat(FogGate.canSee(3, 10, 1, 3, -1, 2, false, null))
+                .as("an invalid faction is not an observer")
+                .isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 4, 0, 2, false, null))
+                .as("other match")
+                .isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 0, 0, 2, false, null))
+                .as("no match")
+                .isFalse();
+    }
+
+    @Test
+    void onlyExplicitObserversBypassFactionSightWithinTheirMatch() {
+        assertThat(FogGate.canSee(3, 10, 1, 3, -1, 2, true, null)).isTrue();
+        assertThat(FogGate.canSee(3, 10, 1, 4, -1, 2, true, null)).isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 0, -1, 2, true, null)).isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 3, 2, 2, false, null)).isFalse();
+        assertThat(FogGate.decide(0, 0)).as("missing match IDs deny").isFalse();
     }
 }

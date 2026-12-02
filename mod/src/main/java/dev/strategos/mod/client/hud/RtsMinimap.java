@@ -233,6 +233,14 @@ final class RtsMinimap {
                 join.sizeZ(),
                 join.sizeX(),
                 join.sizeZ());
+        // Last-seen markers form a separate muted layer; they never enter live selection/picking.
+        for (Minimap.Dot d : m.memoryDots(StrategosClient.model().buildingMemory())) {
+            int colour = StrategosClient.colour(d.faction());
+            int muted = 0xFF000000 | ((colour & 0xFEFEFE) >>> 1);
+            int x0 = (int) Math.floor(d.x());
+            int y0 = (int) Math.floor(d.y());
+            g.fill(x0, y0, x0 + Math.max(1, (int) Math.round(d.w())), y0 + Math.max(1, (int) Math.round(d.h())), muted);
+        }
         for (Minimap.Dot d : m.dots(
                 StrategosClient.model().units(), StrategosClient.model().buildings(), StrategosClient.templates())) {
             int x0 = (int) Math.floor(d.x());

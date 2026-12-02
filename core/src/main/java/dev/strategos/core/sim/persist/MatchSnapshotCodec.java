@@ -16,6 +16,7 @@ import dev.strategos.core.sim.AiSlots;
 import dev.strategos.core.sim.AiStateStore;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.EntitySlots;
+import dev.strategos.core.sim.FogSnapshot;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
@@ -36,6 +37,7 @@ import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
+import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
 import java.util.Arrays;
@@ -464,6 +466,17 @@ public final class MatchSnapshotCodec {
                     Codec.BOOL.optionalFieldOf("bell", false).forGetter(GarrisonStore.Saved::bell))
             .apply(i, GarrisonStore.Saved::new));
 
+    private static final Codec<FogSnapshot> FOG = RecordCodecBuilder.create(i -> i.group(
+                    Codec.LONG
+                            .listOf(0, FogSnapshot.MAX_RECEIVED_WORDS)
+                            .optionalFieldOf("received", List.of())
+                            .forGetter(FogSnapshot::received),
+                    BuildingMemory.CODEC
+                            .listOf(0, MatchConfig.MAX_FACTIONS)
+                            .optionalFieldOf("memories", List.of())
+                            .forGetter(FogSnapshot::memories))
+            .apply(i, FogSnapshot::new));
+
     static final Codec<MatchSnapshot.Play> PLAY = RecordCodecBuilder.create(i -> i.group(
                     Codec.LONG.listOf().optionalFieldOf("outcome", List.of()).forGetter(MatchSnapshot.Play::outcome),
                     COMPUTER.listOf().optionalFieldOf("ai", List.of()).forGetter(MatchSnapshot.Play::ai),
@@ -483,7 +496,8 @@ public final class MatchSnapshotCodec {
                             .forGetter(p -> java.util.Objects.requireNonNull(p.diplomacy())),
                     PresentationCodec.STATE
                             .fieldOf("presentation")
-                            .forGetter(p -> java.util.Objects.requireNonNull(p.presentation())))
+                            .forGetter(p -> java.util.Objects.requireNonNull(p.presentation())),
+                    FOG.optionalFieldOf("fog", FogSnapshot.EMPTY).forGetter(MatchSnapshot.Play::fog))
             .apply(i, MatchSnapshot.Play::new));
 
     private static final Codec<MatchSnapshot.TemplateBinding> BINDING = RecordCodecBuilder.create(i -> i.group(

@@ -174,7 +174,7 @@ public final class AiView {
                 read += u == null ? 0 : 1;
                 if (u != null && u.faction().value() == faction) {
                     own.add(u);
-                } else if (u != null && hostileFaction(u.faction().value()) && q.visibleUnit(faction, h)) {
+                } else if (u != null && hostileFaction(u.faction().value()) && visibleUnit(h)) {
                     others.add(u);
                 }
             }
@@ -210,7 +210,7 @@ public final class AiView {
                     && !hostileFaction(building.faction())
                     && building.state() == 2
                     && is(building.template(), Base.CENTRE)
-                    && q.visibleBuilding(faction, building)) {
+                    && visibleBuilding(building)) {
                 centres.add(building);
             }
         }
@@ -219,6 +219,14 @@ public final class AiView {
 
     boolean idle(UnitView unit) {
         return unit.state() == UnitState.IDLE && q.orders(unit.handle()).isEmpty();
+    }
+
+    private boolean visibleUnit(int handle) {
+        return q.config().rules().play().aiVision() || q.visibleUnit(faction, handle);
+    }
+
+    private boolean visibleBuilding(BuildingView building) {
+        return q.config().rules().play().aiVision() || q.visibleBuilding(faction, building);
     }
 
     private List<BuildingView> allBuildings() {
@@ -232,7 +240,7 @@ public final class AiView {
     private List<BuildingView> buildingsOf(boolean own) {
         List<BuildingView> out = new ArrayList<>();
         for (BuildingView b : allBuildings()) {
-            if (own ? b.faction() == faction : hostileFaction(b.faction()) && q.visibleBuilding(faction, b)) {
+            if (own ? b.faction() == faction : hostileFaction(b.faction()) && visibleBuilding(b)) {
                 out.add(b);
             }
         }

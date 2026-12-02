@@ -298,7 +298,10 @@ class EngineSurfaceInventoryTest {
     @Test
     void theCodeRegistersExactlyTheInventory() throws IOException {
         assertThat(modsToml()).as("the mod's own metadata").contains("modId=\"strategos\"");
-        assertThat(accessTransformers()).as("no access transformer file in M0").isNull();
+        assertThat(code(entityTypes(), modsToml(), accessTransformers()).of("accessTransformers"))
+                .containsExactly(
+                        "public net.minecraft.server.level.ChunkMap entityMap",
+                        "public net.minecraft.server.level.ChunkMap$TrackedEntity");
         assertThat(commandRoots()).containsExactly("strategos");
 
         assertThat(EngineSurface.diff(inventory(), code(entityTypes(), modsToml(), accessTransformers())))
@@ -360,10 +363,15 @@ class EngineSurfaceInventoryTest {
 
     @Test
     void anAccessTransformerLineIsReported() throws IOException {
-        String cfg = "# a comment\npublic net.minecraft.server.level.ChunkMap entityMap\n";
+        String cfg = accessTransformers() + "\n# a comment\npublic net.minecraft.server.level.ChunkMap extraField\n";
 
         assertThat(EngineSurface.diff(inventory(), code(entityTypes(), modsToml(), cfg)))
-                .containsExactly("accessTransformers: public net.minecraft.server.level.ChunkMap entityMap"
+                .containsExactly("accessTransformers: public net.minecraft.server.level.ChunkMap extraField"
                         + " is in the code but not in the inventory");
+    }
+
+    @Test
+    void inventoryHasNoUpdatePlayerCancellationHook() throws IOException {
+        assertThat(inventory().of("mixinHooks")).noneMatch(hook -> hook.contains("updatePlayer"));
     }
 }

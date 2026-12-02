@@ -56,7 +56,8 @@ public record MatchSnapshot(
             List<StanceStore.Saved> stances,
             List<GarrisonStore.Saved> garrisons,
             @Nullable DiplomacyState diplomacy,
-            @Nullable FactionPresentation presentation) {
+            @Nullable FactionPresentation presentation,
+            FogSnapshot fog) {
         public static final Play EMPTY = new Play(
                 List.of(),
                 List.of(),
@@ -68,6 +69,36 @@ public record MatchSnapshot(
                 ShotStore.Snapshot.EMPTY,
                 List.of(),
                 List.of());
+
+        /** Compatibility construction before schema 9. */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                @Nullable DiplomacyState diplomacy,
+                @Nullable FactionPresentation presentation) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    diplomacy,
+                    presentation,
+                    FogSnapshot.EMPTY);
+        }
 
         /** Compatibility construction through schema 6; the enclosing snapshot supplies legacy presentation. */
         public Play(
@@ -98,7 +129,8 @@ public record MatchSnapshot(
                     stances,
                     garrisons,
                     diplomacy,
-                    saved);
+                    saved,
+                    fog);
         }
 
         /** Compatibility construction before schema 4; the enclosing snapshot supplies explicit identity. */
@@ -141,7 +173,8 @@ public record MatchSnapshot(
                     stances,
                     garrisons,
                     saved,
-                    presentation);
+                    presentation,
+                    fog);
         }
 
         /** A play without garrisons, as before BLD-16 saved them. */
@@ -308,6 +341,7 @@ public record MatchSnapshot(
         if (savedPresentation.styles().size() != config.factions()) {
             throw new IllegalArgumentException("saved presentation faction count differs from match config");
         }
+        play.fog().validate(config, tick);
         templateBindings = List.copyOf(templateBindings);
         buildings = List.copyOf(buildings);
         ledger = List.copyOf(ledger);

@@ -17,7 +17,7 @@ final class SmokeScenario implements Scenario {
     @Override
     public void setup(IntegratedServer server, ScenarioContext ctx) {
         BlockPos anchor = ScenarioWorld.anchor(server);
-        ScenarioWorld.matchAtAnchor(server, 16, 5, false);
+        ScenarioWorld.matchAtAnchor(server, 16, 5, false, true);
         ScenarioWorld.camera(server, anchor.getX() + 0.5, anchor.getY() + 6, anchor.getZ() - 5.5, 0, 45);
         ctx.holdCamera(anchor.getX() + 0.5, anchor.getY() + 6, anchor.getZ() - 5.5, 0, 45);
     }

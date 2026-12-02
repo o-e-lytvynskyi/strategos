@@ -55,8 +55,7 @@ final class Ownership {
         if (primary < 0) return false;
         var play = s.config().rules().play();
         var vision = s.visionSystem();
-        if (primary == s.buildings().faction(handle) || play.revealMap() || play.aiVision() || vision == null)
-            return true;
+        if (primary == s.buildings().faction(handle) || play.revealMap() || vision == null) return true;
         var grid = vision.grid(primary);
         var at = s.footprintOf(handle);
         for (int x = at.anchorX(); x < at.anchorX() + at.spanX(); x++) {

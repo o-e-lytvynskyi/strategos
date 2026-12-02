@@ -7,6 +7,7 @@ import dev.strategos.core.protocol.TemplateAck;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.menu.ClientLobby;
 import dev.strategos.mod.server.net.MatchScopedPayload;
+import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
 import dev.strategos.mod.server.net.payload.DebugFeedPayload;
 import dev.strategos.mod.server.net.payload.DebugSubscribePayload;
@@ -88,6 +89,10 @@ public final class ClientPayloads {
                 if (join != null) {
                     StrategosClient.model().accept(p.news(), join.matchId());
                 }
+            }
+            case BuildingMemoryStatePayload p -> {
+                MatchJoin join = StrategosClient.match();
+                if (join != null) StrategosClient.model().accept(p.state(), join.matchId());
             }
             case BuildingStatePayload p -> {
                 MatchJoin join = StrategosClient.match();

@@ -1,8 +1,10 @@
 # M8 · Fog of war
 
-Status: independent foundations authorized by the owner on 2026-10-28; assignment
-merged in PR #31. M6 is delivered; full runtime integration still awaits merged M7. This is a partial
-delivery plan, not an assertion that the proposed cards are already implemented.
+Status: full runtime implementation authorized by the operator on 2026-12-01, with
+the formal claim explicitly deferred until implementation is complete. The T1–T6
+foundation claim was merged in PR #31 and is handed in as PR #61. M6 and M7 are
+delivered; the runtime branch includes main c138b66e. Completion still requires all
+original engineering gates and an honest final acceptance record.
 
 ## 1. Goal, demo and scope
 
@@ -18,7 +20,9 @@ Definition of Done remain authoritative. The 2026-12-01 refresh includes main
 `e18bcddb` and delivered M6 (PR #55), including `sim.vision.VisionGrid`,
 `VisibilityIndex` and observed `AiView`. Consume these implementations; do not
 duplicate them. M7 supplies diplomacy, recipient roles, commander gates and PERF-10.
-Only T1–T6 are assigned here; T7–T12 need future claims and merged prerequisites.
+The operator now authorizes T7–T12 on dev/lev1pes/m8 before submitting the claim.
+This direct instruction overrides the normal pre-development claim wait, not the
+acceptance criteria or the independent review/human merge boundary.
 
 ### 1.2 Traceability and acceptance matrix
 
@@ -175,15 +179,18 @@ baseline promotion or merge. No such decision is needed for the assigned contrac
 | T4 | T1 | ~350 lines | FogAudience, exhaustive decision tests and outbound inventory; verifyFast, existing L2 audience gate, verify |
 | T5 | T2, T3 | ~300 lines | ScoutKnowledge, immutable observed input and known-start tests; verifyFast, verify |
 | T6 | T2–T5 | ~180 lines | Review, KB, AFTER inventory, results and partial hand-in; roadmap/claims/diff checks, verify |
-| T7 | T6, merged M6/M7 | ~900 lines | Real team/recipient adapters, targeted tracking and compat; L1/L2/L3/L5, verifySlow/Soak, JMH and L6 A |
+| T7a | T6, merged M6/M7 | ~600 lines | Materialized team cells/unit sight from solo sources, received exploration provenance and generation-safe indices; L1 red/green, verify |
+| T7b | T7a | ~400 lines | Human/AI query and command visibility contracts, explicit reveal/observer boundaries; L1/L2/L3, verify |
+| T7c | T7a, verified engine API | ~900 lines | Two access transformers, exact flipped-pair and chunk-sent re-tracking with bounded fallback; L2/L3/L5, compatibility, verifySlow/Soak, JMH and L6 A |
 | T8 | T7, current persistence schema | ~900 lines | Live memory/explored save/hash, migration and ghosts; L1/L2/L3, persistence fixtures, verify |
 | T9 | T7, merged M5/M7 | ~1100 lines | Every channel adapter/backstop and packet controls; L2/L3/L5, verify |
 | T10 | T8, AI-18 | ~900 lines | Integrated scouting/memory/difficulties; L1/L3, 200 seeded matches, verifySlow/Soak |
 | T11 | T7–T10, PERF-10 | ~450 lines | 20-minute 4×150 + 2× stress; verifyPerf, JMH, costs report, unchanged A–E |
 | T12 | T8–T11 | ~450 lines | L4 compatibility/goldens/PERF-14 fog scene, L7 questionnaire and final report |
 
-Each future task must be reassessed against merged dependencies and split before
-implementation if it exceeds 1,500 lines. It is not assigned by this document.
+Reassess each remaining task against the delivered APIs and split before implementation
+if it exceeds 1,500 lines. Runtime implementation is authorized by the operator's
+2026-12-01 instruction; the formal claim is intentionally deferred until completion.
 
 ### 4.1 Progress
 
@@ -194,6 +201,9 @@ implementation if it exceeds 1,500 lines. It is not assigned by this document.
 - [x] T5 Observed AI/scouting knowledge
 - [x] T6 Foundation verification and handoff
 - [ ] T7 Team fog and targeted tracking integration
+  - [ ] T7a Materialized authoritative team vision
+  - [ ] T7b Query and command visibility boundaries
+  - [ ] T7c Targeted engine re-tracking and compatibility
 - [ ] T8 Live memory, persistence and minimap integration
 - [ ] T9 All-channel guards and mock-player integration
 - [ ] T10 Integrated AI scouting and balance

@@ -27,10 +27,11 @@ import org.junit.jupiter.api.Test;
 class TeamAiDefenceTest {
     private static final FactionSlot OWN = new FactionSlot(0);
     private static final Vec2d THREAT = new Vec2d(56, 18);
+    private static final Vec2d FAR_THREAT = new Vec2d(72, 72);
 
     @Test
     void anIdleArmyReachesAnObservedAlliedBaseThreatWithinThirtySeconds() {
-        var harness = scene(HeadlessMatch.EXPLORED);
+        var harness = scene(HeadlessMatch.EXPLORED, THREAT);
         int soldier = harness.core().queries().unitHandlesOf(OWN)[0];
         List<Command> commands = think(harness);
         assertThat(commands).hasSize(1);
@@ -50,15 +51,25 @@ class TeamAiDefenceTest {
     }
 
     @Test
+    void alliedTeamVisionRevealsThreatAtAlliedCentreUnderFog() {
+        var fogged = scene(HeadlessMatch.FOGGED, THREAT);
+        var view = new AiView(fogged.core().queries(), 0, new AiBudget(AiBudget.CAP));
+        assertThat(view.enemyUnits()).hasSize(1);
+        List<Command> commands = think(fogged);
+        assertThat(commands).hasSize(1);
+        assertThat(commands.getFirst()).isInstanceOf(AttackMove.class);
+    }
+
+    @Test
     void activeArmyAndUnobservedThreatDoNotCauseAssistanceOrders() {
-        var active = scene(HeadlessMatch.EXPLORED);
+        var active = scene(HeadlessMatch.EXPLORED, THREAT);
         int soldier = active.core().queries().unitHandlesOf(OWN)[0];
         active.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(soldier), new Vec2d(14, 45)));
         active.step();
         assertThat(active.core().queries().orders(soldier)).isNotEmpty();
         assertThat(think(active)).isEmpty();
 
-        var hidden = scene(HeadlessMatch.FOGGED);
+        var hidden = scene(HeadlessMatch.FOGGED, FAR_THREAT);
         var view = new AiView(hidden.core().queries(), 0, new AiBudget(AiBudget.CAP));
         assertThat(view.enemyUnits()).isEmpty();
         assertThat(think(hidden)).isEmpty();
@@ -73,7 +84,7 @@ class TeamAiDefenceTest {
         return result;
     }
 
-    private static SimHarness scene(PlayRules play) {
+    private static SimHarness scene(PlayRules play, Vec2d threat) {
         var harness = SimHarness.builder()
                 .size(80, 80)
                 .factions(3)
@@ -90,7 +101,7 @@ class TeamAiDefenceTest {
         harness.submit(PlayerSlot.ADMIN, new SpawnBuilding(FairAiTest.CENTRE, OWN, 8, 8, 0));
         harness.submit(PlayerSlot.ADMIN, new SpawnBuilding(FairAiTest.CENTRE, ally, 50, 8, 0));
         harness.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, OWN, new Vec2d(12, 16), 1, 0));
-        harness.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, new FactionSlot(2), THREAT, 1, 0));
+        harness.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, new FactionSlot(2), threat, 1, 0));
         harness.step();
         harness.step();
         return harness;

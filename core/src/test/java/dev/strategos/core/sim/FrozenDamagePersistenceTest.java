@@ -110,6 +110,8 @@ class FrozenDamagePersistenceTest {
     @Test
     void aLegacyLockedShotRecoversOnlyTheMatchingLiveSourceGeneration() {
         SimHarness h = shot(true, false);
+        // Schema four has no received exploration; compare the shot migration against that legacy state.
+        java.util.Objects.requireNonNull(h.core().vision()).restoreReceived(List.of());
         JsonObject old = legacyShot(h, 4);
         MatchCore back = restore(old);
         assertThat(back.snapshot().play().shots().rows().getFirst().damage().sourceFaction())

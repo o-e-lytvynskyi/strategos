@@ -20,6 +20,8 @@ import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.gametest.net.MockViewer;
+import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.fog.TrackerRefresher;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
 import java.util.ArrayList;
@@ -135,6 +137,33 @@ public final class FogTests {
         return vision(rt).grid(0).count(VisionGrid.cellOf(unit.x()), VisionGrid.cellOf(unit.z())) > 0;
     }
 
+    @StrategosTest(batch = "fog_no_match_pairs", solo = true, timeoutTicks = 100)
+    public static void ordinaryPlayersDoNotScheduleStrategosTrackingRepairs(GameTestHelper h) {
+        var server = StrategosServer.get();
+        var level = h.getLevel();
+        var at = h.absolutePos(BlockPos.ZERO);
+        var first = MockViewer.join(level, "stg-fog-normal-a", at.getX(), at.getY() + 16, at.getZ(), 2);
+        var second = MockViewer.join(level, "stg-fog-normal-b", at.getX() + 2, at.getY() + 16, at.getZ(), 2);
+        var isolated = new TrackerRefresher(server.server(), server::matches, server.interest());
+
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    var entries = level.getChunkSource().chunkMap.entityMap;
+                    check(entries.containsKey(first.player().getId()), "first player has no vanilla tracker");
+                    check(entries.containsKey(second.player().getId()), "second player has no vanilla tracker");
+                })
+                .thenExecute(() -> {
+                    check(server.matches().all().isEmpty(), "ordinary pairing fixture must have no matches");
+                    isolated.chunkSent(first.player(), level, first.player().chunkPosition());
+                    isolated.chunkSent(second.player(), level, second.player().chunkPosition());
+                    isolated.tick();
+                    check(isolated.targetedPairs() == 0, "ordinary player pairs reached Strategos tracking");
+                    first.close();
+                    second.close();
+                })
+                .thenSucceed();
+    }
+
     /**
      * FOW-07.2: an enemy outside vision is never paired to the viewer, though it stands inside vanilla's tracking
      * range, while a visible enemy, the control, is; the viewer's own unit is paired too.
@@ -172,7 +201,6 @@ public final class FogTests {
                 .thenWaitUntil(() -> chunksSent(rt, viewer(state.viewer), OWN, IN_VISION, OUT_OF_VISION))
                 .thenWaitUntil(() -> {
                     MockViewer viewer = viewer(state.viewer);
-                    viewer.moved();
                     viewer.poll();
                     Set<Integer> added = added(viewer);
                     check(added.contains(bodyId(rt, state.own)), "own body not paired yet");
@@ -180,7 +208,6 @@ public final class FogTests {
                 })
                 .thenExecuteAfter(20, () -> {
                     MockViewer viewer = viewer(state.viewer);
-                    viewer.moved();
                     viewer.poll();
                     check(
                             !added(viewer).contains(bodyId(rt, state.hidden)),
