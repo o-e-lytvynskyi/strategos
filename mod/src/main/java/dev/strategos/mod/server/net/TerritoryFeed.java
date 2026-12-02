@@ -20,8 +20,7 @@ public final class TerritoryFeed {
     private static final class Sent {
         final int matchId;
 
-        @Nullable
-        TerritoryGrid last;
+        @Nullable TerritoryGrid last;
 
         long version = -1;
         int sentVersion = 0;

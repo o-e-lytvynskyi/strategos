@@ -71,8 +71,7 @@ public final class Replication {
     private static final class Subscription {
         List<Integer> handles = List.of();
 
-        @Nullable
-        UnitDetail sent;
+        @Nullable UnitDetail sent;
 
         final ArrayDeque<Long> recent = new ArrayDeque<>();
     }

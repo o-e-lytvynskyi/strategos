@@ -241,8 +241,7 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
             int own;
             int visible;
@@ -296,8 +295,7 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
             int phase;
             int enemy;
@@ -385,8 +383,7 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
             int own;
             int visible;
@@ -450,8 +447,7 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -495,14 +491,11 @@ public final class FogTests {
         spawn(rt, FACTION_2, HIDDEN_CORNER);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
-            @Nullable
-            MockViewer outsider;
+            @Nullable MockViewer outsider;
 
-            @Nullable
-            MockViewer observer;
+            @Nullable MockViewer observer;
 
             int ally;
             int allySeen;
@@ -617,11 +610,9 @@ public final class FogTests {
             int allyUnit;
             int ownUnit;
 
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
-            @Nullable
-            MatchRuntime reloaded;
+            @Nullable MatchRuntime reloaded;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -726,11 +717,9 @@ public final class FogTests {
         var state = new Object() {
             int handle;
 
-            @Nullable
-            MockViewer operator;
+            @Nullable MockViewer operator;
 
-            @Nullable
-            MockViewer outsider;
+            @Nullable MockViewer outsider;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -804,8 +793,7 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
             int visible;
             int hidden;
@@ -889,8 +877,7 @@ public final class FogTests {
         spawn(rt, FACTION_1, new Vec2d(36, 10));
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable
-            MockViewer viewer;
+            @Nullable MockViewer viewer;
 
             int own;
             int visible;
