@@ -1,5 +1,6 @@
 package dev.strategos.gametest;
 
+import dev.strategos.gametest.suites.AbilityTests;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.AiTests;
 import dev.strategos.gametest.suites.ArenaTests;
@@ -8,6 +9,8 @@ import dev.strategos.gametest.suites.BodyTests;
 import dev.strategos.gametest.suites.BuildTests;
 import dev.strategos.gametest.suites.BuildingTests;
 import dev.strategos.gametest.suites.CameraTests;
+import dev.strategos.gametest.suites.CaptureTests;
+import dev.strategos.gametest.suites.CivTests;
 import dev.strategos.gametest.suites.CombatTests;
 import dev.strategos.gametest.suites.CommandTests;
 import dev.strategos.gametest.suites.CommanderBoundsTests;
@@ -24,7 +27,9 @@ import dev.strategos.gametest.suites.FaultTests;
 import dev.strategos.gametest.suites.FidelityTests;
 import dev.strategos.gametest.suites.FirstPersonTests;
 import dev.strategos.gametest.suites.FogTests;
+import dev.strategos.gametest.suites.FormationTests;
 import dev.strategos.gametest.suites.GarrisonTests;
+import dev.strategos.gametest.suites.HealTests;
 import dev.strategos.gametest.suites.IngressAuditTests;
 import dev.strategos.gametest.suites.IngressCorpusTests;
 import dev.strategos.gametest.suites.IngressDecodeTests;
@@ -36,6 +41,7 @@ import dev.strategos.gametest.suites.JournalTests;
 import dev.strategos.gametest.suites.LobbyAdmissionTests;
 import dev.strategos.gametest.suites.LobbyNetworkTests;
 import dev.strategos.gametest.suites.LobbyPreparationTests;
+import dev.strategos.gametest.suites.LootTests;
 import dev.strategos.gametest.suites.MapTests;
 import dev.strategos.gametest.suites.MatchEpochTests;
 import dev.strategos.gametest.suites.MatchTests;
@@ -47,6 +53,7 @@ import dev.strategos.gametest.suites.PacingTests;
 import dev.strategos.gametest.suites.PathTests;
 import dev.strategos.gametest.suites.PerfTests;
 import dev.strategos.gametest.suites.PersistenceTests;
+import dev.strategos.gametest.suites.PhaseTests;
 import dev.strategos.gametest.suites.ProdTests;
 import dev.strategos.gametest.suites.ProtectionTests;
 import dev.strategos.gametest.suites.RecipientAccessTests;
@@ -63,7 +70,10 @@ import dev.strategos.gametest.suites.SharedBatchSelfTest;
 import dev.strategos.gametest.suites.SkirmishTests;
 import dev.strategos.gametest.suites.TeamPingTests;
 import dev.strategos.gametest.suites.TechTests;
+import dev.strategos.gametest.suites.TerritoryTests;
 import dev.strategos.gametest.suites.TicketLeakSelfTest;
+import dev.strategos.gametest.suites.TowerTests;
+import dev.strategos.gametest.suites.WallTests;
 import dev.strategos.gametest.suites.WriterTests;
 import java.util.List;
 
@@ -82,6 +92,7 @@ public final class Suites {
             case "ticketLeak" -> List.of(TicketLeakSelfTest.class);
             default ->
                 List.of(
+                        AbilityTests.class,
                         AiSoak.class,
                         AiTests.class,
                         ArenaTests.class,
@@ -90,17 +101,24 @@ public final class Suites {
                         BuildingTests.class,
                         BodyTests.class,
                         CameraTests.class,
+                        CaptureTests.class,
                         CommanderPowerTests.class,
                         CommanderBoundsTests.class,
                         CommanderPairingTests.class,
                         ReplicationTests.class,
+                        CivTests.class,
                         CombatTests.class,
                         FirstPersonTests.class,
+                        FormationTests.class,
                         GarrisonTests.class,
+                        HealTests.class,
+                        LootTests.class,
                         MatchTests.class,
                         CommandTests.class,
                         ContentTests.class,
                         ConstructionTests.class,
+                        TerritoryTests.class,
+                        TowerTests.class,
                         ProdTests.class,
                         DebugTests.class,
                         EcoTests.class,
@@ -134,6 +152,7 @@ public final class Suites {
                         CoopAuthorityTransportTests.class,
                         OrderTests.class,
                         PathTests.class,
+                        PhaseTests.class,
                         PacingTests.class,
                         ProtectionTests.class,
                         SkirmishTests.class,
@@ -141,6 +160,7 @@ public final class Suites {
                         LobbyPreparationTests.class,
                         LobbyNetworkTests.class,
                         TechTests.class,
+                        WallTests.class,
                         WriterTests.class);
         };
     }

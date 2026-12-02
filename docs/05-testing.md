@@ -57,7 +57,12 @@ verifySoak` in 6 to 10 minutes. At M1's close (with M2's first tasks): `verify` 
 same run also takes the map batches (`map_import`, `map_twice`, `map_roundtrip`: each test alone,
 importing the proving ground 2,048 blocks or more from its structure; 45 s with the slow batch),
 and `@Tag("slow")` L1 runs (`:core:slowTest`, from M4 T28: the economy's seeded matches, which pushed
-`:core:test` past its five minutes on CI's two cores) and the crowd soak join it. `verifySoak` runs
+`:core:test` past its five minutes on CI's two cores; from 2026-12-02 also the whole headless matches and the perf
+scenes on the core of M6–M10 — `AiTerritoryPlacementTest`, `HeadlessMatchesTest`, `AiStorehouseSlotTest`,
+`AiHintsTest`, `ProbeMatchesTest`, `AiProbeTest`, `OpeningTest`, `FogEconomyTest`, `ResumeTest`, `FirstLoopSceneTest`,
+`MvpSceneTest`, `TerritorySceneTest`, `M10SceneTest`, which again pushed it past them; locally `:core:test` 162 s →
+61 s, `:core:slowTest` about 7 minutes) and the crowd soak join it. A new L1 test that plays a whole match or a perf
+scene is tagged `slow` from the start. `verifySoak` runs
 `:core:soak` from M0 (it is also inside `verify`); the L3 samples of QA-12 (M6) and QA-16 (M10)
 join it later. The roadmap's
 [test aggregates](roadmap/M0-foundation.md#test-aggregates-and-wall-time-budgets) give the

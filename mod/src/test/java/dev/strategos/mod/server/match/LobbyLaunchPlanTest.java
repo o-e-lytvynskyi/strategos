@@ -139,7 +139,13 @@ class LobbyLaunchPlanTest {
                                 "human",
                                 Map.of(),
                                 List.of(new Scenario.Entity(
-                                        new dev.strategos.core.shared.TemplateId("strategos:missing"), 0, 0, 1, 1, 0))),
+                                        new dev.strategos.core.shared.TemplateId("strategos:missing"),
+                                        0,
+                                        0,
+                                        1,
+                                        1,
+                                        0,
+                                        false))),
                         scenario().slots().get(1)));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LobbyLaunchPlan.create(

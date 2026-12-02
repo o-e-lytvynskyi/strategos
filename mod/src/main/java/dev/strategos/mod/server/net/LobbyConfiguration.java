@@ -83,7 +83,9 @@ public record LobbyConfiguration(int factionCapacity, List<Seat> seats, Skirmish
                         .writeString(s.civilisation(), 128)
                         .writeByte(s.colour());
             }
-            SkirmishSetup.WIRE.write(out, value.setup());
+            // length-prefixed: the setup's civilisations and day-and-night are appended to its own end (CIV-01,
+            // MATCH-16)
+            out.writeBytes(WireCodec.encode(SkirmishSetup.WIRE, value.setup()));
         }
 
         @Override
@@ -108,7 +110,10 @@ public record LobbyConfiguration(int factionCapacity, List<Seat> seats, Skirmish
                             in.readString(128),
                             in.readUnsignedByte()));
                 }
-                return new LobbyConfiguration(capacity, seats, SkirmishSetup.WIRE.read(in));
+                return new LobbyConfiguration(
+                        capacity,
+                        seats,
+                        WireCodec.decode(SkirmishSetup.WIRE, in.readBytes(SkirmishSetup.WIRE.maxSize())));
             } catch (IllegalArgumentException invalid) {
                 throw new WireException("invalid lobby configuration");
             }
@@ -116,7 +121,7 @@ public record LobbyConfiguration(int factionCapacity, List<Seat> seats, Skirmish
 
         @Override
         public int maxSize() {
-            return 1 + 1 + MatchLobby.MAX_SEATS * (1 + 1 + 1 + 1 + 3 + 128 + 1) + SkirmishSetup.WIRE.maxSize();
+            return 1 + 1 + MatchLobby.MAX_SEATS * (1 + 1 + 1 + 1 + 3 + 128 + 1) + 3 + SkirmishSetup.WIRE.maxSize();
         }
     };
 }

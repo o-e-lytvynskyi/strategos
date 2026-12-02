@@ -143,7 +143,7 @@ class CoopCommandAuthorityTest {
                 .map(CommandResult.class::cast)
                 .toList();
         assertThat(commands).hasSize(2).allSatisfy(c -> assertThat(c.outcome()).isEqualTo(CommandOutcome.ACCEPTED));
-        assertThat(s.state().buildings().queueSize(s.centre())).isEqualTo(2);
+        assertThat(s.state().buildings().queues().queueSize(s.centre())).isEqualTo(2);
         assertThat(s.state().treasury().stock(0, 0)).isEqualTo(food - 120_000);
         assertThat(s.state().treasury().stock(1, 0)).isEqualTo(other);
     }
@@ -168,7 +168,8 @@ class CoopCommandAuthorityTest {
         long wood0 = s.state().treasury().stock(0, 1);
         long wood1 = s.state().treasury().stock(1, 1);
         long wood2 = s.state().treasury().stock(2, 1);
-        assertThat(s.command(P3, new PlaceBuilding(HOUSE, 60, 40, 0, UnitSet.of(), QueueMode.REPLACE))
+        // in faction 2's own land, nearer its centre than faction 1's (TERR-02)
+        assertThat(s.command(P3, new PlaceBuilding(HOUSE, 60, 24, 0, UnitSet.of(), QueueMode.REPLACE))
                         .outcome())
                 .isEqualTo(CommandOutcome.ACCEPTED);
         int houses = 0;
@@ -352,6 +353,6 @@ class CoopCommandAuthorityTest {
         assertThat(primary.missing().getFirst()).isEqualTo(60_000);
         assertThat(s.state().treasury().stock(0, 0)).isZero();
         assertThat(s.state().treasury().stock(1, 0)).isEqualTo(ally);
-        assertThat(s.state().buildings().queueSize(s.centre())).isZero();
+        assertThat(s.state().buildings().queues().queueSize(s.centre())).isZero();
     }
 }

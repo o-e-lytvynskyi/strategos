@@ -12,6 +12,7 @@ import dev.strategos.core.testkit.ProvingGround;
 import dev.strategos.core.testkit.SimHarness;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
  * never stopped. It found three things a restore did not bring back: the animals counted in a population Gaia lacks,
  * fields blocking the farmers on them, and the live alerts, whose loss woke the computers anew.
  */
+@Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class ResumeTest {
     @Test
     void reloadAtTenEqualsFifteenUninterrupted() {

@@ -13,7 +13,9 @@ class CivilisationArtTest {
                         PlaceholderBlueprints.QUARRY,
                         PlaceholderBlueprints.QUARRY_LARGE,
                         PlaceholderBlueprints.IRON_MINE,
-                        PlaceholderBlueprints.IRON_MINE_LARGE -> false;
+                        PlaceholderBlueprints.IRON_MINE_LARGE,
+                        PlaceholderBlueprints.PALISADE,
+                        PlaceholderBlueprints.PALISADE_GATE -> false; // a palisade is wood for every civilisation
                 default -> true;
             };
             assertThat(blueprint.palette().stream()

@@ -3,14 +3,17 @@ package dev.strategos.core.sim;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.order.StanceStore;
+import dev.strategos.core.sim.rank.ExperienceStore;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -55,9 +58,27 @@ public record MatchSnapshot(
             ShotStore.Snapshot shots,
             List<StanceStore.Saved> stances,
             List<GarrisonStore.Saved> garrisons,
+            List<Long> territory,
+            List<Long> capture,
+            List<Long> gates,
+            List<Long> breaches,
+            Depth depth,
             @Nullable DiplomacyState diplomacy,
             @Nullable FactionPresentation presentation,
             FogSnapshot fog) {
+        /**
+         * What M10 adds to a play, each part saved only when non-empty (M10 spec §0.3): the abilities' cooldowns and
+         * timed modifiers (UNIT-10), the experience and ranks (CMB-11) and the formations (ORD-06). The parts share one
+         * record so the play's codec stays within the sixteen fields a record codec builder takes; the codec writes
+         * them as fields of the play all the same.
+         */
+        @CoreApi
+        public record Depth(
+                AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
+            public static final Depth EMPTY =
+                    new Depth(AbilityStore.Saved.EMPTY, ExperienceStore.Saved.EMPTY, FormationStore.Saved.EMPTY);
+        }
+
         public static final Play EMPTY = new Play(
                 List.of(),
                 List.of(),
@@ -68,9 +89,210 @@ public record MatchSnapshot(
                 List.of(),
                 ShotStore.Snapshot.EMPTY,
                 List.of(),
-                List.of());
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                Depth.EMPTY);
 
-        /** Compatibility construction before schema 9. */
+        public AbilityStore.Saved abilities() {
+            return depth.abilities();
+        }
+
+        public ExperienceStore.Saved experience() {
+            return depth.experience();
+        }
+
+        public FormationStore.Saved formations() {
+            return depth.formations();
+        }
+
+        /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches,
+                Depth depth) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
+                    null,
+                    null,
+                    FogSnapshot.EMPTY);
+        }
+
+        /** Compatibility construction before schema 9 (with M9/M10 state, diplomacy and presentation). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches,
+                Depth depth,
+                @Nullable DiplomacyState diplomacy,
+                @Nullable FactionPresentation presentation) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
+                    diplomacy,
+                    presentation,
+                    FogSnapshot.EMPTY);
+        }
+
+        /** A play without formations, as before ORD-06 saved them (M10 spec §0.3). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches,
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    new Depth(abilities, experience, FormationStore.Saved.EMPTY));
+        }
+
+        /** A play without experience, as before CMB-11 saved it (M10 spec §0.3). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches,
+                AbilityStore.Saved abilities) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    abilities,
+                    ExperienceStore.Saved.EMPTY);
+        }
+
+        /** A play without abilities, as before UNIT-10 saved them (M10 spec §0.3). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    Depth.EMPTY);
+        }
+
+        /** A play without the M9 and M10 state, with diplomacy and presentation. */
         public Play(
                 List<Long> outcome,
                 List<AiSlots.Saved> ai,
@@ -95,6 +317,11 @@ public record MatchSnapshot(
                     shots,
                     stances,
                     garrisons,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    Depth.EMPTY,
                     diplomacy,
                     presentation,
                     FogSnapshot.EMPTY);
@@ -128,36 +355,14 @@ public record MatchSnapshot(
                     shots,
                     stances,
                     garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
                     diplomacy,
                     saved,
                     fog);
-        }
-
-        /** Compatibility construction before schema 4; the enclosing snapshot supplies explicit identity. */
-        public Play(
-                List<Long> outcome,
-                List<AiSlots.Saved> ai,
-                long aiWake,
-                List<Long> alerts,
-                List<List<String>> progress,
-                List<Long> matchStats,
-                List<Long> vision,
-                ShotStore.Snapshot shots,
-                List<StanceStore.Saved> stances,
-                List<GarrisonStore.Saved> garrisons) {
-            this(outcome, ai, aiWake, alerts, progress, matchStats, vision, shots, stances, garrisons, null);
-        }
-
-        /** A play before M6 introduced research, statistics and vision state. */
-        public Play(
-                List<Long> outcome,
-                List<AiSlots.Saved> ai,
-                long aiWake,
-                List<Long> alerts,
-                ShotStore.Snapshot shots,
-                List<StanceStore.Saved> stances,
-                List<GarrisonStore.Saved> garrisons) {
-            this(outcome, ai, aiWake, alerts, List.of(), List.of(), List.of(), shots, stances, garrisons, null);
         }
 
         public Play withDiplomacy(DiplomacyState saved) {
@@ -172,9 +377,131 @@ public record MatchSnapshot(
                     shots,
                     stances,
                     garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
                     saved,
                     presentation,
                     fog);
+        }
+
+        /** A play without breaches, as before the M9 soak's fix saved them (BLD-13). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    List.of());
+        }
+
+        /** A play without gates, as before PATH-12 saved them (M9 spec §2.9). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    List.of());
+        }
+
+        /** A play without capture, as before CMB-10 saved it (M9 spec §2.6). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    List.of());
+        }
+
+        /** A play without territory, as before TERR-01 saved it (M9 spec §2.3). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons) {
+            this(outcome, ai, aiWake, alerts, progress, matchStats, vision, shots, stances, garrisons, List.of());
+        }
+
+        /** A play before M6 introduced research, statistics and vision state. */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons) {
+            this(outcome, ai, aiWake, alerts, List.of(), List.of(), List.of(), shots, stances, garrisons, List.of());
         }
 
         /** A play without garrisons, as before BLD-16 saved them. */
@@ -308,6 +635,10 @@ public record MatchSnapshot(
             vision = List.copyOf(vision);
             stances = List.copyOf(stances);
             garrisons = List.copyOf(garrisons);
+            territory = List.copyOf(territory);
+            capture = List.copyOf(capture);
+            gates = List.copyOf(gates);
+            breaches = List.copyOf(breaches);
         }
     }
 
