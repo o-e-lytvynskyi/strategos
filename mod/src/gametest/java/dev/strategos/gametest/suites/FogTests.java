@@ -870,8 +870,8 @@ public final class FogTests {
         var mine = new TemplateId("strategos:building/iron_mine");
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, FACTION_0, 2, 2, 0));
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, FACTION_1, 34, 34, 0));
-        rt.submit(PlayerSlot.ADMIN, new SpawnDeposit(mine, 10, 4));
-        rt.submit(PlayerSlot.ADMIN, new SpawnDeposit(mine, 36, 26));
+        rt.submit(PlayerSlot.ADMIN, new SpawnDeposit(mine, 14, 14));
+        rt.submit(PlayerSlot.ADMIN, new SpawnDeposit(mine, 36, 22));
         spawn(rt, FACTION_0, new Vec2d(6, 10));
         spawn(rt, FACTION_1, new Vec2d(10, 10));
         spawn(rt, FACTION_1, new Vec2d(36, 10));
@@ -895,6 +895,12 @@ public final class FogTests {
                     int[] foes = core(rt).queries().unitHandlesOf(FACTION_1);
                     check(own.length == 1 && foes.length == 2, "units not spawned");
                     check(core(rt).queries().buildings().size() == 2, "centres not spawned");
+                    check(
+                            core(rt).queries().nodes().stream()
+                                            .filter(n -> n.kind() == dev.strategos.core.sim.nav.MaterialKind.DEPOSIT)
+                                            .count()
+                                    == 2,
+                            "deposits not spawned");
                     check(core(rt).territory() != null, "territory grid not built yet");
                     state.own = own[0];
                     state.visible = enemyNear(rt, new Vec2d(10, 10));
@@ -967,10 +973,10 @@ public final class FogTests {
                     check(!depFrames.isEmpty(), "deposit_state positive control missing");
                     DepositState lastDep = depFrames.getLast();
                     check(
-                            lastDep.deposits().stream().anyMatch(d -> d.x() == 10 && d.z() == 4),
+                            lastDep.deposits().stream().anyMatch(d -> d.x() == 14 && d.z() == 14),
                             "visible deposit missing from deposit_state");
                     check(
-                            lastDep.deposits().stream().noneMatch(d -> d.x() == 36 && d.z() == 26),
+                            lastDep.deposits().stream().noneMatch(d -> d.x() == 36 && d.z() == 22),
                             "hidden deposit leaked into deposit_state");
 
                     // 4. Block-break progress FX: visible crack positive, hidden crack negative.
