@@ -200,11 +200,11 @@ if it exceeds 1,500 lines. Runtime implementation is authorized by the operator'
 - [x] T4 Channel inventory and audience decisions
 - [x] T5 Observed AI/scouting knowledge
 - [x] T6 Foundation verification and handoff
-- [ ] T7 Team fog and targeted tracking integration
-  - [ ] T7a Materialized authoritative team vision
-  - [ ] T7b Query and command visibility boundaries
-  - [ ] T7c Targeted engine re-tracking and compatibility
-- [ ] T8 Live memory, persistence and minimap integration
+- [x] T7 Team fog and targeted tracking integration (2026-12-02)
+  - [x] T7a Materialized authoritative team vision (2026-12-02)
+  - [x] T7b Query and command visibility boundaries (2026-12-02)
+  - [x] T7c Targeted engine re-tracking and compatibility (2026-12-02)
+- [x] T8 Live memory, persistence and minimap integration (2026-12-02)
 - [ ] T9 All-channel guards and mock-player integration
 - [ ] T10 Integrated AI scouting and balance
 - [ ] T11 Multiplayer fog performance

@@ -6,9 +6,9 @@
 
 ## Now
 
-- In progress: T7 runtime integration, starting with authoritative team vision and the verified engine pairing seam. Baseline verifyFast is running on merge 5bdad5c9.
-- Working scope: all remaining M8 tasks and their original acceptance criteria. Keep the accepted terrain/entity-ID exceptions explicit; never infer transport, AI balance, performance or owner playtest success from foundation tests.
-- Formal claim and final hand-in are deferred until implementation as instructed by the operator. Keep this branch pushed at green checkpoints; do not write main's STATE/worklog or merge either PR.
+- In progress: T9 all-channel guards and mock-player integration since 2026-12-02 (all subsequent test/verification gates execute in GitHub Actions cloud per operator instruction).
+- Done: T7 (authoritative team vision, query/command visibility boundaries, targeted AT-based re-tracking and stationary/allied/role L3 controls) and T8 (live building memory, schema 9 persistence, pre-cap fog projection, minimap ghosts and L3 save/reload controls), merged with `origin/main` @ `7cd8bcd9` (M9, M10, `core-test-budget`).
+- Formal claim and final hand-in remain deferred until full M8 implementation is complete as instructed by the operator. Keep this branch pushed at green checkpoints; do not write main's STATE/worklog or merge either PR.
 
 ## Depends on unfinished work
 
@@ -32,6 +32,13 @@
 
 ## Log
 
+### 2026-12-02 — M8 T7, T8 complete and merged with M9/M10
+
+- **M8 T7, T8 · Team vision, targeted re-tracking, building memory and persistence** — FOW-02, FOW-03 in progress (automated L0–L3/L5 gates green; L6 perf and L4 visual goldens remain in T11/T12). Fixed `BuildingMemories` ordered clears (`TreeSet`), zero-boxing per-faction primitive digest for `@HotPath` `StateHasher`, `WeakReference#refersTo` instance-identity checks in `TrackerRefresher` (zero ErrorProne suppressions), pre-cap fog filtering in `ReplicationService` and `Replication` (with >64 deposit, >512 building and >512 visible-memory exclusion regressions), `engine-surface.json` / `docs/04-architecture.md` payload inventory and `updatePlayer`-hook absence check.
+- Merged `origin/main` @ `7cd8bcd9` (M9 territory/capture/garrison, M10 civilisations/PlayState/depth, `core-test-budget`). Fixed cross-platform path separator in `TemplateIdLiteralTest` and schema-9 assertions in `AbilitySnapshotTest` / `FormationSnapshotTest`. Added L3 GameTests `FogTests.alliedVisionPairsEnemyForStationaryViewerAndUnpairsOnRetreat` and `FogTests.buildingMemoryAndSharedExplorationSurviveSaveAndLoad`, and updated pre-M8 tests (`NetTests`, `CoopReplicationTests`, `RecipientFxTests`, `BuildingTests`, `ReplicationTests`) for authoritative team vision and fail-closed `FogGate`.
+- Full unfiltered `./gradlew verify` PASS in 7m 2s (3,203 core tests, all `:mod:test` and `:mod:archTest`, 351/351 L3 GameTests, L3 wall time 231.8 s on 6-core Windows host, all L5 server smoke/restart/arena/jar/harness gates green).
+- **Next:** T9 all-channel guards, vanilla backstops, M9/M10 channel audit and mock-player controls (all subsequent tests run in GitHub Actions cloud per operator instruction).
+
 ### 2026-12-01 — Full M8 authorized after M7 delivery
 
 - Fetched main c138b66e and verified it is the merge of PR #34. Created a separate runtime branch from the tested foundations; merged main at 5bdad5c9. Resolved only the KB index conflict by retaining both sets of entries.
@@ -45,6 +52,7 @@
 ## For the owner
 
 - Final public/release decisions, human acceptance and every merge remain separate from delegated working decisions. No main merge or external release is performed by this session.
+- Local Windows 6-core `verify` wall time reached 7m 2s (L3 wall time 231.8 s against the 180 s budget target); cloud Linux `verify` wall time will be reported with T9–T12 gates. No check was moved or skipped.
 
 ## Review
 

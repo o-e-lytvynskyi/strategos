@@ -454,6 +454,14 @@ public final class ReplicationTests {
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(ProdTests.CIVIC_CENTRE, new FactionSlot(0), 18, 18, 0));
         rt.submit(
                 PlayerSlot.ADMIN,
+                new SpawnBuilding(
+                        new dev.strategos.core.shared.TemplateId("strategos:building/house"),
+                        new FactionSlot(1),
+                        4,
+                        4,
+                        0));
+        rt.submit(
+                PlayerSlot.ADMIN,
                 new dev.strategos.core.protocol.SpawnDeposit(
                         new dev.strategos.core.shared.TemplateId("strategos:building/iron_mine"), 10, 10));
         EcoTests.workers(rt, 6, 11, 3);

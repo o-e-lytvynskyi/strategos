@@ -164,19 +164,21 @@ public final class CoopReplicationTests {
                     }
                     check(authority(kit, 2).controlsFaction(0), "initial control grant absent");
                     delegatedUnit[0] = core(rt).queries().unitHandlesOf(f0)[0];
+                    // Enemy player p3 cannot see or command f0's hidden unit (UNKNOWN_TARGET).
+                    kit.sendCommands(
+                            3,
+                            new CommandBatch(
+                                    1, List.of(Move.replace(UnitSet.of(delegatedUnit[0]), new Vec2d(16, 13)))));
+                    // Locked ally p2 shares team vision with f0 and holds a control grant, so Move succeeds.
                     kit.sendCommands(
                             2,
                             new CommandBatch(
                                     1, List.of(Move.replace(UnitSet.of(delegatedUnit[0]), new Vec2d(16, 13)))));
                 })
-                .thenWaitUntil(() -> checkFeedback(kit, 1, CommandOutcome.REJECTED, RejectReason.UNKNOWN_TARGET))
-                .thenExecute(() ->
-                        rt.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, f1, new Vec2d(13, 15), 1, 0)))
-                .thenWaitUntil(() -> check(
-                        core(rt).queries().visibleUnit(1, delegatedUnit[0]), "allied scout did not reveal the worker"))
-                .thenExecute(() -> kit.sendCommands(
-                        2, new CommandBatch(2, List.of(Move.replace(UnitSet.of(delegatedUnit[0]), new Vec2d(16, 13))))))
-                .thenWaitUntil(() -> checkFeedback(kit, 2, CommandOutcome.ACCEPTED, null))
+                .thenWaitUntil(() -> {
+                    checkFeedback(kit, 3, 1, CommandOutcome.REJECTED, RejectReason.UNKNOWN_TARGET);
+                    checkFeedback(kit, 2, 1, CommandOutcome.ACCEPTED, null);
+                })
                 .thenExecute(() -> kit.sendCommands(0, new CommandBatch(1, List.of(new SetControl(p2, false)))))
                 .thenWaitUntil(() -> check(!authority(kit, 2).controlsFaction(0), "revoke did not reach its recipient"))
                 .thenExecute(() -> {
@@ -186,9 +188,9 @@ public final class CoopReplicationTests {
                     kit.sendCommands(
                             2,
                             new CommandBatch(
-                                    3, List.of(Move.replace(UnitSet.of(delegatedUnit[0]), new Vec2d(20, 13)))));
+                                    2, List.of(Move.replace(UnitSet.of(delegatedUnit[0]), new Vec2d(20, 13)))));
                 })
-                .thenWaitUntil(() -> checkFeedback(kit, 3, CommandOutcome.REJECTED, RejectReason.NOT_OWNER))
+                .thenWaitUntil(() -> checkFeedback(kit, 2, 2, CommandOutcome.REJECTED, RejectReason.NOT_OWNER))
                 .thenExecute(() -> kit.sendCommands(1, new CommandBatch(1, List.of(new SetControl(p2, true)))))
                 .thenWaitUntil(() -> check(
                         authority(kit, 2).controlsFaction(0)
@@ -214,16 +216,16 @@ public final class CoopReplicationTests {
     }
 
     private static void checkFeedback(
-            MultiplayerHarness kit, int sequence, CommandOutcome outcome, @Nullable RejectReason reason) {
-        for (var payload : kit.payloads(2, FeedbackPayload.class)) {
+            MultiplayerHarness kit, int player, int sequence, CommandOutcome outcome, @Nullable RejectReason reason) {
+        for (var payload : kit.payloads(player, FeedbackPayload.class)) {
             if (payload.message() instanceof Feedback result && result.clientSeq() == sequence) {
                 check(
                         result.outcome() == outcome && result.reason() == reason,
-                        "expected " + outcome + " (" + reason + ") but received " + result);
+                        "expected " + outcome + " (" + reason + ") for player " + player + " but received " + result);
                 return;
             }
         }
-        check(false, "no feedback for allied player command " + sequence);
+        check(false, "no feedback for player " + player + " command " + sequence);
     }
 
     private static PlayerAuthority authority(MultiplayerHarness kit, int player) {
