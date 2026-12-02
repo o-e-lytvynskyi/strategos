@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-01 · **Owner last seen:** 2026-12-01 · **Milestones done:** M0–M7 (M0 accepted) · **Open for claims:** none
+**Last update:** 2026-12-02 · **Owner last seen:** 2026-12-02 · **Milestones done:** M0–M7, M9, M10 (M0 accepted) · **Open for claims:** none
 
 ## For the owner
 
@@ -91,9 +91,32 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
 25. **netty-advisories (#43), for your information:** the 38 known advisories in libraries pinned by Minecraft 1.21.1 and NeoForge's build (Netty, LZ4 Java, Commons Compress, Log4j, Guava and others) are not fixed, only no longer reported on every pull request; they are judged again when Minecraft or NeoForge moves ([security.md](security.md)).
 26. **M6 (dev/o-e-lytvynskyi/m6-t2-t17): your part of the MVP gate** (QA-13.7): the playtest protocol in docs/testing/playtest.md — one match per AI level (Easy, Normal, Hard) and one on a dedicated server (`scripts/playtest.sh`); M6 is Accepted after it.
 27. **The M7 demo (L7), when you have an hour:** [milestones/M7-multiplayer.md §1.3](milestones/M7-multiplayer.md) — a team skirmish with two clients; M7 is Accepted after it.
+28. **M9 and M10: the demo and the playtest** (their L7). `scripts/playtest.sh` for a free game, or the chapters in a
+    window: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m9,m10 -Pscenario.timeoutSeconds=3600` (or ask «покажи
+    демо»). Then the questionnaire in `docs/testing/playtest.md`; both milestones are Done, only this makes them Accepted.
+29. **M9, M10 (dev/o-e-lytvynskyi/m9, m10): JMH.** `perf/baseline-m4pro.proposed.json` adds `BorderBench.extractSection`
+    (M9): recommended, rename it over the baseline. Three benchmarks had no verdict after M10 T32 (foreign load 11–12 %
+    with the screen on): `./gradlew :core:jmh :core:jmhCompare` with the screen asleep. Nothing is blocked.
+30. **M9 (dev/o-e-lytvynskyi/m9): long runs, [PR #57](https://github.com/o-e-lytvynskyi/strategos/pull/57).** The
+    unsharded AI soak no longer fits its 4-hour task limit (20 seeds at 12–15 min); the sharded soak is in that pull
+    request: finish it or close it.
+31. **M9 (dev/o-e-lytvynskyi/m9): proposal, an owner banner on buildings.** A captured building shows its owner only on
+    the minimap and the capture bar; a banner would add scope (a card).
+32. **M10 (dev/o-e-lytvynskyi/m10): PERF-14's M10 results** in `perf/client/m4pro.json` wait for your approval as
+    baselines (PERF-14.2); every budget holds.
+33. **M10: the default civilisation's name** in game, "Settlers" (one lang key): veto or rename at any time.
+34. **M10: M11's seven cards are `proposed`.** Approving them makes M11's spec claimable.
+35. **M10: Dependabot** reports 36 alerts on `main`'s dependencies (1 critical, 16 high); five bump pull requests
+    (#48–#52) are open.
+36. **M10: two meanings of "civilisation".** M7's lobby picks an art style per seat; M10's civilisation is the
+    gameplay record. They do not collide now; when M14 adds the second civilisation (CIV-02) the lobby should pick
+    M10's and its art follow. Recommendation: a card for M14.
 
 ## Since the owner's last visit
 
+- 2026-12-02 · M9 Territory, capture and defence, by `o-e-lytvynskyi`, merges with [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58): territory and its borders, capture of buildings, garrisons and towers, palisades with gates, the AI on territory; after M7 (T21) allies are MATCH-06's teams.
+- 2026-12-02 · M10 Civilisations foundation and depth, by `o-e-lytvynskyi`, merges with [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60): one default civilisation on a per-faction civilisation foundation, abilities, ranks, healing, loot, the City phase, the technology tree, formations, patrol and guard, hunting, hotkeys, the orthographic view, day and night; after M7 (T32) on M7's authority.
+- 2026-12-02 · core-test-budget, [PR #64](https://github.com/o-e-lytvynskyi/strategos/pull/64): thirteen whole-match core tests moved to `verifySlow`; CI's `verify` green again.
 - 2026-12-01 · M7 Multiplayer, by `lev1pes`, merges with [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34): team skirmish for up to four players, shared control, reconnect, hardened ingress, bandwidth budgets, team AI and Roman art; 12 of 13 cards done (QA-14 has its own gate).
 
 ## Milestones
@@ -109,8 +132,8 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
 | M6 First skirmish (MVP) | Done 2026-11-15 | the owner's sessions (`o-e-lytvynskyi`), taken over from `dyadik` | [M6](milestones/M6-first-skirmish.md) | 28 tasks; delivered by [PR #55](https://github.com/o-e-lytvynskyi/strategos/pull/55), merged by the owner 2026-11-15; the owner's word on the hand-in 2026-11-15: goldens and the JMH baseline approved, nine cards done, buildings above the shroud left for M8; merge records folded 2026-12-01; Accepted waits for the QA-13 playtest (the last "For the owner" item) |
 | M7 Multiplayer | Done 2026-12-01 | `lev1pes` | [M7](milestones/M7-multiplayer.md) | Scope and assignment approved by the owner on 2026-12-01, after the work (the claim was never merged on main); delivered by [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34) after the review of 2026-11-26 and the re-review of 2026-12-01; 27 of 28 tasks (T24, QA-14, on its own schedule); Accepted waits for the L7 demo (the last "For the owner" item) |
 | M8 Fog of war | proposed | `lev1pes` (T1–T6, claimed) | — | Specification and contract-tested foundations only, on the owner's request of 2026-10-28; assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); runtime M6/M7 integration excluded until they merge; hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61) open |
-| M9 Territory, capture and defence | approved 2026-11-24, claimed | the owner's sessions (`o-e-lytvynskyi`) | — | Claim merged in [PR #56](https://github.com/o-e-lytvynskyi/strategos/pull/56); hand-in [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58) open |
-| M10 Civilisations and depth | approved 2026-11-25, claimed | the owner's sessions (`o-e-lytvynskyi`) | — | Claim merged in [PR #59](https://github.com/o-e-lytvynskyi/strategos/pull/59), reshaped on the owner's word (one default civilisation and a civilisation foundation); hand-in [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60) open |
+| M9 Territory, capture and defence | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M9](milestones/M9-territory-capture-and-defence.md) | 21 tasks, ten cards done; claim [PR #56](https://github.com/o-e-lytvynskyi/strategos/pull/56); delivered by [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58), merged by the owner 2026-12-02 without a separate maintainer review; T21 after M7; Accepted waits for the playtest (item 28) |
+| M10 Civilisations and depth | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M10](milestones/M10-civilisations-and-depth.md) | 34 tasks; claim [PR #59](https://github.com/o-e-lytvynskyi/strategos/pull/59), reshaped on the owner's word (one default civilisation and a civilisation foundation; CIV-02 and ART-04 to M14); delivered by [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60), merged by the owner 2026-12-02 without a separate maintainer review; T32 after M7; Accepted waits for the playtest (item 28) |
 | M11–M15 | proposed | — | — | Approved by the owner closer to their time |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
@@ -283,6 +306,9 @@ branch), and the maintainer's own: what, why, how to undo. The owner vetoes by a
 - (maintainer) 2026-12-01 · The owner's word accepted every recommendation pending on M7: the cloud verify duration (7 m 20 s against the 5-minute target) is kept; the measured Linux JMH-profiler repair is delivered with M7; the lobby admits any connected player to a vacant seat (trusted, private servers; no kick or invite); the strategos-dev skill's cloud-only and read-only-review rules are accepted. Undo: a fix-… claim for each.
 - (maintainer) 2026-12-01 · In locked-team matches a forced Attack on one's own units or buildings is refused (AttackRule), a deviation from ORD-05 ("own ones included"), consistent with DamageOrigins dropping own-faction damage. Undo: exempt the same faction when forced, AttackRule.java:113-117.
 - (maintainer) 2026-12-01 · M6's missed merge records ride on M7's branch (commit 58f9d9ad), because a direct records commit to main was not permitted from the maintainer session. Undo: none needed.
+- (m9) 2026-11-24…12-01 · 26 decisions of M9, in its [branch file](branches/o-e-lytvynskyi-m9.md) "Decisions taken"; new since the owner last saw them: wire ids 33–35 after M7's; the palisade keeps its wood under the Roman art; the soak's seeds 17–20 covered by M10's sharded soak.
+- (m10) 2026-11-25…12-01 · 111 decisions of M10, in its [branch file](branches/o-e-lytvynskyi-m10.md) "Decisions taken"; new: wire ids 36–40; the play codec in two groups (saved JSON unchanged); the lobby's skirmish setup length-prefixed; the AI soak in two shards of ten seeds.
+- (core-test-budget) 2026-12-02 · Thirteen whole-match and scene core tests run in `verifySlow`, not `verify`; `OpeningBalanceTest` stays. Undo: remove their class-level `@Tag("slow")`.
 
 ## Blocked
 
