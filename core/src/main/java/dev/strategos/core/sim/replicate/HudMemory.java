@@ -20,8 +20,10 @@ import org.jspecify.annotations.Nullable;
 @CoreApi
 public final class HudMemory {
     private int[] sent = new int[0];
+    private boolean[] visible = new boolean[0];
 
     public UnitHud changes(MatchQueries q, int matchId, @Nullable FactionSlot viewer, Visibility visibility) {
+        Arrays.fill(visible, false);
         List<UnitHud.Entry> changed = new ArrayList<>();
         for (int handle : q.unitHandles()) {
             UnitView unit = q.unit(handle);
@@ -32,12 +34,21 @@ public final class HudMemory {
             int health = UnitHud.Entry.health(q.hitPoints(handle), q.maxHitPoints(handle));
             if (index >= sent.length) {
                 int old = sent.length;
-                sent = Arrays.copyOf(sent, Math.max(index + 1, old * 2));
+                int next = Math.max(index + 1, old * 2);
+                sent = Arrays.copyOf(sent, next);
                 Arrays.fill(sent, old, sent.length, UnitHud.WHOLE);
+                visible = Arrays.copyOf(visible, next);
             }
+            visible[index] = true;
             if (sent[index] != health && changed.size() < UnitHud.MAX_UNITS) {
                 sent[index] = health;
                 changed.add(new UnitHud.Entry(index, health));
+            }
+        }
+        // Revoke cached HP for units that left sight so re-entry delivers fresh health and never reuses stale cache.
+        for (int i = 0; i < sent.length; i++) {
+            if (!visible[i]) {
+                sent[i] = UnitHud.WHOLE;
             }
         }
         return new UnitHud(matchId, q.tick(), changed);

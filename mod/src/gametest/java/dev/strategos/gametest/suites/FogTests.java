@@ -3,24 +3,38 @@ package dev.strategos.gametest.suites;
 import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
+import dev.strategos.core.client.territory.ClientTerritory;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.Demolish;
+import dev.strategos.core.protocol.DepositState;
+import dev.strategos.core.protocol.Fx;
+import dev.strategos.core.protocol.FxKind;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnDeposit;
 import dev.strategos.core.protocol.SpawnUnits;
+import dev.strategos.core.protocol.TerritoryUpdate;
+import dev.strategos.core.protocol.UiQuery;
+import dev.strategos.core.protocol.UnitDetail;
+import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.BlockCracked;
+import dev.strategos.core.sim.BodyFrame;
 import dev.strategos.core.sim.DiplomacySetup;
+import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.vision.VisionGrid;
@@ -36,8 +50,14 @@ import dev.strategos.mod.server.match.MatchRecord;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSource;
+import dev.strategos.mod.server.net.FxSender;
 import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
+import dev.strategos.mod.server.net.payload.DepositStatePayload;
+import dev.strategos.mod.server.net.payload.TerritoryPayload;
+import dev.strategos.mod.server.net.payload.UiQueryPayload;
+import dev.strategos.mod.server.net.payload.UnitDetailPayload;
+import dev.strategos.mod.server.net.payload.UnitHudPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
 import dev.strategos.mod.server.persist.MatchData;
 import java.util.ArrayList;
@@ -50,8 +70,16 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import org.jspecify.annotations.Nullable;
 
@@ -213,7 +241,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int own;
             int visible;
@@ -267,7 +296,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int phase;
             int enemy;
@@ -355,7 +385,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int own;
             int visible;
@@ -419,7 +450,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -463,11 +495,14 @@ public final class FogTests {
         spawn(rt, FACTION_2, HIDDEN_CORNER);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
-            @Nullable MockViewer outsider;
+            @Nullable
+            MockViewer outsider;
 
-            @Nullable MockViewer observer;
+            @Nullable
+            MockViewer observer;
 
             int ally;
             int allySeen;
@@ -582,9 +617,11 @@ public final class FogTests {
             int allyUnit;
             int ownUnit;
 
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
-            @Nullable MatchRuntime reloaded;
+            @Nullable
+            MatchRuntime reloaded;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -677,6 +714,322 @@ public final class FogTests {
                     check(
                             core(back).buildingMemory(FACTION_0).buildings().isEmpty(),
                             "re-scouting the demolished site did not clear its building memory ghost");
+                })
+                .thenSucceed();
+    }
+
+    @StrategosTest(timeoutTicks = 300)
+    public static void entitySoundIsSuppressedAndPathParticlesStayWithTheOperator(GameTestHelper h) {
+        MatchRuntime rt = fogMatch(h);
+        spawn(rt, FACTION_0, OWN);
+        ServerLevel level = h.getLevel();
+        var state = new Object() {
+            int handle;
+
+            @Nullable
+            MockViewer operator;
+
+            @Nullable
+            MockViewer outsider;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    int[] handles = core(rt).queries().unitHandlesOf(FACTION_0);
+                    check(handles.length == 1, "sound fixture needs one body");
+                    state.handle = handles[0];
+                    bodyId(rt, state.handle);
+                })
+                .thenExecute(() -> {
+                    var body = java.util.Objects.requireNonNull(rt.bodies().get(state.handle));
+                    state.operator = MockViewer.join(level, "stg-path-op", body.getX(), body.getY() + 1, body.getZ(), 2)
+                            .operator(2);
+                    state.outsider =
+                            MockViewer.join(level, "stg-path-peer", body.getX() + 1, body.getY() + 1, body.getZ(), 2);
+                    rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(state.handle), OUT_OF_VISION));
+                })
+                .thenWaitUntil(() -> {
+                    var path = core(rt).queries().path(state.handle);
+                    check(path != null && path.waypoints().count() > 0, "diagnostic path not ready");
+                })
+                .thenExecute(() -> {
+                    MockViewer operator = viewer(state.operator);
+                    var body = java.util.Objects.requireNonNull(rt.bodies().get(state.handle));
+                    level.playSeededSound(
+                            null, operator.player(), SoundEvents.NOTE_BLOCK_BELL, SoundSource.NEUTRAL, 1, 1, 1L);
+                    level.playSeededSound(null, body, SoundEvents.NOTE_BLOCK_BELL, SoundSource.NEUTRAL, 1, 1, 2L);
+                    level.getServer()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    operator.player().createCommandSourceStack(), "strategos nav path " + state.handle);
+                })
+                .thenExecuteAfter(1, () -> {
+                    MockViewer operator = viewer(state.operator);
+                    MockViewer outsider = viewer(state.outsider);
+                    operator.poll();
+                    outsider.poll();
+                    var heard = outsider.capture().of(ClientboundSoundEntityPacket.class);
+                    check(
+                            heard.stream()
+                                    .anyMatch(
+                                            p -> p.getId() == operator.player().getId()),
+                            "nearby outsider missed the vanilla non-unit sound control");
+                    check(
+                            heard.stream().noneMatch(p -> p.getId() == bodyId(rt, state.handle)),
+                            "hidden unit leaked an entity-sound packet");
+                    check(
+                            !operator.capture()
+                                    .of(ClientboundLevelParticlesPacket.class)
+                                    .isEmpty(),
+                            "invoking operator missed its path marker control");
+                    check(
+                            outsider.capture()
+                                    .of(ClientboundLevelParticlesPacket.class)
+                                    .isEmpty(),
+                            "unseated outsider got the operator's path marker");
+                    operator.close();
+                    outsider.close();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * FOW-05: vanilla equipment packets follow authorized pairing; a hidden enemy never sends equipment updates while
+     * a visible control enemy does.
+     */
+    @StrategosTest(timeoutTicks = 250)
+    public static void equipmentUpdatesFollowAuthorizedPairingOnly(GameTestHelper h) {
+        MatchRuntime rt = fogMatch(h);
+        spawn(rt, FACTION_0, OWN);
+        spawn(rt, FACTION_1, IN_VISION);
+        spawn(rt, FACTION_1, OUT_OF_VISION);
+        ServerLevel level = h.getLevel();
+        var state = new Object() {
+            @Nullable
+            MockViewer viewer;
+
+            int visible;
+            int hidden;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    check(
+                            core(rt).queries().unitHandlesOf(FACTION_0).length == 1
+                                    && core(rt).queries().unitHandlesOf(FACTION_1).length == 2,
+                            "units not spawned");
+                    state.visible = enemyNear(rt, IN_VISION);
+                    state.hidden = enemyNear(rt, OUT_OF_VISION);
+                    bodyId(rt, state.visible);
+                    bodyId(rt, state.hidden);
+                    check(
+                            vision(rt).visibility(0).isVisible(state.visible)
+                                    && !vision(rt).visibility(0).isVisible(state.hidden),
+                            "fog precondition failed");
+                })
+                .thenExecute(() -> state.viewer = viewerAtOwn(level, rt, "fogequip"))
+                .thenWaitUntil(() -> {
+                    MockViewer viewer = viewer(state.viewer);
+                    chunksSent(rt, viewer, OWN, IN_VISION, OUT_OF_VISION);
+                    check(added(viewer).contains(bodyId(rt, state.visible)), "visible enemy not paired yet");
+                })
+                .thenExecute(() -> {
+                    MockViewer viewer = viewer(state.viewer);
+                    viewer.capture().clear();
+                    var net = StrategosServer.get().net();
+                    net.equipment(
+                            present(rt.bodies().get(state.visible), "visible body gone"),
+                            new ItemStack(Items.IRON_AXE),
+                            ItemStack.EMPTY);
+                    net.equipment(
+                            present(rt.bodies().get(state.hidden), "hidden body gone"),
+                            new ItemStack(Items.IRON_PICKAXE),
+                            ItemStack.EMPTY);
+                })
+                .thenExecuteAfter(2, () -> {
+                    MockViewer viewer = viewer(state.viewer);
+                    viewer.poll();
+                    var packets = viewer.capture().of(ClientboundSetEquipmentPacket.class);
+                    check(
+                            packets.stream().anyMatch(p -> p.getEntity() == bodyId(rt, state.visible)),
+                            "visible enemy equipment positive control missing");
+                    check(
+                            packets.stream().noneMatch(p -> p.getEntity() == bodyId(rt, state.hidden)),
+                            "hidden enemy leaked an equipment packet");
+                    viewer.close();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * FOW-05: mock-player positive and negative controls for {@code unit_hud}, {@code unit_detail},
+     * {@code deposit_state}, block-break progress FX, scoreboard teams and fog-masked {@code territory}.
+     */
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
+    public static void outboundChannelsRespectFogWithPositiveAndNegativeControls(GameTestHelper h) {
+        var options = new MatchOptions(
+                SimHarness.DEFAULT_SEED,
+                2,
+                false,
+                MatchSource.GAMETEST,
+                null,
+                MetricsSink.none(),
+                Math.floor(h.getBounds().minY) + 1,
+                null,
+                PlayRules.DEFAULTS);
+        MatchRuntime rt = MatchFixture.create(h, options);
+        rt.initializeDiplomacy(
+                new DiplomacySetup(DiplomacyState.identity(2).lockTeams().snapshot()));
+        var centre = new TemplateId("strategos:building/civic_centre");
+        var mine = new TemplateId("strategos:building/iron_mine");
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, FACTION_0, 2, 2, 0));
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, FACTION_1, 34, 34, 0));
+        rt.submit(PlayerSlot.ADMIN, new SpawnDeposit(mine, 10, 4));
+        rt.submit(PlayerSlot.ADMIN, new SpawnDeposit(mine, 36, 26));
+        spawn(rt, FACTION_0, new Vec2d(6, 10));
+        spawn(rt, FACTION_1, new Vec2d(10, 10));
+        spawn(rt, FACTION_1, new Vec2d(36, 10));
+        ServerLevel level = h.getLevel();
+        var state = new Object() {
+            @Nullable
+            MockViewer viewer;
+
+            int own;
+            int visible;
+            int hidden;
+            boolean closed;
+        };
+        h.onEachTick(() -> {
+            if (state.viewer != null && !state.closed) {
+                state.viewer.poll();
+            }
+        });
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    int[] own = core(rt).queries().unitHandlesOf(FACTION_0);
+                    int[] foes = core(rt).queries().unitHandlesOf(FACTION_1);
+                    check(own.length == 1 && foes.length == 2, "units not spawned");
+                    check(core(rt).queries().buildings().size() == 2, "centres not spawned");
+                    check(core(rt).territory() != null, "territory grid not built yet");
+                    state.own = own[0];
+                    state.visible = enemyNear(rt, new Vec2d(10, 10));
+                    state.hidden = enemyNear(rt, new Vec2d(36, 10));
+                    check(
+                            vision(rt).visibility(0).isVisible(state.visible)
+                                    && !vision(rt).visibility(0).isVisible(state.hidden),
+                            "fog visibility precondition failed");
+                })
+                .thenExecute(() -> {
+                    state.viewer = viewerAtOwn(level, rt, "fogchans");
+                    rt.damage(new ExternalDamage(
+                            state.visible, ExternalDamage.Kind.HACK, 20, ExternalDamage.SourceKind.NONE));
+                    rt.damage(new ExternalDamage(
+                            state.hidden, ExternalDamage.Kind.HACK, 20, ExternalDamage.SourceKind.NONE));
+                    state.viewer.send(new UiQueryPayload(new UiQuery(List.of(state.own, state.visible, state.hidden))));
+                    int y = rt.space().origin().getY() + 2;
+                    FxSender.send(
+                            rt,
+                            new TickOutputs(
+                                    core(rt).queries().tick(),
+                                    BodyFrame.EMPTY,
+                                    List.of(new BlockCracked(6, y, 10, 4), new BlockCracked(36, y, 36, 4))),
+                            StrategosServer.get().net());
+                })
+                .thenExecuteAfter(25, () -> {
+                    MockViewer viewer = viewer(state.viewer);
+                    viewer.poll();
+                    // 1. unit_hud: damaged visible enemy positive, damaged hidden enemy negative.
+                    Set<Integer> hudIndices = new HashSet<>();
+                    for (ClientboundCustomPayloadPacket p : viewer.capture().of(ClientboundCustomPayloadPacket.class)) {
+                        if (p.payload() instanceof UnitHudPayload hp
+                                && hp.hud().matchId() == rt.id().value()) {
+                            for (UnitHud.Entry e : hp.hud().units()) hudIndices.add(e.index());
+                        }
+                    }
+                    check(
+                            hudIndices.contains(Handle.index(state.visible)),
+                            "visible damaged enemy missing from unit_hud");
+                    check(
+                            !hudIndices.contains(Handle.index(state.hidden)),
+                            "hidden damaged enemy leaked into unit_hud");
+
+                    // 2. unit_detail: own unit positive, visible and hidden enemy excluded.
+                    List<UnitDetail> details = new ArrayList<>();
+                    for (ClientboundCustomPayloadPacket p : viewer.capture().of(ClientboundCustomPayloadPacket.class)) {
+                        if (p.payload() instanceof UnitDetailPayload dp
+                                && dp.detail().matchId() == rt.id().value()) {
+                            details.add(dp.detail());
+                        }
+                    }
+                    check(!details.isEmpty(), "own unit_detail positive control missing");
+                    UnitDetail lastDetail = details.getLast();
+                    check(
+                            lastDetail.units().stream().anyMatch(u -> u.handle() == state.own),
+                            "own unit missing from unit_detail");
+                    check(
+                            lastDetail.units().stream()
+                                    .noneMatch(u -> u.handle() == state.visible || u.handle() == state.hidden),
+                            "enemy unit leaked into unit_detail");
+
+                    // 3. deposit_state: visible deposit positive, hidden deposit negative.
+                    List<DepositState> depFrames = new ArrayList<>();
+                    for (ClientboundCustomPayloadPacket p : viewer.capture().of(ClientboundCustomPayloadPacket.class)) {
+                        if (p.payload() instanceof DepositStatePayload dp
+                                && dp.state().matchId() == rt.id().value()) {
+                            depFrames.add(dp.state());
+                        }
+                    }
+                    check(!depFrames.isEmpty(), "deposit_state positive control missing");
+                    DepositState lastDep = depFrames.getLast();
+                    check(
+                            lastDep.deposits().stream().anyMatch(d -> d.x() == 10 && d.z() == 4),
+                            "visible deposit missing from deposit_state");
+                    check(
+                            lastDep.deposits().stream().noneMatch(d -> d.x() == 36 && d.z() == 26),
+                            "hidden deposit leaked into deposit_state");
+
+                    // 4. Block-break progress FX: visible crack positive, hidden crack negative.
+                    List<Fx.Event> cracks = NetFixtures.fxOf(viewer, rt).stream()
+                            .filter(e -> e.kind() == FxKind.BLOCK_CRACK)
+                            .toList();
+                    check(
+                            cracks.stream().anyMatch(e -> (e.x8() >> 3) == 6 && (e.z8() >> 3) == 10),
+                            "visible block crack positive control missing");
+                    check(
+                            cracks.stream().noneMatch(e -> (e.x8() >> 3) == 36 && (e.z8() >> 3) == 36),
+                            "hidden block crack leaked through fog");
+
+                    // 5. Scoreboard teams: only public connected player names, never unit bodies.
+                    var teamPackets = viewer.capture().of(ClientboundSetPlayerTeamPacket.class).stream()
+                            .filter(p -> p.getName()
+                                    .startsWith("stg_m"
+                                            + Integer.toHexString(rt.id().value()) + "_"))
+                            .toList();
+                    check(!teamPackets.isEmpty(), "public player-name team positive control missing");
+                    for (var tp : teamPackets) {
+                        for (String entry : tp.getPlayers()) {
+                            check(entry.equals("fogchans"), "unexpected scoreboard team member: " + entry);
+                        }
+                    }
+
+                    // 6. Territory: own territory positive, unexplored enemy base territory masked neutral.
+                    var terrUpdates = new ArrayList<TerritoryUpdate>();
+                    for (ClientboundCustomPayloadPacket p : viewer.capture().of(ClientboundCustomPayloadPacket.class)) {
+                        if (p.payload() instanceof TerritoryPayload tp
+                                && tp.update().matchId() == rt.id().value()) {
+                            terrUpdates.add(tp.update());
+                        }
+                    }
+                    check(!terrUpdates.isEmpty(), "territory positive control missing");
+                    var clientTerritory = new ClientTerritory();
+                    for (TerritoryUpdate u : terrUpdates) {
+                        clientTerritory.accept(u);
+                    }
+                    TerritoryGrid clientGrid = present(clientTerritory.grid(), "territory version did not complete");
+                    check(clientGrid.ownerAt(2, 2) == 0, "own territory missing from territory channel");
+                    check(
+                            clientGrid.ownerAt(34, 34) == -1,
+                            "unexplored enemy territory leaked through fog: owner " + clientGrid.ownerAt(34, 34));
+                    state.closed = true;
+                    viewer.close();
                 })
                 .thenSucceed();
     }

@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.Capture;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.UnitSet;
@@ -71,6 +72,11 @@ class FogQueryAuthorityTest {
         h.submit(
                 new PlayerSlot(0),
                 Attack.replace(UnitSet.of(own), enemyBuilding(h).handle()));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+
+        h.submit(
+                new PlayerSlot(0), new Capture(UnitSet.of(own), enemyBuilding(h).handle()));
         h.step();
         assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
     }

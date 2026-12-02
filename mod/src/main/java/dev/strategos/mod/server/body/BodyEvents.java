@@ -14,6 +14,7 @@ import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import org.jspecify.annotations.Nullable;
@@ -25,6 +26,13 @@ public final class BodyEvents {
     private static final Logger LOG = LoggerFactory.getLogger(BodyEvents.class);
 
     private BodyEvents() {}
+
+    /** Unit audio takes the fog-scoped FX route; vanilla entity-origin broadcasts are suppressed. */
+    public static void onUnitSound(PlayLevelSoundEvent.AtEntity event) {
+        if (!event.getLevel().isClientSide() && event.getEntity() instanceof UnitEntity) {
+            event.setCanceled(true);
+        }
+    }
 
     /** Only a body registry creates bodies: an unbound unit body is refused and logged. */
     public static void onJoin(EntityJoinLevelEvent event) {

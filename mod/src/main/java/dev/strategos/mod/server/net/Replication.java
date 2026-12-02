@@ -71,7 +71,8 @@ public final class Replication {
     private static final class Subscription {
         List<Integer> handles = List.of();
 
-        @Nullable UnitDetail sent;
+        @Nullable
+        UnitDetail sent;
 
         final ArrayDeque<Long> recent = new ArrayDeque<>();
     }
@@ -285,10 +286,12 @@ public final class Replication {
     }
 
     /**
-     * The territory (TERR-01), public: each online member of a running match gets the next part of its version, one a
-     * tick; a version that moved, or a player new to the match, queues the parts first ({@link TerritoryFeed}).
+     * The territory (TERR-01, FOW-05): each online member of a running match gets the next part of its fog-scoped
+     * territory grid, one a tick. Unexplored enemy tiles are masked to neutral under fog so unscouted bases do not
+     * leak through the territory channel.
      */
     private void sendTerritory() {
+        boolean recheck = server.getTickCount() % SUMMARY_EVERY == 0;
         for (MatchRuntime rt : matches.get().all()) {
             MatchCore core = rt.core();
             if (core == null || rt.lifecycle() != MatchLifecycle.RUNNING) {
@@ -301,17 +304,60 @@ public final class Replication {
             long version = core.territoryVersion();
             long tick = core.queries().tick();
             for (UUID player : rt.roster().members()) {
+                MatchRegistry.Seat seat = matches.get().seatOf(player);
                 ServerPlayer online = server.getPlayerList().getPlayer(player);
-                if (online == null) {
+                if (seat == null || seat.match() != rt || !seat.hasPerspective() || online == null) {
                     continue;
                 }
-                territoryFeed.offer(player, rt.id().value(), tick, version, grid);
+                TerritoryGrid scoped = fogTerritory(core, viewer(seat), grid);
+                territoryFeed.offer(player, rt.id().value(), tick, version, scoped, recheck);
                 var part = territoryFeed.poll(player);
                 if (part != null) {
                     net.send(new Audience.Player(online), new TerritoryPayload(part));
                 }
             }
         }
+    }
+
+    /** Masks unexplored enemy territory tiles to neutral under fog; observers, own/allied and explored tiles pass. */
+    static TerritoryGrid fogTerritory(MatchCore core, @Nullable FactionSlot viewer, TerritoryGrid raw) {
+        var queries = core.queries();
+        if (viewer == null || queries.config().rules().play().revealMap()) return raw;
+        VisionSystem vision = core.vision();
+        if (vision == null) return raw;
+        VisionGrid grid = vision.grid(viewer.value());
+        if (grid.pristine()) return raw;
+        var diplomacy = queries.diplomacy();
+        int tilesX = raw.tilesX();
+        int tilesZ = raw.tilesZ();
+        TerritoryGrid out = new TerritoryGrid(tilesX, tilesZ);
+        for (int tz = 0; tz < tilesZ; tz++) {
+            for (int tx = 0; tx < tilesX; tx++) {
+                int idx = tz * tilesX + tx;
+                int owner = raw.owner(tx, tz);
+                if (owner < 0) {
+                    out.set(idx, TerritoryGrid.NEUTRAL);
+                } else if (owner == viewer.value()
+                        || diplomacy.alliedFactions(viewer.value(), owner)
+                        || tileExplored(grid, tx, tz)) {
+                    out.set(idx, raw.value(idx));
+                } else {
+                    out.set(idx, TerritoryGrid.NEUTRAL);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean tileExplored(VisionGrid grid, int tx, int tz) {
+        int baseX = tx * 2;
+        int baseZ = tz * 2;
+        for (int dz = 0; dz < 2; dz++) {
+            for (int dx = 0; dx < 2; dx++) {
+                if (grid.isExplored(baseX + dx, baseZ + dz)) return true;
+            }
+        }
+        return false;
     }
 
     private void sendPresentations() {

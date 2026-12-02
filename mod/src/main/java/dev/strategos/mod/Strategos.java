@@ -24,6 +24,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -77,6 +78,7 @@ public final class Strategos {
         game.addListener(LevelTickEvent.Pre.class, TickDriver::onLevelTickPre);
         game.addListener(EntityJoinLevelEvent.class, BodyEvents::onJoin);
         game.addListener(EntityLeaveLevelEvent.class, BodyEvents::onLeave);
+        game.addListener(PlayLevelSoundEvent.AtEntity.class, BodyEvents::onUnitSound);
         game.addListener(RegisterCommandsEvent.class, StrategosCommands::onRegister);
         game.addListener(RegisterCommandsEvent.class, DebugCommands::onRegister);
         game.addListener(DataMapsUpdatedEvent.class, StrategosServer::onDataMapsUpdated);

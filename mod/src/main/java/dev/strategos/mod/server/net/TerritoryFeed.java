@@ -20,9 +20,11 @@ public final class TerritoryFeed {
     private static final class Sent {
         final int matchId;
 
-        @Nullable TerritoryGrid last;
+        @Nullable
+        TerritoryGrid last;
 
         long version = -1;
+        int sentVersion = 0;
         final ArrayDeque<TerritoryUpdate> queue = new ArrayDeque<>();
 
         Sent(int matchId) {
@@ -37,15 +39,27 @@ public final class TerritoryFeed {
      * The grid is copied only then.
      */
     public void offer(UUID player, int matchId, long tick, long version, TerritoryGrid grid) {
+        offer(player, matchId, tick, version, grid, false);
+    }
+
+    /**
+     * As {@link #offer(UUID, int, long, long, TerritoryGrid)}, also comparing against the player's last sent grid
+     * when {@code checkDiff} is true so newly explored territory tiles stream out even if the raw version did not move.
+     */
+    public void offer(UUID player, int matchId, long tick, long version, TerritoryGrid grid, boolean checkDiff) {
         Sent s = sent.get(player);
         if (s == null || s.matchId != matchId) {
             s = new Sent(matchId);
             sent.put(player, s);
         }
-        if (s.version == version || !s.queue.isEmpty()) {
+        if (!s.queue.isEmpty()) {
             return;
         }
-        s.queue.addAll(TerritoryUpdates.encode(matchId, tick, (int) version, s.last, grid));
+        if (s.version == version && (!checkDiff || s.last == null || s.last.equals(grid))) {
+            return;
+        }
+        int nextVersion = Math.max(s.sentVersion + 1, (int) version);
+        s.queue.addAll(TerritoryUpdates.encode(matchId, tick, nextVersion, s.last, grid));
         TerritoryGrid last = s.last;
         if (last == null || last.tilesX() != grid.tilesX() || last.tilesZ() != grid.tilesZ()) {
             last = new TerritoryGrid(grid.tilesX(), grid.tilesZ());
@@ -53,6 +67,7 @@ public final class TerritoryFeed {
         }
         last.copyFrom(grid);
         s.version = version;
+        s.sentVersion = nextVersion;
     }
 
     /** The next part for {@code player}, or null when none is queued. */
