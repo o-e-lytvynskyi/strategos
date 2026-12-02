@@ -11,7 +11,6 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.MatchRules;
-import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.testkit.SimHarness;
@@ -42,7 +41,7 @@ class TeamAiTargetTest {
         assertThat(queries.buildings()).extracting(BuildingView::faction).containsExactlyInAnyOrder(0, 1, 2);
         assertThat(queries.unitHandles()).hasSize(3);
         var view = new AiView(queries, 0, new AiBudget(AiBudget.CAP));
-        assertThat(view.enemyUnits()).extracting(UnitView::faction).containsExactly(new FactionSlot(2));
+        assertThat(view.enemyUnits()).extracting(ScoutKnowledge.Target::faction).containsExactly(new FactionSlot(2));
         assertThat(view.enemyBuildings()).extracting(BuildingView::faction).containsExactly(2);
         var base = Objects.requireNonNull(Base.of(view));
         assertThat(Objects.requireNonNull(base.enemy()).faction()).isEqualTo(2);

@@ -46,12 +46,7 @@ final class MopUp {
                 buildings.add(b);
             }
         }
-        List<UnitView> enemies = new ArrayList<>();
-        for (UnitView e : view.enemyUnits()) {
-            if (e.state() != UnitState.GARRISONED) {
-                enemies.add(e);
-            }
-        }
+        List<ScoutKnowledge.Target> enemies = view.enemyUnits();
         List<UnitView> idle = new ArrayList<>();
         List<UnitView> rams = new ArrayList<>();
         Map<Integer, Integer> burners = new TreeMap<>(); // building -> own units on it
@@ -113,7 +108,7 @@ final class MopUp {
             }
             double cx = seed.x();
             double cz = seed.z();
-            UnitView prey = squad == 0 ? nearestUnit(enemies, cx, cz) : null;
+            ScoutKnowledge.Target prey = squad == 0 ? nearestUnit(enemies, cx, cz) : null;
             BuildingView b = prey == null ? nearest(buildings, burners, cx, cz) : null;
             budget.spend(10);
             if (prey != null) {
@@ -264,10 +259,11 @@ final class MopUp {
         return best;
     }
 
-    private static @org.jspecify.annotations.Nullable UnitView nearestUnit(List<UnitView> units, double x, double z) {
-        UnitView best = null;
+    private static @org.jspecify.annotations.Nullable ScoutKnowledge.Target nearestUnit(
+            List<ScoutKnowledge.Target> units, double x, double z) {
+        ScoutKnowledge.Target best = null;
         double bestD = Double.POSITIVE_INFINITY;
-        for (UnitView u : units) {
+        for (ScoutKnowledge.Target u : units) {
             double d = DetMath.length(u.x() - x, u.z() - z);
             if (d < bestD) {
                 bestD = d;

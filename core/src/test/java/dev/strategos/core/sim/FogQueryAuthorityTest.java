@@ -13,8 +13,10 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.ScoutKnowledge;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import org.junit.jupiter.api.Test;
@@ -58,8 +60,9 @@ class FogQueryAuthorityTest {
         int hidden = h.spawn(new FactionSlot(1), new Vec2d(100.5, 100.5), 1, 0)[0];
         assertThat(h.core().queries().visibleUnit(0, hidden)).isFalse();
         assertThat(h.core().queries().visibleBuilding(0, enemyBuilding(h))).isFalse();
-        var ai = new AiView(h.core().queries(), 0, new AiBudget(AiBudget.CAP));
-        assertThat(ai.enemyUnits()).extracting(UnitView::handle).contains(hidden);
+        var ai = new AiView(
+                h.core().queries(), 0, new AiBudget(AiBudget.CAP), (faction, wave) -> 0, BuildingMemory.empty(), true);
+        assertThat(ai.enemyUnits()).extracting(ScoutKnowledge.Target::handle).contains(hidden);
         assertThat(ai.enemyBuildings())
                 .extracting(BuildingView::handle)
                 .contains(enemyBuilding(h).handle());

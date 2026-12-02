@@ -43,6 +43,7 @@ public final class ComputerPlayer {
             StrategyScript s = strategy.opened((int) memory.get(Slots.OPENING) - 1);
             m = List.of(
                     new DefenceManager(memory, strategy.level().reaction()),
+                    new ScoutManager(memory),
                     new EconomyManager(s, memory),
                     new ProductionManager(s, memory),
                     new BuildManager(s, memory),
@@ -120,6 +121,16 @@ public final class ComputerPlayer {
 
     public AiMemory memory() {
         return memory;
+    }
+
+    /** Only the labelled top level may opt into match AI vision (AI-07, D-19). */
+    public boolean topDifficulty() {
+        return Levels.TOP.equals(strategy.level().name());
+    }
+
+    /** Persisted bitmask of map start slots positively observed by this player (AI-07). */
+    public long scoutedStartsMask() {
+        return memory.get(Slots.STARTS_SCOUTED);
     }
 
     /** One think: every module in turn, within {@code budget}, sending through {@code sink}. */

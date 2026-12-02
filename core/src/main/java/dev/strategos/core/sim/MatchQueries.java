@@ -376,4 +376,12 @@ public interface MatchQueries {
     default boolean explored(int faction, double x, double z) {
         return true;
     }
+
+    /**
+     * Whether {@code faction} (or a vision-sharing ally) currently has positive sight on block column ({@code x},
+     * {@code z}) (AI-07). False on explored-only ground; true when the map is revealed or vision is not wired.
+     */
+    default boolean visibleCell(int faction, double x, double z) {
+        return true;
+    }
 }

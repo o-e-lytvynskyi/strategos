@@ -19,7 +19,15 @@ import java.util.function.Predicate;
 @CoreApi
 public final class ScoutKnowledge {
     /** Publicly observed target data only; UnitView.target and private orders are intentionally absent. */
-    public record Target(int handle, FactionSlot faction, TemplateId template, Vec2d position) {}
+    public record Target(int handle, FactionSlot faction, TemplateId template, Vec2d position) {
+        public double x() {
+            return position.x();
+        }
+
+        public double z() {
+            return position.z();
+        }
+    }
 
     private final long observedAt;
     private final List<Target> targets;

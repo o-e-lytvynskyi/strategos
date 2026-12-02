@@ -42,15 +42,19 @@ final class MilitaryManager implements AiModule {
         if (base == null || budget.exhausted()) {
             return;
         }
+        int scout = ScoutManager.scoutHandle(memory);
         if (view.hasAlliedFaction()
                 && memory.get(Slots.MUSTER) == 0
                 && memory.get(Slots.FIGHT) == 0
                 && !DefenceManager.defending(memory, view.tick())
-                && DefenceManager.assistAlly(view, budget, sink, base)) {
+                && DefenceManager.assistAlly(view, budget, sink, base, scout)) {
             return;
         }
-        if (budget.exhausted() || (base.enemy() == null && Base.enemyStart(view, base.x(), base.z()) == null)) {
-            return; // no visible enemy and no start to march on
+        if (budget.exhausted()
+                || (base.enemy() == null
+                        && view.rememberedDestination(base.x(), base.z()) == null
+                        && Base.enemyStart(view, base.x(), base.z()) == null)) {
+            return; // no visible enemy, remembered building or start to march on
         }
         StrategyScript.Attack a = script.attack();
         long tick = view.tick();
@@ -63,8 +67,9 @@ final class MilitaryManager implements AiModule {
         Depth.Veterans veterans = script.depth().veterans();
         for (UnitView u : view.units()) {
             // those inside cannot muster; with battle tactics on, the horsemen march too (AI-03); a veteran healing
-            // stays out (AI-09)
-            if (u.state() != UnitState.GARRISONED
+            // stays out (AI-09); the active start scout finishes scouting before joining a wave (AI-07)
+            if (u.handle() != scout
+                    && u.state() != UnitState.GARRISONED
                     && (battle.enabled() ? view.role(u) != AiView.ROLE_NONE : view.is(u.template(), "Infantry"))
                     && !(veterans.on() && HealerManager.resting(view, u, veterans))) {
                 army.add(u.handle());
@@ -280,8 +285,8 @@ final class MilitaryManager implements AiModule {
     /** Keeps the most enemy soldiers seen at once (see {@link #outnumbers}). */
     private static void watch(AiView view, AiMemory memory, long tick) {
         long count = 0;
-        for (UnitView e : view.enemyUnits()) {
-            if (view.role(e) != AiView.ROLE_NONE && e.state() != UnitState.GARRISONED) {
+        for (ScoutKnowledge.Target e : view.enemyUnits()) {
+            if (view.role(e) != AiView.ROLE_NONE) {
                 count++;
             }
         }
@@ -322,8 +327,8 @@ final class MilitaryManager implements AiModule {
         boolean clear = memory.get(Slots.CLEAR) != 0 && !retreating;
         if (!clear && !retreating) { // or the enemy fields no army at all
             clear = true;
-            for (UnitView e : view.enemyUnits()) {
-                if (view.role(e) != AiView.ROLE_NONE && e.state() != UnitState.GARRISONED) {
+            for (ScoutKnowledge.Target e : view.enemyUnits()) {
+                if (view.role(e) != AiView.ROLE_NONE) {
                     clear = false;
                     break;
                 }
@@ -395,8 +400,8 @@ final class MilitaryManager implements AiModule {
             mine += view.worth(u) * view.health(u);
         }
         double theirs = battle.defence();
-        for (UnitView e : view.enemyUnits()) {
-            if (view.role(e) != AiView.ROLE_NONE && e.state() != UnitState.GARRISONED) {
+        for (ScoutKnowledge.Target e : view.enemyUnits()) {
+            if (view.role(e) != AiView.ROLE_NONE) {
                 theirs += view.worth(e) * view.health(e);
             }
         }

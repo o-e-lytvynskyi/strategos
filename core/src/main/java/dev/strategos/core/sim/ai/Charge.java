@@ -28,7 +28,7 @@ final class Charge {
             CommandSink sink,
             Depth.Charge charge,
             List<UnitView> wave,
-            List<UnitView> near) {
+            List<ScoutKnowledge.Target> near) {
         if (!charge.on() || near.isEmpty()) {
             return;
         }
@@ -38,7 +38,7 @@ final class Charge {
                 continue;
             }
             double nearest = Double.POSITIVE_INFINITY;
-            for (UnitView e : near) {
+            for (ScoutKnowledge.Target e : near) {
                 nearest = Math.min(nearest, DetMath.length(e.x() - u.x(), e.z() - u.z()));
             }
             if (nearest <= charge.range() && nearest > MELEE) {

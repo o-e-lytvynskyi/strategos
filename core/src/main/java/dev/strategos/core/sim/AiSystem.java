@@ -1,5 +1,6 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
@@ -57,10 +58,17 @@ final class AiSystem implements MatchSystem {
             int[] k = {0};
             AiBudget budget = new AiBudget(AiBudget.CAP);
             player.think(
-                    new AiView(queries, f, budget, (ally, wave) -> {
-                        ComputerPlayer peer = slots.get(ally);
-                        return peer == null || s.outcome().defeated(ally) ? 0 : peer.projectedWaveLaunch(wave);
-                    }),
+                    new AiView(
+                            queries,
+                            f,
+                            budget,
+                            (ally, wave) -> {
+                                ComputerPlayer peer = slots.get(ally);
+                                return peer == null || s.outcome().defeated(ally) ? 0 : peer.projectedWaveLaunch(wave);
+                            },
+                            s.buildingMemories().get(new FactionSlot(f)),
+                            player.topDifficulty(),
+                            player.scoutedStartsMask()),
                     budget,
                     command -> s.pendingCommands()
                             .addLast(new CommandEnvelope(issuer, (int) ((tick << 7) | k[0]++), tick, command)));

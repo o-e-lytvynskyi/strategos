@@ -61,7 +61,7 @@ final class March {
      * Whether the wave's middle is still more than {@link Tactics#ARROWS} blocks from the enemy's aim with no enemy soldier
      * in reach: the soldiers in a formation are then left to march.
      */
-    static boolean holding(StrategyScript script, Base base, List<UnitView> wave, List<UnitView> near) {
+    static boolean holding(StrategyScript script, Base base, List<UnitView> wave, List<ScoutKnowledge.Target> near) {
         return script.depth().march() > 0
                 && near.isEmpty()
                 && distance(wave, new Vec2d(base.enemyX(), base.enemyZ())) > Tactics.ARROWS;

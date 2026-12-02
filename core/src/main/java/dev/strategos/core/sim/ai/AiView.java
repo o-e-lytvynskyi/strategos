@@ -5,9 +5,11 @@ import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.content.ValuePath;
+import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.DefenceLog;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchQueries;
@@ -18,15 +20,19 @@ import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
+import dev.strategos.core.sim.replicate.BuildingMemory;
+import it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a computer player may read (AI-01, AI-18, 04 §14): its own faction in full, everything else as its faction sees
- * it under fog ({@code VisibilityIndex} for units, a visible footprint cell for buildings), unless the map is revealed
- * or AI vision (omniscience) is on. Read-only: it wraps the match's queries. Each list it gives spends a unit of the
- * budget per entry, once a think: the list is kept for the rest of it.
+ * What a computer player may read (AI-01, AI-07, AI-18, 04 §14): its own faction in full, everything else as its
+ * faction sees it under fog ({@code VisibilityIndex} for units, a visible footprint cell for buildings), unless the map
+ * is revealed or the labelled top difficulty has opted into AI vision. Read-only: it wraps the match's queries. Each
+ * list it gives spends a unit of the budget per entry, once a think: the list is kept for the rest of it.
  */
 public final class AiView {
     /** Bounded timing from another bot's own wave schedule. Zero means it has no matching wave. */
@@ -40,8 +46,15 @@ public final class AiView {
     private final int hostileFactions;
     private final AiBudget budget;
     private final WaveForecast waves;
+    private final BuildingMemory memory;
+    private final boolean omniscient;
+    private final long scoutedStarts;
+    private final IntOpenHashSet ownHandles = new IntOpenHashSet();
+    private final Int2DoubleOpenHashMap observedHealth = new Int2DoubleOpenHashMap();
     private @Nullable List<UnitView> units;
-    private @Nullable List<UnitView> enemies;
+    private @Nullable ScoutKnowledge knowledge;
+    private boolean soughtRememberedDestination;
+    private @Nullable Vec2d rememberedDestination;
     private @Nullable List<BuildingView> all;
     private @Nullable List<NodeView> nodes;
     private int @Nullable [] roles;
@@ -61,10 +74,34 @@ public final class AiView {
     }
 
     public AiView(MatchQueries q, int faction, AiBudget budget, WaveForecast waves) {
+        this(q, faction, budget, waves, BuildingMemory.empty(), false, 0L);
+    }
+
+    public AiView(
+            MatchQueries q,
+            int faction,
+            AiBudget budget,
+            WaveForecast waves,
+            BuildingMemory memory,
+            boolean topDifficulty) {
+        this(q, faction, budget, waves, memory, topDifficulty, 0L);
+    }
+
+    public AiView(
+            MatchQueries q,
+            int faction,
+            AiBudget budget,
+            WaveForecast waves,
+            BuildingMemory memory,
+            boolean topDifficulty,
+            long scoutedStarts) {
         this.q = q;
         this.faction = faction;
         this.budget = budget;
         this.waves = waves;
+        this.memory = memory;
+        this.omniscient = topDifficulty && q.config().rules().play().aiVision();
+        this.scoutedStarts = scoutedStarts;
         var diplomacy = q.diplomacy();
         int team = diplomacy.teamOf(new FactionSlot(faction));
         int hostile = 0;
@@ -207,27 +244,79 @@ public final class AiView {
         if (units == null) {
             List<UnitView> own = new ArrayList<>();
             List<UnitView> others = new ArrayList<>();
-            int read = 0;
             for (int h : q.unitHandles()) {
+                if (!budget.spend(1)) break;
                 UnitView u = q.unit(h);
-                read += u == null ? 0 : 1;
                 if (u != null && u.faction().value() == faction) {
                     own.add(u);
-                } else if (u != null && hostileFaction(u.faction().value()) && visibleUnit(h)) {
+                    ownHandles.add(h);
+                } else if (u != null
+                        && u.state() != UnitState.GARRISONED
+                        && hostileFaction(u.faction().value())
+                        && visibleUnit(h)) {
                     others.add(u);
+                    observedHealth.put(h, currentHealth(h));
                 }
             }
-            budget.spend(read);
             units = own;
-            enemies = others;
+            List<StartSlot> rawStarts = startPositions();
+            List<Vec2d> starts = new ArrayList<>(rawStarts.size());
+            for (StartSlot start : rawStarts) {
+                starts.add(new Vec2d(start.x() + 0.5, start.z() + 0.5));
+            }
+            int[] index = {0};
+            knowledge = ScoutKnowledge.capture(
+                    tick(),
+                    new FactionSlot(faction),
+                    others,
+                    (viewer, candidate) -> true,
+                    other -> hostileFaction(other.value()),
+                    memory,
+                    starts,
+                    point -> {
+                        int slot = index[0]++;
+                        return (slot < 63 && (scoutedStarts & (1L << slot)) != 0)
+                                || positivelySees(point.x(), point.z());
+                    });
         }
         return units;
     }
 
-    /** Opposing units this faction can see (AI-06, AI-18). */
-    public List<UnitView> enemyUnits() {
+    /** Opposing units this faction can see, projected to public target fields only (AI-06, AI-07, AI-18). */
+    public List<ScoutKnowledge.Target> enemyUnits() {
+        return scoutKnowledge().targets(tick());
+    }
+
+    ScoutKnowledge scoutKnowledge() {
         units();
-        return enemies == null ? List.of() : enemies;
+        return Objects.requireNonNull(knowledge);
+    }
+
+    /** Whether this faction (or an ally) currently has positive live sight on ({@code x}, {@code z}) (AI-07). */
+    public boolean positivelySees(double x, double z) {
+        return q.visibleCell(faction, x, z);
+    }
+
+    /** A remembered enemy building coordinate, never a building handle to attack (AI-07). */
+    @Nullable Vec2d rememberedDestination(double x, double z) {
+        if (soughtRememberedDestination) return rememberedDestination;
+        soughtRememberedDestination = true;
+        boolean foundCentre = false;
+        double best = Double.POSITIVE_INFINITY;
+        for (var building : memory.buildings()) {
+            if (!budget.spend(1)) break;
+            if (!hostileFaction(building.owner())) continue;
+            boolean centre = is(building.template(), q.centreClass(new FactionSlot(building.owner())));
+            double bx = building.x() + building.spanX() / 2.0;
+            double bz = building.z() + building.spanZ() / 2.0;
+            double distance = DetMath.length(bx - x, bz - z);
+            if ((centre && !foundCentre) || (centre == foundCentre && distance < best)) {
+                best = distance;
+                foundCentre = centre;
+                rememberedDestination = new Vec2d(bx, bz);
+            }
+        }
+        return rememberedDestination;
     }
 
     /** Its own buildings. */
@@ -257,15 +346,17 @@ public final class AiView {
     }
 
     boolean idle(UnitView unit) {
-        return unit.state() == UnitState.IDLE && q.orders(unit.handle()).isEmpty();
+        return unit.state() == UnitState.IDLE
+                && owns(unit)
+                && q.orders(unit.handle()).isEmpty();
     }
 
     private boolean visibleUnit(int handle) {
-        return q.config().rules().play().aiVision() || q.visibleUnit(faction, handle);
+        return omniscient || q.visibleUnit(faction, handle);
     }
 
     private boolean visibleBuilding(BuildingView building) {
-        return q.config().rules().play().aiVision() || q.visibleBuilding(faction, building);
+        return omniscient || q.visibleBuilding(faction, building);
     }
 
     private List<BuildingView> allBuildings() {
@@ -417,7 +508,7 @@ public final class AiView {
 
     /** The building {@code u}'s current order builds, or 0 when it builds none. */
     public int buildingSite(UnitView u) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         return orders.isEmpty() || orders.get(0).kind() != OrderKind.BUILD
                 ? 0
                 : orders.get(0).target();
@@ -425,13 +516,13 @@ public final class AiView {
 
     /** Whether {@code u}'s current order is to build: a builder on its way or at work. */
     public boolean building(UnitView u) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         return !orders.isEmpty() && orders.get(0).kind() == OrderKind.BUILD;
     }
 
     /** The resource unit {@code u} is set to gather, by its current order, or null when it gathers nothing. */
     public @Nullable String gathering(UnitView u) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         if (orders.isEmpty() || orders.get(0).kind() != OrderKind.GATHER) {
             return null;
         }
@@ -442,6 +533,16 @@ public final class AiView {
             }
         }
         return null;
+    }
+
+    private List<OrderQueues.Order> ownOrders(UnitView unit) {
+        return owns(unit) ? q.orders(unit.handle()) : List.of();
+    }
+
+    private boolean owns(UnitView unit) {
+        if (unit.faction().value() != faction) return false;
+        units();
+        return ownHandles.contains(unit.handle());
     }
 
     /** What template net index {@code index} fights as: one of the {@code ROLE_} constants (AI-03). */
@@ -469,10 +570,26 @@ public final class AiView {
         return roleOf(u.templateIndex());
     }
 
+    int role(ScoutKnowledge.Target target) {
+        return roleOf(templateIndex(target.template()));
+    }
+
+    private int templateIndex(TemplateId id) {
+        UnitTemplate template = q.templates().byId(id);
+        return template == null ? -1 : template.netIndex();
+    }
+
     /** What unit {@code u} cost to train, all resources together, whole units: its worth in a fight (AI-03). */
     public double worth(UnitView u) {
+        return worth(u.template(), u.templateIndex());
+    }
+
+    double worth(ScoutKnowledge.Target target) {
+        return worth(target.template(), templateIndex(target.template()));
+    }
+
+    private double worth(TemplateId template, int index) {
         double[] w = worths;
-        int index = u.templateIndex();
         if (w == null) {
             w = new double[q.templates().indexCount()];
             java.util.Arrays.fill(w, Double.NaN);
@@ -484,7 +601,7 @@ public final class AiView {
         if (Double.isNaN(w[index])) {
             long sum = 0;
             for (String r : resources()) {
-                sum += cost(u.template(), r);
+                sum += cost(template, r);
             }
             w[index] = sum / 1000.0;
         }
@@ -493,13 +610,21 @@ public final class AiView {
 
     /** Unit {@code u}'s health as a fraction of its most, 1 for a unit without a maximum. */
     public double health(UnitView u) {
-        double max = q.maxHitPoints(u.handle());
-        return max > 0 ? Math.min(1, q.hitPoints(u.handle()) / max) : 1;
+        return owns(u) ? currentHealth(u.handle()) : 1;
+    }
+
+    double health(ScoutKnowledge.Target target) {
+        return scoutKnowledge().observedAt() == tick() ? observedHealth.getOrDefault(target.handle(), 1) : 1;
+    }
+
+    private double currentHealth(int handle) {
+        double max = q.maxHitPoints(handle);
+        return max > 0 ? Math.min(1, q.hitPoints(handle) / max) : 1;
     }
 
     /** The unit {@code u}'s current order attacks, or 0 when its first order attacks none. */
     public int attackTarget(UnitView u) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         return !orders.isEmpty() && orders.get(0).kind() == OrderKind.ATTACK
                 ? orders.get(0).target()
                 : 0;
@@ -507,7 +632,7 @@ public final class AiView {
 
     /** Whether unit {@code u}'s current order is to burn building {@code building}. */
     public boolean burning(UnitView u, int building) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         return !orders.isEmpty()
                 && orders.get(0).kind() == OrderKind.BURN
                 && orders.get(0).target() == building;
@@ -515,7 +640,7 @@ public final class AiView {
 
     /** Whether unit {@code u}'s current order is to capture building {@code building} (AI-08). */
     public boolean capturing(UnitView u, int building) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         return !orders.isEmpty()
                 && orders.get(0).kind() == OrderKind.CAPTURE
                 && orders.get(0).target() == building;
@@ -584,7 +709,7 @@ public final class AiView {
 
     /** Whether unit {@code u}'s current order is to go into a building (BLD-16). */
     public boolean garrisoning(UnitView u) {
-        List<OrderQueues.Order> orders = q.orders(u.handle());
+        List<OrderQueues.Order> orders = ownOrders(u);
         return !orders.isEmpty() && orders.get(0).kind() == OrderKind.GARRISON;
     }
 

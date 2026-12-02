@@ -82,12 +82,10 @@ final class Tactics {
         cz /= wave.size();
         budget.spend(wave.size());
         // the enemy near the wave, and the strengths
-        List<UnitView> near = new ArrayList<>();
+        List<ScoutKnowledge.Target> near = new ArrayList<>();
         double enemy = 0;
-        for (UnitView e : view.enemyUnits()) {
-            if (view.role(e) != AiView.ROLE_NONE
-                    && e.state() != UnitState.GARRISONED
-                    && DetMath.length(e.x() - cx, e.z() - cz) <= battle.reach()) {
+        for (ScoutKnowledge.Target e : view.enemyUnits()) {
+            if (view.role(e) != AiView.ROLE_NONE && DetMath.length(e.x() - cx, e.z() - cz) <= battle.reach()) {
                 near.add(e);
                 enemy += view.worth(e) * view.health(e);
             }
@@ -194,7 +192,7 @@ final class Tactics {
             Base base,
             StrategyScript.Battle battle,
             List<UnitView> wave,
-            List<UnitView> near) {
+            List<ScoutKnowledge.Target> near) {
         List<UnitView> melee = new ArrayList<>();
         List<UnitView> ranged = new ArrayList<>();
         double mx = 0;
@@ -218,7 +216,7 @@ final class Tactics {
         }
         mx /= melee.size();
         mz /= melee.size();
-        @Nullable UnitView focus =
+        @Nullable ScoutKnowledge.Target focus =
                 battle.focus().equals(StrategyScript.Battle.OFF) ? null : pick(view, memory, battle, near, mx, mz);
         int target = focus == null ? 0 : focus.handle();
         memory.set(Slots.FOCUS, target == 0 ? 0 : target + 1L);
@@ -416,12 +414,17 @@ final class Tactics {
     }
 
     /** The target kept from the last think if it still stands in reach, else the policy's pick among {@code near}. */
-    private static @Nullable UnitView pick(
-            AiView view, AiMemory memory, StrategyScript.Battle battle, List<UnitView> near, double mx, double mz) {
+    private static @Nullable ScoutKnowledge.Target pick(
+            AiView view,
+            AiMemory memory,
+            StrategyScript.Battle battle,
+            List<ScoutKnowledge.Target> near,
+            double mx,
+            double mz) {
         int kept = (int) memory.get(Slots.FOCUS) - 1;
-        UnitView best = null;
+        ScoutKnowledge.Target best = null;
         boolean value = battle.focus().equals(StrategyScript.Battle.VALUE);
-        for (UnitView e : near) {
+        for (ScoutKnowledge.Target e : near) {
             if (e.handle() == kept) {
                 return e;
             }
@@ -433,7 +436,8 @@ final class Tactics {
     }
 
     /** Whether {@code a} beats {@code b}: the lower health fraction, or the higher worth; then the nearer; then the handle. */
-    private static boolean better(AiView view, boolean value, UnitView a, UnitView b, double mx, double mz) {
+    private static boolean better(
+            AiView view, boolean value, ScoutKnowledge.Target a, ScoutKnowledge.Target b, double mx, double mz) {
         double ha = view.health(a);
         double hb = view.health(b);
         double wa = view.worth(a);
