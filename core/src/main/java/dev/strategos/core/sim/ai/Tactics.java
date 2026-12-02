@@ -216,7 +216,7 @@ final class Tactics {
         }
         mx /= melee.size();
         mz /= melee.size();
-        @Nullable ScoutKnowledge.Target focus =
+        ScoutKnowledge.@Nullable Target focus =
                 battle.focus().equals(StrategyScript.Battle.OFF) ? null : pick(view, memory, battle, near, mx, mz);
         int target = focus == null ? 0 : focus.handle();
         memory.set(Slots.FOCUS, target == 0 ? 0 : target + 1L);
@@ -414,7 +414,7 @@ final class Tactics {
     }
 
     /** The target kept from the last think if it still stands in reach, else the policy's pick among {@code near}. */
-    private static @Nullable ScoutKnowledge.Target pick(
+    private static ScoutKnowledge.@Nullable Target pick(
             AiView view,
             AiMemory memory,
             StrategyScript.Battle battle,

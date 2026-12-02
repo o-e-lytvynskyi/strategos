@@ -259,7 +259,7 @@ final class MopUp {
         return best;
     }
 
-    private static @org.jspecify.annotations.Nullable ScoutKnowledge.Target nearestUnit(
+    private static ScoutKnowledge.@org.jspecify.annotations.Nullable Target nearestUnit(
             List<ScoutKnowledge.Target> units, double x, double z) {
         ScoutKnowledge.Target best = null;
         double bestD = Double.POSITIVE_INFINITY;

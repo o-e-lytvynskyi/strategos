@@ -327,7 +327,7 @@ final class DefenceManager implements AiModule {
     }
 
     /** The enemy nearest {@code at}: a soldier when {@code army}, else one that is none, ties by handle. */
-    private static @Nullable ScoutKnowledge.Target nearest(
+    private static ScoutKnowledge.@Nullable Target nearest(
             AiView view, List<ScoutKnowledge.Target> enemies, Vec2d at, boolean army) {
         ScoutKnowledge.Target best = null;
         double bestD = Double.POSITIVE_INFINITY;
