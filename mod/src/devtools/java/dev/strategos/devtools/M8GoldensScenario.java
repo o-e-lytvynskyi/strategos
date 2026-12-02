@@ -141,11 +141,21 @@ final class M8GoldensScenario implements Scenario {
                                 PlayRules.DEFAULTS));
         rt.initializeDiplomacy(new DiplomacySetup(
                 DiplomacyState.identity(3).withTeam(ALLY, 0).lockTeams().snapshot()));
+        var space = rt.space();
+        ScenarioWorld.run(
+                server,
+                "forceload add " + space.origin().getX() + " " + space.origin().getZ()
+                        + " " + (space.origin().getX() + space.sizeX() - 1) + " "
+                        + (space.origin().getZ() + space.sizeZ() - 1));
         match = rt;
-        rt.addListener(out -> onStep(server, rt));
-        StrategosServer.get().matches().join(rt, player.getUUID(), new PlayerSlot(0));
-        StrategosServer.get().commanders().enter(player, rt);
-        StrategosServer.get().net().joined(rt, player, new PlayerSlot(0));
+        rt.addListener(out -> {
+            if (out.tick() == 1) {
+                StrategosServer.get().matches().join(rt, player.getUUID(), new PlayerSlot(0));
+                StrategosServer.get().commanders().enter(player, rt);
+                StrategosServer.get().net().joined(rt, player, new PlayerSlot(0));
+            }
+            onStep(server, rt);
+        });
         double back = CameraRig.DEFAULT_HEIGHT / Math.tan(Math.toRadians(CameraRig.DEFAULT_PITCH));
         player.connection.teleport(0.5, y + CameraRig.DEFAULT_HEIGHT, -back, 0, 55);
     }

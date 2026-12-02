@@ -325,6 +325,11 @@ final class CrowdSoak {
             check(
                     rt.lifecycle() == MatchLifecycle.RUNNING,
                     "the match is " + rt.lifecycle() + ": " + rt.faultMessage());
+            if (config.scene() instanceof MultiplayerScene.Config mc
+                    && mc.fogEdge()
+                    && core(rt).queries().tick() < 1) {
+                return; // wait one tick for initial locked-team diplomacy authority to settle before joining viewers
+            }
             if (config.budgets()) {
                 seatViewers();
                 TickPacer.pace(true, config.speed());

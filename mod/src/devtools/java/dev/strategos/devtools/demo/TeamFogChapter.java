@@ -37,15 +37,15 @@ final class TeamFogChapter implements DemoChapter {
                 })
                 .look(0, 0, 80)
                 .until("both bases and the scout", 10, st -> st.handles(0, Ids.HORSEMAN).length == 1)
-                .say("Unscouted enemy structures are absent from the minimap and entity tracker")
+                .say("Unscouted enemy bases stay hidden from the minimap")
                 .pause(4)
                 .run(st -> ride(st, 16, 4))
                 .until("scout spots the enemy base", 50, st -> scoutNear(st, 16, 4, 5))
-                .say("Scouting records the enemy civic centre and barracks into building memory")
+                .say("Scouting records enemy buildings into fog memory")
                 .pause(4)
                 .run(st -> ride(st, -24, 0))
                 .until("scout returns home", 60, st -> scoutNear(st, -24, 0, 5))
-                .say("After retreating into fog, last-seen building ghosts remain on the minimap until re-scouted")
+                .say("In fog, last-seen ghosts stay until re-scouted")
                 .pause(4);
     }
 

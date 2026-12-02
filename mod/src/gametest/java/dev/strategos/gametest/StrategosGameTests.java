@@ -238,6 +238,16 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m7_stress");
     }
 
+    @AfterBatch(batch = "perf_m8_fog")
+    public static void afterPerfM8Fog(ServerLevel level) {
+        afterBatch(level, "perf_m8_fog");
+    }
+
+    @AfterBatch(batch = "perf_m8_stress")
+    public static void afterPerfM8Stress(ServerLevel level) {
+        afterBatch(level, "perf_m8_stress");
+    }
+
     @AfterBatch(batch = "perf_s11_battle")
     public static void afterPerfS11Battle(ServerLevel level) {
         afterBatch(level, "perf_s11_battle");
