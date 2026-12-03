@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -335,6 +336,6 @@ public final class TrackerRefresher {
     }
 
     private static boolean sameInstance(@Nullable Object first, @Nullable Object second) {
-        return first == second;
+        return Objects.equals(first, second);
     }
 }
