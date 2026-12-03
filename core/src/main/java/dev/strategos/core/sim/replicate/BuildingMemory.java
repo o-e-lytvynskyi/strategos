@@ -14,10 +14,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * One viewer's immutable observed buildings. The watermark rejects older events, and cleared handles prevent
- * observations from the current watermark tick from resurrecting sites.
- * AFTER-M7: at T8 wire delivered M6 saves/hashing with authorized recipients and positively observed
- * remembered footprints before removing a mirage.
+ * One viewer's immutable observed enemy buildings. The watermark rejects older events, and cleared handles prevent
+ * observations from the current watermark tick from resurrecting sites; {@link BuildingMemories} maintains, hashes,
+ * and persists these records per faction.
  */
 @CoreApi
 public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer> cleared) {

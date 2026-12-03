@@ -19,7 +19,9 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.stats.Modifier;
@@ -105,7 +107,10 @@ class GuardTest {
     /** The attacker is engaged (an engagement before the guard order), killed, and the guard goes back to the charge. */
     @Test
     void aGuardDefendsItsChargeThenReturnsToIt() {
-        SimHarness h = SimHarness.builder().size(120, 64).build();
+        SimHarness h = SimHarness.builder()
+                .size(120, 64)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         int c = charge(h, TemplateSet.DEBUG_WALKER, new Vec2d(30, 32));
         int[] guards = spawn(h, TemplateSet.INFANTRY, F0, new Vec2d(26, 32), 3);
         h.submit(P0, Guard.replace(UnitSet.of(guards), c));
@@ -166,7 +171,10 @@ class GuardTest {
 
     @Test
     void anEnemyChargeAnUnknownOneAndOneselfAreRefused() {
-        SimHarness h = SimHarness.builder().size(120, 32).build();
+        SimHarness h = SimHarness.builder()
+                .size(120, 32)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         int[] mine = spawn(h, TemplateSet.INFANTRY, F0, new Vec2d(20, 16), 2);
         int[] theirs = spawn(h, TemplateSet.INFANTRY, F1, new Vec2d(60, 16), 1);
 
@@ -191,7 +199,10 @@ class GuardTest {
 
     @Test
     void aGuardStandsBesideABuildingAndDefendsIt() {
-        SimHarness h = SimHarness.builder().size(120, 64).build();
+        SimHarness h = SimHarness.builder()
+                .size(120, 64)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(new TemplateId("strategos:building/house"), F0, 40, 30, 0));
         h.step();
         int house = state(h).buildings().handles()[0];

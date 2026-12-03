@@ -12,7 +12,9 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.testkit.SimHarness;
 import org.junit.jupiter.api.Test;
@@ -34,7 +36,10 @@ class RangedPlaceTest {
 
     @Test
     void anArchersPlaceIsNotInsideTheBuildingBetweenItAndItsTarget() {
-        SimHarness h = SimHarness.builder().size(96, 64).build();
+        SimHarness h = SimHarness.builder()
+                .size(96, 64)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         h.step();
         h.submit(
                 PlayerSlot.ADMIN,

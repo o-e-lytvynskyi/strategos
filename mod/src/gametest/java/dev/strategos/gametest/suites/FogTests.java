@@ -202,7 +202,7 @@ public final class FogTests {
         return vision(rt).grid(0).count(VisionGrid.cellOf(unit.x()), VisionGrid.cellOf(unit.z())) > 0;
     }
 
-    @StrategosTest(batch = "fog_no_match_pairs", solo = true, timeoutTicks = 100)
+    @StrategosTest(batch = "fog_no_match_pairs", solo = true, timeoutTicks = 200)
     public static void ordinaryPlayersDoNotScheduleStrategosTrackingRepairs(GameTestHelper h) {
         var server = StrategosServer.get();
         var level = h.getLevel();
@@ -210,19 +210,52 @@ public final class FogTests {
         var first = MockViewer.join(level, "stg-fog-normal-a", at.getX(), at.getY() + 16, at.getZ(), 2);
         var second = MockViewer.join(level, "stg-fog-normal-b", at.getX() + 2, at.getY() + 16, at.getZ(), 2);
         var isolated = new TrackerRefresher(server.server(), server::matches, server.interest());
+        var state = new Object() {
+            @Nullable MatchRuntime active;
+        };
 
         h.startSequence()
                 .thenWaitUntil(() -> {
                     var entries = level.getChunkSource().chunkMap.entityMap;
                     check(entries.containsKey(first.player().getId()), "first player has no vanilla tracker");
                     check(entries.containsKey(second.player().getId()), "second player has no vanilla tracker");
+                    check(server.server().getTickCount() % 5 == 1, "waiting for a periodic tracker tick");
                 })
                 .thenExecute(() -> {
                     check(server.matches().all().isEmpty(), "ordinary pairing fixture must have no matches");
                     isolated.chunkSent(first.player(), level, first.player().chunkPosition());
                     isolated.chunkSent(second.player(), level, second.player().chunkPosition());
+                    check(
+                            isolated.pendingChunks() == 0,
+                            "empty server allocated chunk-send state for ordinary players");
                     isolated.tick();
                     check(isolated.targetedPairs() == 0, "ordinary player pairs reached Strategos tracking");
+                    check(isolated.trackedViews() == 0, "empty server allocated tracking views for ordinary players");
+
+                    // Also prove ordinary non-match players remain zero-overhead while an active match is running.
+                    MatchRuntime rt = fogMatch(h);
+                    spawn(rt, FACTION_0, OWN);
+                    state.active = rt;
+                })
+                .thenWaitUntil(() -> {
+                    MatchRuntime rt = present(state.active, "active match not created");
+                    check(core(rt).queries().unitHandlesOf(FACTION_0).length == 1, "active match unit not spawned");
+                    check(server.server().getTickCount() % 5 == 1, "waiting for periodic tick with active match");
+                })
+                .thenExecute(() -> {
+                    check(!server.matches().all().isEmpty(), "active match must be registered");
+                    isolated.chunkSent(first.player(), level, first.player().chunkPosition());
+                    isolated.chunkSent(second.player(), level, second.player().chunkPosition());
+                    check(
+                            isolated.pendingChunks() == 0,
+                            "active match queued chunk-send repairs for ordinary non-match players");
+                    isolated.tick();
+                    check(
+                            isolated.targetedPairs() == 0,
+                            "ordinary non-match players triggered tracking repairs during an active match");
+                    check(
+                            isolated.trackedViews() == 0,
+                            "ordinary non-match players grew Strategos tracking view state during an active match");
                     first.close();
                     second.close();
                 })

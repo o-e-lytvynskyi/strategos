@@ -21,8 +21,10 @@ import dev.strategos.core.sim.BuildingDestroyed;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.FlameShown;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.OutputEvent;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.UnitGear;
@@ -67,6 +69,7 @@ class SiegeTest {
                 .yBand(0, 31, 1)
                 .templates(set)
                 .factions(2)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(80, 80, 32, 1));
         h.step();

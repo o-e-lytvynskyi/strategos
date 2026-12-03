@@ -14,7 +14,9 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.List;
@@ -30,7 +32,11 @@ class CancelTest {
     static final PlayerSlot P0 = new PlayerSlot(0);
 
     private static SimHarness match() {
-        SimHarness h = SimHarness.builder().size(64, 64).yBand(0, 31, 1).build();
+        SimHarness h = SimHarness.builder()
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
         h.submit(
                 PlayerSlot.ADMIN,

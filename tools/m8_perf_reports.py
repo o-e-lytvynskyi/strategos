@@ -12,22 +12,44 @@ BASE = "m8_fog"
 STRESS = "m8_fog_stress"
 
 
-def check_fog(folder, name):
+def check_fog(folder, name, min_active_retrack, min_total_pairs, require_combat):
     report = read(folder, name)
     fog = report["fog"]
     vision = fog["vision"]
     retracking = fog["retracking"]
     pairing = fog["pairing"]
-    require(vision["totalNanos"] > 0 and vision["p95"] >= 0, f"{name}: missing vision cost telemetry")
+    require(fog["fogEdge"] is True, f"{name}: fogEdge must be true")
+    require(fog["teamsLocked"] is True, f"{name}: teamsLocked must be true")
     require(
-        retracking["totalNanos"] > 0 and retracking["activeTicks"] > 0,
-        f"{name}: missing re-tracking cost telemetry",
+        vision["totalNanos"] > 0 and vision["p95"] > 0 and vision["meanPerTick"] > 0,
+        f"{name}: missing or vacuous vision cost telemetry",
     )
     require(
-        pairing["totalPairs"] > 0 and pairing["activeTicks"] > 0,
-        f"{name}: no targeted fog pair updates recorded",
+        retracking["totalNanos"] > 0 and retracking["activeTicks"] >= min_active_retrack,
+        f"{name}: re-tracking activeTicks {retracking['activeTicks']} below {min_active_retrack}",
     )
+    require(
+        pairing["totalPairs"] >= min_total_pairs and pairing["activeTicks"] > 0,
+        f"{name}: targeted pairs {pairing['totalPairs']} below {min_total_pairs}",
+    )
+    hits = fog["crossBoundaryHits"]
+    deaths = fog["crossBoundaryDeaths"]
+    require(isinstance(hits, int) and not isinstance(hits, bool) and hits >= 0, f"{name}: invalid crossBoundaryHits")
+    require(
+        isinstance(deaths, int) and not isinstance(deaths, bool) and deaths >= 0,
+        f"{name}: invalid crossBoundaryDeaths",
+    )
+    if require_combat:
+        require(hits > 0, f"{name}: no cross-boundary combat hits recorded")
+        require(
+            report["workload"]["unitReplacements"] > 0,
+            f"{name}: no unit replacements recorded during fog-edge skirmish",
+        )
     return {
+        "fogEdge": fog["fogEdge"],
+        "teamsLocked": fog["teamsLocked"],
+        "crossBoundaryHits": hits,
+        "crossBoundaryDeaths": deaths,
         "visionP50Ns": vision["p50"],
         "visionP95Ns": vision["p95"],
         "visionMeanNs": vision["meanPerTick"],
@@ -60,10 +82,10 @@ def verify(folder):
         ),
         "budget E needs four passing, active recipients",
     )
-    base_fog = check_fog(folder, BASE)
+    base_fog = check_fog(folder, BASE, 4_000, 500, True)
     stress = soak(folder, STRESS, 300, 60, 6_000)
     check_budget(stress["c"], 0.95, 50_000_000)
-    stress_fog = check_fog(folder, STRESS)
+    stress_fog = check_fog(folder, STRESS, 1_000, 50, False)
     paths = read(folder, "path_budget_d")
     require(
         0 < paths["p99"] <= paths["p99Limit"] == 2_000_000 and 0 < paths["group_p95_ticks"] <= 5,

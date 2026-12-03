@@ -9,6 +9,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.replicate.BuildingMemories;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.vision.VisionGrid;
@@ -188,6 +189,147 @@ class BuildingMemoriesTest {
         assertThat(memory.get(A).buildings())
                 .extracting(BuildingMemory.Seen::handle)
                 .containsExactly(valid);
+    }
+
+    @Test
+    void ownAndAlliedBuildingsAreExcludedAndDoNotConsumeCapacity() {
+        state.restoreDiplomacy(DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
+        int own = create(A);
+        int allied = create(B);
+        h.step();
+        sight(A, true);
+        sight(B, true);
+        memory.run(state);
+        assertThat(memory.get(A).buildings()).isEmpty();
+        assertThat(memory.get(B).buildings()).isEmpty();
+        assertThat(memory.hasMemory(A.value())).isFalse();
+        assertThat(memory.hasMemory(B.value())).isFalse();
+
+        for (int i = 0; i < BuildingMemory.MAX_BUILDINGS; i++) {
+            create(C);
+        }
+        state.setTick(state.tick() + 1);
+        memory.run(state);
+        assertThat(memory.get(A).buildings()).hasSize(BuildingMemory.MAX_BUILDINGS);
+        assertThat(memory.get(A).buildings())
+                .extracting(BuildingMemory.Seen::handle)
+                .doesNotContain(own, allied);
+        assertThat(memory.get(A).buildings())
+                .allSatisfy(seen -> assertThat(seen.owner()).isEqualTo(C.value()));
+    }
+
+    @Test
+    void unchangedEnemyInSightKeepsSameMemoryInstanceTickAndDigest() {
+        int enemy = create(B);
+        h.step();
+        sight(A, true);
+        memory.run(state);
+
+        BuildingMemory first = memory.get(A);
+        long firstDigest = memory.digest(A.value());
+        long firstTick = state.tick();
+        assertThat(first.buildings()).hasSize(1);
+        assertThat(first.buildings().getFirst().handle()).isEqualTo(enemy);
+        assertThat(first.buildings().getFirst().tick()).isEqualTo(firstTick);
+
+        for (int step = 0; step < 5; step++) {
+            state.setTick(state.tick() + 1);
+            memory.run(state);
+            assertThat(memory.get(A)).isSameAs(first);
+            assertThat(memory.digest(A.value())).isEqualTo(firstDigest);
+            assertThat(memory.get(A).buildings().getFirst().tick()).isEqualTo(firstTick);
+        }
+    }
+
+    @Test
+    void foggedDamageAndDestructionStayFrozenUntilObservedThenUpdateAndClear() {
+        int enemy = create(B);
+        h.step();
+        sight(A, true);
+        memory.run(state);
+        BuildingMemory initial = memory.get(A);
+        long initialDigest = memory.digest(A.value());
+
+        // Damage while hidden in fog: mirage remains identical.
+        grid(A).clearCounts();
+        state.buildings().setDamage(enemy, state.buildingMaxHp(enemy) / 2);
+        state.setTick(state.tick() + 1);
+        memory.run(state);
+        assertThat(memory.get(A)).isSameAs(initial);
+        assertThat(memory.digest(A.value())).isEqualTo(initialDigest);
+
+        // Observing the damage updates the mirage and digest.
+        sight(A, true);
+        state.setTick(state.tick() + 1);
+        memory.run(state);
+        BuildingMemory damaged = memory.get(A);
+        assertThat(damaged).isNotSameAs(initial);
+        assertThat(damaged.buildings()).hasSize(1);
+        assertThat(damaged.buildings().getFirst().health()).isEqualTo(128);
+        assertThat(damaged.buildings().getFirst().tick()).isEqualTo(state.tick());
+        assertThat(memory.digest(A.value())).isNotEqualTo(initialDigest);
+
+        // Destroying while hidden in fog leaves the damaged mirage untouched.
+        grid(A).clearCounts();
+        state.buildings().remove(enemy);
+        state.setTick(state.tick() + 1);
+        memory.run(state);
+        assertThat(memory.get(A)).isSameAs(damaged);
+
+        // Observing the empty footprint clears the mirage.
+        sight(A, true);
+        state.setTick(state.tick() + 1);
+        memory.run(state);
+        assertThat(memory.get(A).buildings()).isEmpty();
+        assertThat(memory.get(A).cleared()).containsExactly(enemy);
+    }
+
+    @Test
+    void capturingRememberedEnemyBuildingForOwnOrAlliedFactionClearsStaleMirage() {
+        state.restoreDiplomacy(DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
+        int handle = create(C);
+        h.step();
+        sight(A, true);
+        memory.run(state);
+        assertThat(memory.get(A).buildings())
+                .extracting(BuildingMemory.Seen::handle)
+                .containsExactly(handle);
+
+        var saved = state.buildings().save(i -> null).getFirst();
+        var captured = new MatchState(
+                state.config(),
+                state.templates(),
+                new EntityStore(),
+                MatchLog.forSim(state.config().id()));
+        captured.restoreDiplomacy(state.diplomacy());
+        captured.setTick(state.tick() + 1);
+        captured.buildings()
+                .restore(
+                        List.of(new BuildingStore.Saved(
+                                saved.generation(),
+                                saved.alive(),
+                                saved.template(),
+                                B.value(),
+                                saved.anchorX(),
+                                saved.anchorZ(),
+                                saved.rotation(),
+                                saved.baseY(),
+                                saved.state(),
+                                saved.progress(),
+                                saved.damage(),
+                                saved.site(),
+                                saved.production(),
+                                saved.rally(),
+                                saved.field(),
+                                saved.stage())),
+                        ignored -> -1);
+        var vision = new VisionSystem(captured.config());
+        captured.setVisionSystem(vision);
+        vision.rebuild(captured);
+        sight(vision.grid(A.value()), true);
+        memory.run(captured);
+        assertThat(memory.get(A).buildings()).isEmpty();
+        assertThat(memory.get(A).cleared()).containsExactly(handle);
     }
 
     private int create(FactionSlot owner) {

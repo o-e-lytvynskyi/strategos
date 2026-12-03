@@ -1,10 +1,12 @@
 package dev.strategos.core.sim.replicate;
 
-import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Hasher;
+import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchState;
@@ -14,13 +16,10 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.vision.VisionGrid;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import java.util.TreeSet;
 
-/** Samples building observations for each faction after the WORLD vision and terrain updates. */
+/** Samples enemy building observations for each faction after the WORLD vision and terrain updates. */
 @CoreApi
 public final class BuildingMemories implements MatchSystem {
     private static final BuildingMemory EMPTY = BuildingMemory.empty();
@@ -29,12 +28,7 @@ public final class BuildingMemories implements MatchSystem {
     private final BuildingMemory[] memories;
     private final boolean[] present;
     private final long[] digests;
-
-    private record Live(Footprint footprint, int owner, int y) {
-        boolean at(BuildingMemory.Seen seen) {
-            return footprint.anchorX() == seen.x() && footprint.anchorZ() == seen.z() && y == seen.y();
-        }
-    }
+    private int[] liveHandles = new int[0];
 
     public BuildingMemories(MatchConfig config) {
         bounds = config.bounds();
@@ -100,12 +94,22 @@ public final class BuildingMemories implements MatchSystem {
     public void run(MatchState state) {
         var vision = state.visionSystem();
         if (vision == null) return;
-        Map<Integer, Live> live = liveBuildings(state);
+        BuildingStore store = state.buildings();
+        if (store.empty() && !anyRememberedBuildings()) return;
+        int liveCount = store.empty() ? 0 : collectLive(state, store);
         for (int f = 0; f < memories.length; f++) {
             BuildingMemory before = memories[f];
-            BuildingMemory next = observe(state, before, live, vision.grid(f));
+            if (liveCount == 0 && before.buildings().isEmpty()) continue;
+            BuildingMemory next = observe(state, store, f, before, liveCount, vision.grid(f));
             if (!next.equals(before)) set(f, next);
         }
+    }
+
+    private boolean anyRememberedBuildings() {
+        for (BuildingMemory memory : memories) {
+            if (!memory.buildings().isEmpty()) return true;
+        }
+        return false;
     }
 
     private void set(int faction, BuildingMemory memory) {
@@ -147,78 +151,196 @@ public final class BuildingMemories implements MatchSystem {
         return h;
     }
 
-    private Map<Integer, Live> liveBuildings(MatchState state) {
-        BuildingStore store = state.buildings();
-        Map<Integer, Live> live = new TreeMap<>(Integer::compareUnsigned);
-        for (int handle : store.handles()) {
+    private int collectLive(MatchState state, BuildingStore store) {
+        int cap = store.capacity();
+        if (liveHandles.length < cap) liveHandles = new int[cap];
+        int count = 0;
+        for (int k = 0; k < cap; k++) {
+            int handle = store.handleAt(k);
+            if (handle == Handle.NONE) continue;
             int owner = store.faction(handle);
             if (!participant(owner)) continue;
-            int y = store.baseY(handle);
-            Footprint fp = state.footprintOf(handle);
-            if (inside(fp.anchorX(), y, fp.anchorZ(), fp.spanX(), fp.spanZ())) {
-                live.put(handle, new Live(fp, owner, y));
+            int rot = store.rotation(handle);
+            Blueprint bp = state.blueprintOf(handle);
+            int spanX = rot % 2 == 0 ? bp.sizeX() : bp.sizeZ();
+            int spanZ = rot % 2 == 0 ? bp.sizeZ() : bp.sizeX();
+            if (inside(store.anchorX(handle), store.baseY(handle), store.anchorZ(handle), spanX, spanZ)) {
+                liveHandles[count++] = handle;
             }
         }
-        return live;
+        boolean sorted = true;
+        for (int i = 1; i < count; i++) {
+            if (Integer.compareUnsigned(liveHandles[i - 1], liveHandles[i]) > 0) {
+                sorted = false;
+                break;
+            }
+        }
+        if (!sorted) {
+            for (int i = 0; i < count; i++) liveHandles[i] ^= Integer.MIN_VALUE;
+            Arrays.sort(liveHandles, 0, count);
+            for (int i = 0; i < count; i++) liveHandles[i] ^= Integer.MIN_VALUE;
+        }
+        return count;
     }
 
-    private static BuildingMemory observe(
-            MatchState state, BuildingMemory before, Map<Integer, Live> live, VisionGrid grid) {
-        if (live.isEmpty() && before.buildings().isEmpty()) return before;
+    private BuildingMemory observe(
+            MatchState state, BuildingStore store, int viewer, BuildingMemory before, int liveCount, VisionGrid grid) {
+        List<BuildingMemory.Seen> prior = before.buildings();
+        if (liveCount == 0 && prior.isEmpty()) return before;
         long tick = state.tick();
-        var cleared = new TreeSet<Integer>(Integer::compareUnsigned);
-        if (before.updatedAt() == tick) cleared.addAll(before.cleared());
-        Map<Integer, BuildingMemory.Seen> visible = new LinkedHashMap<>();
-        for (Map.Entry<Integer, Live> entry : live.entrySet()) {
-            int handle = entry.getKey();
-            Live building = entry.getValue();
-            Footprint fp = building.footprint();
-            if (!cleared.contains(handle)
-                    && footprintSight(grid, fp.anchorX(), fp.anchorZ(), fp.spanX(), fp.spanZ(), false)) {
-                double maxHp = state.buildingMaxHp(handle);
-                int health = UnitHud.Entry.health(maxHp - state.buildings().damage(handle), maxHp);
-                visible.put(
-                        handle,
-                        new BuildingMemory.Seen(
-                                handle,
-                                state.templates()
-                                        .byIndex(state.buildings().template(handle))
-                                        .id(),
-                                building.owner(),
-                                fp.anchorX(),
-                                building.y(),
-                                fp.anchorZ(),
-                                fp.rotation(),
-                                health,
-                                tick,
-                                fp.spanX(),
-                                fp.spanZ()));
+        List<Integer> sameTickCleared = before.updatedAt() == tick ? before.cleared() : List.of();
+        List<BuildingMemory.Seen> out = null;
+        TreeSet<Integer> cleared = null;
+        int surviving = prior.size();
+
+        for (int i = 0; i < prior.size(); i++) {
+            BuildingMemory.Seen seen = prior.get(i);
+            int handle = seen.handle();
+            if (isLiveValid(state, store, handle)) {
+                int owner = store.faction(handle);
+                if (!friendly(state, viewer, owner)) {
+                    int ax = store.anchorX(handle);
+                    int az = store.anchorZ(handle);
+                    int y = store.baseY(handle);
+                    int rot = store.rotation(handle);
+                    Blueprint bp = state.blueprintOf(handle);
+                    int spanX = rot % 2 == 0 ? bp.sizeX() : bp.sizeZ();
+                    int spanZ = rot % 2 == 0 ? bp.sizeZ() : bp.sizeX();
+                    if (!containsCleared(sameTickCleared, handle)
+                            && footprintSight(grid, ax, az, spanX, spanZ, false)) {
+                        TemplateId template = state.templates()
+                                .byIndex(store.template(handle))
+                                .id();
+                        double maxHp = state.buildingMaxHp(handle);
+                        int health = UnitHud.Entry.health(maxHp - store.damage(handle), maxHp);
+                        if (!sameObservation(seen, template, owner, ax, y, az, rot, health, spanX, spanZ)) {
+                            if (out == null) out = new ArrayList<>(prior.subList(0, i));
+                            out.add(new BuildingMemory.Seen(
+                                    handle, template, owner, ax, y, az, rot, health, tick, spanX, spanZ));
+                        } else if (out != null) {
+                            out.add(seen);
+                        }
+                        continue;
+                    }
+                    if ((ax != seen.x() || az != seen.z() || y != seen.y())
+                            && footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
+                        if (out == null) out = new ArrayList<>(prior.subList(0, i));
+                        if (cleared == null) {
+                            cleared = new TreeSet<>(Integer::compareUnsigned);
+                            cleared.addAll(sameTickCleared);
+                        }
+                        cleared.add(handle);
+                        surviving--;
+                        continue;
+                    }
+                    if (out != null) out.add(seen);
+                    continue;
+                }
             }
-        }
-        boolean changed = !visible.isEmpty();
-        List<BuildingMemory.Seen> out = new ArrayList<>();
-        for (BuildingMemory.Seen seen : before.buildings()) {
-            var current = visible.remove(seen.handle());
-            if (current != null) {
-                out.add(current);
-                continue;
-            }
-            var atSite = live.get(seen.handle());
-            if ((atSite == null || !atSite.at(seen))
-                    && footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
-                cleared.add(seen.handle());
-                changed = true;
-            } else {
+            if (footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
+                if (out == null) out = new ArrayList<>(prior.subList(0, i));
+                if (cleared == null) {
+                    cleared = new TreeSet<>(Integer::compareUnsigned);
+                    cleared.addAll(sameTickCleared);
+                }
+                cleared.add(handle);
+                surviving--;
+            } else if (out != null) {
                 out.add(seen);
             }
         }
-        if (!changed) return before;
+
         // Keep existing ghosts at capacity; only a positive site observation can clear one.
-        for (var seen : visible.values()) {
-            if (out.size() == BuildingMemory.MAX_BUILDINGS) break;
-            out.add(seen);
+        int remaining = BuildingMemory.MAX_BUILDINGS - surviving;
+        for (int k = 0; k < liveCount && remaining > 0; k++) {
+            int handle = liveHandles[k];
+            int owner = store.faction(handle);
+            if (friendly(state, viewer, owner)) continue;
+            if (findSeen(prior, handle) >= 0 || containsCleared(sameTickCleared, handle)) continue;
+            int ax = store.anchorX(handle);
+            int az = store.anchorZ(handle);
+            int rot = store.rotation(handle);
+            Blueprint bp = state.blueprintOf(handle);
+            int spanX = rot % 2 == 0 ? bp.sizeX() : bp.sizeZ();
+            int spanZ = rot % 2 == 0 ? bp.sizeZ() : bp.sizeX();
+            if (!footprintSight(grid, ax, az, spanX, spanZ, false)) continue;
+            if (out == null) out = new ArrayList<>(prior);
+            TemplateId template =
+                    state.templates().byIndex(store.template(handle)).id();
+            double maxHp = state.buildingMaxHp(handle);
+            int health = UnitHud.Entry.health(maxHp - store.damage(handle), maxHp);
+            out.add(new BuildingMemory.Seen(
+                    handle, template, owner, ax, store.baseY(handle), az, rot, health, tick, spanX, spanZ));
+            remaining--;
         }
-        return new BuildingMemory(tick, out, List.copyOf(cleared));
+
+        if (out == null) return before;
+        return new BuildingMemory(tick, out, cleared == null ? sameTickCleared : List.copyOf(cleared));
+    }
+
+    private boolean isLiveValid(MatchState state, BuildingStore store, int handle) {
+        if (!store.alive(handle)) return false;
+        int owner = store.faction(handle);
+        if (!participant(owner)) return false;
+        int rot = store.rotation(handle);
+        Blueprint bp = state.blueprintOf(handle);
+        int spanX = rot % 2 == 0 ? bp.sizeX() : bp.sizeZ();
+        int spanZ = rot % 2 == 0 ? bp.sizeZ() : bp.sizeX();
+        return inside(store.anchorX(handle), store.baseY(handle), store.anchorZ(handle), spanX, spanZ);
+    }
+
+    private static boolean friendly(MatchState state, int viewer, int owner) {
+        if (owner == viewer) return true;
+        var diplomacy = state.diplomacy();
+        return diplomacy.teamsLocked() && diplomacy.alliedFactions(viewer, owner);
+    }
+
+    private static boolean sameObservation(
+            BuildingMemory.Seen seen,
+            TemplateId template,
+            int owner,
+            int x,
+            int y,
+            int z,
+            int rotation,
+            int health,
+            int spanX,
+            int spanZ) {
+        return seen.owner() == owner
+                && seen.x() == x
+                && seen.y() == y
+                && seen.z() == z
+                && seen.rotation() == rotation
+                && seen.health() == health
+                && seen.spanX() == spanX
+                && seen.spanZ() == spanZ
+                && seen.template().equals(template);
+    }
+
+    private static int findSeen(List<BuildingMemory.Seen> list, int handle) {
+        int lo = 0;
+        int hi = list.size() - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int cmp = Integer.compareUnsigned(list.get(mid).handle(), handle);
+            if (cmp < 0) lo = mid + 1;
+            else if (cmp > 0) hi = mid - 1;
+            else return mid;
+        }
+        return -1;
+    }
+
+    private static boolean containsCleared(List<Integer> cleared, int handle) {
+        int lo = 0;
+        int hi = cleared.size() - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int cmp = Integer.compareUnsigned(cleared.get(mid), handle);
+            if (cmp < 0) lo = mid + 1;
+            else if (cmp > 0) hi = mid - 1;
+            else return true;
+        }
+        return false;
     }
 
     private boolean participant(int faction) {

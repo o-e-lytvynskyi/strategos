@@ -17,7 +17,9 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.unitai.UnitAi;
@@ -36,8 +38,12 @@ class CaptureOrderTest {
     static final TemplateId RAM = new TemplateId("strategos:unit/ram");
     static final PlayerSlot P0 = new PlayerSlot(0);
 
-    final SimHarness h =
-            SimHarness.builder().size(128, 128).yBand(0, 31, 1).factions(2).build();
+    final SimHarness h = SimHarness.builder()
+            .size(128, 128)
+            .yBand(0, 31, 1)
+            .factions(2)
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .build();
     final MatchState s;
 
     CaptureOrderTest() {

@@ -5,15 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.CommandOutcome;
+import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.SpawnUnits;
+import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandEnvelope;
+import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchCore;
@@ -21,6 +25,8 @@ import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.UnitCreated;
+import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.order.OrderKind;
@@ -110,6 +116,105 @@ class ObservedAiTest {
         assertThat(base.enemy()).isNull();
         assertThat(new Vec2d(base.aimX(), base.aimZ())).isEqualTo(new Vec2d(78, 76));
         assertThat(knowledge.enemyBuildings()).isEmpty();
+    }
+
+    @Test
+    void hardAiWithAiVisionMayAttackHiddenTargetsWhileNormalAiIsRejected() {
+        verifyHiddenAttackUnderAiVision("", true, false);
+        verifyHiddenAttackUnderAiVision("normal", true, false);
+        verifyHiddenAttackUnderAiVision(Levels.TOP, false, false);
+        verifyHiddenAttackUnderAiVision(Levels.TOP, true, true);
+    }
+
+    private static void verifyHiddenAttackUnderAiVision(String level, boolean aiVision, boolean expectAccepted) {
+        var h = match(aiVision);
+        h.publishAll(VoxelFixtures.flat(96, 96, 32, 1));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(FairAiTest.CENTRE, OPPONENT, 76, 76, 0));
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, OWN, new Vec2d(12.5, 12.5), 1, 0));
+        int own = h.step().events().stream()
+                .filter(UnitCreated.class::isInstance)
+                .mapToInt(e -> ((UnitCreated) e).handle())
+                .findFirst()
+                .orElseThrow();
+        int enemyUnit = h.spawn(OPPONENT, new Vec2d(70.5, 80.5), 1, 0)[0];
+        h.runTicks(2);
+        int enemyBuilding = h.core().queries().buildings().stream()
+                .filter(b -> b.faction() == OPPONENT.value())
+                .findFirst()
+                .orElseThrow()
+                .handle();
+        assertThat(h.core().queries().visibleUnit(OWN.value(), enemyUnit)).isFalse();
+        assertThat(buildingVisible(h.core().queries(), OWN.value(), enemyBuilding))
+                .isFalse();
+
+        if (!level.isEmpty()) {
+            String resolved = Levels.resolve(HeadlessMatch.read("ai/skirmish.json"), level);
+            h.submit(PlayerSlot.ADMIN, new SetAi(OWN, Levels.PROFILE, resolved));
+            h.step();
+        }
+
+        PlayerSlot p0 = new PlayerSlot(OWN.value());
+        for (int target : new int[] {enemyUnit, enemyBuilding}) {
+            int seq = h.submit(p0, Attack.replace(UnitSet.of(own), target));
+            h.step();
+            CommandResult result = h.results().stream()
+                    .filter(r -> r.clientSeq() == seq)
+                    .findFirst()
+                    .orElseThrow();
+            if (expectAccepted) {
+                assertThat(result.outcome())
+                        .as("level %s (aiVision=%s) attacking hidden target %d", level, aiVision, target)
+                        .isEqualTo(CommandOutcome.ACCEPTED);
+            } else {
+                assertThat(result.outcome())
+                        .as("level %s (aiVision=%s) attacking hidden target %d", level, aiVision, target)
+                        .isEqualTo(CommandOutcome.REJECTED);
+                assertThat(result.firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+            }
+        }
+    }
+
+    @Test
+    void fogFairAiFallsBackToWorkerScoutWhenNoCavalryOrSoldiersExist() {
+        List<StartSlot> starts = List.of(new StartSlot(16, 1, 16, 0f), new StartSlot(200, 1, 200, 0f));
+        var h = SimHarness.builder()
+                .size(256, 256)
+                .factions(2)
+                .yBand(0, 8, 1)
+                .starts(starts)
+                .rules(MatchRules.DEFAULTS.withPlay(HeadlessMatch.FOGGED))
+                .build();
+        h.publishAll(VoxelFixtures.flat(256, 256, 8, 1));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(FairAiTest.CENTRE, OWN, 16, 16, 0));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(FairAiTest.CENTRE, OPPONENT, 200, 200, 0));
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, OWN, new Vec2d(28, 28), 6, 2));
+        String normal = Levels.resolve(HeadlessMatch.read("ai/skirmish.json"), "normal");
+        h.submit(PlayerSlot.ADMIN, new SetAi(OWN, Levels.PROFILE, normal));
+
+        long allMask = (1L << starts.size()) - 1L;
+        boolean workerScoutDispatched = false;
+        long finishedAt = -1;
+        for (int tick = 1; tick <= FIVE_MINUTES; tick++) {
+            h.step();
+            assertPendingAttacksVisible(h);
+            ComputerPlayer bot = Objects.requireNonNull(
+                    KernelAccess.state(h.core()).aiSlots().get(0));
+            int scout = ScoutManager.scoutHandle(bot.memory());
+            if (scout != 0) {
+                UnitView unit = h.core().queries().unit(scout);
+                if (unit != null && unit.template().equals(TemplateSet.WORKER)) {
+                    workerScoutDispatched = true;
+                }
+            }
+            if ((bot.scoutedStartsMask() & allMask) == allMask) {
+                finishedAt = h.tick();
+                break;
+            }
+        }
+        assertThat(workerScoutDispatched).as("a worker was dispatched as scout").isTrue();
+        assertThat(finishedAt)
+                .as("enemy start scouted by worker fallback within 5 minutes")
+                .isBetween(1L, FIVE_MINUTES);
     }
 
     @Test

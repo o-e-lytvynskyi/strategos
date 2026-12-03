@@ -12,9 +12,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Cold, tick-scoped fog-fair knowledge, not an AI controller or reveal-map exception. No private enemy orders survive.
- * AFTER-M7: adapt delivered M6 AI-18 observations to diplomacy and viewer-authorized building memory at T10,
- * then issue ordinary validated scouting commands.
+ * Tick-scoped, fog-fair knowledge snapshot built from viewer-authorized visibility, diplomacy, and remembered enemy
+ * buildings. No private enemy orders survive.
  */
 @CoreApi
 public final class ScoutKnowledge {

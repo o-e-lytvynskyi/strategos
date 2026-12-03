@@ -39,11 +39,16 @@ public final class VisionSystem implements MatchSystem {
         private final VisionGrid grid;
         private final VisibilityIndex units;
         private final long[] received;
+        private final long[] sourceVersions;
+        private int projectedSources;
+        private boolean projectedAccumulated;
+        private long lastProjectedVersion;
 
-        private TeamView(VisionGrid grid, VisibilityIndex units, long[] received) {
+        private TeamView(VisionGrid grid, VisibilityIndex units, long[] received, int factions) {
             this.grid = grid;
             this.units = units;
             this.received = received;
+            this.sourceVersions = new long[factions];
         }
 
         private VisionGrid grid() {
@@ -56,6 +61,32 @@ public final class VisionSystem implements MatchSystem {
 
         private long[] received() {
             return received;
+        }
+
+        private boolean needsGridProjection(VisionGrid[] grids, int sources, boolean accumulate) {
+            if (projectedSources != sources) return true;
+            if (accumulate && !projectedAccumulated) return true;
+            if (grid.changeVersion() != lastProjectedVersion) return true;
+            for (int remaining = sources; remaining != 0; remaining &= remaining - 1) {
+                int s = Integer.numberOfTrailingZeros(remaining);
+                if (grids[s].changeVersion() != sourceVersions[s]) return true;
+            }
+            return false;
+        }
+
+        private void recordGridProjection(VisionGrid[] grids, int sources, boolean accumulate) {
+            projectedSources = sources;
+            projectedAccumulated = accumulate;
+            lastProjectedVersion = grid.changeVersion();
+            for (int remaining = sources; remaining != 0; remaining &= remaining - 1) {
+                int s = Integer.numberOfTrailingZeros(remaining);
+                sourceVersions[s] = grids[s].changeVersion();
+            }
+        }
+
+        private void invalidateProjection() {
+            projectedSources = 0;
+            projectedAccumulated = false;
         }
     }
 
@@ -146,6 +177,9 @@ public final class VisionSystem implements MatchSystem {
     /** Clears the counts and stamps every viewer again from where it stands, after a restore. */
     public void rebuild(MatchState state) {
         resetStamps();
+        for (TeamView view : teamViews) {
+            if (view != null) view.invalidateProjection();
+        }
         revealed = false;
         allExplored = false;
         update(state, false);
@@ -177,7 +211,10 @@ public final class VisionSystem implements MatchSystem {
                 if (sources == own) continue;
                 view = createTeamView(viewer);
             }
-            view.grid().project(grids, viewer, sources, view.received(), accumulate);
+            if (view.needsGridProjection(grids, sources, accumulate)) {
+                view.grid().project(grids, viewer, sources, view.received(), accumulate);
+                view.recordGridProjection(grids, sources, accumulate);
+            }
             view.units().project(indices, sources, state.entities(), unitUnion);
         }
     }
@@ -187,7 +224,8 @@ public final class VisionSystem implements MatchSystem {
         TeamView view = new TeamView(
                 new VisionGrid(solo.cellsX() * DiscOffsets.CELL, solo.cellsZ() * DiscOffsets.CELL),
                 new VisibilityIndex(indices[viewer].version()),
-                new long[solo.exploredWords()]);
+                new long[solo.exploredWords()],
+                grids.length);
         teamViews[viewer] = view;
         return view;
     }
@@ -381,7 +419,10 @@ public final class VisionSystem implements MatchSystem {
         }
         for (int viewer = 0; viewer < grids.length; viewer++) {
             TeamView view = teamViews[viewer];
-            if (view != null) Arrays.fill(view.received(), 0);
+            if (view != null) {
+                Arrays.fill(view.received(), 0);
+                view.invalidateProjection();
+            }
             if (data.isEmpty()) continue;
             for (int word = 0; word < words; word++) {
                 long received = data.get(viewer * words + word);

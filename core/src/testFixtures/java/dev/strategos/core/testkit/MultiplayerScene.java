@@ -30,7 +30,8 @@ public final class MultiplayerScene implements SoakScene {
     private static final int BUILD_GRID = 7;
     private static final int BUILD_STEP = 13;
     private static final int REFILL_TICKS = 5;
-    private static final int SKIRMISH_STEP_TICKS = 60;
+    private static final int SKIRMISH_REISSUE_TICKS = 40;
+    private static final int SKIRMISH_PHASE_TICKS = 200;
     private static final int SKIRMISH_SQUAD = 16;
     private final Config config;
     private final List<RosterPart> roster;
@@ -185,18 +186,19 @@ public final class MultiplayerScene implements SoakScene {
                 }
             }
         }
-        if (config.fogEdge() && q.tick() > 0 && q.tick() % SKIRMISH_STEP_TICKS == 0) {
+        if (config.fogEdge() && q.tick() > 0 && q.tick() % SKIRMISH_REISSUE_TICKS == 0) {
             skirmishFogEdge(q, out);
         }
         return out;
     }
 
     /**
-     * PERF-15: oscillates one fighting squad per faction across the north/south fog boundary on each river bank so
-     * opposing teams repeatedly cross sight hysteresis and drive live targeted re-tracking and pairing passes.
+     * PERF-15: oscillates one fighting squad per faction across the north/south fog boundary on each open bank
+     * corridor so opposing teams repeatedly clash, cross sight hysteresis, and drive live targeted re-tracking and
+     * pairing passes.
      */
     private static void skirmishFogEdge(MatchQueries q, List<Issue> out) {
-        boolean advance = ((q.tick() / SKIRMISH_STEP_TICKS) % 2) == 0;
+        boolean advance = ((q.tick() / SKIRMISH_PHASE_TICKS) % 2) == 0;
         for (int f = 0; f < FACTIONS; f++) {
             var faction = new FactionSlot(f);
             List<Integer> squad = new ArrayList<>(SKIRMISH_SQUAD);
@@ -209,9 +211,9 @@ public final class MultiplayerScene implements SoakScene {
                 if (squad.size() == SKIRMISH_SQUAD) break;
             }
             if (squad.isEmpty()) continue;
-            double x = (f % 2 == 0) ? 80.5 : 300.5;
+            double x = (f % 2 == 0) ? 80.5 : 288.5;
             boolean north = f < 2;
-            double z = advance ? (north ? 186.5 : 197.5) : (north ? 148.5 : 235.5);
+            double z = advance ? (north ? 190.5 : 193.5) : (north ? 162.5 : 221.5);
             UnitSet set = UnitSet.of(squad.stream().mapToInt(Integer::intValue).toArray());
             Vec2d target = new Vec2d(x, z);
             out.add(new Issue(PlayerSlot.ADMIN, advance ? AttackMove.replace(set, target) : Move.replace(set, target)));

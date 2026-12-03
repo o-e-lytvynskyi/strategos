@@ -11,7 +11,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -20,6 +19,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 
 /** Repairs individual vanilla tracker pairs when effective fog, recipient view or a sent chunk changes. */
@@ -74,10 +74,10 @@ public final class TrackerRefresher {
             int primary,
             boolean observer) {
         boolean sameAs(Context other) {
-            return sameInstance(player, other.player)
-                    && sameInstance(connection, other.connection)
-                    && sameInstance(level, other.level)
-                    && sameInstance(match, other.match)
+            return samePlayer(player, other.player)
+                    && sameConnection(connection, other.connection)
+                    && sameLevel(level, other.level)
+                    && sameMatch(match, other.match)
                     && generation == other.generation
                     && primary == other.primary
                     && observer == other.observer;
@@ -128,13 +128,18 @@ public final class TrackerRefresher {
 
     /** Called by the chunk-send event; defer until the entire vanilla batch has been sent. */
     public void chunkSent(ServerPlayer player, ServerLevel level, ChunkPos position) {
+        MatchRegistry registry = matches.get();
         UUID viewer = player.getUUID();
+        if ((registry.all().isEmpty() && priorViews.isEmpty())
+                || (registry.seatOf(viewer) == null && !priorViews.containsKey(viewer))) {
+            return;
+        }
         Connection connection = player.connection.getConnection();
         SentChunks before = sentChunks.get(viewer);
         if (before == null
-                || !sameInstance(before.player(), player)
-                || !sameInstance(before.level(), level)
-                || !sameInstance(before.connection(), connection)) {
+                || !samePlayer(before.player(), player)
+                || !sameLevel(before.level(), level)
+                || !sameConnection(before.connection(), connection)) {
             before = new SentChunks(player, connection, level, new HashSet<>());
             sentChunks.put(viewer, before);
         }
@@ -151,6 +156,16 @@ public final class TrackerRefresher {
         return targetedPairs;
     }
 
+    /** Number of players currently holding Strategos tracking view state, for diagnostics and tests. */
+    public int trackedViews() {
+        return priorViews.size();
+    }
+
+    /** Number of players with deferred chunk-send repairs queued for the next tick, for diagnostics and tests. */
+    public int pendingChunks() {
+        return sentChunks.size();
+    }
+
     public void tick() {
         boolean periodic = due(server.getTickCount());
         if (!periodic && sentChunks.isEmpty()) return;
@@ -165,6 +180,11 @@ public final class TrackerRefresher {
 
     private void refresh(boolean periodic) {
         MatchRegistry registry = matches.get();
+        if (registry.all().isEmpty() && priorViews.isEmpty() && sentChunks.isEmpty()) {
+            priorGuarded = Set.of();
+            projections.clear();
+            return;
+        }
         Map<MatchRuntime, int[]> handles = new HashMap<>();
         List<ServerPlayer> players = server.getPlayerList().getPlayers().stream()
                 .filter(player -> !player.hasDisconnected())
@@ -187,7 +207,7 @@ public final class TrackerRefresher {
                 .filter(player -> subjects.contains(player.getUUID()))
                 .toList();
         Set<UUID> online = new HashSet<>();
-        projections.keySet().removeIf(key -> registry.get(key.match().id()) != key.match());
+        projections.keySet().removeIf(key -> !sameMatch(registry.get(key.match().id()), key.match()));
 
         for (ServerPlayer player : players) {
             UUID viewer = player.getUUID();
@@ -195,24 +215,28 @@ public final class TrackerRefresher {
             if (!periodic && !sentChunks.containsKey(viewer)) continue;
             Context context = context(registry, player);
             View before = priorViews.get(viewer);
-            Set<UUID> denied = new HashSet<>();
+            Set<UUID> denied = Set.of();
             for (ServerPlayer subject : guarded) {
-                if (!sameInstance(subject, player)
-                        && sameInstance(subject.serverLevel(), context.level())
+                if (!samePlayer(subject, player)
+                        && sameLevel(subject.serverLevel(), context.level())
                         && !CommanderGuard.allowsBody(subject, player)) {
+                    if (denied.isEmpty()) denied = new HashSet<>();
                     denied.add(subject.getUUID());
                 }
             }
+            if (context.match() == null && before == null && denied.isEmpty()) {
+                continue;
+            }
             int[] visible = visibleHandles(context, handles);
             View now = new View(context, visible, denied);
-            priorViews.put(viewer, now);
             var pairs = new IntRBTreeSet();
             Set<Long> arrivals = arrivals(context);
             planUnits(before, now, arrivals, pairs);
             planPlayers(guarded, before, now, arrivals, pairs);
+            boolean applied = pairs.isEmpty();
             if (!pairs.isEmpty()
                     && context.sameAs(context(registry, player))
-                    && sameInstance(server.getPlayerList().getPlayer(viewer), player)) {
+                    && samePlayer(server.getPlayerList().getPlayer(viewer), player)) {
                 if (moveFallback) {
                     context.level().getChunkSource().move(player);
                 } else {
@@ -224,6 +248,14 @@ public final class TrackerRefresher {
                             entry.updatePlayer(player);
                         }
                     });
+                }
+                applied = true;
+            }
+            if (applied) {
+                if (context.match() == null && denied.isEmpty()) {
+                    priorViews.remove(viewer);
+                } else {
+                    priorViews.put(viewer, now);
                 }
             }
         }
@@ -270,16 +302,16 @@ public final class TrackerRefresher {
     private Set<Long> arrivals(Context context) {
         SentChunks sent = sentChunks.get(context.player().getUUID());
         if (sent == null
-                || !sameInstance(sent.player(), context.player())
-                || !sameInstance(sent.level(), context.level())
-                || !sameInstance(sent.connection(), context.connection())) return Set.of();
+                || !samePlayer(sent.player(), context.player())
+                || !sameLevel(sent.level(), context.level())
+                || !sameConnection(sent.connection(), context.connection())) return Set.of();
         return sent.chunks();
     }
 
     private void planUnits(@Nullable View before, View now, Set<Long> sent, IntRBTreeSet pairs) {
         MatchRuntime current = now.context().match();
         MatchRuntime previous = before == null ? null : before.context().match();
-        if (sameInstance(previous, current)) {
+        if (sameMatch(previous, current)) {
             boolean full = before == null || !before.context().sameAs(now.context());
             int[] oldHandles = before == null ? noHandles : before.visible();
             addUnits(
@@ -315,7 +347,7 @@ public final class TrackerRefresher {
         for (int handle : handles) {
             var body = match.bodies().get(handle);
             if (body != null
-                    && sameInstance(body.level(), level)
+                    && sameLevel(body.level(), level)
                     && (chunks.isEmpty() || chunks.contains(body.chunkPosition().toLong()))) pairs.add(body.getId());
         }
     }
@@ -326,8 +358,7 @@ public final class TrackerRefresher {
         boolean full = before == null || !before.context().sameAs(context);
         Set<UUID> oldDenied = before == null ? Set.of() : before.deniedPlayers();
         for (ServerPlayer subject : players) {
-            if (sameInstance(subject, context.player()) || !sameInstance(subject.serverLevel(), context.level()))
-                continue;
+            if (samePlayer(subject, context.player()) || !sameLevel(subject.serverLevel(), context.level())) continue;
             UUID id = subject.getUUID();
             if (full
                     || oldDenied.contains(id) != now.deniedPlayers().contains(id)
@@ -335,7 +366,23 @@ public final class TrackerRefresher {
         }
     }
 
-    private static boolean sameInstance(@Nullable Object first, @Nullable Object second) {
-        return Objects.equals(first, second);
+    @SuppressWarnings("ReferenceEquality") // exact live Connection identity, matching RecipientContext
+    private static boolean sameConnection(@Nullable Connection first, @Nullable Connection second) {
+        return first == second;
+    }
+
+    @SuppressWarnings("ReferenceEquality") // exact live Level identity
+    private static boolean sameLevel(@Nullable Level first, @Nullable Level second) {
+        return first == second;
+    }
+
+    @SuppressWarnings("ReferenceEquality") // exact live MatchRuntime identity
+    private static boolean sameMatch(@Nullable MatchRuntime first, @Nullable MatchRuntime second) {
+        return first == second;
+    }
+
+    @SuppressWarnings("ReferenceEquality") // exact live ServerPlayer identity, not Entity#equals id equality
+    private static boolean samePlayer(@Nullable ServerPlayer first, @Nullable ServerPlayer second) {
+        return first == second;
     }
 }

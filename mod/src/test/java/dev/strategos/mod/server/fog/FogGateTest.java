@@ -57,4 +57,23 @@ class FogGateTest {
         assertThat(FogGate.canSee(3, 10, 1, 3, 2, 2, false, null)).isFalse();
         assertThat(FogGate.decide(0, 0)).as("missing match IDs deny").isFalse();
     }
+
+    @Test
+    void revealMapAppliesThroughFogAudienceOnlyToValidMatchParticipants() {
+        assertThat(FogGate.canSee(3, 10, 1, 3, 0, 2, false, true, null))
+                .as("seated participant under revealMap")
+                .isTrue();
+        assertThat(FogGate.canSee(3, 10, 1, 3, -1, 2, true, true, null))
+                .as("explicit observer under revealMap")
+                .isTrue();
+        assertThat(FogGate.canSee(3, 10, 1, 3, -1, 2, false, true, null))
+                .as("non-observer with invalid faction still fails closed")
+                .isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 4, 0, 2, false, true, null))
+                .as("other match never sees body even under revealMap")
+                .isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 0, 0, 2, false, true, null))
+                .as("outsider never sees body even under revealMap")
+                .isFalse();
+    }
 }

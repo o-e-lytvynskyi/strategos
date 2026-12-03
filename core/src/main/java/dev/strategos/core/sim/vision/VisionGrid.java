@@ -17,6 +17,8 @@ public final class VisionGrid {
     private final short[] counts;
     private final long[] explored;
     private final long[] visible;
+    private boolean visibleDirty;
+    private long changeVersion;
     private final DiscOffsets offsets = new DiscOffsets();
 
     public VisionGrid(int sizeXBlocks, int sizeZBlocks) {
@@ -41,47 +43,96 @@ public final class VisionGrid {
     }
 
     public void stamp(int cellX, int cellZ, int radiusCells) {
-        add(cellX, cellZ, radiusCells, 1);
+        int[] o = offsets.offsets(radiusCells);
+        int rr = Math.max(0, Math.min(radiusCells, DiscOffsets.MAX_RADIUS));
+        if (cellX - rr >= 0 && cellX + rr < cellsX && cellZ - rr >= 0 && cellZ + rr < cellsZ) {
+            for (int k = 0; k < o.length; k += 2) {
+                int i = (cellZ + o[k + 1]) * cellsX + cellX + o[k];
+                counts[i]++;
+                explored[i >>> 6] |= 1L << (i & 63);
+            }
+        } else {
+            for (int k = 0; k < o.length; k += 2) {
+                int x = cellX + o[k];
+                int z = cellZ + o[k + 1];
+                if (x >= 0 && x < cellsX && z >= 0 && z < cellsZ) {
+                    int i = z * cellsX + x;
+                    counts[i]++;
+                    explored[i >>> 6] |= 1L << (i & 63);
+                }
+            }
+        }
+        visibleDirty = true;
+        changeVersion++;
     }
 
     public void unstamp(int cellX, int cellZ, int radiusCells) {
-        add(cellX, cellZ, radiusCells, -1);
-    }
-
-    private void add(int cx, int cz, int r, int delta) {
-        int[] o = offsets.offsets(r);
-        int rr = Math.min(r, DiscOffsets.MAX_RADIUS);
-        if (cx - rr >= 0 && cx + rr < cellsX && cz - rr >= 0 && cz + rr < cellsZ) {
+        int[] o = offsets.offsets(radiusCells);
+        int rr = Math.max(0, Math.min(radiusCells, DiscOffsets.MAX_RADIUS));
+        if (cellX - rr >= 0 && cellX + rr < cellsX && cellZ - rr >= 0 && cellZ + rr < cellsZ) {
             for (int k = 0; k < o.length; k += 2) {
-                int i = (cz + o[k + 1]) * cellsX + cx + o[k];
-                change(i, delta);
+                counts[(cellZ + o[k + 1]) * cellsX + cellX + o[k]]--;
             }
-            return;
-        }
-        for (int k = 0; k < o.length; k += 2) {
-            int x = cx + o[k];
-            int z = cz + o[k + 1];
-            if (x >= 0 && x < cellsX && z >= 0 && z < cellsZ) {
-                int i = z * cellsX + x;
-                change(i, delta);
+        } else {
+            for (int k = 0; k < o.length; k += 2) {
+                int x = cellX + o[k];
+                int z = cellZ + o[k + 1];
+                if (x >= 0 && x < cellsX && z >= 0 && z < cellsZ) {
+                    counts[z * cellsX + x]--;
+                }
             }
         }
+        visibleDirty = true;
+        changeVersion++;
     }
 
-    private void change(int cell, int delta) {
-        int word = cell >>> 6;
-        long bit = 1L << (cell & 63);
-        boolean wasVisible = counts[cell] > 0;
-        counts[cell] += (short) delta;
-        if (delta > 0) explored[word] |= bit;
-        if (wasVisible != (counts[cell] > 0)) visible[word] ^= bit;
+    long changeVersion() {
+        return changeVersion;
+    }
+
+    private long[] visibleWords() {
+        if (visibleDirty) {
+            short[] c = counts;
+            long[] v = visible;
+            int total = c.length;
+            int fullWords = total >>> 6;
+            for (int w = 0; w < fullWords; w++) {
+                int base = w << 6;
+                long word = 0L;
+                for (int b = 0; b < 64; b++) {
+                    if (c[base + b] > 0) {
+                        word |= 1L << b;
+                    }
+                }
+                v[w] = word;
+            }
+            int tail = total & 63;
+            if (tail != 0) {
+                int base = fullWords << 6;
+                long word = 0L;
+                for (int b = 0; b < tail; b++) {
+                    if (c[base + b] > 0) {
+                        word |= 1L << b;
+                    }
+                }
+                v[fullWords] = word;
+            }
+            visibleDirty = false;
+        }
+        return visible;
     }
 
     /** Reuse the ordinary read API for effective team vision; projected counts are zero or one. */
     void project(VisionGrid[] solo, int viewer, int sources, long[] received, boolean accumulate) {
+        visibleWords();
         int allies = sources & ~(1 << viewer);
+        long[] viewerVisible = solo[viewer].visibleWords();
+        long[] viewerExplored = solo[viewer].explored;
+        for (int remaining = allies; remaining != 0; remaining &= remaining - 1) {
+            solo[Integer.numberOfTrailingZeros(remaining)].visibleWords();
+        }
         for (int word = 0; word < visible.length; word++) {
-            long sight = solo[viewer].visible[word];
+            long sight = viewerVisible[word];
             long alliedExplored = 0;
             for (int remaining = allies; remaining != 0; remaining &= remaining - 1) {
                 VisionGrid source = solo[Integer.numberOfTrailingZeros(remaining)];
@@ -90,7 +141,7 @@ public final class VisionGrid {
             }
             alliedExplored &= validBits(word);
             if (accumulate) received[word] |= alliedExplored;
-            explored[word] = solo[viewer].explored[word] | received[word] | alliedExplored;
+            explored[word] = viewerExplored[word] | received[word] | alliedExplored;
             long changed = visible[word] ^ sight;
             for (; changed != 0; changed &= changed - 1) {
                 int bit = Long.numberOfTrailingZeros(changed);
@@ -98,6 +149,8 @@ public final class VisionGrid {
             }
             visible[word] = sight;
         }
+        visibleDirty = false;
+        changeVersion++;
     }
 
     long validBits(int word) {
@@ -155,6 +208,7 @@ public final class VisionGrid {
         for (int i = 0; i < explored.length; i++) {
             explored[i] = data.get(i);
         }
+        changeVersion++;
     }
 
     public long mixExplored(long h) {
@@ -171,15 +225,20 @@ public final class VisionGrid {
             visible[word] = validBits(word);
             explored[word] |= visible[word];
         }
+        visibleDirty = false;
+        changeVersion++;
     }
 
     /** Every cell explored, for MATCH-07's explored-at-start option; counts stay as vision stamps them. */
     public void exploreAll() {
         Arrays.fill(explored, -1L);
+        changeVersion++;
     }
 
     public void clearCounts() {
         Arrays.fill(counts, (short) 0);
         Arrays.fill(visible, 0);
+        visibleDirty = false;
+        changeVersion++;
     }
 }

@@ -4,10 +4,8 @@ import dev.strategos.core.shared.CoreApi;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Cold decisions for entity information, not a network sender or proof that existing senders apply them.
- * The M6 adapters provide solo sight. The channel guard still needs T9 integration after M7.
- * AFTER-M7: at T9 derive sight from delivered M6 authoritative views, classify recipients and wire
- * every vanilla/custom channel with mock-player controls, never client flags.
+ * Pure audience-authorization decisions for fog-sensitive replication channels, evaluated from server-trusted
+ * authoritative sight and recipient classification.
  */
 @CoreApi
 public final class FogAudience {

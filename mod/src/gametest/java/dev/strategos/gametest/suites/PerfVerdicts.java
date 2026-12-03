@@ -207,7 +207,11 @@ final class PerfVerdicts {
                 json.add("systems", depth(costs.depth()));
             }
             if (costs.fog() != null) {
-                json.add("fog", fog(costs.fog()));
+                boolean fogEdge = r.config().scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
+                boolean teamsLocked = fogEdge && r.fights().length >= 3 && r.fights()[0] != 0;
+                long crossBoundaryHits = fogEdge && r.fights().length >= 3 ? r.fights()[1] : 0;
+                long crossBoundaryDeaths = fogEdge && r.fights().length >= 3 ? r.fights()[2] : 0;
+                json.add("fog", fog(costs.fog(), fogEdge, teamsLocked, crossBoundaryHits, crossBoundaryDeaths));
             }
         }
         if (melee) {
@@ -267,9 +271,14 @@ final class PerfVerdicts {
         return result;
     }
 
-    /** PERF-15: vision, targeted re-tracking and pairing costs over the sampled window. */
-    private static JsonObject fog(SoakCosts.Fog f) {
+    /** PERF-15: vision, targeted re-tracking, pairing and fog-edge combat telemetry over the sampled window. */
+    private static JsonObject fog(
+            SoakCosts.Fog f, boolean fogEdge, boolean teamsLocked, long crossBoundaryHits, long crossBoundaryDeaths) {
         JsonObject json = new JsonObject();
+        json.addProperty("fogEdge", fogEdge);
+        json.addProperty("teamsLocked", teamsLocked);
+        json.addProperty("crossBoundaryHits", crossBoundaryHits);
+        json.addProperty("crossBoundaryDeaths", crossBoundaryDeaths);
         JsonObject vision = spread(f.vision());
         vision.addProperty("meanPerTick", Arrays.stream(f.vision()).average().orElse(0));
         vision.addProperty("totalNanos", Arrays.stream(f.vision()).sum());

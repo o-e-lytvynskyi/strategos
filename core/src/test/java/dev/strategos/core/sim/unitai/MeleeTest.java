@@ -16,8 +16,10 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.OutputEvent;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.UnitHurt;
@@ -164,7 +166,9 @@ class MeleeTest {
     /** The stop ends the player's attack; blind, the spearman does not take the target up again by itself. */
     @Test
     void aStopEndsAChase() {
-        SimHarness h = SimHarness.builder().build();
+        SimHarness h = SimHarness.builder()
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         int a = spearman(h, F0, new Vec2d(6, 16));
         state(h).stats().addPersonal(a, Modifier.replace(CorePaths.VISION, 0, SOURCE));
         int b = dummy(h, new Vec2d(8, 16));
@@ -207,7 +211,9 @@ class MeleeTest {
 
     @Test
     void anAttackedUnitHitsBackEvenWhenItSawNothingComing() {
-        SimHarness h = SimHarness.builder().build();
+        SimHarness h = SimHarness.builder()
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         int a = spearman(h, F0, new Vec2d(6, 16));
         state(h).stats().addPersonal(a, Modifier.replace(CorePaths.VISION, 0, SOURCE)); // blind: it notices no one
         int b = spearman(h, F1, new Vec2d(20, 16));

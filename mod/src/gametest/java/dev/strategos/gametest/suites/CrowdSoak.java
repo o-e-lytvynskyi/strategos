@@ -199,6 +199,8 @@ final class CrowdSoak {
     private final boolean battle;
     private final boolean mvp;
     private final boolean multiplayer;
+    private final boolean fogEdge;
+    private boolean teamsLocked;
     private final SoakResult.@Nullable MultiplayerLoad multiplayerLoad;
     private long unitReplacementsBefore;
     private long buildingReplacementsBefore;
@@ -242,6 +244,7 @@ final class CrowdSoak {
         // PERF-09, PERF-16 and PERF-17 play MAP-02, not the proving ground
         boolean skirmish = territoryScene || m10Scene || config.scene() instanceof MvpScene.Config;
         this.multiplayer = config.scene() instanceof MultiplayerScene.Config;
+        this.fogEdge = config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
         this.multiplayerLoad = multiplayer ? new SoakResult.MultiplayerLoad() : null;
         this.rt = multiplayer
                 ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
@@ -249,7 +252,7 @@ final class CrowdSoak {
                         ? MapTests.firstSkirmish(
                                 h, config.lane(), true, territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
                         : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
-        if (config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge()) {
+        if (this.fogEdge) {
             this.rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(MultiplayerScene.FACTIONS)
                     .withTeam(new FactionSlot(1), 0)
                     .withTeam(new FactionSlot(3), 2)
@@ -292,7 +295,7 @@ final class CrowdSoak {
     static void start(
             GameTestHelper h, Config config, Consumer<SoakResult> done, Runnable windowStarts, Runnable everySecond) {
         CrowdSoak soak = new CrowdSoak(h, config, done, windowStarts, everySecond);
-        if (config.melee() || soak.battle) {
+        if (config.melee() || soak.battle || soak.fogEdge) {
             soak.rt.addListener(out -> {
                 for (OutputEvent e : out.events()) {
                     if (e instanceof ShotFired) {
@@ -308,8 +311,11 @@ final class CrowdSoak {
         h.onEachTick(soak::tick);
     }
 
-    /** The melee soak's waves sent, hits and deaths. */
+    /** The melee soak's waves sent, hits and deaths; for PERF-15 fog-edge runs, teamsLocked and window combat counts. */
     long[] fights() {
+        if (fogEdge) {
+            return new long[] {teamsLocked ? 1L : 0L, hits - hitsBefore, deaths - deathsBefore};
+        }
         return new long[] {waves, hits, deaths};
     }
 
@@ -565,6 +571,9 @@ final class CrowdSoak {
             multiplayerLoad.replacements(
                     loadScene.unitReplacements() - unitReplacementsBefore,
                     loadScene.buildingReplacements() - buildingReplacementsBefore);
+        }
+        if (fogEdge) {
+            teamsLocked = q.diplomacy().teamsLocked();
         }
         done.accept(new SoakResult(
                 config,

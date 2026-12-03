@@ -29,8 +29,13 @@ final class Ownership {
     }
 
     static boolean enforcesTargetVisibility(MatchState s) {
-        var play = s.config().rules().play();
-        return !play.revealMap() && (s.diplomacy().teamsLocked() || !play.explored());
+        return !s.config().rules().play().revealMap();
+    }
+
+    private static boolean aiOmniscient(int primary, MatchState s) {
+        if (!s.config().rules().play().aiVision()) return false;
+        var ai = s.aiSlots().get(primary);
+        return ai != null && ai.topDifficulty();
     }
 
     static boolean unitVisible(PlayerSlot issuer, int handle, MatchState s) {
@@ -39,6 +44,7 @@ final class Ownership {
         if (primary < 0) return false;
         return primary == s.identity().faction(Handle.index(handle))
                 || s.config().rules().play().revealMap()
+                || aiOmniscient(primary, s)
                 || s.visionSystem() == null
                 || s.visionSystem().visibility(primary).isVisible(handle);
     }
@@ -61,7 +67,12 @@ final class Ownership {
         if (primary < 0) return false;
         var play = s.config().rules().play();
         var vision = s.visionSystem();
-        if (primary == s.buildings().faction(handle) || play.revealMap() || vision == null) return true;
+        if (primary == s.buildings().faction(handle)
+                || play.revealMap()
+                || aiOmniscient(primary, s)
+                || vision == null) {
+            return true;
+        }
         var grid = vision.grid(primary);
         var at = s.footprintOf(handle);
         for (int x = at.anchorX(); x < at.anchorX() + at.spanX(); x++) {

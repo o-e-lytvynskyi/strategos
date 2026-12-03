@@ -100,43 +100,53 @@ public final class BodyEvents {
      * body to every participant.
      */
     public static boolean canSee(UnitSpawnData body, ServerPlayer player) {
-        StrategosServer server = StrategosServer.getOrNull();
-        if (server == null || !server.server().isSameThread() || !server.net().acceptsLogin(player)) {
+        @Nullable MatchRuntime rt = null;
+        try {
+            StrategosServer server = StrategosServer.getOrNull();
+            if (server == null
+                    || !server.server().isSameThread()
+                    || !server.net().acceptsLogin(player)) {
+                return false;
+            }
+            MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
+            if (seat == null || !seat.match().roster().isConnected(player.getUUID())) {
+                return false;
+            }
+            int viewerMatch = seat.match().id().value();
+            if (viewerMatch != body.matchId()) {
+                return false;
+            }
+            rt = seat.match();
+            MatchCore core = rt.core();
+            if (core == null || !seat.hasPerspective()) {
+                return false;
+            }
+            boolean revealMap = core.queries().config().rules().play().revealMap();
+            int viewerFaction = seat.primaryFaction().map(f -> f.value()).orElse(-1);
+            int factions = core.queries().config().factions();
+            VisibilityIndex visibility = null;
+            VisionSystem vision = core.vision();
+            if (vision != null && viewerFaction >= 0 && viewerFaction < factions) {
+                visibility = vision.visibility(viewerFaction);
+            }
+            return FogGate.canSee(
+                    body.matchId(),
+                    body.handle(),
+                    body.faction(),
+                    viewerMatch,
+                    viewerFaction,
+                    factions,
+                    seat.slot().isAdmin(),
+                    revealMap,
+                    visibility);
+        } catch (RuntimeException e) {
+            if (rt != null) {
+                rt.log().error(rt.tick(), "fog gate failed closed for body " + Handle.toString(body.handle()), e);
+            } else {
+                LOG.error(MatchLog.NO_MATCH + "fog gate failed closed for body {}", Handle.toString(body.handle()), e);
+            }
             return false;
         }
-        MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
-        if (seat == null || !seat.match().roster().isConnected(player.getUUID())) {
-            return false;
-        }
-        int viewerMatch = seat.match().id().value();
-        if (viewerMatch != body.matchId()) {
-            return false;
-        }
-        MatchRuntime rt = seat.match();
-        MatchCore core = rt.core();
-        if (core == null) {
-            return false;
-        }
-        if (!seat.hasPerspective()) return false;
-        if (core.queries().config().rules().play().revealMap()) {
-            return true;
-        }
-        int viewerFaction = seat.primaryFaction().map(f -> f.value()).orElse(-1);
-        int factions = core.queries().config().factions();
-        VisibilityIndex visibility = null;
-        VisionSystem vision = core.vision();
-        if (vision != null && viewerFaction >= 0 && viewerFaction < factions) {
-            visibility = vision.visibility(viewerFaction);
-        }
-        return FogGate.canSee(
-                body.matchId(),
-                body.handle(),
-                body.faction(),
-                viewerMatch,
-                viewerFaction,
-                factions,
-                seat.slot().isAdmin(),
-                visibility);
     }
 
     /** A pairing began ({@code seen}) or ended: the player's interest set follows. */

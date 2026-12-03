@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.fog;
 
+import dev.strategos.core.sim.replicate.FogAudience;
 import dev.strategos.core.sim.vision.VisibilityIndex;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
@@ -40,11 +41,40 @@ public final class FogGate {
             int factions,
             boolean observer,
             @Nullable VisibilityIndex viewerVisibility) {
-        if (!decide(bodyMatch, viewerMatch)) {
-            return false;
-        }
-        if (observer) return true;
-        if (viewerFaction < 0 || viewerFaction >= factions) return false;
-        return viewerFaction == bodyFaction || (viewerVisibility != null && viewerVisibility.isVisible(bodyHandle));
+        return canSee(
+                bodyMatch,
+                bodyHandle,
+                bodyFaction,
+                viewerMatch,
+                viewerFaction,
+                factions,
+                observer,
+                false,
+                viewerVisibility);
+    }
+
+    /**
+     * With fog: own faction true; an explicit observer true; a revealed map exposes bodies to seated match
+     * participants; otherwise an enemy only while the viewer faction's visibility holds it. Routed through
+     * {@link FogAudience}.
+     */
+    public static boolean canSee(
+            int bodyMatch,
+            int bodyHandle,
+            int bodyFaction,
+            int viewerMatch,
+            int viewerFaction,
+            int factions,
+            boolean observer,
+            boolean revealMap,
+            @Nullable VisibilityIndex viewerVisibility) {
+        boolean member = decide(bodyMatch, viewerMatch);
+        boolean validFaction = viewerFaction >= 0 && viewerFaction < factions;
+        boolean own = validFaction && viewerFaction == bodyFaction;
+        boolean sourceVisible =
+                validFaction && (revealMap || (viewerVisibility != null && viewerVisibility.isVisible(bodyHandle)));
+        return FogAudience.allows(
+                FogAudience.Channel.BODY.name(),
+                new FogAudience.Evidence(member, observer, own, false, sourceVisible, false, false));
     }
 }

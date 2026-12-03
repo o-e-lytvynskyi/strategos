@@ -246,20 +246,22 @@ public final class AiView {
         if (units == null) {
             List<UnitView> own = new ArrayList<>();
             List<UnitView> others = new ArrayList<>();
+            int read = 0;
             for (int h : q.unitHandles()) {
-                if (!budget.spend(1)) break;
                 UnitView u = q.unit(h);
-                if (u != null && u.faction().value() == faction) {
+                if (u == null) continue;
+                read++;
+                if (u.faction().value() == faction) {
                     own.add(u);
                     ownHandles.add(h);
-                } else if (u != null
-                        && u.state() != UnitState.GARRISONED
+                } else if (u.state() != UnitState.GARRISONED
                         && hostileFaction(u.faction().value())
                         && visibleUnit(h)) {
                     others.add(u);
                     observedHealth.put(h, currentHealth(h));
                 }
             }
+            budget.spend(read);
             units = own;
             List<StartSlot> rawStarts = startPositions();
             List<Vec2d> starts = new ArrayList<>(rawStarts.size());
