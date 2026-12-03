@@ -83,6 +83,36 @@
 
 ## Review
 
+### Maintainer review, 2026-12-03 (head a5f4d5b8): back to the developer
+
+The full text is in [PR #66's review](https://github.com/o-e-lytvynskyi/strategos/pull/66). Scope `718ed2e1...a5f4d5b8`, including PR #61's T1–T6.
+
+- **Assignment:** the owner confirmed on 2026-12-03, in the maintainer session, that the whole of M8 was approved with the claim deferred until the work was done («да, я все ему разрешил»).
+- **Gates:**
+  - `verify` (CI 47046190737) pass; local `verifySlow` pass in 12 min 12 s; local `verifySoak` result in a PR comment.
+  - `roadmap.py`: 0 problems; `claims.py`: 0 problems.
+  - The full-ci evidence step (47002322694) is red. The cause is `main`'s `tools/ai_soak_reports.py`, still expecting M10's old test name; it is fixed on `main` separately.
+- **Major (fix before merge):**
+  1. `UseAbilityRule` has no target-visibility check: a hidden-vs-missing oracle that leaks position.
+  2. `Ownership.enforcesTargetVisibility` exempts unlocked `explored=true` matches, and Hard `aiVision` was dropped from the validators (a decision for the owner's veto).
+  3. `perf.yml:141` `| tee` without `pipefail` masks the PERF-15 validator.
+  4. FOW-03 and PERF-15 are `done` before the owner's consent batch.
+  5. The PERF-15 evidence is at `ee0566b7`, before later tick-path changes, and the full-ci run is called a "PASS".
+  6. `BuildingMemories.observe` rebuilds every tick, because own and allied buildings are not excluded.
+- **Minor:**
+  - `BlockFell` goes out through `levelEvent` to everyone and is missing from the audit.
+  - `BodyEvents.canSee` is not fail-closed, and `TrackerRefresher` stores the view before it applies.
+  - `TrackerRefresher` allocates on servers with no match.
+  - `fogTerritory` streams live owners on explored tiles.
+  - A possible `PlaceBuildingRule` oracle.
+  - Dead `TeamVision`/`FogAudience` and 4 `AFTER-M7` markers.
+  - Coverage lost in modified tests.
+  - The PERF-15 scene is unasserted.
+  - Stale docs and test names.
+- **Re-review:** only the commits after a5f4d5b8.
+
+### Developer's self-review, 2026-12-03
+
 Independent read-only milestone review completed on 2026-12-03 over the full M8 runtime diff (`786caf8f..93ffa636`).
 
 - **Findings raised (all resolved before hand-in):**
