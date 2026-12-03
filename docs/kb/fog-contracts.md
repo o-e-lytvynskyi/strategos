@@ -1,9 +1,10 @@
-# Fog contracts before live integration
+# Fog contracts and runtime integration
 
-The owning APIs are `TeamVision`, `BuildingMemory`, `FogAudience` and
-`ScoutKnowledge`. They are cold contracts on the delivered M6 base, not installed
-multiplayer fog, packet guards or an AI controller. M7 adapters and final acceptance are
-explicit AFTER markers; isolated L1 decisions cannot establish live leak freedom.
+The core contracts are `TeamVision`, `BuildingMemory`, `FogAudience` and
+`ScoutKnowledge`. After their T1–T6 foundation phase on the delivered M6 base, M8
+T7–T12 integrated them into the multiplayer runtime (`VisionSystem`,
+`BuildingMemories`, `FogGate`/`FogAudience`, and `AiView`/`ScoutKnowledge`), wired
+outbound guards and mock-player controls, and replaced placeholder `AFTER-M7` notes.
 
 ## Handles are signed bit patterns
 
@@ -74,5 +75,5 @@ counter remain the documented ADR-0016 side channels, not secrecy guarantees.
 
 - **`initializeDiplomacy` tick-1 join ordering:** Calling `MatchRuntime.initializeDiplomacy(...)` marks a match as `"initializing its authority"` until tick 1 completes. Scenarios (`M8GoldensScenario`) and soak harnesses (`CrowdSoak`) must join viewers on `tick >= 1` rather than tick 0.
 - **Lazy territory fog masking without version side channels:** `Replication.sendTerritory` passes a lazy `Supplier<TerritoryGrid>` to `TerritoryFeed.offer`, avoiding per-tick `TerritoryGrid` allocations when `version` is unchanged and `checkDiff` is false. Viewer packet version numbers increment (`s.sentVersion + 1`) only when the viewer's fog-masked grid actually changes, preventing unseen enemy construction from leaking global recompute counts.
-- **Zero-allocation ErrorProne-clean reference identity:** In `TrackerRefresher.sameInstance`, avoid `new WeakReference<>(first).refersTo(second)` (per-call GC reference churn on a tick hot path) and avoid raw `==` on `Object` (ErrorProne `ReferenceEquality`); `Objects.equals` short-circuits on `a == b` without allocation and satisfies ErrorProne on non-`equals`-overriding runtime objects and unique-ID `Entity` instances.
-- **Modrinth Maven `exclusiveContent`:** Scope the Modrinth repository in `mod/build.gradle` with `exclusiveContent { filter { includeGroup 'maven.modrinth' } }` so `-Pcompat` builds never query Maven Central for `maven.modrinth:*` artifacts and trigger HTTP 429 rate limits in cloud CI.
+- **Zero-allocation ErrorProne-clean reference identity:** In `TrackerRefresher`, avoid `new WeakReference<>(first).refersTo(second)` (per-call GC reference churn on a tick hot path) and avoid raw `==` on `Object` (ErrorProne `ReferenceEquality`); use typed `==` helpers (`samePlayer`, `sameConnection`, `sameLevel`, `sameMatch`) with narrow `@SuppressWarnings("ReferenceEquality")` matching `RecipientContext`, avoiding `Entity#equals` ID equality and zero-allocating on hot paths.
+- **Modrinth Maven `exclusiveContent`:** `mod/build.gradle` scopes the Modrinth repository with `exclusiveContent { filter { includeGroup 'maven.modrinth' } }` so `-Pcompat` builds never query Maven Central for `maven.modrinth:*` artifacts and trigger HTTP 429 rate limits in cloud CI.

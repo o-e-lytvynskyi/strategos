@@ -8,7 +8,7 @@ positive and negative controls.
 ## Registered server-to-client payloads
 
 Every registered S2C type must occur exactly once in this table. The L2 inventory
-test (`OutboundChannelAuditTest`) compares it to `ModPayloads.specs()`;
+test (`FogChannelInventoryTest`) compares it to `ModPayloads.specs()`;
 `PayloadAudienceTest` separately checks declared audiences and refusal of
 unknown types. Adding a type requires an audit.
 
@@ -22,7 +22,7 @@ unknown types. Adding a type requires an audit.
 | `strategos:lobby_reply` | PLAYER | `LobbyNetwork`: requester's own lobby action reply only | `LobbyNetworkTests`, `LobbyAdmissionTests` |
 | `strategos:team_ping` | PLAYER | `NetGateway.ping`: current locked primary allies under recipient epoch; opponents and observers excluded | `TeamPingTests.teamPingsReachOnlyCurrentPrimaryAlliesAtTheExactCooldown` |
 | `strategos:match_state` | MATCH | `NetGateway.flush`: public match lifecycle, clock and faction looks; match-isolated | `NetTests.otherMatchGetsNothing`, `NetTests.sameMatchPairedAndInformed` |
-| `strategos:feedback` | PLAYER, FACTION | `NetGateway.feedback` / `OutputAppliers`: command result to origin recipient; uniform `UNKNOWN_TARGET` for hidden units/buildings (`Attack`, `AttackSpread`, `Capture`, `Ownership`) | `CoopReplicationTests`, `FogQueryAuthorityTest` |
+| `strategos:feedback` | PLAYER, FACTION | `NetGateway.feedback` / `OutputAppliers`: command result to origin recipient; uniform `UNKNOWN_TARGET` for hidden units/buildings (`Attack`, `AttackSpread`, `Capture`, `UseAbility`, `Guard`, `Garrison`, `Ownership`), and `NOT_EXPLORED` on unexplored enemy buildings in `PlaceBuildingRule` | `CoopReplicationTests`, `FogQueryAuthorityTest` |
 | `strategos:template_set` | PLAYER | `TemplateSync`: public template catalogue sent before pairing and on reload | `NetTests.capturePerPlayerAndType`, `ContentTests` |
 | `strategos:unit_summary` | FACTION | `Replication.tick` / `NetGateway.offerSummary`: authoritative `TeamVision` `VisibilityIndex` per faction | `FogTests.noDotDataForFoggedUnits` |
 | `strategos:vision_delta` | FACTION | `Replication.tick`: materialized team vision + received exploration grid delta per populated faction | `TeamVisionRuntimeTest`, `CoopReplicationTests`, `FogTests.buildingMemoryAndSharedExplorationSurviveSaveAndLoad` |
@@ -33,7 +33,7 @@ unknown types. Adding a type requires an audit.
 | `strategos:building_memory` | PLAYER | `Replication.sendBuildings` / `fogMemory`: immutable positive observations excluding all currently visible live buildings (even past live frame cap) | `BuildingMemoriesTest`, `LiveFogStateTest`, `FogTests.buildingMemoryAndSharedExplorationSurviveSaveAndLoad` |
 | `strategos:building_state` | PLAYER | `Replication.sendBuildings` / `fogBuildings`: own + positively visible live buildings filtered before 512-entry cap; queue/rally owner-only | `LiveFogStateTest`, `BuildingTests`, `FogTests.buildingMemoryAndSharedExplorationSurviveSaveAndLoad` |
 | `strategos:deposit_state` | PLAYER | `Replication.sendDeposits` / `fogDeposits`: positively visible deposits filtered before 64-entry cap | `LiveFogStateTest`, `ReplicationTests`, `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
-| `strategos:fx` | TRACKERS_OF, SEES_CELL, SEES_EITHER, PLAYER | `FxSender` / `NetGateway.toVisibleEvents`: unit FX to authorized trackers; world/block-crack FX per event cell; shots per either endpoint | `RecipientFxTests`, `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
+| `strategos:fx` | TRACKERS_OF, SEES_CELL, SEES_EITHER, PLAYER | `FxSender` / `OutputAppliers` / `NetGateway.toVisibleEvents`: unit FX to authorized trackers; world/block-crack/`BlockFell` (`FxKind.BLOCK_BREAK`) FX per event cell (`Audience.SeesCell`); shots per either endpoint | `RecipientFxTests`, `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
 | `strategos:match_event` | MATCH, FACTION | `OutputAppliers`: public defeat/end/phase/WAVE telegraph to match; under-attack `ALERT` to owner faction only | `MatchTests`, `OutputAppliers` audience checks |
 | `strategos:debug_feed` | PLAYER | `DebugFeed`: operator-permission-gated diagnostic subscription only; revoked on permission/role change | `DebugTests` |
 
@@ -56,6 +56,8 @@ limits, epoch checks and target visibility validation remain independent gates.
 | Map summaries | `unit_summary`, `building_state`, `building_memory`, `deposit_state` filtered per viewer before frame caps | `FogTests.noDotDataForFoggedUnits`, `FogTests.buildingMemoryAndSharedExplorationSurviveSaveAndLoad`, `LiveFogStateTest` |
 | Pings | `NetGateway.ping` sends `team_ping` strictly to current locked primary allies with cooldown and recipient epoch | `TeamPingTests.teamPingsReachOnlyCurrentPrimaryAlliesAtTheExactCooldown` |
 | Block-break progress | `BlockCracked` -> `FxSender` -> `Audience.SeesCell` -> `NetGateway.toVisibleEvents` per event cell | `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
+| Falling blocks (`BlockFell`) | `OutputAppliers` routes `BlockFell` -> `FxKind.BLOCK_BREAK` / `Audience.SeesCell` -> `NetGateway.toVisibleEvents` per event cell, closing the unfiltered `level.levelEvent` broadcast leak | `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
+| Placement occupancy (`PlaceBuildingRule` / `Placing.world`) | Unexplored enemy buildings omitted with `maskedFloor` so unexplored ground returns `NOT_EXPLORED`; explored-but-unseen physical occupancy remains under the accepted FOW-06 terrain/block-state leak | `FogQueryAuthorityTest` |
 | Scoreboard teams | `PlayerNameTeams` builds a recipient-local `Scoreboard` with connected human player names only; never mutates the server scoreboard and never adds `UnitEntity` members | `LobbyPreparationTests`, `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
 | Enemy commanders | `CommanderGuard` + `ServerPlayerMixin#broadcastToPlayer` hide cross-faction RTS spectators even on lit cells; co-op same-faction commanders and explicit observers remain visible (NET-09) | `CommanderPairingTests.visibleEnemyBodyIsRemovedWhenItEntersCommanderModeButCoopCommanderRemains` |
 | First-person bodies | `CommanderGuard` + `TrackerRefresher` gate cross-faction first-person bodies by current team cell sight, updating stationary viewers on fog transitions | `CommanderPairingTests.stationaryBodyFollowsCurrentFogEvenWhenTheUnitVisibilityVersionDoesNotChange` |
