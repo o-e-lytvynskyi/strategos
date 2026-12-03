@@ -308,8 +308,8 @@ public final class Replication {
                 if (seat == null || seat.match() != rt || !seat.hasPerspective() || online == null) {
                     continue;
                 }
-                TerritoryGrid scoped = fogTerritory(core, viewer(seat), grid);
-                territoryFeed.offer(player, rt.id().value(), tick, version, scoped, recheck);
+                territoryFeed.offer(
+                        player, rt.id().value(), tick, version, () -> fogTerritory(core, viewer(seat), grid), recheck);
                 var part = territoryFeed.poll(player);
                 if (part != null) {
                     net.send(new Audience.Player(online), new TerritoryPayload(part));
@@ -322,10 +322,10 @@ public final class Replication {
     static TerritoryGrid fogTerritory(MatchCore core, @Nullable FactionSlot viewer, TerritoryGrid raw) {
         var queries = core.queries();
         if (viewer == null || queries.config().rules().play().revealMap()) return raw;
+        if (queries.config().rules().play().explored()) return raw;
         VisionSystem vision = core.vision();
         if (vision == null) return raw;
         VisionGrid grid = vision.grid(viewer.value());
-        if (grid.pristine()) return raw;
         var diplomacy = queries.diplomacy();
         int alliedMask = 1 << viewer.value();
         if (diplomacy.teamsLocked()) {

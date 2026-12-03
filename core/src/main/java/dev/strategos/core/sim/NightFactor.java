@@ -15,8 +15,8 @@ import dev.strategos.core.sim.stats.Modifier;
  * changes), so {@code VisionSystem} re-stamps on the stat version and nothing costs a tick otherwise. A building's
  * {@code Vision/light} is read by {@code VisionSystem}, which keeps the larger of the two radii at night.
  *
- * <p>{@code AFTER-M8}: FOW-02's shared (team) vision takes the night radius from here: it must read the stamped
- * radius, never {@code Vision/range} directly.
+ * <p>Team vision (FOW-02) reads these stamped radii through {@code VisionSystem.projectTeams}, never
+ * {@code Vision/range} directly.
  */
 @CoreApi
 public final class NightFactor {

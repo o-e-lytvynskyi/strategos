@@ -30,7 +30,10 @@ final class ScoutManager implements AiModule {
     private static final double RECALL_DISTANCE = 16.0;
 
     /** Minimum tick before borrowing a lone soldier or scarce gatherer as a fallback scout. */
-    private static final long FALLBACK_TICK = 400;
+    private static final long FALLBACK_TICK = 1_200;
+
+    /** Early scouting window (5 minutes); after this, waves explore without bleeding solo workers. */
+    private static final long EARLY_SCOUT_WINDOW = 6_000;
 
     private final AiMemory memory;
 
@@ -62,7 +65,12 @@ final class ScoutManager implements AiModule {
         }
         memory.set(Slots.STARTS_SCOUTED, mask);
         long allMask = count == 63 ? Long.MAX_VALUE : (1L << count) - 1L;
-        if ((mask & allMask) == allMask) {
+        if ((mask & allMask) == allMask
+                || view.tick() > EARLY_SCOUT_WINDOW
+                || memory.get(Slots.WAVE) > 0
+                || memory.get(Slots.MUSTER) != 0
+                || memory.get(Slots.FIGHT) != 0
+                || DefenceManager.defending(memory, view.tick())) {
             recall(view, budget, sink);
             return;
         }
@@ -189,7 +197,7 @@ final class ScoutManager implements AiModule {
         }
         if (bestHorse != null) return bestHorse;
         if (bestSoldier != null && (soldiers >= 2 || view.tick() >= FALLBACK_TICK)) return bestSoldier;
-        if (bestWorker != null && (workers >= 4 || view.tick() >= FALLBACK_TICK)) return bestWorker;
+        if (bestWorker != null && (workers >= 6 || view.tick() >= FALLBACK_TICK)) return bestWorker;
         return null;
     }
 

@@ -3,7 +3,12 @@ package dev.strategos.core.sim;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.AttackSpread;
+import dev.strategos.core.protocol.CancelBuilding;
 import dev.strategos.core.protocol.Capture;
+import dev.strategos.core.protocol.Garrison;
+import dev.strategos.core.protocol.Guard;
+import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.UnitSet;
@@ -98,5 +103,73 @@ class FogQueryAuthorityTest {
         assertThat(h.core().queries().explored(0, Double.NaN, 8)).isFalse();
         assertThat(h.core().queries().explored(0, -1, 8)).isFalse();
         assertThat(h.core().queries().visibleBuilding(0, enemyBuilding(h))).isTrue();
+    }
+
+    @Test
+    void hiddenTargetsUniformlyRejectWithUnknownTargetAcrossCommandsEvenWhenTeamsUnlocked() {
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, false));
+        var h = SimHarness.builder()
+                .size(128, 128)
+                .factions(2)
+                .yBand(0, 31, 1)
+                .rules(rules)
+                .build();
+        h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), new FactionSlot(1), 96, 96, 0));
+        int own = h.spawn(new FactionSlot(0), new Vec2d(10.5, 8.5), 1, 0)[0];
+        int hiddenUnit = h.spawn(new FactionSlot(1), new Vec2d(100.5, 100.5), 1, 0)[0];
+        h.runTicks(2);
+        int hiddenBuilding = enemyBuilding(h).handle();
+
+        var p0 = new PlayerSlot(0);
+        for (var cmd : java.util.List.<dev.strategos.core.protocol.Command>of(
+                Attack.replace(UnitSet.of(own), hiddenUnit),
+                Attack.replace(UnitSet.of(own), hiddenBuilding),
+                new AttackSpread(UnitSet.of(own), hiddenUnit, QueueMode.REPLACE),
+                new Capture(UnitSet.of(own), hiddenBuilding),
+                Guard.replace(UnitSet.of(own), hiddenUnit),
+                Guard.replace(UnitSet.of(own), hiddenBuilding),
+                new Garrison(UnitSet.of(own), hiddenBuilding),
+                new CancelBuilding(hiddenBuilding))) {
+            h.submit(p0, cmd);
+            h.step();
+            assertThat(h.results().getLast().firstReason())
+                    .as("command %s against hidden target", cmd.getClass().getSimpleName())
+                    .isEqualTo(RejectReason.UNKNOWN_TARGET);
+        }
+
+        // Positive controls: once visible, Guard/Garrison reach their non-fog validation branches.
+        int visibleUnit = h.spawn(new FactionSlot(1), new Vec2d(14.5, 8.5), 1, 0)[0];
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(1), 16, 12, 0));
+        h.runTicks(2);
+        int visibleBuilding = h.core().queries().buildings().stream()
+                .filter(b -> b.faction() == 1 && b.handle() != hiddenBuilding)
+                .findFirst()
+                .orElseThrow()
+                .handle();
+
+        h.submit(p0, Guard.replace(UnitSet.of(own), visibleUnit));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+
+        h.submit(p0, new Garrison(UnitSet.of(own), visibleBuilding));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_OWNER);
+    }
+
+    @Test
+    void nonOmniscientAiMasksUnexploredEnemyTerritory() {
+        var h = scene(false);
+        assertThat(h.core().queries().territoryOwner(98, 98)).isEqualTo(1);
+        var fair = new AiView(
+                h.core().queries(), 0, new AiBudget(AiBudget.CAP), (f, wave) -> 0, BuildingMemory.empty(), false);
+        var hardOmniscient = new AiView(
+                h.core().queries(), 0, new AiBudget(AiBudget.CAP), (f, wave) -> 0, BuildingMemory.empty(), true);
+        assertThat(fair.territoryOwner(98, 98)).isEqualTo(-1);
+        assertThat(hardOmniscient.territoryOwner(98, 98)).isEqualTo(1);
     }
 }

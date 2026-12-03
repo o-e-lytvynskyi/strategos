@@ -28,11 +28,17 @@ final class Ownership {
         return null;
     }
 
+    static boolean enforcesTargetVisibility(MatchState s) {
+        var play = s.config().rules().play();
+        return !play.revealMap() && (s.diplomacy().teamsLocked() || !play.explored());
+    }
+
     static boolean unitVisible(PlayerSlot issuer, int handle, MatchState s) {
         if (issuer.isAdmin()) return true;
         int primary = s.diplomacy().primaryFaction(issuer);
         if (primary < 0) return false;
         return primary == s.identity().faction(Handle.index(handle))
+                || s.config().rules().play().revealMap()
                 || s.visionSystem() == null
                 || s.visionSystem().visibility(primary).isVisible(handle);
     }
@@ -41,7 +47,7 @@ final class Ownership {
     static @Nullable RejectReason building(PlayerSlot issuer, int handle, MatchState s) {
         if (!BuildingStore.isBuilding(handle)
                 || !s.buildings().alive(handle)
-                || (s.diplomacy().teamsLocked() && !buildingVisible(issuer, handle, s)))
+                || (enforcesTargetVisibility(s) && !buildingVisible(issuer, handle, s)))
             return RejectReason.UNKNOWN_TARGET;
         return issuer.isAdmin()
                         || s.diplomacy().controlsFaction(issuer, s.buildings().faction(handle))

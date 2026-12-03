@@ -5,7 +5,6 @@ import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import it.unimi.dsi.fastutil.ints.IntRBTreeSet;
-import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -336,8 +335,6 @@ public final class TrackerRefresher {
     }
 
     private static boolean sameInstance(@Nullable Object first, @Nullable Object second) {
-        if (first == null) return second == null;
-        if (second == null) return false;
-        return new WeakReference<>(first).refersTo(second);
+        return first == second;
     }
 }

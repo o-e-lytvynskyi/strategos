@@ -54,6 +54,8 @@ public final class AiView {
     private @Nullable List<UnitView> units;
     private @Nullable ScoutKnowledge knowledge;
     private boolean soughtRememberedDestination;
+    private double rememberedFromX = Double.NaN;
+    private double rememberedFromZ = Double.NaN;
     private @Nullable Vec2d rememberedDestination;
     private @Nullable List<BuildingView> all;
     private @Nullable List<NodeView> nodes;
@@ -299,8 +301,13 @@ public final class AiView {
 
     /** A remembered enemy building coordinate, never a building handle to attack (AI-07). */
     @Nullable Vec2d rememberedDestination(double x, double z) {
-        if (soughtRememberedDestination) return rememberedDestination;
+        if (soughtRememberedDestination && rememberedFromX == x && rememberedFromZ == z) {
+            return rememberedDestination;
+        }
         soughtRememberedDestination = true;
+        rememberedFromX = x;
+        rememberedFromZ = z;
+        rememberedDestination = null;
         boolean foundCentre = false;
         double best = Double.POSITIVE_INFINITY;
         for (var building : memory.buildings()) {
@@ -666,9 +673,13 @@ public final class AiView {
         return q.garrisonRoom(handle, building);
     }
 
-    /** The faction owning the territory under column ({@code x}, {@code z}), -1 for neutral (AI-08). */
+    /** The faction owning the territory under column ({@code x}, {@code z}), -1 for neutral or unexplored enemy land (AI-08, AI-07). */
     public int territoryOwner(int x, int z) {
-        return q.territoryOwner(x, z);
+        int raw = q.territoryOwner(x, z);
+        if (omniscient || raw < 0 || !hostileFaction(raw) || explored(x, z)) {
+            return raw;
+        }
+        return -1;
     }
 
     /** The most own buildings of {@code id} the faction may have now, 0 for no limit (AI-08). */

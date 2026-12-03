@@ -167,7 +167,11 @@ final class M8GoldensScenario implements Scenario {
             if (u != null) {
                 Vec2d goal = ride == 1 ? local(rt, SCOUT_TARGET_X, SCOUT_TARGET_Z) : local(rt, HOME_X, HOME_Z);
                 if (Math.hypot(u.x() - goal.x(), u.z() - goal.z()) <= THERE) {
-                    if (ride == 1 && core.buildingMemory(OWN).buildings().size() >= 2) {
+                    if (ride == 1
+                            && core.buildingMemory(OWN).buildings().stream()
+                                            .filter(b -> b.owner() == ENEMY.value())
+                                            .count()
+                                    >= 2) {
                         ride = 2;
                         rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(scout), local(rt, HOME_X, HOME_Z)));
                     } else if (ride == 2) {
