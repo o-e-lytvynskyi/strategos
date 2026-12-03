@@ -69,3 +69,10 @@ real packets for every channel, with hidden negatives and visible positives.
 The public WAVE telegraph is intentional (M6 spec §1.6 row 17); it is not permission
 to broadcast arbitrary hidden state. Terrain/block states and the entity-ID
 counter remain the documented ADR-0016 side channels, not secrecy guarantees.
+
+## Runtime integration notes (T7–T12)
+
+- **`initializeDiplomacy` tick-1 join ordering:** Calling `MatchRuntime.initializeDiplomacy(...)` marks a match as `"initializing its authority"` until tick 1 completes. Scenarios (`M8GoldensScenario`) and soak harnesses (`CrowdSoak`) must join viewers on `tick >= 1` rather than tick 0.
+- **Lazy territory fog masking without version side channels:** `Replication.sendTerritory` passes a lazy `Supplier<TerritoryGrid>` to `TerritoryFeed.offer`, avoiding per-tick `TerritoryGrid` allocations when `version` is unchanged and `checkDiff` is false. Viewer packet version numbers increment (`s.sentVersion + 1`) only when the viewer's fog-masked grid actually changes, preventing unseen enemy construction from leaking global recompute counts.
+- **Zero-allocation ErrorProne-clean reference identity:** In `TrackerRefresher.sameInstance`, avoid `new WeakReference<>(first).refersTo(second)` (per-call GC reference churn on a tick hot path) and avoid raw `==` on `Object` (ErrorProne `ReferenceEquality`); `Objects.equals` short-circuits on `a == b` without allocation and satisfies ErrorProne on non-`equals`-overriding runtime objects and unique-ID `Entity` instances.
+- **Modrinth Maven `exclusiveContent`:** Scope the Modrinth repository in `mod/build.gradle` with `exclusiveContent { filter { includeGroup 'maven.modrinth' } }` so `-Pcompat` builds never query Maven Central for `maven.modrinth:*` artifacts and trigger HTTP 429 rate limits in cloud CI.

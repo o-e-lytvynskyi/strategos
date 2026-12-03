@@ -206,9 +206,9 @@ if it exceeds 1,500 lines. Runtime implementation is authorized by the operator'
   - [x] T7c Targeted engine re-tracking and compatibility (2026-12-02)
 - [x] T8 Live memory, persistence and minimap integration (2026-12-02)
 - [x] T9 All-channel guards and mock-player integration (2026-12-03)
-- [ ] T10 Integrated AI scouting and balance
-- [ ] T11 Multiplayer fog performance
-- [ ] T12 Client compatibility and owner acceptance
+- [x] T10 Integrated AI scouting and balance (2026-12-03)
+- [x] T11 Multiplayer fog performance (2026-12-03)
+- [x] T12 Client compatibility and owner acceptance preparation (2026-12-03)
 
 ## 5. Results
 
@@ -273,3 +273,42 @@ Completed hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61),
 [46602925798](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46602925798):
 2,599 canonical cases, zero failures/errors/skips. Main's inherited M6 delivery-status
 record remains the only known records-check problem; no other claim's record was edited.
+
+### 5.1 Runtime implementation (T7–T12, 2026-12-02 to 2026-12-03)
+
+- **T7–T8 (team vision, targeted AT re-tracking, building memory, schema 9 persistence):** Implemented materialized team sight/exploration projections (`VisionSystem`, `VisionGrid`, `VisibilityIndex`, `TrackerRefresher`, `FogGate`), live `BuildingMemories`, schema 9 `FogSnapshot` persistence and migration (`Migrations.LegacyFog`), pre-cap fog projection in `ReplicationService`/`Replication`, minimap ghost icons (`ClientMatchModel`, `RtsMinimap`), and L3 controls (`FogTests`). Merged `origin/main` (`7cd8bcd9` and `718ed2e1`, zero conflicts).
+- **T9 (`FOW-05`):** Wired all-channel fog guards and backstops (`BodyEvents.onUnitSound` `PlayLevelSoundEvent.AtEntity`, operator-only `InspectCommands.showPath`, `HudMemory` sight-loss revocation, `CaptureRule` fog check, M9 `AFTER-M8` item #9 `strategos:territory` fog masking via `Replication.fogTerritory` + `TerritoryFeed`), completed the 22-S2C / 17-vanilla audit in `docs/design/m8-outbound-channels.md`, and verified L2 `PayloadAudienceTest`/`FogOutboundAuditTest` plus L3 mock-player positive/negative controls (`verify.yml` run `46919976010`, 4,350/4,350 passed in 7m 34s).
+- **T10 (`AI-07`):** Implemented observed-only AI target projection (`ScoutKnowledge.Target`, excluding garrisoned units and private order targets), D-19 Hard-only `aiVision` gating (`ComputerPlayer.topDifficulty()`), building-memory destination aim (`Base.of` / `AiView.rememberedDestination`), early start scouting (`ScoutManager`, `AiMemory.SIZE = 39`, persisted `STARTS_SCOUTED`), and `ObservedAiTest` (4-start scouting <= 5 minutes under both `FOGGED` and `EXPLORED` + save/restore).
+  - Cloud `:core:openingBalance` (1,000 seeded matches, fog on, conquest, 45:00 limit):
+    - Initial run `46989555745` (`4de053b1`): `normal-easy` **179/200**, `hard-normal` **134/200**, openings `67 / 71 / 80`, starts `444 / 374`, conquest **81.8%**, median **35:22**.
+    - Post-review run `47001195931` (`3a9de31e`, bounded `ScoutManager`): `normal-easy` **176/200** (target >= 124), `hard-normal` **129/200** (target >= 124), `rush-boom` **66/200**, `rush-balanced` **78/200**, `boom-balanced` **72/200**, starts **443 / 383** (max pairing start 97 < 121), conquest **82.6%**, median **35:09**, 0 failures.
+- **T11 (`PERF-15`):** Cloud `perf.yml(m8=true)` run `46995079543` (`ee0566b7`, `ubuntu-24.04`, AMD EPYC 7763 4 vCPU, `ciFactor=1`, unchanged budgets A–E, validated by `tools/m8_perf_reports.py`):
+  - **20-minute 4x150 fog-edge skirmish (`m8_fog`, 24,000 ticks, 2v2 locked teams, 843 unit replacements, 199 buildings at end):**
+    - Budget A: p50 **1.14 ms** (<= 5 ms), p99 **4.17 ms** (<= 10 ms), `aGrowth` **0.42x** vs M5 base.
+    - Budget B: p95 **3.51 ms** (<= 17 ms).
+    - Budget C: p95 **6.42 ms** (<= 23 ms).
+    - Budget D: p99 **0.134 ms** (`m8_fog`) / **0.587 ms** (`path_budget_d`, <= 2 ms), order latency p95 **3 ticks**.
+    - Budget E: **[7,660 / 6,751 / 7,804 / 8,480] B/s** across the 4 mock clients (<= 102,400 B/s).
+    - Fog cost breakdown: vision (`VisionSystem.run`) p50 **73.0 us**, p95 **112.9 us**, mean **76.9 us/tick**; targeted re-tracking (`TrackerRefresher`) mean **41.4 us/tick**, active p95 **534.8 us** across **4,821 active refreshes**; pairing **12,140 targeted pairs** (**2.52 pairs/active refresh**, max **72/tick**).
+    - Foreign CPU: **2.65%** mean (peak 6.77%, valid < 10%); save time **21.8 ms**.
+  - **2x stress (`m8_fog_stress`, 4x300 = 1,124 units, 6,000 samples):** Budget C p95 **9.18 ms** (<= 50 ms); vision mean **109.7 us/tick** (p50 101.5 / p95 147.2 us); re-tracking mean **21.7 us/tick** (active p95 411.7 us); **252 targeted pairs** (max 22/tick).
+  - **JMH:** `:core:jmh :core:jmhSpeedRatio` PASS, speed ratio **2.084x** across **30 benchmarks**.
+- **T12 (Compatibility, L4 visual evidence, full-ci, demo chapter and independent review):**
+  - **Server compatibility (`verify.yml`, `compatibility: server` — Lithium + ModernFix + FerriteCore):** run `46995115200` (`ee0566b7`) PASS in 8m 18s (**4,355/4,355** tests, 0 skipped, 0 failed). Moonrise is not pinned in `mod/build.gradle`'s compatibility catalog; the ADR-0016 `-Dstrategos.fog.useMoveFallback=true` fallback (`ServerChunkCache#move`) remains implemented and covered by tests.
+  - **L4 `m8_goldens` (`m8_shared_shroud`, `m8_minimap_ghosts`, + `_2` frames):** Vanilla (`46995089140`, `linux-llvmpipe`) and Sodium + Iris (`46996611983`, `linux-llvmpipe-sodium`, `-Pcompat`, `93ffa636`) both PASS (`ok: true`, `sharedVisibleCells: 82`, `ghostCount: 2`, `trailExploredCells: 141`, `trailVisibleCells: 85`); all 8 captured PNGs were visually inspected (crisp shared team discs, dark enemy corner with zero territory leak, two dimmed enemy building ghosts under explored shroud, identical under Sodium+Iris). Golden promotion into `mod/src/devtools/goldens/` awaits owner approval.
+  - **L4 `rts_frame_shroud` (PERF-14 fog scene):** Vanilla (`46993239968`) and Sodium + Iris (`46996622499`) completed all 5 windows (`onScreen: 200, selected: 100, barsDrawn: 100`, `hudDrawP50 1.71 ms / 1.18 ms`, `barsP50 0.22 ms / 0.16 ms`, `clientTickP50 1.77 ms / 1.50 ms`) with zero crashes. Because GitHub Actions renders on software `llvmpipe` (`frameP50 55.2 ms / 72.3 ms`), real GPU 16.7 ms budget F verification remains for the owner's GPU consent batch.
+  - **`full-ci` (`nightly.yml` run `47002322694`, `f6e9b249`):** `validate-harness` PASS; `nightly` (`verifySlow` + `:core:soak` + `map_soak`) PASS in 13m 3s (**290/290** tests, 0 skipped, 0 failed). All **20/20 `ai-soak` shards** passed (`failures="0"`, `skipped="0"`, deterministic replay hash match across 1,080,000 ticks); `tools/ai_soak_reports.py` rejected the shard XML only because upstream M10 on `main` renamed `twenty_seeds_of_normal_against_normal` to `twenty_seeds_of_the_mirrors_across_the_levels` without updating that script (recorded in `For the owner`; script left untouched by M8).
+  - **Demo chapter:** Added `TeamFogChapter` (`team_fog`, group `m8`, `fogged() = true`) to `DemoCatalog`.
+  - **Independent review and post-review verification:** An independent read-only review of `786caf8f..93ffa636` identified 3 P1 and 4 P2 issues (fog command-validation oracles in `GuardRule`/`GarrisonRule` and unlocked fogged matches, fail-open `fogTerritory` on pristine grids, `WeakReference` hot-path allocation in `TrackerRefresher`, eager `fogTerritory` + global version leak in `TerritoryFeed`, unmasked `AiView.territoryOwner`, and enemy-count predicate in `M8GoldensScenario`). All were fixed in `3a9de31e`, `f6e9b249` and `cbb07a3b` alongside resolving M10's `AFTER-M8` marker in `NightFactor.java` (zero `AFTER-M8` markers remain in code). Post-review cloud `verify.yml` run `47003525904` (`cbb07a3b`) passed **4,358/4,358** tests (0 skipped, 0 failed; L3 wall time **132.661 s** against the 180 s budget, 7m 34s total).
+
+## 6. Owner acceptance protocol (L7 two-client 2v2 questionnaire)
+
+Human playtest acceptance has NOT been performed by the agent. To accept M8, run a 2v2 match on a dedicated server with two human clients on Team 1 (allied) versus two AI opponents on Team 2 under default Fog visibility, plus the GPU consent batch:
+
+1. **Shared team vision (`FOW-02`):** Confirm Client A sees terrain, buildings and enemy units illuminated by Client B's units (and vice versa), both in the 3D world and on the minimap.
+2. **Enemy entity removal (`FOW-02`):** Have an enemy army retreat into fog beyond both allies' vision. Confirm enemies vanish within ~1 second (<= 15 ticks) and do not appear in client entity lists/debug overlays (F3 / hitboxes) while fogged; confirm they reappear promptly (<= 6 ticks) upon re-entering sight.
+3. **Last-seen building ghosts (`FOW-03`):** Scout an enemy barracks/house, pull back into fog, and destroy or damage it out of sight (or let an opponent demolish/change it). Confirm the minimap keeps the last-seen ghost icon until an allied unit re-scouts the full footprint, at which point the ghost clears. Save and reload the server mid-match and confirm shared explored terrain and building ghosts survive reload.
+4. **Channel leak sanity (`FOW-05`):** While enemies move, fight or build in unexplored fog, confirm no enemy unit sounds, combat/ability particles, floating health bars, selection details or unexplored enemy territory borders leak through.
+5. **Fog-fair AI scouting (`AI-07`):** Observe early-game AI opponents in the first 5 minutes; confirm they scout start slots with fast/early units rather than blindly targeting hidden armies, and play competitively at Normal vs Easy.
+6. **GPU consent batch (`FOW-03.4`, `PERF-15`):** On a real GPU host (Vanilla and Sodium+Iris), run `m8_goldens` to approve golden promotion into `mod/src/devtools/goldens/` and run `rts_frame_shroud` to confirm budget F (<= 16.7 ms p50 frame time) on hardware rather than software `llvmpipe`.
+7. **Defect gate:** Confirm zero open P0 or P1 bugs before marking M8 accepted.

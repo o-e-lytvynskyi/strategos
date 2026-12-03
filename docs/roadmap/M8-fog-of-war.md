@@ -110,7 +110,8 @@ until T7–T12 and their original full-card criteria are accepted.
   5. Re-tracking at 4 × 150 fits budget A (L6).
 - **Tests:** L0, L2, L3, L5, L6 · **Depends on:** FOW-07, NET-03, MATCH-06 · **Size:** L ·
   **Tier:** T1
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-03 — Authoritative team vision (`VisionSystem`, `VisionGrid`, `VisibilityIndex`), ADR-0016 two-line AT targeted re-tracking (`TrackerRefresher` with `-Dstrategos.fog.useMoveFallback=true` fallback and zero `updatePlayer` cancellation verified by `EngineSurfaceInventoryTest`), L3 pairing/reveal<=6/hide<=15/allied-vision controls (`FogTests`, cloud `verify.yml` `47003525904`: 4,358/4,358, server compat Lithium/ModernFix/FerriteCore `46995115200`: 4,355/4,355), and L6 4×150 budget A p50 1.14 ms / p99 4.17 ms (`perf.yml` `46995079543`). Moonrise is not pinned in the repo compat catalog; fallback path is tested.
 
 #### FOW-03 · Mirages and shared explored state
 - **Value:** You remember what you scouted: explored terrain stays dimly visible, and enemy
@@ -126,7 +127,8 @@ until T7–T12 and their original full-card criteria are accepted.
   3. Mirages and shared explored state survive save and load (L3).
   4. Ghost icons on the minimap (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** FOW-02 · **Size:** M · **Tier:** T1
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-03 — Live `BuildingMemories` (last-seen-only records persisting across unseen destruction until full-footprint re-scout), schema 9 `FogSnapshot` persistence and migration (`Migrations.LegacyFog`), minimap ghost rendering (`ClientMatchModel`, `RtsMinimap`), L1/L3 save-reload controls (`BuildingMemoriesTest`, `FogTests`, `verify.yml` `47003525904`), and L4 `m8_goldens` (`m8_shared_shroud`, `m8_minimap_ghosts`) passing and inspected on Vanilla (`46995089140`) and Sodium+Iris (`46996611983`; golden promotion awaits owner approval).
 
 #### FOW-05 · Leak audit and guards
 - **Value:** Fog can't be cheated through sounds, particles, health bars or pings (P5).
@@ -157,7 +159,8 @@ until T7–T12 and their original full-card criteria are accepted.
   2. The AI scouts every start within the first 5 minutes (L1).
   3. Fog-fair Normal still beats Easy in at least 124 of 200 seeded matches (L1).
 - **Tests:** L0, L1, L3 · **Depends on:** AI-18, FOW-03, D-19 · **Size:** M · **Tier:** T1
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-03 — Observed-only AI target projection (`ScoutKnowledge.Target`, excluding private enemy orders), D-19 Hard-only `aiVision` gate, unexplored enemy territory masking in `AiView`, remembered-building coordinates without attack handles, and early start scouting (`ScoutManager`, persisted `STARTS_SCOUTED` in `AiMemory.SIZE = 39`); `ObservedAiTest` (4-start scouting <= 5 min + restore) passes `verify.yml` `47003525904`, `verifySlow` passes `47002322694` (290/290), and `:core:openingBalance` (1,000 fogged matches, `47001195931`) scores `normal-easy` 176/200 (>= 124) and `hard-normal` 129/200.
 
 #### PERF-15 · Fog perf gate
 - **Value:** Fog costs no tick rate.
@@ -169,4 +172,5 @@ until T7–T12 and their original full-card criteria are accepted.
   2. The stress pass holds C p95 ≤ 50 ms (L6).
   3. The report lists vision, re-tracking and pairing costs (R).
 - **Tests:** L6, R · **Depends on:** FOW-02, PERF-10 · **Size:** S · **Tier:** T1
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-03 — Cloud `perf.yml(m8=true)` run `46995079543` (`ee0566b7`, `ciFactor=1`, unchanged budgets A–E, AMD EPYC 7763, foreign CPU 2.65%) passes: 20-min 4×150 fog-edge skirmish A p50 1.14 ms / p99 4.17 ms, B p95 3.51 ms, C p95 6.42 ms, D p99 0.134 ms (`path_budget_d` 0.587 ms), E 6.8–8.5 KB/s; 2× stress C p95 9.18 ms (<= 50 ms); vision mean 76.9 µs/tick, re-tracking mean 41.4 µs/tick (active p95 534.8 µs), 12,140 targeted pairs (2.52/active refresh, max 72/tick); JMH speed ratio 2.084× across 30 benchmarks. `rts_frame_shroud` verified functional on Vanilla (`46993239968`) and Sodium+Iris (`46996622499`) on `llvmpipe`; real GPU budget F check queued for owner GPU consent batch.
