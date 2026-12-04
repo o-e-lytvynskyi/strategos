@@ -3,8 +3,8 @@ package dev.strategos.core.sim.ai.attack;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What an attack plan is for (M11 §2.6). Only {@link #ATTACK}, today's announced wave, is played so far; the others
- * are the types the next task adds. The code is what a saved plan stores.
+ * What an attack plan is for (M11 §2.6): the rush, the raid, the wave ({@link #ATTACK}) and the all-in. The shipped
+ * script turns the rush off (M11 §1.6 row 21); the code is what a saved plan stores.
  */
 public enum PlanType {
     /** Early and small, at the enemy's economy. */

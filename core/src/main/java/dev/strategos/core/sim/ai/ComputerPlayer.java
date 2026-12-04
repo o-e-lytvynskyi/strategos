@@ -4,6 +4,7 @@ import dev.strategos.core.shared.Rng;
 import dev.strategos.core.sim.Streams;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.PlanRecord;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.Waves;
 import dev.strategos.core.sim.ai.manager.Managers;
@@ -100,9 +101,17 @@ public final class ComputerPlayer {
         return new int[] {(int) (at >> 32), (int) (memory.get(Slots.CAMP_Y) - 1), (int) at};
     }
 
-    /** Whether a wave is mustering. */
+    /** Whether a wave is mustering, or a raid stands at its staging point while its telegraph runs: its camp stays up. */
     public boolean mustering() {
-        return memory.get(Slots.MUSTER) != 0;
+        if (memory.get(Slots.MUSTER) != 0) {
+            return true;
+        }
+        for (PlanRecord p : state.plans()) {
+            if (p.staging()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public int faction() {

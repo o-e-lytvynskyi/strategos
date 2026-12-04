@@ -123,6 +123,42 @@ class PlanRetreatTest {
     }
 
     @Test
+    void aRetreatThatCannotGetHomeEndsAfterItsTime() {
+        PlanScene fresh = retreatingFar(0);
+        fresh.think();
+        assertThat(fresh.plan(PlanType.RAID))
+                .as("just fell back, still far: the plan holds")
+                .isNotNull();
+
+        PlanScene stuck = retreatingFar(Sorties.RETREAT_FOR + 1);
+        stuck.think();
+        assertThat(stuck.plan(PlanType.RAID))
+                .as("falling back longer than its time: over, its units free")
+                .isNull();
+    }
+
+    /** A raid retreating for {@code ago} ticks with its four units still 80 blocks from home. */
+    private static PlanScene retreatingFar(long ago) {
+        PlanScene s = new PlanScene(0, 72_000, PlanScene.PLANS);
+        s.wait((int) Sorties.RETREAT_FOR + 2);
+        int[] ours = s.infantry(0, 100.5, 60.5, 4);
+        s.state.putPlan(new AttackPlan(
+                        PlanType.RAID,
+                        PlanState.RETREATING,
+                        100,
+                        110,
+                        30,
+                        30,
+                        s.h.tick() - ago,
+                        1_000,
+                        AttackPlan.members(ours),
+                        800)
+                .record());
+        s.memory.set(Slots.LAST_SORTIE, 1);
+        return s;
+    }
+
+    @Test
     void aPlanWhoseUnitsAreAllDeadIsOver() {
         PlanScene s = new PlanScene(0, 72_000, PlanScene.PLANS);
         s.state.putPlan(new AttackPlan(

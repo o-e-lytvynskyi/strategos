@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.protocol.AnnounceWave;
 import dev.strategos.core.protocol.Command;
+import dev.strategos.core.sim.ai.HeadlessMatch;
 import dev.strategos.core.sim.ai.Slots;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -179,6 +180,35 @@ class PlanTypesTest {
     }
 
     @Test
+    void aRushThatIsDueAsAnAllInGoesAsAnAllInFromItsFirstThink() {
+        AnnounceWave plain = allInAhead(0);
+        AnnounceWave fromRush = allInAhead(1);
+        assertThat(fromRush.x())
+                .as("aimed and camped as the all-in, not at the enemy's economy")
+                .isEqualTo(plain.x());
+        assertThat(fromRush.z()).isEqualTo(plain.z());
+    }
+
+    /** The announcement of an all-in that is clearly ahead, in a scene with an exposed storehouse; {@code early} 1: the rush is on. */
+    private static AnnounceWave allInAhead(int early) {
+        PlanScene s = new PlanScene(early, 72_000, PlanScene.PLANS);
+        s.building(PlanScene.STOREHOUSE, 1, 100, 30); // the enemy's economy, far off the line to its centre
+        int[] soldiers = s.infantry(0, 25.5, 25.5, 14);
+        s.wait(5);
+        s.memory.set(Slots.SEEN, 2);
+        s.memory.set(Slots.SEEN_AT, s.h.tick() + 1);
+        List<Command> sent = s.think();
+        AttackPlan allIn = s.plan(PlanType.ALL_IN);
+        assertThat(allIn).as("fourteen against two: an all-in, rush or not").isNotNull();
+        assertThat(allIn.members())
+                .as("its home guard stays, once")
+                .hasSize(10)
+                .doesNotContain(soldiers[0], soldiers[1], soldiers[2], soldiers[3]);
+        assertThat(s.plan(PlanType.RUSH)).isNull();
+        return announcement(sent);
+    }
+
+    @Test
     void anAllInWaitsWhenTheEnemyIsNotClearlyBehind() {
         PlanScene s = new PlanScene(0, 72_000, PlanScene.PLANS);
         s.infantry(0, 25.5, 25.5, 14);
@@ -203,6 +233,36 @@ class PlanTypesTest {
         small.memory.set(Slots.SEEN_AT, small.h.tick() + 1);
         small.think();
         assertThat(small.plan(PlanType.ALL_IN)).as("too few to go").isNull();
+    }
+
+    @Test
+    void aRaidAndAnAllInUseOnlyWhatTheComputerHasSeen() {
+        PlanScene raid = new PlanScene(0, 72_000, PlanScene.PLANS, HeadlessMatch.FOGGED);
+        raid.building(PlanScene.STOREHOUSE, 1, 60, 125); // exposed, as in the raid's scene, but out of sight
+        raid.infantry(0, 25.5, 25.5, 5);
+        raid.wait(10 * SECOND);
+        raid.think();
+        assertThat(raid.plan(PlanType.RAID))
+                .as("no raid at a dropsite the computer never saw")
+                .isNull();
+
+        PlanScene seen = new PlanScene(0, 72_000, PlanScene.PLANS);
+        seen.infantry(0, 25.5, 25.5, 14);
+        seen.infantry(1, 118.5, 118.5, 2);
+        seen.wait(5);
+        seen.think();
+        assertThat(seen.plan(PlanType.ALL_IN))
+                .as("fourteen against two in sight: clearly ahead")
+                .isNotNull();
+
+        PlanScene fogged = new PlanScene(0, 72_000, PlanScene.PLANS, HeadlessMatch.FOGGED);
+        fogged.infantry(0, 25.5, 25.5, 14);
+        fogged.infantry(1, 118.5, 118.5, 2); // the same army, out of sight
+        fogged.wait(5);
+        fogged.think();
+        assertThat(fogged.plan(PlanType.ALL_IN))
+                .as("an army never seen is no reason to go all in")
+                .isNull();
     }
 
     @Test

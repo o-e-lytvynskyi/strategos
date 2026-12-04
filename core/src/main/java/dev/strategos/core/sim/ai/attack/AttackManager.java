@@ -126,9 +126,6 @@ public final class AttackManager implements AiModule {
         }
         StrategyScript.Battle battle = script.battle();
         PlanType type = waveType();
-        if (type == PlanType.RUSH) { // the rush goes at the enemy's economy: the wave's base is aimed there
-            base = aimedAtEconomy(view, home);
-        }
         Set<Integer> sortied = Sorties.held(board.state().plans());
         List<Integer> army = new ArrayList<>();
         List<UnitView> soldiers = new ArrayList<>();
@@ -144,6 +141,15 @@ public final class AttackManager implements AiModule {
                 army.add(u.handle());
                 soldiers.add(u);
             }
+        }
+        boolean rushTurnsAllIn =
+                type == PlanType.RUSH && memory.get(Slots.MUSTER) == 0 && allInDue(view, soldiers, army.size(), tick);
+        if (rushTurnsAllIn) {
+            type = PlanType.ALL_IN; // the stronger plan goes first: it is aimed and guarded as an all-in from this
+            // think
+        }
+        if (type == PlanType.RUSH) { // the rush goes at the enemy's economy: the wave's base is aimed there
+            base = aimedAtEconomy(view, home);
         }
         if (battle.finish() && base.fallen() && memory.get(Slots.FELL) == 0) {
             memory.set(Slots.FELL, tick + 1); // QA-12: the enemy's centre is down: the mop-up
@@ -175,10 +181,11 @@ public final class AttackManager implements AiModule {
             long due = board.nominalMuster(a, wave);
             boolean waveDue;
             startsAs = type == PlanType.RUSH ? PlanType.RUSH : PlanType.ATTACK;
-            if (allInDue(view, soldiers, army.size(), tick)) { // the stronger plan goes first, schedule or not
+            if (rushTurnsAllIn
+                    || allInDue(view, soldiers, army.size(), tick)) { // the stronger plan goes first, schedule or not
                 waveDue = true;
                 startsAs = PlanType.ALL_IN;
-                if (battle.spears() == 0) {
+                if (battle.spears() == 0 && !rushTurnsAllIn) { // a rush turned all-in left its guard above
                     guard(army, soldiers, allIn.guard(), base, Tactics.home(a));
                     handles = army.stream().mapToInt(Integer::intValue).toArray();
                 }

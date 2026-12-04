@@ -9,6 +9,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiMemory;
@@ -26,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A seeded scene for the plan types (M11 AI-12): a 160 by 160 flat map, our centre at (20, 20) and the enemy's at (120,
- * 120), the computer seeing all, and a bot that only plans attacks. The wave comes at tick 72,000 unless a test moves it.
+ * 120), the computer seeing all unless a test puts it under fog, and a bot that only plans attacks. The wave comes at tick 72,000 unless a test moves it.
  */
 final class PlanScene {
     static final TemplateId CENTRE = new TemplateId("strategos:building/civic_centre");
@@ -37,12 +38,7 @@ final class PlanScene {
             + "\"raid\":{\"min\":4,\"max\":6,\"announce\":15,\"every\":10,\"retreat\":0.8},"
             + "\"allIn\":{\"ahead\":2.0,\"min\":8,\"stall\":60,\"guard\":4,\"retreat\":0.3}}";
 
-    final SimHarness h = SimHarness.builder()
-            .size(160, 160)
-            .yBand(0, 8, 1)
-            .factions(2)
-            .rules(MatchRules.DEFAULTS.withPlay(HeadlessMatch.EXPLORED))
-            .build();
+    final SimHarness h;
 
     final AiMemory memory = new AiMemory();
     final AiState state = new AiState();
@@ -52,6 +48,17 @@ final class PlanScene {
 
     /** A bot with {@code early} soldiers past the reserve, {@code first} seconds to its wave and the plans {@code plans}. */
     PlanScene(int early, int first, String plans) {
+        this(early, first, plans, HeadlessMatch.EXPLORED);
+    }
+
+    /** As above, under the play rules {@code play}: {@link HeadlessMatch#FOGGED} for a computer that sees only its own. */
+    PlanScene(int early, int first, String plans, PlayRules play) {
+        h = SimHarness.builder()
+                .size(160, 160)
+                .yBand(0, 8, 1)
+                .factions(2)
+                .rules(MatchRules.DEFAULTS.withPlay(play))
+                .build();
         script = StrategyScript.parse("{\"maxWorkers\":0,\"ratio\":{},\"build\":[],\"housingMargin\":0,"
                 + "\"soldierQueue\":0,\"early\":" + early + ",\"attack\":{\"first\":" + first
                 + ",\"every\":600,\"min\":30,\"muster\":24,\"announce\":30},\"sites\":[],"

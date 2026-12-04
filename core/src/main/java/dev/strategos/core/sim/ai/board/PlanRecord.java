@@ -24,6 +24,9 @@ public record PlanRecord(
     /** The most units a plan holds. */
     public static final int MEMBERS = 300;
 
+    /** The state code of a plan whose units stand at its staging point while its telegraph runs. */
+    public static final int STAGING = 1;
+
     /** A plan with no retreat threshold. */
     public PlanRecord(
             int id,
@@ -47,6 +50,11 @@ public record PlanRecord(
         if (members.size() > MEMBERS) {
             throw new IllegalArgumentException("a plan holds at most " + MEMBERS + " units, not " + members.size());
         }
+    }
+
+    /** Whether its units stand at the staging point while its telegraph runs. */
+    public boolean staging() {
+        return state == STAGING;
     }
 
     long mix(long h) {

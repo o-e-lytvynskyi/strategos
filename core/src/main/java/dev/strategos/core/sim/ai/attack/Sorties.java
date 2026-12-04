@@ -44,7 +44,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@link PlanState#ENGAGED}: enemy soldiers stand near the group (it flips back to marching when none does);
  *   <li>{@link PlanState#RETREATING}: the group's strength fell below its type's threshold of the enemy's seen near it
  *       (or it stayed out too long): {@link Tactics#retreat}, veterans first;
- *   <li>done, the record removed: the units are home, dead or have taken the target, and are free for the next plan.
+ *   <li>done, the record removed: the units are home (or a retreat ran {@value #RETREAT_FOR} ticks), dead or have taken
+ *       the target, and are free for the next plan.
  * </ul>
  *
  * The strength is the worth times health of the units, as the wave's; the enemy's is that of the soldiers in sight within
@@ -53,6 +54,9 @@ import org.jspecify.annotations.Nullable;
 final class Sorties {
     /** How long a sortie may stay out before it falls back: four minutes. */
     static final long OUT_FOR = 4_800;
+
+    /** How long a retreat may last before the sortie ends where its units stand: two minutes. */
+    static final long RETREAT_FOR = 2_400;
 
     /** Blocks from the base's centre toward the target where the units stand during the telegraph. */
     static final double STAGE = 16;
@@ -330,7 +334,7 @@ final class Sorties {
                 for (UnitView u : alive) {
                     home &= DetMath.length(u.x() - base.x(), u.z() - base.z()) <= HOME;
                 }
-                if (home) {
+                if (home || tick - plan.since() > RETREAT_FOR) { // a unit that cannot get home frees the rest
                     end(plan, tick);
                     return;
                 }

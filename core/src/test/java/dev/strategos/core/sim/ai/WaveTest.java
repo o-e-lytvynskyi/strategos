@@ -122,4 +122,49 @@ class WaveTest {
                 .as("a raid at Hard keeps its 15 seconds")
                 .isBetween(300L, 599L);
     }
+
+    @Test
+    void aRaidsCampStandsThroughItsTelegraphAndComesDownWhenItLeaves() {
+        String raid = "{\"raid\":{\"min\":4,\"max\":6,\"announce\":15,\"every\":10,\"retreat\":0.8}}";
+        SimHarness h = BattleBotTest.ground(TemplateSet.builtin());
+        h.submit(
+                PlayerSlot.ADMIN,
+                new dev.strategos.core.protocol.SpawnBuilding(
+                        new dev.strategos.core.shared.TemplateId("strategos:building/storehouse"),
+                        new FactionSlot(1),
+                        60,
+                        100,
+                        0));
+        h.step();
+        BattleBotTest.spawn(h, BattleBotTest.SPEAR, 0, 20, 20, 8);
+        h.submit(PlayerSlot.ADMIN, new SetAi(new FactionSlot(0), "plans", withPlans(raid, 0, 1_000)));
+        WaveAnnounced announced = null;
+        long raisedAt = -1;
+        long downAt = -1;
+        while (h.tick() < 4_000 && downAt < 0) {
+            for (var e : h.step().events()) {
+                if (e instanceof WaveAnnounced w && announced == null) {
+                    announced = w;
+                }
+                if (e instanceof WorldEffect w && w.state().startsWith("minecraft:campfire")) {
+                    raisedAt = h.tick();
+                }
+                if (e instanceof WorldEffect w
+                        && w.removes()
+                        && announced != null
+                        && w.x() == announced.x()
+                        && w.z() == announced.z()) {
+                    downAt = h.tick();
+                }
+            }
+        }
+        assertThat(announced).as("the raid was announced").isNotNull();
+        assertThat(raisedAt).as("its camp raised").isPositive();
+        assertThat(downAt)
+                .as("the camp stands until the raid leaves, not one tick")
+                .isGreaterThanOrEqualTo(announced.leaves() - 1);
+        assertThat(downAt - announced.leaves())
+                .as("and comes down once it has left")
+                .isLessThanOrEqualTo(40);
+    }
 }

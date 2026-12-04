@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.ai.attack;
 
+import dev.strategos.core.sim.ai.board.PlanRecord;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,7 +11,7 @@ public enum PlanState {
     /** The units are being chosen. */
     FORMING(0),
     /** The units walk to the staging point. */
-    STAGING(1),
+    STAGING(PlanRecord.STAGING),
     /** The plan is announced to the other players and the warning runs. */
     ANNOUNCED(2),
     /** The units are out toward the target. */
