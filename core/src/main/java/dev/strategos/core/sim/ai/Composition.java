@@ -2,6 +2,7 @@ package dev.strategos.core.sim.ai;
 
 import dev.strategos.core.content.CivRoles;
 import dev.strategos.core.shared.TemplateId;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -57,10 +58,16 @@ public final class Composition {
      * The soldier building {@code building} should train next, or null when it trains none the stock pays for. {@code
      * have} counts own soldiers by role, queued ones included; the caller adds the one picked. Under a reserve of spearmen
      * ({@code battle.spears()}) a spearman below the line's share is waited for when the stock cannot pay for him yet:
-     * only spearmen burn buildings, and another kind bought meanwhile would keep the wood from him.
+     * only spearmen burn buildings, and another kind bought meanwhile would keep the wood from him. {@code affordable}
+     * says what the stock pays: the treasury's, with this think's grants already taken out.
      */
     public static @Nullable TemplateId pick(
-            AiView view, StrategyScript script, AiMemory memory, TemplateId building, int[] have) {
+            AiView view,
+            StrategyScript script,
+            AiMemory memory,
+            TemplateId building,
+            int[] have,
+            Predicate<TemplateId> affordable) {
         // the foot soldier is the script's, else the civilisation's infantry; the others are its ranged and cavalry
         // roles
         TemplateId[] units = {
@@ -73,13 +80,13 @@ public final class Composition {
                 && units[0] != null
                 && view.trains(building, units[0])
                 && have[AiView.ROLE_SPEAR] < script.battle().line() / 1000.0 * (total + 1.0)) {
-            return view.affords(units[0]) ? units[0] : null;
+            return affordable.test(units[0]) ? units[0] : null;
         }
         TemplateId best = null;
         double deficit = Double.NEGATIVE_INFINITY;
         for (int k = 0; k < units.length; k++) {
             TemplateId unit = units[k];
-            if (unit == null || !view.trains(building, unit) || !view.affords(unit)) {
+            if (unit == null || !view.trains(building, unit) || !affordable.test(unit)) {
                 continue;
             }
             int role = AiView.ROLE_SPEAR + k;

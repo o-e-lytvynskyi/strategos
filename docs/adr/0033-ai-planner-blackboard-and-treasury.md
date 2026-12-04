@@ -29,15 +29,16 @@ computers, against ≤ 1 ms p95 and ≤ 5 ms per think.
   - A manager package depends only on `sim.ai`, `sim.ai.board` and the core's read-only types, never on another
     manager package. This is ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD`. `AiModule.think(AiView, AiBudget,
     CommandSink)` is unchanged; the board comes through the constructor.
-- **One treasury.** Every spend asks the `Treasury` with a `Request`: requester, category, priority, cost and an
-  optional base.
-  - A request is granted if stock minus the reservations of higher-priority standing requests covers it.
-  - Otherwise it stands. The highest standing request reserves what it can, and lower requests spend only the
-    surplus.
-  - A standing request expires if it is not repeated within two thinks.
-  - A request that gains no reservation for `patience` thinks drops below the next request.
-  - The priorities are profile data.
-  - The treasury replaces every local hold.
+- **One treasury.** Every spend asks the `Treasury` with a `Request`: requester, category, priority, item, cost and
+  an optional base.
+  - It reads the stock once a think and keeps a ledger of what it granted, so two managers never spend the same
+    stock in one think.
+  - Wants that are not granted stand in a saved queue, keyed by requester, category and item. A want not repeated
+    within two thinks expires.
+  - The rules on what may be spent are M10's (one reservation, the due item at its whole price, the old holds),
+    gathered in one place.
+  - The first build with new semantics (per-resource reservations, patience, new precedence) broke QA-12 at once
+    (M11 §1.6 row 11). Any change to the rules is a separate decision, measured on the opening balance.
 - **Planner state.** `AiState` holds the bounded records that outlive a think: at most 8 bases, 2 attack plans,
   4 defence armies, 32 requests and 4 job cursors.
   - It is saved beside `AiMemory` as an optional field of the AI slot, so no schema migration is needed.

@@ -4,6 +4,7 @@ import dev.strategos.core.shared.Rng;
 import dev.strategos.core.sim.Streams;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.Waves;
 import dev.strategos.core.sim.ai.manager.Managers;
 import java.util.List;
@@ -48,7 +49,7 @@ public final class ComputerPlayer {
                 memory.set(Slots.OPENING, strategy.pick(roll) + 1L);
             }
             StrategyScript s = strategy.opened((int) memory.get(Slots.OPENING) - 1);
-            Blackboard b = new Blackboard(s, memory, state);
+            Blackboard b = new Blackboard(s, memory, state, period());
             m = Managers.create(s, memory, strategy.level().reaction(), b);
             board = b;
             modules = m;
@@ -123,6 +124,12 @@ public final class ComputerPlayer {
         return memory;
     }
 
+    /** Its treasury, once it has thought; null before (a test reads the grants of its last think). */
+    public @Nullable Treasury treasury() {
+        Blackboard b = board;
+        return b == null ? null : b.treasury();
+    }
+
     /** The planner's records between thinks (empty until a manager writes them). */
     public AiState state() {
         return state;
@@ -157,8 +164,13 @@ public final class ComputerPlayer {
         };
         List<AiModule> all = modules(view);
         Objects.requireNonNull(board).begin(view); // the board reads this think's view from here
-        for (AiModule m : all) {
+        Treasury treasury = Objects.requireNonNull(board).treasury();
+        for (int k = 0; k < all.size(); k++) {
+            AiModule m = all.get(k);
             if (budget.exhausted()) {
+                for (int rest = k; rest < all.size(); rest++) {
+                    treasury.keepAlive(rest); // the modules left out keep what they stand for
+                }
                 break;
             }
             int before = budget.spent();

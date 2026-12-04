@@ -80,8 +80,10 @@ public final class Slots {
     public static final int GARRISONED = 33;
 
     /**
-     * The technology the priority list waits to pay for (AI-09): one more than the tick it first came due, shifted left
-     * 16 bits, with the technology's net index plus one in the low bits; 0 while none is waited for.
+     * Reserved, unused since M11 T6: the technology the priority list waits to pay for (AI-09) is a standing request in
+     * the treasury now (it was: one more than the tick it first came due, shifted left 16 bits, with the technology's net
+     * index plus one in the low bits). The slot stays so the memory's layout does not move; an old save's value is
+     * ignored.
      */
     public static final int TECH_DUE = 34;
 

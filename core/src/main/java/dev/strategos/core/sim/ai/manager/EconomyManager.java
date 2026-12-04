@@ -20,7 +20,7 @@ import dev.strategos.core.sim.ai.CommandSink;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
-import dev.strategos.core.sim.ai.board.BuildOrder.Due;
+import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.econ.NodeView;
@@ -305,9 +305,8 @@ final class EconomyManager implements AiModule {
         if (!script.depth().late(view.tick())) {
             return;
         }
-        Due due = board.due();
-        Due phase = board.techDue(); // the same source as the production's
-        boolean phaseSaved = board.savingPhase(phase);
+        Treasury treasury = board.treasury();
+        boolean phaseSaved = treasury.phase() != null; // the same source as the production's
         TemplateId ram = view.civRole(CivRoles.SIEGE);
         boolean rams = false;
         if (ram != null && script.battle().rams() > 0 && !phaseSaved) {
@@ -319,9 +318,7 @@ final class EconomyManager implements AiModule {
         }
         for (String r : view.resources()) {
             long stock = stocks.getOrDefault(r, 0L);
-            if ((due != null && stock < due.cost(view, r))
-                    || (phaseSaved && phase != null && stock < phase.cost(view, r))
-                    || (ram != null && rams && stock < view.cost(ram, r))) {
+            if (treasury.lacksDue(r) || (ram != null && rams && stock < view.cost(ram, r))) {
                 lacking.add(r);
             }
         }
@@ -348,11 +345,11 @@ final class EconomyManager implements AiModule {
 
     /**
      * AI-02's fields: a reseeder's auto-reseed (ECO-17) is off while the reserve keeps the stock for the build order's
-     * next building ({@link dev.strategos.core.sim.ai.board.BuildOrder#stepDue}, a minute at most), so the fields do not spend the wood meant for it,
+     * next building ((the treasury's standing step, a minute at most), so the fields do not spend the wood meant for it,
      * and on otherwise: held longer, they would run out and send their gatherers off the ratio.
      */
     private void reseeding(AiView view, AiBudget budget, CommandSink sink) {
-        boolean keep = board.stepDue() != null;
+        boolean keep = board.treasury().step() != null;
         for (BuildingView b : view.buildings()) {
             if (budget.exhausted()) {
                 return;

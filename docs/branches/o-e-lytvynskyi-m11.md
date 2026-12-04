@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T6 since 2026-12-04 (T4 waits for its `verifySoak`).
-- **Last finished task:** T5 (2026-12-04).
-- **Next task:** T6 (the treasury).
+- **In progress:** M11 T7 since 2026-12-04 (T4 waits for its `verifySoak`).
+- **Last finished task:** T6 (2026-12-04).
+- **Next task:** T7 (jobs, slices, the work cap).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -35,7 +35,8 @@ Newest first; one entry per session in the worklog's shape.
 - **M11 T4 · the blackboard** (committed; `verifySoak` running) — the nine managers moved to `sim.ai.manager` and talk only through the per-player `Blackboard`. The static cross-calls became pure helpers in `sim.ai.board`, evaluated when read: `BuildOrder`, `TechOrder`, `Spending`, `Alerts`, `Veterans`, `Scouting`, `Crews`, `Waves`. `AllyAssist` is in `sim.ai`. ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD` (by the outermost manager, so nested parts count) and `MANAGERS_ARE_NOT_CALLED_BACK` (board and helpers never call a manager), each with fixtures: 7 tests. `verify verifySlow` green, 7 min 48 s. `:core:openingBalance` is identical to the pre-T4 baseline on all five pairings: rush 66/78, boom 72, hard 129, normal 176. The reviewer found no blocker and no behaviour difference; its should-fixes (the rule's nested classes, the reverse direction, `verifySoak`) and nits are applied. ADR-0033 is Proposed.
 - **Finding** — the baseline has moved since M10's close: Hard beats Normal 129 of 200 (M10: 155), only just above 124. That matters for T17 (risk R2).
 - **M11 T5 · the planner's state** — `AiState` (`sim.ai.board`), five bounded tables: bases 8, plans 2, armies 4, requests 32 (an ordered queue), jobs 4; members at most 300, item ids at most 64 characters. Saved as the AI slot's optional `plans` field (`AiStateCodec`): written only when non-empty, decoded with the caps enforced (oversized or out-of-order fails with a message), and hashed only when non-empty. Nothing writes it in play yet, so no hash moved. `AiStateTest` 7, `AiStatePersistenceTest` 4 (empty writes nothing, a 9-base snapshot is refused, the empty fold equals the old hash, an injected state saved mid-match resumes to the same hash for 200 ticks). `verify verifySlow` green, 7 min 55 s, 3,578 core tests.
-- **Next:** T6 (the treasury); `verifySoak` at T4's commit is still running in `../strategos-wt/soak-t4`.
+- **M11 T6 · the treasury (T6a)** — the first build had new semantics (per-resource reservations, patience, new precedence, a bounded ram hold) and broke QA-12 at once: Normal beat Easy 83 of 200, Hard beat Normal 90, 561 of 1,000 matches by conquest, median 41:51. Split (spec §1.6 row 11). T6a makes the `Treasury` the single money gate for all ten spending sites with M10's rules exactly: one due item at its whole price, each site's old check, the old holds. It adds only the in-think ledger and a saved request queue keyed by requester, category and item (2-think expiry, keepAlive for modules the budget skipped). `Spending` and `TechOrder` are gone; `TreasuryTerms`, `TreasuryMode` and `TreasuryMarket` split out (Treasury 415 lines). The reviewer found no blocker and four real deviations from M10 (a granted step dropped one think early, a step due in a think unseen by Tech, the tech head's clock not restarted, soldier pickers reading gross stock), all fixed with tests, plus the invariant test made real. `TreasuryTest`; `TreasuryInvariantTest` (200 seeded 20-minute matches): no AI command refused for resources, grants within the match's own stock, no stale request; the ledger refused 593 distinct spends in 457,165 thinks. `verify verifySlow` green, 9 min 36 s. `:core:openingBalance` every criterion holds: rush 76 and 82, boom 81, hard 135, normal 174 (baseline 66, 78, 72, 129, 176). No hash re-pinned.
+- **Next:** T7 (jobs, slices, the work cap); `verifySoak` at T4's commit is still running.
 
 ### 2026-12-04 — M11 spec
 
@@ -61,6 +62,10 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
 - 2026-12-04 · `MatchRegistry` and `NetGateway` splits deferred past M12 (§1.5). Undo: add them to T1.
 - 2026-12-04 · The field-test race is fixed in the test (wait for the writer), with no dedicated regression test: reproducing it needs a starved write budget that breaks the whole batch. Undo: a solo batch with the budget lowered.
+- 2026-12-04 · T6 keeps M10's money rules exactly (T6a) instead of the spec's new semantics, which broke QA-12 (§1.6 row 11). Undo: none needed; a semantic change is a later, separately measured step.
+- 2026-12-04 · A request item id over 64 characters is skipped and counted by `Treasury.stand`, not refused at parse: a test builds a 100-plus-character `TemplateId` on purpose to size the worst-case wire frame. Undo: cap ids at parse and change that test.
+- trial `implementer` (T6): fail, then pass — the first pass invented semantics and broke QA-12, but it stopped and reported as briefed; T6a and the review fixes pass.
+- trial `reviewer` (T6a): pass — four real deviations from M10 that the gates missed, and a vacuous invariant.
 - trial `implementer` (T5, the planner's state): pass — caps on decode, hash-neutral, spec gaps decided and reported.
 - trial `reviewer` (T4): pass — no blocker; real gaps in the ArchUnit rule (nested parts, the reverse direction) and the missing soak gate.
 - trial `implementer` (T4, blackboard refactor): pass — openingBalance identical, gates run, the corrected baseline taken.

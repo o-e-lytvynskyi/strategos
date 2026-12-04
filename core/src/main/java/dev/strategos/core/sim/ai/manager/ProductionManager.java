@@ -13,11 +13,13 @@ import dev.strategos.core.sim.ai.CommandSink;
 import dev.strategos.core.sim.ai.Composition;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
-import dev.strategos.core.sim.ai.board.BuildOrder.Due;
+import dev.strategos.core.sim.ai.board.Request;
+import dev.strategos.core.sim.ai.board.Treasury;
+import dev.strategos.core.sim.ai.board.TreasuryMode;
 import dev.strategos.core.sim.ai.board.Veterans;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.civ.AiHint;
-import java.util.List;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -90,12 +92,12 @@ final class ProductionManager implements AiModule {
         }
         // a fixed cap is refused with POPULATION_CAP and no house lifts it: at the cap nothing more is queued (CIV-05)
         boolean capped = !view.needs(AiHint.NEEDS_HOUSING) && view.populationUsed() >= view.populationCap();
-        Due due = board.due();
+        Treasury treasury = board.treasury();
+        long[] due = treasury.due();
         // AI-09 (T25b): in the depth path's late game no reserve holds a soldier back below the wave's size
         boolean late = script.depth().late(view.tick());
         int floorSize = late ? script.attack().min() : 0;
-        Due phase = late ? board.techDue() : null; // the saved phase, whatever is due
-        phase = board.savingPhase(phase) ? phase : null;
+        long[] phase = late ? treasury.phase() : null; // the saved phase, whatever is due
         boolean phaseSaved = phase != null; // a phase's price outranks the ram's
         boolean ramWanted = false; // a ram is wanted and an arsenal stands: soldiers leave its price in the stock
         if (ram != null && battle.rams() > 0 && rams < battle.rams() && !phaseSaved) {
@@ -103,6 +105,10 @@ final class ProductionManager implements AiModule {
                 ramWanted |= b.state() == 2 && view.trains(b.template(), ram);
             }
         }
+        Request reseed =
+                treasury.request(Managers.PRODUCTION, Treasury.FIELD, "reseed", board.price("wood", RESEED_WOOD));
+        Request workerRequest = worker == null ? null : request(Treasury.WORKER, worker);
+        Predicate<TemplateId> affordable = u -> treasury.affordable(board.price(u)); // the ledger's, not the view's
         for (BuildingView b : view.buildings()) {
             if (budget.exhausted()) {
                 return;
@@ -110,21 +116,24 @@ final class ProductionManager implements AiModule {
             if (b.state() != 2) {
                 continue;
             }
-            if (b.fieldAmount() == 0 && b.fieldRipening() == 0 && view.stock("wood") >= RESEED_WOOD) {
+            if (b.fieldAmount() == 0 && b.fieldRipening() == 0 && treasury.affords(reseed)) {
                 budget.spend(10);
+                treasury.ask(reseed);
                 sink.send(new Reseed(b.handle())); // a field reaped empty is sown again (ECO-09, manual in M3)
                 continue;
             }
             if (ram != null
                     && battle.rams() > 0
                     && view.trains(b.template(), ram)) { // an arsenal trains rams, one at a time
+                Request r = request(Treasury.RAM, ram);
                 if (!capped
                         && b.queue().isEmpty()
                         && rams < battle.rams()
-                        && view.affords(ram)
-                        && (due == null || kept(view, late, ram, due, phase))) {
+                        && (due == null || kept(late, r.cost(), due, phase))
+                        && treasury.affords(r)) {
                     budget.spend(10);
                     rams++;
+                    treasury.ask(r);
                     sink.send(new Train(b.handle(), ram));
                 }
                 continue;
@@ -133,62 +142,88 @@ final class ProductionManager implements AiModule {
                 continue; // the cap is refused whatever is queued: back off until a unit dies
             }
             if (healer != null && healers < healersWanted && view.trains(b.template(), healer)) {
-                if (b.queue().isEmpty()
-                        && view.affords(healer)
-                        && (due == null || kept(view, late, healer, due, phase))) {
+                Request r = request(Treasury.HEALER, healer);
+                if (b.queue().isEmpty() && (due == null || kept(late, r.cost(), due, phase)) && treasury.affords(r)) {
                     budget.spend(10);
                     healers++;
+                    treasury.ask(r);
                     sink.send(new Train(b.handle(), healer)); // a temple's healers, a few, once it stands (AI-09)
                 }
                 continue;
             }
             if (worker != null
+                    && workerRequest != null
                     && view.trains(b.template(), worker)
                     && b.queue().isEmpty()
                     && workers < workerCap
-                    && view.affords(worker)) {
+                    && treasury.affords(workerRequest)) {
                 budget.spend(10);
                 workers++;
+                treasury.ask(workerRequest);
                 sink.send(new Train(b.handle(), worker));
             } else if (b.queue().size() < script.soldierQueue()) {
-                TemplateId unit = compose ? Composition.pick(view, script, memory, b.template(), have) : soldier;
+                TemplateId unit =
+                        compose ? Composition.pick(view, script, memory, b.template(), have, affordable) : soldier;
                 boolean floor = early(floorSize, have);
                 // AI-09 (T25b): below half the wave's size the cheapest soldier the stock pays passes any reserve: an
                 // army never sinks to nothing while a phase is saved
                 boolean critical = late && early(floorSize / 2, have);
-                TemplateId cheap = critical ? cheapest(view, b.template(), soldier) : null;
+                TemplateId cheap = critical ? cheapest(view, b.template(), soldier, affordable) : null;
                 unit = cheap != null ? cheap : unit;
-                if (unit != null
-                        && view.trains(b.template(), unit)
-                        && view.affords(unit)
-                        && (due == null
-                                || (cheap != null && unit.equals(cheap))
-                                || (late
-                                        ? board.spendable(unit, due) // the reserve keeps only what the stock lacks
-                                                && (phase == null || board.spendable(unit, phase, !floor))
-                                        : affordsBoth(view, unit, due) // AI-02: the build order first
-                                                || early(script.early(), have)))
-                        && (!ramWanted
-                                || floor
-                                || ram == null
-                                || affordsBoth(view, unit, ram))) { // QA-12: the rams' price is kept
-                    budget.spend(10);
-                    have[
-                            view.roleOf(java.util.Objects.requireNonNull(
-                                            view.templates().byId(unit))
-                                    .netIndex())]++;
-                    sink.send(new Train(b.handle(), unit));
+                if (unit != null && view.trains(b.template(), unit)) {
+                    Request r = request(Treasury.SOLDIER, unit);
+                    if ((due == null
+                                    || (cheap != null && unit.equals(cheap))
+                                    || (late
+                                            ? treasury.fits(r.cost(), TreasuryMode.LACKING, due)
+                                                    && (phase == null
+                                                            || treasury.fits(
+                                                                    r.cost(),
+                                                                    floor ? TreasuryMode.LACKING : TreasuryMode.STRICT,
+                                                                    phase)) // the reserve keeps only what the stock
+                                            // lacks
+                                            : treasury.fits(
+                                                            r.cost(),
+                                                            TreasuryMode.WHOLE,
+                                                            due) // AI-02: the build order first
+                                                    || early(script.early(), have)))
+                            && (!ramWanted
+                                    || floor
+                                    || ram == null
+                                    || treasury.fits(r.cost(), TreasuryMode.WHOLE, board.price(ram))) // QA-12
+                            && treasury.affords(r)) {
+                        budget.spend(10);
+                        have[
+                                view.roleOf(java.util.Objects.requireNonNull(
+                                                view.templates().byId(unit))
+                                        .netIndex())]++;
+                        treasury.ask(r);
+                        sink.send(new Train(b.handle(), unit));
+                    }
                 }
             }
         }
     }
 
+    private Request request(int category, TemplateId unit) {
+        return board.treasury().request(Managers.PRODUCTION, category, unit.value(), board.price(unit));
+    }
+
+    /** Whether {@code cost} may be spent while {@code due} is kept: the late game's rule, else the whole price kept. */
+    private boolean kept(boolean late, long[] cost, long[] due, long @Nullable [] phase) {
+        Treasury t = board.treasury();
+        return late
+                ? t.fits(cost, TreasuryMode.LACKING, due) && (phase == null || t.fits(cost, TreasuryMode.STRICT, phase))
+                : t.fits(cost, TreasuryMode.WHOLE, due);
+    }
+
     /** The cheapest of the foot soldier, the ranged and the cavalry that {@code building} trains and the stock pays; null for none. */
-    private static @Nullable TemplateId cheapest(AiView view, TemplateId building, @Nullable TemplateId foot) {
+    private static @Nullable TemplateId cheapest(
+            AiView view, TemplateId building, @Nullable TemplateId foot, Predicate<TemplateId> affordable) {
         TemplateId best = null;
         long cheapest = Long.MAX_VALUE;
         for (TemplateId t : new TemplateId[] {foot, view.civRole(CivRoles.RANGED), view.civRole(CivRoles.CAVALRY)}) {
-            if (t == null || !view.trains(building, t) || !view.affords(t)) {
+            if (t == null || !view.trains(building, t) || !affordable.test(t)) {
                 continue;
             }
             long price = 0;
@@ -211,45 +246,5 @@ final class ProductionManager implements AiModule {
     /** The guard's rule: fewer than {@code guard} soldiers, standing or queued; none when it is 0. */
     static boolean early(int guard, int soldiers) {
         return soldiers < guard;
-    }
-
-    /** Whether the stock covers {@code a}'s cost and what is due's together. */
-    private static boolean affordsBoth(AiView view, TemplateId a, TemplateId b) {
-        for (String r : view.resources()) {
-            if (view.stock(r) < view.cost(a, r) + view.cost(b, r)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Whether {@code a} may be spent while {@code due} is kept: the late game's rule, else the whole price kept. */
-    private boolean kept(AiView view, boolean late, TemplateId a, Due due, @Nullable Due phase) {
-        return late
-                ? board.spendable(a, due) && (phase == null || board.spendable(a, phase, true))
-                : affordsBoth(view, a, due);
-    }
-
-    private static boolean affordsBoth(AiView view, TemplateId a, Due due) {
-        List<String> resources = view.resources();
-        long[] stock = new long[resources.size()];
-        long[] first = new long[stock.length];
-        long[] second = new long[stock.length];
-        for (int r = 0; r < stock.length; r++) {
-            stock[r] = view.stock(resources.get(r));
-            first[r] = view.cost(a, resources.get(r));
-            second[r] = due.cost(view, resources.get(r));
-        }
-        return covers(stock, first, second);
-    }
-
-    /** Whether {@code stock} pays {@code first} and {@code second} together, in every resource (thousandths). */
-    static boolean covers(long[] stock, long[] first, long[] second) {
-        for (int r = 0; r < stock.length; r++) {
-            if (stock[r] < first[r] + second[r]) {
-                return false;
-            }
-        }
-        return true;
     }
 }

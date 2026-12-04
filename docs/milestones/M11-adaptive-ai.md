@@ -137,6 +137,7 @@ back and the five levels (T13, T17).
 | 8 | Easy finishing a won match | Today `Levels.resolve` strips `battle` and `depth` when `tactics` is off, and with them the finish (`battle.finish`, the mop-up). M11 separates finishing from tactics: every level mops up, and `tactics` only toggles focus, `behind` and retreat (T11). The easy mirror rejoins `:core:balanceMatrix` (T13). |
 | 9 | Hard's bonus | Today `hard` is the labelled top, with gather ×3.0 and train ×0.35. On the ladder, `very_hard` becomes the labelled top and keeps the bonus, and `hard` becomes honest with no bonus. Saved setups that chose `hard` get the honest level. A journal replays the script it carries, so its play is unchanged. This is a "Decisions taken" line, undone by mapping `HARD` back to the top knobs. |
 | 10 | Script size | The shipped `skirmish.json` is 3,230 bytes on disk and travels compact, under `SetAi.SCRIPT_BYTES` = 3,000 characters. Openings and personalities do not fit. The cap goes to 12,000 for an admin-only, once-a-match command (§2.7). |
+| 11 | The treasury's first form (T6) | The first build of §2.3 had new semantics: per-resource reservations, a patience model, workers and houses above the build step, a bounded ram hold. It broke QA-12 at once: Normal beat Easy 83 of 200 (was 176), Hard beat Normal 90 (was 129), 561 of 1,000 matches ended by conquest, median 41:51. Town came at the same time, so the opening was intact and the late game stalled. T6 is split. T6a makes the treasury the single money gate with M10's rules exactly: one reservation (the old due item) at its whole price, the same per-site checks, holds and scopes, plus only the in-think ledger and the persisted queue. Any further change to the semantics (per-resource reservations, patience, data priorities) is a separate step, measured on `:core:openingBalance` alone. |
 
 ### 1.7 Consent plan
 
@@ -189,26 +190,26 @@ The manager order is `Headquarters`, `DefenceManager`, `ScoutManager`, `BaseMana
 
 ### 2.3 The treasury: one budget and one priority queue (AI-10)
 
-- **Requests.** A manager that wants to spend asks the treasury with a `Request`: requester, category, priority, cost
-  and an optional base. The queue is saved in `AiState` with at most 32 entries.
-- **Grants.** A request is granted at once if stock minus the reservations of strictly higher-priority standing
-  requests covers its cost. A granted request leaves the queue, and the manager sends its command in the same think.
-- **Standing requests and reservations.** A request that is not granted stands. The highest standing request
-  reserves whatever part of its cost is in stock. Lower requests may spend only the surplus. This is "save for the big
-  price" from M10's row 29, made general.
-- **Expiry.** A standing request that its owner does not repeat within two thinks expires. Stale wants therefore never
-  hold resources.
-- **No deadlock.** A standing request whose reserved amount has not grown for `patience` thinks drops below the next
-  request. The default is 30 thinks, about 30 s at Normal. Its cost may need a resource with no income: a stone
-  building on a map without stone left.
-- **Default priorities** come from the profile, as data. The order is: dropsite, economic building, phase or major
-  technology, worker, field, house, soldier, military building, other technology. Personalities scale them (§2.7).
-- **Replaces** `ProductionManager.spendable`, the `reserve` option, `TechManager.savingPhase`/`TECH_DUE`, and the
-  `depth` holds (`hold`, `techHold`, `phaseHold`). Each of these becomes a priority and a reservation.
+- **Requests.** A manager that wants to spend asks the treasury with a `Request`: requester, category, priority, item,
+  cost and an optional base. Standing requests are saved in `AiState`, keyed by requester, category and item, with at
+  most 32 entries.
+- **The ledger.** The treasury reads the stock once at the start of a think. A grant adds its cost to the think's
+  ledger, so a later ask in the same think sees the stock less what was granted. Commands apply only on the next tick,
+  so today two managers can spend the same stock in one think, and the later command is refused.
+- **The rules (T6a).** M10's money rules, unchanged:
+  - one reservation, the old due item (a far dropsite, else the build order's due step, else the tree's first
+    technology), held at its whole price for the old hold times (1,200 ticks for a building step, 6,000 for research,
+    the depth block's holds as scoped in M10);
+  - each spending site keeps its old check: strict (`keeps`), the lacking rule, or none (workers, houses, rebuilds,
+    reseeding, the guard soldier, rams).
+- **Expiry.** A standing request that its owner does not repeat within two thinks expires.
 - **Invariants** (AI-10.1), tested over 200 seeded matches (`TreasuryInvariantTest`):
   - the costs granted in one think never exceed the stock at its start;
   - no command the treasury granted is refused for resources;
-  - while some request is affordable, a grant follows within `patience + 2` thinks.
+  - while some request is affordable, a grant follows within its hold plus two thinks.
+- **Later, measured one at a time** (§1.6 row 11): per-resource reservations, a patience model and priorities as
+  data. Each one goes in only if `:core:openingBalance` holds, which is the job of AI-12's plans and the depth block
+  (T11, T13).
 
 ### 2.4 Work, jobs and slices (AI-10, PERF-11)
 
@@ -543,7 +544,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T3 (2026-12-04)
 - [ ] T4
 - [x] T5 (2026-12-04)
-- [ ] T6
+- [x] T6 (2026-12-04, as T6a: §1.6 row 11)
 - [ ] T7
 - [ ] T8
 - [ ] T9

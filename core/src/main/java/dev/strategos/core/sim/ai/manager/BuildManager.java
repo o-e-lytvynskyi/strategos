@@ -25,7 +25,9 @@ import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.BuildOrder;
-import dev.strategos.core.sim.ai.board.BuildOrder.Due;
+import dev.strategos.core.sim.ai.board.Request;
+import dev.strategos.core.sim.ai.board.Treasury;
+import dev.strategos.core.sim.ai.board.TreasuryMode;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.civ.AiHint;
@@ -70,10 +72,12 @@ final class BuildManager implements AiModule {
     public void think(AiView view, AiBudget budget, CommandSink sink) {
         Base base = Base.of(view);
         if (base == null || budget.exhausted()) {
+            board.treasury().keepAlive(Managers.BUILD);
             return;
         }
         staff(view, budget, sink);
         long tick = view.tick();
+        keepDue(view);
         boolean waited = memory.get(Slots.PLACED) == 0 || tick - (memory.get(Slots.PLACED) - 1) >= BuildOrder.RETRY;
         TemplateId house = view.civRole(CivRoles.HOUSE); // a civilisation with no house role builds none (CIV-05)
         if (waited
@@ -81,8 +85,8 @@ final class BuildManager implements AiModule {
                 && view.needs(AiHint.NEEDS_HOUSING) // a fixed cap needs no house and no margin of free population
                 && view.populationCap() - view.populationUsed() <= script.housingMargin()
                 && !building(view, house)
-                && view.affords(house)) {
-            place(view, budget, sink, base, house, ""); // no room to grow comes first
+                && board.treasury().affords(request(Treasury.HOUSE, house))) {
+            place(view, budget, sink, base, house, "", request(Treasury.HOUSE, house)); // no room to grow comes first
             return;
         }
         if (waited
@@ -104,13 +108,13 @@ final class BuildManager implements AiModule {
                 skip(step, count(view, s.building()));
                 base(0);
                 memory.set(Slots.STEP, step + 1L);
-                memory.set(Slots.DUE_SINCE, 0);
+                clearDue();
                 return;
             }
             if (superfluous(view, s.building())) {
                 memory.set(Slots.STEP, step + 1L); // a building the rules make useless is not worth its price: skipped
                 base(0);
-                memory.set(Slots.DUE_SINCE, 0);
+                clearDue();
                 return;
             }
             int count = count(view, s.building());
@@ -120,19 +124,21 @@ final class BuildManager implements AiModule {
             if (count > base() - 1) {
                 memory.set(Slots.STEP, step + 1L);
                 base(0);
-                memory.set(Slots.DUE_SINCE, 0);
+                clearDue();
             } else if (script.reserve()
                     && view.populationUsed() >= s.population()
                     && memory.get(Slots.DUE_SINCE) == 0
                     && permitted(view, s.building())) {
                 memory.set(Slots.DUE_SINCE, tick + 1); // due: the stock is kept for it a while (AI-02)
+                keepDue(view); // and it stands from this think: the modules after this one see it (M10)
             }
+            Request due = stepRequest(view, s.building(), step);
             if (count <= base() - 1
                     && waited
                     && view.populationUsed() >= s.population()
-                    && view.affords(s.building())
+                    && board.treasury().affords(due)
                     && permitted(view, s.building())) {
-                place(view, budget, sink, base, s.building(), s.near());
+                place(view, budget, sink, base, s.building(), s.near(), due);
             }
         } else if (waited) {
             if (script.depth().late(tick) && catchUp(view, budget, sink, base)) {
@@ -183,9 +189,9 @@ final class BuildManager implements AiModule {
             } else if (!superfluous(view, s.building())
                     && !building(view, s.building())
                     && view.populationUsed() >= s.population()
-                    && view.affords(s.building())
+                    && board.treasury().affords(stepRequest(view, s.building(), i))
                     && permitted(view, s.building())) {
-                place(view, budget, sink, base, s.building(), s.near());
+                place(view, budget, sink, base, s.building(), s.near(), stepRequest(view, s.building(), i));
                 return true;
             }
         }
@@ -206,11 +212,71 @@ final class BuildManager implements AiModule {
         if (!script.depth().late(view.tick()) || view.is(building, "Town")) {
             return true;
         }
-        Due saved = board.techDue();
+        Treasury treasury = board.treasury();
+        long[] saved = treasury.phase();
         return saved == null
-                || !board.savingPhase(saved)
-                || (resource != null && view.stock(resource) < saved.cost(view, resource))
-                || board.spendable(building, saved, true);
+                || (resource != null && treasury.phaseLacks(resource))
+                || treasury.fits(board.price(building), TreasuryMode.STRICT, saved);
+    }
+
+    /** The build order's request for step {@code step}'s {@code building}: held longer after a research step in the late game. */
+    private Request stepRequest(AiView view, TemplateId building, int step) {
+        boolean held = view.tick() >= 20L * script.depth().techs().from()
+                && script.depth().hold() > 0
+                && researchBefore(step);
+        return request(held ? Treasury.STEP_HELD : Treasury.STEP, building);
+    }
+
+    /** Whether a research step comes before step {@code step} of the build order: its building is a later one. */
+    private boolean researchBefore(int step) {
+        for (int k = 0; k < step; k++) {
+            if (script.build().get(k).researches()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Request request(int category, TemplateId building) {
+        return board.treasury().request(Managers.BUILD, category, building.value(), board.price(building));
+    }
+
+    /**
+     * Keeps what the stock is kept for standing while its owner is not asked to place it: the far dropsite (until it is
+     * placed) and the build order's due step, each as of the tick it became due.
+     */
+    private void keepDue(AiView view) {
+        if (!script.reserve()) {
+            return;
+        }
+        Treasury treasury = board.treasury();
+        if (memory.get(Slots.EXPAND_SINCE) != 0 && !script.dropsite().isEmpty()) {
+            treasury.stand(
+                    request(Treasury.DROPSITE, new TemplateId(script.dropsite())), memory.get(Slots.EXPAND_SINCE) - 1);
+        }
+        int step = (int) memory.get(Slots.STEP);
+        long since = memory.get(Slots.DUE_SINCE);
+        if (step >= script.build().size() || since == 0) {
+            return;
+        }
+        StrategyScript.Step s = script.build().get(step);
+        if (s.researches()) {
+            TechDef tech = view.templates().tech(new TechId(s.research()));
+            if (tech != null) {
+                treasury.stand(
+                        treasury.request(
+                                Managers.BUILD, Treasury.RESEARCH, tech.id().value(), board.price(tech)),
+                        since - 1);
+            }
+        } else {
+            treasury.stand(stepRequest(view, s.building(), step), since - 1);
+        }
+    }
+
+    /** The build order's step is not due: nothing is kept for it. */
+    private void clearDue() {
+        memory.set(Slots.DUE_SINCE, 0);
+        board.treasury().cancel(Managers.BUILD, Treasury.STEP, Treasury.STEP_HELD, Treasury.RESEARCH);
     }
 
     /**
@@ -234,7 +300,8 @@ final class BuildManager implements AiModule {
         if (centre == null
                 || count(view, centre) >= view.buildingLimit(centre)
                 || building(view, centre)
-                || !permitted(view, centre)) {
+                || !permitted(view, centre)
+                || !board.treasury().affords(request(Treasury.CENTRE, centre))) {
             return;
         }
         for (String r : view.resources()) {
@@ -255,6 +322,7 @@ final class BuildManager implements AiModule {
             return;
         }
         budget.spend(20);
+        board.treasury().ask(request(Treasury.CENTRE, centre));
         sink.send(new PlaceBuilding(centre, at[0], at[1], 0, crew, QueueMode.REPLACE));
     }
 
@@ -269,7 +337,7 @@ final class BuildManager implements AiModule {
         if (tech == null || view.hasOrQueues(tech)) {
             memory.set(Slots.STEP, step + 1L);
             base(0);
-            memory.set(Slots.DUE_SINCE, 0);
+            clearDue();
             return;
         }
         if (view.populationUsed() < s.population()) {
@@ -277,8 +345,11 @@ final class BuildManager implements AiModule {
         }
         if (memory.get(Slots.DUE_SINCE) == 0) {
             memory.set(Slots.DUE_SINCE, view.tick() + 1);
+            keepDue(view);
         }
-        if (!waited || !view.affords(tech)) {
+        Request request = board.treasury()
+                .request(Managers.BUILD, Treasury.RESEARCH, tech.id().value(), board.price(tech));
+        if (!waited || !board.treasury().affords(request)) {
             return;
         }
         for (BuildingView b : view.buildings()) {
@@ -287,6 +358,7 @@ final class BuildManager implements AiModule {
                     && view.researches(b.template(), tech)
                     && budget.spend(10)) {
                 memory.set(Slots.PLACED, view.tick() + 1);
+                board.treasury().ask(request);
                 sink.send(new Research(b.handle(), tech.id()));
                 return;
             }
@@ -323,7 +395,7 @@ final class BuildManager implements AiModule {
      * AI-02's dropsites near resources: once the script's {@code dropsite} stands finished, for the first resource of
      * the ratio it takes that is running out near the own dropsites of it (under {@value #RUNNING_OUT} thousandths in
      * the nodes within {@value #FAR} blocks of them), one by the nearest node beyond within the sites' reach; with no
-     * stock for it, the stock is kept for it ({@link BuildOrder#due}). One at a time. Whether it was placed or is waited for.
+     * stock for it, the stock is kept for it (a standing {@link Treasury} request). One at a time. Whether it was placed or is waited for.
      */
     private boolean expand(AiView view, AiBudget budget, CommandSink sink, Base base) {
         TemplateId template = new TemplateId(script.dropsite());
@@ -344,16 +416,19 @@ final class BuildManager implements AiModule {
             if (far == null || (!town && !affordsWithTown(view, template)) || !permitted(view, template, resource)) {
                 continue;
             }
-            if (!view.affords(template)) {
+            Request request = request(Treasury.DROPSITE, template);
+            if (!board.treasury().affords(request)) {
                 if (memory.get(Slots.EXPAND_SINCE) == 0) {
-                    memory.set(Slots.EXPAND_SINCE, view.tick() + 1);
+                    memory.set(Slots.EXPAND_SINCE, view.tick() + 1); // kept standing by keepDue: nothing else pays more
                 }
                 return true;
             }
             memory.set(Slots.EXPAND_SINCE, 0);
-            return placeAt(view, budget, sink, base, template, far.anchorX(), far.anchorZ(), true);
+            board.treasury().cancel(Managers.BUILD, Treasury.DROPSITE);
+            return placeAt(view, budget, sink, base, template, far.anchorX(), far.anchorZ(), true, request);
         }
         memory.set(Slots.EXPAND_SINCE, 0);
+        board.treasury().cancel(Managers.BUILD, Treasury.DROPSITE);
         return false;
     }
 
@@ -444,9 +519,16 @@ final class BuildManager implements AiModule {
         return best;
     }
 
-    private void place(AiView view, AiBudget budget, CommandSink sink, Base base, TemplateId template, String near) {
+    private void place(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            Base base,
+            TemplateId template,
+            String near,
+            Request request) {
         double[] want = want(view, base, near);
-        placeAt(view, budget, sink, base, template, want[0], want[1], false);
+        placeAt(view, budget, sink, base, template, want[0], want[1], false, request);
     }
 
     /** Places {@code template} by (wantX, wantZ); whether a placement went out. */
@@ -458,7 +540,8 @@ final class BuildManager implements AiModule {
             TemplateId template,
             double wantX,
             double wantZ,
-            boolean remote) {
+            boolean remote,
+            Request request) {
         UnitTemplate t = view.templates().byId(template);
         Blueprint bp = t == null ? null : view.templates().blueprint(t.netIndex());
         if (bp == null) {
@@ -478,6 +561,7 @@ final class BuildManager implements AiModule {
             }
             memory.set(Slots.LAST_SITE, SiteFinder.pack(at[0], at[1]) + 1);
             budget.spend(20);
+            board.treasury().ask(request);
             sink.send(new PlaceBuilding(template, at[0], at[1], 0, crew, QueueMode.REPLACE));
             return true;
         }
@@ -498,6 +582,7 @@ final class BuildManager implements AiModule {
             return false; // AI-08: a scripted site off its land is skipped, not sent to be refused
         }
         budget.spend(20);
+        board.treasury().ask(request);
         sink.send(new PlaceBuilding(template, x, z, 0, crew, QueueMode.REPLACE));
         return true;
     }

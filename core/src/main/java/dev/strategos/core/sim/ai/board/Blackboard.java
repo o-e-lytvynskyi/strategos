@@ -8,22 +8,26 @@ import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.Depth;
 import dev.strategos.core.sim.ai.StrategyScript;
-import dev.strategos.core.sim.ai.board.BuildOrder.Due;
 import java.util.List;
-import java.util.function.ToLongFunction;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 /**
  * What a computer player's managers know of one another (M11 AI-10, ADR-0033): one per player, given the think's view
  * by {@link #begin}. A fact is a function of that view and the player's {@link AiMemory} <em>as they stand when it is
- * read</em>, never a value kept from the think's start: the memory changes while the managers run (the economy reads
- * {@link #due} before the build manager advances its step, technology after). A manager reads another only through
- * here (ArchUnit {@code MANAGERS_TALK_THROUGH_THE_BOARD}).
+ * read</em>, never a value kept from the think's start: the memory changes while the managers run. Money is the one
+ * exception, read once per think: every spend asks the {@link #treasury}. A manager reads another only through here
+ * (ArchUnit {@code MANAGERS_TALK_THROUGH_THE_BOARD}).
  */
 public final class Blackboard {
-    private final StrategyScript script;
+    private static final int DEFAULT_PERIOD = 20;
+
     private final AiMemory memory;
     private final AiState state;
+    private final Treasury treasury;
+    private final SortedMap<String, long[]> prices = new TreeMap<>(); // this think's: costs change only with techs
+    private final SortedMap<String, long[]> techPrices = new TreeMap<>();
     private @Nullable Perception perception;
 
     /** The board of a player playing {@code script}, over its {@code memory}. */
@@ -33,9 +37,14 @@ public final class Blackboard {
 
     /** The board of a player playing {@code script}, over its {@code memory} and planner {@code state}. */
     public Blackboard(StrategyScript script, AiMemory memory, AiState state) {
-        this.script = script;
+        this(script, memory, state, DEFAULT_PERIOD);
+    }
+
+    /** As above, its player thinking every {@code period} ticks: a standing request expires after two thinks. */
+    public Blackboard(StrategyScript script, AiMemory memory, AiState state, int period) {
         this.memory = memory;
         this.state = state;
+        this.treasury = new Treasury(state, TreasuryTerms.of(script), period);
     }
 
     /** A board already given {@code view}: what a test of one manager needs. */
@@ -45,14 +54,70 @@ public final class Blackboard {
         return board;
     }
 
+    /** A board over the planner {@code state} already given {@code view}: a test of managers that think more than once. */
+    public static Blackboard of(StrategyScript script, AiMemory memory, AiView view, AiState state) {
+        Blackboard board = new Blackboard(script, memory, state);
+        board.begin(view);
+        return board;
+    }
+
     /** The records the planner keeps between thinks. */
     public AiState state() {
         return state;
     }
 
-    /** Starts a think: the facts read from now on are read through {@code view}. */
+    /** The player's one budget and priority queue. */
+    public Treasury treasury() {
+        return treasury;
+    }
+
+    /** Starts a think: the facts read from now on are read through {@code view}, and the treasury reads the stock once. */
     public void begin(AiView view) {
         perception = new Perception(view);
+        prices.clear();
+        techPrices.clear();
+        treasury.begin(TreasuryMarket.of(view));
+    }
+
+    /** What template {@code id} costs, per resource in the match's order, thousandths; read once a think, never modified. */
+    public long[] price(TemplateId id) {
+        long[] cost = prices.get(id.value());
+        if (cost == null) {
+            AiView v = view();
+            List<String> resources = v.resources();
+            cost = new long[resources.size()];
+            for (int r = 0; r < cost.length; r++) {
+                cost[r] = v.cost(id, resources.get(r));
+            }
+            prices.put(id.value(), cost);
+        }
+        return cost;
+    }
+
+    /** What technology {@code tech} costs, per resource in the match's order, thousandths; read once a think, never modified. */
+    public long[] price(TechDef tech) {
+        long[] cost = techPrices.get(tech.id().value());
+        if (cost == null) {
+            AiView v = view();
+            List<String> resources = v.resources();
+            cost = new long[resources.size()];
+            for (int r = 0; r < cost.length; r++) {
+                cost[r] = v.cost(tech, resources.get(r));
+            }
+            techPrices.put(tech.id().value(), cost);
+        }
+        return cost;
+    }
+
+    /** A price of {@code amount} thousandths of {@code resource} alone. */
+    public long[] price(String resource, long amount) {
+        List<String> resources = view().resources();
+        long[] cost = new long[resources.size()];
+        int r = resources.indexOf(resource);
+        if (r >= 0) {
+            cost[r] = amount;
+        }
+        return cost;
     }
 
     /** What this think perceives. */
@@ -68,31 +133,6 @@ public final class Blackboard {
         return perception().view();
     }
 
-    /** What the stock is kept for ({@link BuildOrder#due}); null for nothing. */
-    public @Nullable Due due() {
-        return BuildOrder.due(view(), script, memory);
-    }
-
-    /** The build order's part of {@link #due} ({@link BuildOrder#stepDue}). */
-    public @Nullable Due stepDue() {
-        return BuildOrder.stepDue(view(), script, memory);
-    }
-
-    /** The technology the priority list saves for ({@link TechOrder#due}); null for none. */
-    public @Nullable Due techDue() {
-        return TechOrder.due(view(), script, memory);
-    }
-
-    /** Whether {@code due} is a phase the priority list saves for. */
-    public boolean savingPhase(@Nullable Due due) {
-        return TechOrder.savingPhase(due);
-    }
-
-    /** How long the stock is kept for {@code tech}, the list's first ({@link TechOrder#hold}). */
-    public long techHold(TechDef tech) {
-        return TechOrder.hold(script, tech);
-    }
-
     /** Whether a defence is going on ({@link Alerts#defending}). */
     public boolean defending() {
         return Alerts.defending(memory, view().tick());
@@ -106,26 +146,6 @@ public final class Blackboard {
     /** Whether veteran {@code u} is out of the fight to heal ({@link Veterans#resting}). */
     public boolean resting(UnitView u, Depth.Veterans v) {
         return Veterans.resting(view(), u, v);
-    }
-
-    /** Whether {@code a} may be spent while {@code due} is kept ({@link Spending#spendable}). */
-    public boolean spendable(TemplateId a, Due due) {
-        return Spending.spendable(view(), a, due);
-    }
-
-    /** As above for any price ({@code cost}, per resource, thousandths). */
-    public boolean spendable(ToLongFunction<String> cost, Due due) {
-        return Spending.spendable(view(), cost, due);
-    }
-
-    /** As {@link #spendable(TemplateId, Due)} for the saved phase's price: kept whole when {@code strict}. */
-    public boolean spendable(TemplateId a, Due due, boolean strict) {
-        return Spending.spendable(view(), a, due, strict);
-    }
-
-    /** As above for any price. */
-    public boolean spendable(ToLongFunction<String> cost, Due due, boolean strict) {
-        return Spending.spendable(view(), cost, due, strict);
     }
 
     /** The builders a placement at ({@code x}, {@code z}) sends ({@link Crews#crew}); null when none is free. */

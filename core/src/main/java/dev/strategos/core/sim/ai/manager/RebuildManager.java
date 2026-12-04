@@ -16,6 +16,8 @@ import dev.strategos.core.sim.ai.CommandSink;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.BuildOrder;
+import dev.strategos.core.sim.ai.board.Request;
+import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.List;
 
@@ -63,7 +65,8 @@ final class RebuildManager implements AiModule {
             if (id == null || bp == null || standsAgain(own, id, l)) {
                 continue;
             }
-            if (!view.affords(id) || view.placementRefusal(id, l.x(), l.z()) != null) {
+            Request request = board.treasury().request(Managers.REBUILD, Treasury.REBUILD, id.value(), board.price(id));
+            if (!board.treasury().affords(request) || view.placementRefusal(id, l.x(), l.z()) != null) {
                 continue; // not yet, or the site is taken: the next loss may do
             }
             Footprint f = Footprint.of(bp, l.x(), l.z(), l.rotation());
@@ -71,6 +74,7 @@ final class RebuildManager implements AiModule {
             if (crew == null || !budget.spend(20)) {
                 return;
             }
+            board.treasury().ask(request);
             sink.send(new PlaceBuilding(id, l.x(), l.z(), l.rotation(), crew, QueueMode.REPLACE));
             memory.set(Slots.REBUILD, tick + 1);
             return;

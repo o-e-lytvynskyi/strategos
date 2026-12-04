@@ -46,20 +46,4 @@ class SoldierGuardTest {
             }
         }
     }
-
-    private static final long[] TOWN = {500_000, 600_000, 300_000, 200_000}; // food, wood, stone, iron
-    private static final long[] SOLDIER = {60_000, 40_000, 0, 0};
-
-    @Test
-    void aStockThatCoversTownAloneTrainsNoEarlySoldier() {
-        assertThat(ProductionManager.covers(TOWN, SOLDIER, TOWN)).isFalse();
-    }
-
-    @Test
-    void aStockOfTownAndOneSoldierTrainsOne() {
-        long[] stock = {TOWN[0] + SOLDIER[0], TOWN[1] + SOLDIER[1], TOWN[2], TOWN[3]};
-        assertThat(ProductionManager.covers(stock, SOLDIER, TOWN)).isTrue();
-        stock[1] -= 1; // a wood short of the soldier
-        assertThat(ProductionManager.covers(stock, SOLDIER, TOWN)).isFalse();
-    }
 }

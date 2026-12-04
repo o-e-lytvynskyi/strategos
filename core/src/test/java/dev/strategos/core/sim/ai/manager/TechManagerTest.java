@@ -8,11 +8,12 @@ import dev.strategos.core.protocol.Train;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.DepthScene;
-import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.BuildOrder;
-import dev.strategos.core.sim.ai.board.TechOrder;
+import dev.strategos.core.sim.ai.board.RequestRecord;
+import dev.strategos.core.sim.ai.board.Treasury;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,7 @@ class TechManagerTest {
 
     private final DepthScene s = new DepthScene();
     private final AiMemory memory = new AiMemory();
+    private final AiState state = new AiState();
 
     private StrategyScript script(String... order) {
         String techs = "{\"from\": " + FROM + ", \"order\": [\"" + String.join("\",\"", order) + "\"]}";
@@ -39,8 +41,8 @@ class TechManagerTest {
     }
 
     private List<Command> research(StrategyScript script) {
-        return s.think(
-                (v, b, sink) -> new TechManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
+        return s.think((v, b, sink) ->
+                new TechManager(script, memory, Blackboard.of(script, memory, v, state)).think(v, b, sink));
     }
 
     private static TechId researched(List<Command> sent) {
@@ -91,19 +93,45 @@ class TechManagerTest {
     @Test
     void theStockIsKeptForTheFirstUntilTheHoldRunsOut() {
         s.building(DepthScene.STOREHOUSE, DepthScene.OWN, 40, 20);
-        s.grant(1_000, 1_000, 0, 0); // iron 1 wants 50 stone: out of reach; wood 1 is paid
+        s.grant(1_000, 120, 0, 0); // iron 1 wants 50 stone: out of reach, and keeps 100 of the wood; wood 1 needs 50
         s.ticks(20 * FROM);
         StrategyScript script = script(IRON_1, WOOD_1);
 
         assertThat(research(script))
                 .as("the hold starts: wood 1 waits behind iron 1")
                 .isEmpty();
-        s.ticks(HOLD / 2);
-        assertThat(research(script)).as("still inside the hold").isEmpty();
-        s.ticks(HOLD);
-        assertThat(researched(research(script)))
+        for (int t = 20; t <= HOLD / 2; t += 20) { // a think every 20 ticks keeps the request alive
+            s.ticks(20);
+            assertThat(research(script)).as("still inside the hold").isEmpty();
+        }
+        List<Command> sent = List.of();
+        for (int t = 0; t <= HOLD && sent.isEmpty(); t += 20) {
+            s.ticks(20);
+            sent = research(script);
+        }
+        assertThat(researched(sent))
                 .as("the hold is spent: the cheaper one goes")
                 .isEqualTo(new TechId(WOOD_1));
+        assertThat(state.requests())
+                .as("and the head's clock restarts, as M10's TECH_DUE did")
+                .noneMatch(r -> r.category() == Treasury.TECH);
+    }
+
+    @Test
+    void theBuildStepDueThisThinkHoldsTheTechAfterItInTheSameThink() {
+        s.building(DepthScene.STOREHOUSE, DepthScene.OWN, 40, 20);
+        s.grant(1_000, 100, 0, 0); // wood 1 is paid; with the barracks' cost on top it is not
+        s.ticks(20 * FROM);
+        StrategyScript script = DepthScene.script(
+                DepthScene.depth(techs(WOOD_1)), "{\"building\": \"strategos:building/barracks\", \"population\": 0}");
+        List<Command> sent = s.think((v, b, sink) -> {
+            Blackboard board = Blackboard.of(script, memory, v, state);
+            new BuildManager(script, memory, board).think(v, b, sink);
+            new TechManager(script, memory, board).think(v, b, sink);
+        });
+        assertThat(sent)
+                .as("the step came due in this very think: M10 read it live")
+                .noneMatch(Research.class::isInstance);
     }
 
     @Test
@@ -113,15 +141,27 @@ class TechManagerTest {
         s.ticks(20 * FROM);
         StrategyScript script = DepthScene.script(
                 DepthScene.depth(techs(WOOD_1)), "{\"building\": \"strategos:building/barracks\", \"population\": 0}");
-        memory.set(Slots.DUE_SINCE, 1); // the step has been due since the first tick and no one places it
+        standStep(); // the step has been due since the first tick and no one places it
 
         assertThat(research(script))
                 .as("the step's reserve is running: the stock waits for it")
                 .isEmpty();
         s.ticks((int) BuildOrder.RESERVE_TICKS);
+        standStep();
         assertThat(researched(research(script)))
                 .as("the reserve is spent: the tree goes on")
                 .isEqualTo(new TechId(WOOD_1));
+    }
+
+    /** The build manager's barracks step, standing since the first tick and asked again now. */
+    private void standStep() {
+        for (int i = state.requests().size() - 1; i >= 0; i--) {
+            if (state.requests().get(i).requester() == Managers.BUILD) {
+                state.removeRequest(i);
+            }
+        }
+        state.addRequest(new RequestRecord(
+                Managers.BUILD, Treasury.STEP, 700, "strategos:building/barracks", 0, 1, 0, s.h.tick()));
     }
 
     private static String techs(String... order) {
@@ -142,8 +182,8 @@ class TechManagerTest {
         research(wave); // the hold begins: the stock is kept for iron 1
 
         s.spawn(DepthScene.INFANTRY, DepthScene.OWN, 60, 60, 14); // not under half of 24
-        List<Command> sent = s.think(
-                (v, b, sink) -> new ProductionManager(wave, memory, Blackboard.of(wave, memory, v)).think(v, b, sink));
+        List<Command> sent = s.think((v, b, sink) ->
+                new ProductionManager(wave, memory, Blackboard.of(wave, memory, v, state)).think(v, b, sink));
         assertThat(sent).as("14 stand of 24, the wood is kept").noneMatch(Train.class::isInstance);
     }
 
@@ -163,11 +203,10 @@ class TechManagerTest {
         // Town stands, two of the three Town buildings stand: City waits for the third; its price is the reserve
         StrategyScript script = script(city);
         assertThat(research(script)).as("nothing to research yet").isEmpty();
-        BuildOrder.Due[] due = new BuildOrder.Due[1];
-        s.think((v, b, sink) -> due[0] = TechOrder.due(v, script, memory));
-        assertThat(due[0]).as("City is the active reserve").isNotNull();
-        assertThat(due[0].tech()).isNotNull();
-        assertThat(due[0].tech().id()).isEqualTo(new TechId(city));
+        assertThat(state.requests())
+                .as("City is the standing request: its price is kept")
+                .extracting(RequestRecord::item, RequestRecord::category)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(city, Treasury.PHASE));
     }
 
     @Test
@@ -176,8 +215,8 @@ class TechManagerTest {
         s.ticks(20 * FROM);
         StrategyScript script = script("strategos:phase_city"); // Town is not researched: the centre does not hold City
         assertThat(research(script)).isEmpty();
-        BuildOrder.Due[] due = new BuildOrder.Due[1];
-        s.think((v, b, sink) -> due[0] = TechOrder.due(v, script, memory));
-        assertThat(due[0]).as("no reserve: nothing a building could research").isNull();
+        assertThat(state.requests())
+                .as("no reserve: nothing a building could research")
+                .isEmpty();
     }
 }
