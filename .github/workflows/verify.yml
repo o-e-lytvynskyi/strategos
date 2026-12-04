@@ -70,7 +70,6 @@ jobs:
             mod/build/test-results/
             mod/build/reports/
             mod/build/gametest-results/
-jobs:
   verify:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
