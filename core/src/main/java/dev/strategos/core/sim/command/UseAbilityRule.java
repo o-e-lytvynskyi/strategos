@@ -14,6 +14,8 @@ import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.ability.AbilityRules;
+import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.combat.Engagement;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 
@@ -45,6 +47,14 @@ final class UseAbilityRule implements CommandRule<UseAbility> {
         }
         Target target = use.target();
         int targetUnit = target.kind() == Target.Kind.UNIT ? target.unit() : Handle.NONE;
+        if (target.kind() == Target.Kind.UNIT
+                && (def.aim() == AbilityDef.Aim.UNIT || def.aim() == AbilityDef.Aim.AREA)
+                && !BuildingStore.isBuilding(targetUnit)
+                && (Engagement.gone(state, targetUnit)
+                        || (Ownership.enforcesTargetVisibility(state)
+                                && !Ownership.unitVisible(envelope.issuer(), targetUnit, state)))) {
+            return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
+        }
         OrderQueues orders = state.orders();
         Tally tally = new Tally();
         for (int k = 0; k < units.size(); k++) {

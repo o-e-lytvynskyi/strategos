@@ -92,5 +92,14 @@ final class Slots {
      */
     static final int SKIPPED = 35;
 
+    /** AI-07: bitmask of map start slot indices positively observed by this faction or its allies. */
+    static final int STARTS_SCOUTED = 36;
+
+    /** AI-07: handle of the unit currently assigned to scout unscouted starts; 0 while none. */
+    static final int SCOUT_UNIT = 37;
+
+    /** AI-07: one more than the index of the start slot {@link #SCOUT_UNIT} is heading toward; 0 while none. */
+    static final int SCOUT_TARGET = 38;
+
     private Slots() {}
 }

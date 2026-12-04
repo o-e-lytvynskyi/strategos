@@ -64,7 +64,8 @@ public record MatchSnapshot(
             List<Long> breaches,
             Depth depth,
             @Nullable DiplomacyState diplomacy,
-            @Nullable FactionPresentation presentation) {
+            @Nullable FactionPresentation presentation,
+            FogSnapshot fog) {
         /**
          * What M10 adds to a play, each part saved only when non-empty (M10 spec §0.3): the abilities' cooldowns and
          * timed modifiers (UNIT-10), the experience and ranks (CMB-11) and the formations (ORD-06). The parts share one
@@ -141,7 +142,48 @@ public record MatchSnapshot(
                     breaches,
                     depth,
                     null,
-                    null);
+                    null,
+                    FogSnapshot.EMPTY);
+        }
+
+        /** Compatibility construction before schema 9 (with M9/M10 state, diplomacy and presentation). */
+        public Play(
+                List<Long> outcome,
+                List<AiSlots.Saved> ai,
+                long aiWake,
+                List<Long> alerts,
+                List<List<String>> progress,
+                List<Long> matchStats,
+                List<Long> vision,
+                ShotStore.Snapshot shots,
+                List<StanceStore.Saved> stances,
+                List<GarrisonStore.Saved> garrisons,
+                List<Long> territory,
+                List<Long> capture,
+                List<Long> gates,
+                List<Long> breaches,
+                Depth depth,
+                @Nullable DiplomacyState diplomacy,
+                @Nullable FactionPresentation presentation) {
+            this(
+                    outcome,
+                    ai,
+                    aiWake,
+                    alerts,
+                    progress,
+                    matchStats,
+                    vision,
+                    shots,
+                    stances,
+                    garrisons,
+                    territory,
+                    capture,
+                    gates,
+                    breaches,
+                    depth,
+                    diplomacy,
+                    presentation,
+                    FogSnapshot.EMPTY);
         }
 
         /** A play without formations, as before ORD-06 saved them (M10 spec §0.3). */
@@ -281,7 +323,8 @@ public record MatchSnapshot(
                     List.of(),
                     Depth.EMPTY,
                     diplomacy,
-                    presentation);
+                    presentation,
+                    FogSnapshot.EMPTY);
         }
 
         /** Compatibility construction through schema 6; the enclosing snapshot supplies legacy presentation. */
@@ -318,7 +361,8 @@ public record MatchSnapshot(
                     breaches,
                     depth,
                     diplomacy,
-                    saved);
+                    saved,
+                    fog);
         }
 
         public Play withDiplomacy(DiplomacyState saved) {
@@ -339,7 +383,8 @@ public record MatchSnapshot(
                     breaches,
                     depth,
                     saved,
-                    presentation);
+                    presentation,
+                    fog);
         }
 
         /** A play without breaches, as before the M9 soak's fix saved them (BLD-13). */
@@ -627,6 +672,7 @@ public record MatchSnapshot(
         if (savedPresentation.styles().size() != config.factions()) {
             throw new IllegalArgumentException("saved presentation faction count differs from match config");
         }
+        play.fog().validate(config, tick);
         templateBindings = List.copyOf(templateBindings);
         buildings = List.copyOf(buildings);
         ledger = List.copyOf(ledger);

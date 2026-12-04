@@ -31,6 +31,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
 /** The inspection subtrees of {@code /strategos}: navigation pages and paths, and unit stats. */
@@ -116,7 +117,7 @@ final class InspectCommands {
                 + paths.inFlight() + " in flight";
     }
 
-    /** {@code nav path <handle>}: a unit's path in world coordinates, marked with particles for a few seconds. */
+    /** {@code nav path <handle>}: world coordinates with particles for the invoking player. */
     private static String showPath(CommandSourceStack source, MatchRuntime rt, int handle) {
         MatchQueries q = coreOf(rt).queries();
         PathStore.UnitPath path = q.path(handle);
@@ -132,6 +133,7 @@ final class InspectCommands {
                         + (w.truncated() ? " (truncated)" : "")
                         + (path.request() != 0 ? ", waiting for request " + path.request() : ""));
         ServerLevel level = source.getLevel();
+        var recipient = source.getEntity() instanceof ServerPlayer player ? player : null;
         for (int i = 0; i < w.count(); i++) {
             double x = space.worldX(w.x(i));
             double y = space.minY() + w.floor(i) / 16.0;
@@ -139,16 +141,20 @@ final class InspectCommands {
             if (i < 8) {
                 line.append(i == 0 ? ": " : " ").append(String.format(Locale.ROOT, "(%.1f, %.1f, %.1f)", x, y, z));
             }
-            level.sendParticles(
-                    i < path.cursor() ? ParticleTypes.SMOKE : ParticleTypes.END_ROD,
-                    x,
-                    y + 0.2,
-                    z,
-                    4,
-                    0.1,
-                    0.1,
-                    0.1,
-                    0);
+            if (recipient != null) {
+                level.sendParticles(
+                        recipient,
+                        i < path.cursor() ? ParticleTypes.SMOKE : ParticleTypes.END_ROD,
+                        false,
+                        x,
+                        y + 0.2,
+                        z,
+                        4,
+                        0.1,
+                        0.1,
+                        0.1,
+                        0);
+            }
         }
         if (w.count() > 8) {
             line.append(" …");

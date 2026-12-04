@@ -14,6 +14,10 @@ on:
         description: PERF-10 20-minute four-player workload, exact budgets and 2x stress (host diagnostic)
         type: boolean
         default: false
+      m8:
+        description: PERF-15 20-minute 4x150 fog-edge skirmish, exact A-E budgets, 2x stress and JMH
+        type: boolean
+        default: false
       s11:
         description: Run the four M7 S11 bandwidth scenes with fixed measurement windows
         type: boolean
@@ -28,7 +32,7 @@ on:
         default: false
 
 concurrency:
-  group: perf-${{ github.ref }}-${{ inputs.m7 && 'm7' || inputs.s11 && 's11' || inputs.template_diagnostic && 'template-diagnostic' || inputs.paired_jmh && 'paired-jmh' || 'standard' }}
+  group: perf-${{ github.ref }}-${{ inputs.m8 && 'm8' || inputs.m7 && 'm7' || inputs.s11 && 's11' || inputs.template_diagnostic && 'template-diagnostic' || inputs.paired_jmh && 'paired-jmh' || 'standard' }}
   cancel-in-progress: true
 
 permissions:
@@ -36,7 +40,7 @@ permissions:
 
 jobs:
   perf:
-    if: (github.event_name == 'workflow_dispatch' && !inputs.paired_jmh && !inputs.template_diagnostic && !inputs.s11 && !inputs.m7) || (github.event.pull_request.draft == false && github.event.label.name == 'perf')
+    if: (github.event_name == 'workflow_dispatch' && !inputs.paired_jmh && !inputs.template_diagnostic && !inputs.s11 && !inputs.m7 && !inputs.m8) || (github.event.pull_request.draft == false && github.event.label.name == 'perf')
     runs-on: ubuntu-24.04
     # Outlive the existing 150-minute process bound plus build/report overhead; all measured gates stay unchanged.
     timeout-minutes: 180
@@ -104,6 +108,66 @@ jobs:
           path: |
             build/m7-measurement/
             mod/build/reports/perf/m7_*
+            mod/build/reports/perf/path_budget_d.json
+            mod/build/gametest-perf/logs/
+            mod/build/test-results/gametest-perf/
+  m8:
+    if: github.event_name == 'workflow_dispatch' && inputs.m8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+      - name: Record host and commit
+        run: |
+          mkdir -p build/m8-measurement
+          git rev-parse HEAD > build/m8-measurement/commit.txt
+          lscpu > build/m8-measurement/cpu.txt
+          java -version 2> build/m8-measurement/java.txt
+      - name: Run core JMH and speed ratio
+        run: |
+          ./gradlew --console=plain --max-workers=2 :core:jmh :core:jmhSpeedRatio
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows = json.loads(Path("core/build/reports/jmh/result.json").read_text(encoding="utf-8"))
+          found = [r for r in rows if r["benchmark"].endswith("VisionBench.moveAndRestamp")]
+          if not found:
+              raise SystemExit("VisionBench.moveAndRestamp missing from JMH result.json")
+          for row in found:
+              metric = row["primaryMetric"]
+              print(f"{row['benchmark']}: {metric['score']:.3f} +/- {metric['scoreError']} {metric['scoreUnit']}")
+          PY
+      - name: Run PERF-15 20-minute 4x150 fog-edge skirmish, 2x stress and path latency
+        run: >-
+          ./gradlew --console=plain --max-workers=2 :mod:runGameTestPerf
+          '-Pperf.filter=(m_8_fog|m_8_fog_stress|path_budget_d)$'
+          -Pperf.gates=a,b,c,d,e,g -Pperf.ciFactor=1
+      - name: Validate complete PERF-15 measurement
+        shell: bash
+        run: |
+          python3 tools/m8_perf_reports.py mod/build/reports/perf > build/m8-measurement/summary.json
+          cat build/m8-measurement/summary.json
+      - name: PERF-15 reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m8-perf-reports
+          retention-days: 14
+          path: |
+            build/m8-measurement/
+            core/build/reports/jmh/
+            core/build/reports/perf/
+            mod/build/reports/perf/m8_*
             mod/build/reports/perf/path_budget_d.json
             mod/build/gametest-perf/logs/
             mod/build/test-results/gametest-perf/

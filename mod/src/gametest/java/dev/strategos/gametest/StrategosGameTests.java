@@ -238,6 +238,16 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m7_stress");
     }
 
+    @AfterBatch(batch = "perf_m8_fog")
+    public static void afterPerfM8Fog(ServerLevel level) {
+        afterBatch(level, "perf_m8_fog");
+    }
+
+    @AfterBatch(batch = "perf_m8_stress")
+    public static void afterPerfM8Stress(ServerLevel level) {
+        afterBatch(level, "perf_m8_stress");
+    }
+
     @AfterBatch(batch = "perf_s11_battle")
     public static void afterPerfS11Battle(ServerLevel level) {
         afterBatch(level, "perf_s11_battle");
@@ -246,6 +256,11 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "perf_s11_pan")
     public static void afterPerfS11Pan(ServerLevel level) {
         afterBatch(level, "perf_s11_pan");
+    }
+
+    @AfterBatch(batch = "fog_no_match_pairs")
+    public static void afterFogNoMatchPairs(ServerLevel level) {
+        afterBatch(level, "fog_no_match_pairs");
     }
 
     @AfterBatch(batch = "perf_s11_fog")

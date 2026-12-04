@@ -22,6 +22,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.MatchSnapshot;
@@ -498,6 +499,11 @@ class ResearchTest {
     void aFoundationAndAnotherFactionsBuildingRefuse() {
         ProdScene p = rich();
         int house = storehouse(p, 30, 30);
+        p.h.submit(new PlayerSlot(1), new Research(house, WOOD_1));
+        p.h.step();
+        assertThat(p.h.results().get(p.h.results().size() - 1).firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+        p.h.spawn(new FactionSlot(1), new Vec2d(28.5, 30.5), 1, 0);
+        p.h.step();
         p.h.submit(new PlayerSlot(1), new Research(house, WOOD_1));
         p.h.step();
         assertThat(p.h.results().get(p.h.results().size() - 1).firstReason()).isEqualTo(RejectReason.NOT_OWNER);

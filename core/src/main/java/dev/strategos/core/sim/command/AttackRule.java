@@ -47,7 +47,8 @@ final class AttackRule implements CommandRule<Attack> {
             return burn(envelope, attack, state);
         }
         if (Engagement.gone(state, target)
-                || (state.diplomacy().teamsLocked() && !Ownership.unitVisible(envelope.issuer(), target, state))) {
+                || (Ownership.enforcesTargetVisibility(state)
+                        && !Ownership.unitVisible(envelope.issuer(), target, state))) {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
         }
         int t = Handle.index(target);
@@ -125,7 +126,8 @@ final class AttackRule implements CommandRule<Attack> {
         int target = attack.target();
         BuildingStore buildings = state.buildings();
         if (!buildings.alive(target)
-                || (state.diplomacy().teamsLocked() && !Ownership.buildingVisible(envelope.issuer(), target, state))) {
+                || (Ownership.enforcesTargetVisibility(state)
+                        && !Ownership.buildingVisible(envelope.issuer(), target, state))) {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
         }
         Footprint at = state.footprintOf(target);

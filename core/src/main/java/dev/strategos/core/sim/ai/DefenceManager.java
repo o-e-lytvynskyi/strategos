@@ -77,12 +77,12 @@ final class DefenceManager implements AiModule {
         }
         long tick = view.tick();
         List<Hit> blows = home(view, base);
-        List<UnitView> enemies = new ArrayList<>();
+        List<ScoutKnowledge.Target> enemies = new ArrayList<>();
         boolean soldierNear = false;
-        for (UnitView e : view.enemyUnits()) {
+        for (ScoutKnowledge.Target e : view.enemyUnits()) {
             if (DetMath.length(e.x() - base.x(), e.z() - base.z()) <= NEAR) {
                 enemies.add(e);
-                soldierNear |= view.role(e) != AiView.ROLE_NONE && e.state() != UnitState.GARRISONED;
+                soldierNear |= view.role(e) != AiView.ROLE_NONE;
             }
         }
         if (!enemies.isEmpty()) {
@@ -108,29 +108,35 @@ final class DefenceManager implements AiModule {
 
     /** Sends an idle army to a threat that its own faction observes near an allied civic centre. */
     static boolean assistAlly(AiView view, AiBudget budget, CommandSink sink, Base home) {
+        return assistAlly(view, budget, sink, home, 0);
+    }
+
+    /** Sends an idle army (excluding any dedicated start scout) to an observed threat near an allied civic centre. */
+    static boolean assistAlly(AiView view, AiBudget budget, CommandSink sink, Base home, int scoutHandle) {
         List<BuildingView> centres = view.alliedCentres();
         if (centres.isEmpty()) return false;
 
         List<Integer> soldiers = new ArrayList<>();
         for (UnitView unit : view.units()) {
-            if (unit.state() == UnitState.GARRISONED || view.role(unit) == AiView.ROLE_NONE) continue;
+            if (unit.handle() == scoutHandle
+                    || unit.state() == UnitState.GARRISONED
+                    || view.role(unit) == AiView.ROLE_NONE) continue;
             if (!view.idle(unit)) return false;
             if (view.health(unit) >= WOUNDED) soldiers.add(unit.handle());
         }
         if (soldiers.isEmpty()) return false;
 
-        UnitView threat = null;
+        ScoutKnowledge.Target threat = null;
         double closest = Double.POSITIVE_INFINITY;
-        List<UnitView> enemies = view.enemyUnits();
+        List<ScoutKnowledge.Target> enemies = view.enemyUnits();
         for (BuildingView centre : centres) {
             var footprint = centre.footprint();
             double x = footprint.anchorX() + footprint.spanX() / 2.0;
             double z = footprint.anchorZ() + footprint.spanZ() / 2.0;
-            for (UnitView enemy : enemies) {
+            for (ScoutKnowledge.Target enemy : enemies) {
                 if (!budget.spend(1)) return false;
-                if (enemy.state() == UnitState.GARRISONED
-                        || view.role(enemy) == AiView.ROLE_NONE
-                        || DetMath.length(enemy.x() - x, enemy.z() - z) > NEAR) continue;
+                if (view.role(enemy) == AiView.ROLE_NONE || DetMath.length(enemy.x() - x, enemy.z() - z) > NEAR)
+                    continue;
                 double distance = DetMath.length(enemy.x() - home.x(), enemy.z() - home.z());
                 if (distance < closest) {
                     closest = distance;
@@ -151,10 +157,11 @@ final class DefenceManager implements AiModule {
             CommandSink sink,
             Base base,
             List<Hit> blows,
-            List<UnitView> enemies,
+            List<ScoutKnowledge.Target> enemies,
             Set<Integer> held) {
         Vec2d centre = new Vec2d(base.x(), base.z());
         Vec2d at = scene(base, blows);
+        int scout = ScoutManager.scoutHandle(memory);
         List<Integer> go = new ArrayList<>();
         List<Integer> home = new ArrayList<>();
         for (UnitView u : view.units()) {
@@ -170,7 +177,9 @@ final class DefenceManager implements AiModule {
                         && (t == null || DetMath.length(t.x() - centre.x(), t.z() - centre.z()) > 6)) {
                     home.add(u.handle()); // already walking home or there: left alone
                 }
-            } else if (view.attackTarget(u) == 0 && (t == null || DetMath.length(t.x() - at.x(), t.z() - at.z()) > 8)) {
+            } else if (u.handle() != scout
+                    && view.attackTarget(u) == 0
+                    && (t == null || DetMath.length(t.x() - at.x(), t.z() - at.z()) > 8)) {
                 go.add(u.handle());
             }
         }
@@ -182,7 +191,7 @@ final class DefenceManager implements AiModule {
             return;
         }
         UnitSet set = UnitSet.of(go.stream().mapToInt(Integer::intValue).toArray());
-        UnitView target = nearest(view, enemies, at, true);
+        ScoutKnowledge.Target target = nearest(view, enemies, at, true);
         if (target != null) { // the army in range: attack-move, so each soldier takes the nearest of it
             sink.send(AttackMove.replace(set, new Vec2d(target.x(), target.z())));
             return;
@@ -319,11 +328,12 @@ final class DefenceManager implements AiModule {
     }
 
     /** The enemy nearest {@code at}: a soldier when {@code army}, else one that is none, ties by handle. */
-    private static @Nullable UnitView nearest(AiView view, List<UnitView> enemies, Vec2d at, boolean army) {
-        UnitView best = null;
+    private static ScoutKnowledge.@Nullable Target nearest(
+            AiView view, List<ScoutKnowledge.Target> enemies, Vec2d at, boolean army) {
+        ScoutKnowledge.Target best = null;
         double bestD = Double.POSITIVE_INFINITY;
-        for (UnitView e : enemies) {
-            if ((view.role(e) != AiView.ROLE_NONE) != army || e.state() == UnitState.GARRISONED) {
+        for (ScoutKnowledge.Target e : enemies) {
+            if ((view.role(e) != AiView.ROLE_NONE) != army) {
                 continue;
             }
             double d = DetMath.length(e.x() - at.x(), e.z() - at.z());
@@ -353,7 +363,7 @@ final class DefenceManager implements AiModule {
     }
 
     /** Ends the bell {@value #QUIET} ticks after the last enemy near. */
-    private void allClear(AiBudget budget, CommandSink sink, Base base, List<UnitView> near, long tick) {
+    private void allClear(AiBudget budget, CommandSink sink, Base base, List<ScoutKnowledge.Target> near, long tick) {
         long bell = memory.get(Slots.BELL);
         if (bell == 0 || !near.isEmpty()) {
             return;

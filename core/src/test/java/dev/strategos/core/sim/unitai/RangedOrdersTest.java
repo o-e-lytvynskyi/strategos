@@ -18,7 +18,9 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.UnitStruck;
 import dev.strategos.core.sim.combat.Engagement;
@@ -37,7 +39,7 @@ class RangedOrdersTest {
 
     @Test
     void rangedOnlyAttackerApproachesWithoutMeleeSlotThenFiresOnWindupAndPeriod() {
-        SimHarness h = harness(12, 2, 4, 0);
+        SimHarness h = revealedHarness(12, 2, 4, 0);
         int ranger = spawn(h, RANGER, F0, 5.5, 10.5);
         int dummy = spawn(h, DUMMY, F1, 20.5, 10.5);
         MatchState s = KernelAccess.state(h.core());
@@ -172,7 +174,7 @@ class RangedOrdersTest {
      */
     @Test
     void aChaserKeepsItsPlaceWhileAPathIsAskedFor() {
-        SimHarness h = harness(8, 1, 20, 0);
+        SimHarness h = revealedHarness(8, 1, 20, 0);
         int ranger = spawn(h, RANGER, F0, 5.5, 10.5);
         int dummy = spawn(h, DUMMY, F1, 40.5, 10.5);
         MatchState s = KernelAccess.state(h.core());
@@ -280,6 +282,15 @@ class RangedOrdersTest {
         return SimHarness.builder()
                 .size(64, 64)
                 .seed(Seeds.first("canary"))
+                .templates(templates(range, prepare, repeat, spread))
+                .build();
+    }
+
+    static SimHarness revealedHarness(double range, int prepare, int repeat, double spread) {
+        return SimHarness.builder()
+                .size(64, 64)
+                .seed(Seeds.first("canary"))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
                 .templates(templates(range, prepare, repeat, spread))
                 .build();
     }

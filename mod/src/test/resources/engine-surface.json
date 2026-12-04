@@ -20,8 +20,12 @@
     "dev.strategos.mod.client.mixin.FrustumMixin#offsetToFullyIncludeCameraCube",
     "dev.strategos.mod.client.mixin.GameRendererMixin#getProjectionMatrix"
   ],
-  "accessTransformers": [],
+  "accessTransformers": [
+    "public net.minecraft.server.level.ChunkMap entityMap",
+    "public net.minecraft.server.level.ChunkMap$TrackedEntity"
+  ],
   "payloads": [
+    "strategos:building_memory",
     "strategos:building_state",
     "strategos:camera_jump",
     "strategos:commands",

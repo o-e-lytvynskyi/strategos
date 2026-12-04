@@ -17,6 +17,7 @@ import dev.strategos.core.sim.AiSlots;
 import dev.strategos.core.sim.AiStateStore;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.EntitySlots;
+import dev.strategos.core.sim.FogSnapshot;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
@@ -41,6 +42,7 @@ import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
+import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
 import java.util.Arrays;
@@ -475,6 +477,17 @@ public final class MatchSnapshotCodec {
                     Codec.BOOL.optionalFieldOf("bell", false).forGetter(GarrisonStore.Saved::bell))
             .apply(i, GarrisonStore.Saved::new));
 
+    private static final Codec<FogSnapshot> FOG = RecordCodecBuilder.create(i -> i.group(
+                    Codec.LONG
+                            .listOf(0, FogSnapshot.MAX_RECEIVED_WORDS)
+                            .optionalFieldOf("received", List.of())
+                            .forGetter(FogSnapshot::received),
+                    BuildingMemory.CODEC
+                            .listOf(0, MatchConfig.MAX_FACTIONS)
+                            .optionalFieldOf("memories", List.of())
+                            .forGetter(FogSnapshot::memories))
+            .apply(i, FogSnapshot::new));
+
     private static final Codec<AbilityStore.Saved> ABILITIES = RecordCodecBuilder.create(i -> i.group(
                     Codec.STRING.listOf().optionalFieldOf("ids", List.of()).forGetter(AbilityStore.Saved::ids),
                     Codec.LONG
@@ -523,12 +536,13 @@ public final class MatchSnapshotCodec {
                             .forGetter(MatchSnapshot.Play.Depth::formations))
             .apply(i, MatchSnapshot.Play.Depth::new));
 
-    /** M7's diplomacy and presentation, two flat required fields of the play: a builder takes at most sixteen. */
-    private record Authority(DiplomacyState diplomacy, FactionPresentation presentation) {}
+    /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */
+    private record Authority(DiplomacyState diplomacy, FactionPresentation presentation, FogSnapshot fog) {}
 
     private static final MapCodec<Authority> AUTHORITY = RecordCodecBuilder.mapCodec(i -> i.group(
                     DiplomacyCodec.STATE.fieldOf("diplomacy").forGetter(Authority::diplomacy),
-                    PresentationCodec.STATE.fieldOf("presentation").forGetter(Authority::presentation))
+                    PresentationCodec.STATE.fieldOf("presentation").forGetter(Authority::presentation),
+                    FOG.optionalFieldOf("fog", FogSnapshot.EMPTY).forGetter(Authority::fog))
             .apply(i, Authority::new));
 
     static final Codec<MatchSnapshot.Play> PLAY = RecordCodecBuilder.create(i -> i.group(
@@ -555,7 +569,8 @@ public final class MatchSnapshotCodec {
                     DEPTH.forGetter(MatchSnapshot.Play::depth),
                     AUTHORITY.forGetter(p -> new Authority(
                             java.util.Objects.requireNonNull(p.diplomacy()),
-                            java.util.Objects.requireNonNull(p.presentation()))))
+                            java.util.Objects.requireNonNull(p.presentation()),
+                            p.fog())))
             .apply(
                     i,
                     (outcome,
@@ -590,7 +605,8 @@ public final class MatchSnapshotCodec {
                             breaches,
                             depth,
                             authority.diplomacy(),
-                            authority.presentation())));
+                            authority.presentation(),
+                            authority.fog())));
 
     private static final Codec<MatchSnapshot.TemplateBinding> BINDING = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("index").forGetter(MatchSnapshot.TemplateBinding::index),

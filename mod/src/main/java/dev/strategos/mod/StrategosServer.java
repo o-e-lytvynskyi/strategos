@@ -127,7 +127,7 @@ public final class StrategosServer {
                 new DebugFeed(server, () -> this.matches, net, StrategosConfig.INSTANCE.debugPermission.getAsInt());
         this.perf = new PerfDump(server, () -> this.matches);
         this.replication = new Replication(server, () -> this.matches, net);
-        this.trackerRefresher = new TrackerRefresher(server, () -> this.matches);
+        this.trackerRefresher = new TrackerRefresher(server, () -> this.matches, this.interest);
         this.blockClasses = buildBlockClasses();
         this.materials = buildMaterials();
     }
@@ -426,11 +426,11 @@ public final class StrategosServer {
         }
     }
 
-    /** A chunk reached a player: a commander re-pairs at the next tick's start (CAM-03). */
+    /** A chunk reached a player: schedule exact vanilla tracker pairs for that chunk. */
     public static void onChunkSent(ChunkWatchEvent.Sent event) {
         StrategosServer s = current;
         if (s != null) {
-            s.commanders.chunkSent(event.getPlayer());
+            s.trackerRefresher.chunkSent(event.getPlayer(), event.getLevel(), event.getPos());
         }
     }
 

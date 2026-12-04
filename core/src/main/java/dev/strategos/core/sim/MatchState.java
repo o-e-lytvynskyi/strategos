@@ -39,6 +39,7 @@ import dev.strategos.core.sim.nav.TerrainEdits;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
+import dev.strategos.core.sim.replicate.BuildingMemories;
 import dev.strategos.core.sim.spatial.SpatialQueries;
 import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.unitai.ActivityTiers;
@@ -110,6 +111,7 @@ public final class MatchState {
     private final MobilityCache mobilityCache = new MobilityCache(this);
     private final NodeStore nodes = new NodeStore();
     private final BuildingStore buildings = new BuildingStore();
+    private final BuildingMemories buildingMemories;
     private final Alerts alerts = new Alerts(); // UI-12's live alerts, saved (MATCH-04)
     private final DamageRankCache damageRanks = new DamageRankCache();
     private final NodeIndexCache nodeIndex = new NodeIndexCache(this);
@@ -124,6 +126,7 @@ public final class MatchState {
 
     MatchState(MatchConfig config, TemplateSet templates, RuleCatalogue catalogue, EntityStore entities, MatchLog log) {
         this.config = config;
+        this.buildingMemories = new BuildingMemories(config);
         this.catalogue = catalogue;
         this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
         this.diplomacy = DiplomacyState.identity(config.factions());
@@ -252,6 +255,10 @@ public final class MatchState {
     }
 
     /** The match's buildings (BLD-01). */
+    public BuildingMemories buildingMemories() {
+        return buildingMemories;
+    }
+
     public BuildingStore buildings() {
         return buildings;
     }

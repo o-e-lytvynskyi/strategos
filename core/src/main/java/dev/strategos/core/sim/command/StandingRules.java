@@ -118,6 +118,14 @@ final class StandingRules {
             if (charge == Handle.NONE || !Charges.alive(state, charge)) {
                 return Tally.rejectAll(envelope, kind(), size, RejectReason.UNKNOWN_TARGET);
             }
+            if (Ownership.enforcesTargetVisibility(state)) {
+                boolean visible = dev.strategos.core.sim.build.BuildingStore.isBuilding(charge)
+                        ? Ownership.buildingVisible(envelope.issuer(), charge, state)
+                        : Ownership.unitVisible(envelope.issuer(), charge, state);
+                if (!visible) {
+                    return Tally.rejectAll(envelope, kind(), size, RejectReason.UNKNOWN_TARGET);
+                }
+            }
             int owner = Charges.factionOf(state, charge);
             double[] at = Charges.centre(state, charge);
             Tally tally = new Tally();

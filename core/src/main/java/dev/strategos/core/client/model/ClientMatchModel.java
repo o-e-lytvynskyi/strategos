@@ -4,6 +4,7 @@ import dev.strategos.core.client.territory.ClientTerritory;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
@@ -28,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 public final class ClientMatchModel {
     private @Nullable FactionState faction;
     private @Nullable BuildingState buildings;
+    private @Nullable BuildingMemoryState buildingMemory;
     private @Nullable DepositState deposits;
     private @Nullable MatchNews end;
     private @Nullable MatchNews alert;
@@ -126,6 +128,15 @@ public final class ClientMatchModel {
         if (state.matchId() == joinedMatch
                 && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
             buildings = state;
+        }
+    }
+
+    /** Replace the joined viewer's observed markers at the same or a newer tick. */
+    public void accept(BuildingMemoryState state, int joinedMatch) {
+        BuildingMemoryState last = buildingMemory;
+        if (state.matchId() == joinedMatch
+                && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
+            buildingMemory = state;
         }
     }
 
@@ -241,6 +252,12 @@ public final class ClientMatchModel {
             }
         }
         return null;
+    }
+
+    /** Last-observed markers for display; these never participate in live-building picking. */
+    public List<BuildingMemoryState.Entry> buildingMemory() {
+        BuildingMemoryState memory = buildingMemory;
+        return memory == null ? List.of() : memory.entries();
     }
 
     /** The match's deposits; empty before the first state. */
@@ -393,6 +410,7 @@ public final class ClientMatchModel {
         clears++;
         faction = null;
         buildings = null;
+        buildingMemory = null;
         deposits = null;
         end = null;
         alert = null;

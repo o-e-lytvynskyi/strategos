@@ -108,6 +108,7 @@ public final class ScenarioRunner {
             case "demo" -> new DemoScenario();
             case "arena_world" -> new ArenaWorldScenario();
             case "m6_goldens" -> new M6GoldensScenario();
+            case "m8_goldens" -> new M8GoldensScenario();
             case "m9_goldens" -> new M9GoldensScenario();
             case "m10_goldens" -> new M10GoldensScenario();
             case "skirmish_flow" -> new SkirmishFlowScenario();

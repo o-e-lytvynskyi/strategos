@@ -25,7 +25,11 @@ class AttackAlertTest {
 
     @Test
     void aSustainedAttackRaisesOneAlert() {
-        SimHarness h = SimHarness.builder().size(96, 64).yBand(0, 31, 1).build();
+        SimHarness h = SimHarness.builder()
+                .size(96, 64)
+                .yBand(0, 31, 1)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         h.publishAll(VoxelFixtures.flat(96, 64, 32, 1));
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, new FactionSlot(0), 10, 10, 0));
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, new FactionSlot(0), 80, 50, 0));

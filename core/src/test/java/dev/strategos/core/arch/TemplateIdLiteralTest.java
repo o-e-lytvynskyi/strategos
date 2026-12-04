@@ -29,7 +29,8 @@ class TemplateIdLiteralTest {
             try (Stream<Path> files = Files.walk(root)) {
                 for (Path p : files.filter(f -> f.toString().endsWith(".java")).toList()) {
                     String name = p.getFileName().toString();
-                    if (ALLOWED.contains(name) || p.toString().contains("/persist/Migrations")) {
+                    if (ALLOWED.contains(name)
+                            || p.toString().replace('\\', '/').contains("/persist/Migrations")) {
                         continue;
                     }
                     List<String> lines = Files.readAllLines(p);

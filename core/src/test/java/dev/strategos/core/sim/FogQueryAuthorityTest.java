@@ -1,0 +1,244 @@
+package dev.strategos.core.sim;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.AttackSpread;
+import dev.strategos.core.protocol.CancelBuilding;
+import dev.strategos.core.protocol.Capture;
+import dev.strategos.core.protocol.Garrison;
+import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.Guard;
+import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.QueueMode;
+import dev.strategos.core.protocol.RejectReason;
+import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnUnits;
+import dev.strategos.core.protocol.Target;
+import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.protocol.UseAbility;
+import dev.strategos.core.shared.AbilityId;
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.ScoutKnowledge;
+import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.VoxelFixtures;
+import org.junit.jupiter.api.Test;
+
+/** Public faction queries are not an AI omniscience or implicit observer channel. */
+class FogQueryAuthorityTest {
+    private static SimHarness scene(boolean revealed) {
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, revealed, false, true));
+        var h = SimHarness.builder()
+                .size(128, 128)
+                .factions(2)
+                .yBand(0, 31, 1)
+                .rules(rules)
+                .build();
+        h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
+        h.schedule(
+                1,
+                new DiplomacySetup(new DiplomacyState(2)
+                        .bind(new PlayerSlot(0), new FactionSlot(0))
+                        .bind(new PlayerSlot(1), new FactionSlot(1))
+                        .lockTeams()
+                        .snapshot()));
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), new FactionSlot(1), 96, 96, 0));
+        h.spawn(new FactionSlot(0), new Vec2d(8.5, 8.5), 1, 0);
+        h.runTicks(2);
+        return h;
+    }
+
+    private static BuildingView enemyBuilding(SimHarness h) {
+        return h.core().queries().buildings().stream()
+                .filter(b -> b.faction() == 1)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void aiVisionFlagDoesNotGrantHumansHiddenUnitOrBuildingSight() {
+        var h = scene(false);
+        int hidden = h.spawn(new FactionSlot(1), new Vec2d(100.5, 100.5), 1, 0)[0];
+        assertThat(h.core().queries().visibleUnit(0, hidden)).isFalse();
+        assertThat(h.core().queries().visibleBuilding(0, enemyBuilding(h))).isFalse();
+        var ai = new AiView(
+                h.core().queries(), 0, new AiBudget(AiBudget.CAP), (faction, wave) -> 0, BuildingMemory.empty(), true);
+        assertThat(ai.enemyUnits()).extracting(ScoutKnowledge.Target::handle).contains(hidden);
+        assertThat(ai.enemyBuildings())
+                .extracting(BuildingView::handle)
+                .contains(enemyBuilding(h).handle());
+    }
+
+    @Test
+    void aiVisionFlagDoesNotBypassHumanBuildingTargetValidation() {
+        var h = scene(false);
+        int own = h.spawn(new FactionSlot(0), new Vec2d(10.5, 8.5), 1, 0)[0];
+        h.submit(
+                new PlayerSlot(0),
+                Attack.replace(UnitSet.of(own), enemyBuilding(h).handle()));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+
+        h.submit(
+                new PlayerSlot(0), new Capture(UnitSet.of(own), enemyBuilding(h).handle()));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+    }
+
+    @Test
+    void invalidFactionsAreNotImplicitObserversEvenOnRevealedMaps() {
+        var h = scene(true);
+        int unit = h.spawn(new FactionSlot(1), new Vec2d(100.5, 100.5), 1, 0)[0];
+        for (int faction : new int[] {-1, 2, 16}) {
+            assertThat(h.core().queries().visibleUnit(faction, unit)).isFalse();
+            assertThat(h.core().queries().explored(faction, 8, 8)).isFalse();
+            assertThat(h.core().queries().visibleBuilding(faction, enemyBuilding(h)))
+                    .isFalse();
+        }
+        assertThat(h.core().queries().visibleUnit(0, unit)).isTrue();
+        assertThat(h.core().queries().explored(0, Double.NaN, 8)).isFalse();
+        assertThat(h.core().queries().explored(0, -1, 8)).isFalse();
+        assertThat(h.core().queries().visibleBuilding(0, enemyBuilding(h))).isTrue();
+    }
+
+    @Test
+    void hiddenTargetsUniformlyRejectWithUnknownTargetAcrossCommandsEvenWhenTeamsUnlocked() {
+        assertHiddenTargetsUniformlyReject(false);
+    }
+
+    @Test
+    void exploredUnrevealedUnlockedMatchStillEnforcesHiddenTargetVisibilityAcrossCommands() {
+        assertHiddenTargetsUniformlyReject(true);
+    }
+
+    private static void assertHiddenTargetsUniformlyReject(boolean explored) {
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, explored, false));
+        var h = SimHarness.builder()
+                .size(128, 128)
+                .factions(2)
+                .yBand(0, 31, 1)
+                .rules(rules)
+                .build();
+        h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), new FactionSlot(1), 96, 96, 0));
+        int own = h.spawn(new FactionSlot(0), new Vec2d(10.5, 8.5), 1, 0)[0];
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnUnits(
+                        new TemplateId("strategos:unit/healer"), new FactionSlot(0), new Vec2d(10.5, 10.5), 1, 0));
+        int healer = h.step().events().stream()
+                .filter(UnitCreated.class::isInstance)
+                .mapToInt(e -> ((UnitCreated) e).handle())
+                .findFirst()
+                .orElseThrow();
+        int hiddenUnit = h.spawn(new FactionSlot(1), new Vec2d(100.5, 100.5), 1, 0)[0];
+        h.runTicks(2);
+        int hiddenBuilding = enemyBuilding(h).handle();
+
+        var p0 = new PlayerSlot(0);
+        for (var cmd : java.util.List.<dev.strategos.core.protocol.Command>of(
+                Attack.replace(UnitSet.of(own), hiddenUnit),
+                Attack.replace(UnitSet.of(own), hiddenBuilding),
+                new AttackSpread(UnitSet.of(own), hiddenUnit, QueueMode.REPLACE),
+                new Capture(UnitSet.of(own), hiddenBuilding),
+                Guard.replace(UnitSet.of(own), hiddenUnit),
+                Guard.replace(UnitSet.of(own), hiddenBuilding),
+                new Garrison(UnitSet.of(own), hiddenBuilding),
+                UseAbility.replace(UnitSet.of(healer), new AbilityId("heal"), Target.unit(hiddenUnit)),
+                new CancelBuilding(hiddenBuilding))) {
+            h.submit(p0, cmd);
+            h.step();
+            assertThat(h.results().getLast().firstReason())
+                    .as(
+                            "command %s against hidden target (explored=%s)",
+                            cmd.getClass().getSimpleName(), explored)
+                    .isEqualTo(RejectReason.UNKNOWN_TARGET);
+        }
+
+        // Positive controls: once visible, Guard/Garrison/UseAbility reach their non-fog validation branches.
+        int visibleUnit = h.spawn(new FactionSlot(1), new Vec2d(14.5, 8.5), 1, 0)[0];
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(1), 16, 12, 0));
+        h.runTicks(2);
+        int visibleBuilding = h.core().queries().buildings().stream()
+                .filter(b -> b.faction() == 1 && b.handle() != hiddenBuilding)
+                .findFirst()
+                .orElseThrow()
+                .handle();
+
+        h.submit(p0, Guard.replace(UnitSet.of(own), visibleUnit));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+
+        h.submit(p0, new Garrison(UnitSet.of(own), visibleBuilding));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_OWNER);
+
+        h.submit(p0, UseAbility.replace(UnitSet.of(healer), new AbilityId("heal"), Target.unit(visibleUnit)));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+    }
+
+    @Test
+    void placeBuildingOnUnexploredEnemyCivicCentreReturnsNotExploredNeverBlockedOrTooClose() {
+        var h = scene(false);
+        h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), "wood", 1_000));
+        h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), "stone", 1_000));
+        h.step();
+        var p0 = new PlayerSlot(0);
+        var centre = new TemplateId("strategos:building/civic_centre");
+        var house = new TemplateId("strategos:building/house");
+
+        h.submit(p0, new PlaceBuilding(centre, 96, 96, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().firstReason())
+                .as("overlapping unexplored enemy civic centre")
+                .isEqualTo(RejectReason.NOT_EXPLORED);
+
+        h.submit(p0, new PlaceBuilding(house, 96, 96, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().firstReason())
+                .as("house on unexplored enemy civic centre footprint")
+                .isEqualTo(RejectReason.NOT_EXPLORED);
+
+        h.submit(p0, new PlaceBuilding(centre, 84, 84, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().firstReason())
+                .as("civic centre near unexplored enemy civic centre")
+                .isEqualTo(RejectReason.NOT_EXPLORED);
+
+        // Once explored, physical occupancy still refuses overlapping foundations.
+        h.spawn(new FactionSlot(0), new Vec2d(94.5, 94.5), 1, 0);
+        h.runTicks(2);
+        h.submit(p0, new PlaceBuilding(house, 96, 96, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().firstReason())
+                .as("explored enemy civic centre footprint blocks placement")
+                .isEqualTo(RejectReason.BLOCKED);
+    }
+
+    @Test
+    void nonOmniscientAiMasksUnexploredEnemyTerritory() {
+        var h = scene(false);
+        assertThat(h.core().queries().territoryOwner(98, 98)).isEqualTo(1);
+        var fair = new AiView(
+                h.core().queries(), 0, new AiBudget(AiBudget.CAP), (f, wave) -> 0, BuildingMemory.empty(), false);
+        var hardOmniscient = new AiView(
+                h.core().queries(), 0, new AiBudget(AiBudget.CAP), (f, wave) -> 0, BuildingMemory.empty(), true);
+        assertThat(fair.territoryOwner(98, 98)).isEqualTo(-1);
+        assertThat(hardOmniscient.territoryOwner(98, 98)).isEqualTo(1);
+    }
+}

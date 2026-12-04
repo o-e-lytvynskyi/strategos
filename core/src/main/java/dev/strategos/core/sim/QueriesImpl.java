@@ -782,7 +782,8 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public boolean visibleUnit(int faction, int handle) {
-        if (seesAll(faction)) {
+        if (faction < 0 || faction >= state.config().factions()) return false;
+        if (seesAll()) {
             return true;
         }
         VisionSystem vision = state.visionSystem();
@@ -791,13 +792,12 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public boolean visibleBuilding(int faction, BuildingView building) {
-        if (seesAll(faction)) {
+        if (faction < 0 || faction >= state.config().factions()) return false;
+        if (seesAll()) {
             return true;
         }
         VisionSystem vision = state.visionSystem();
-        if (vision == null || faction < 0 || faction >= state.config().factions()) {
-            return true;
-        }
+        if (vision == null) return false;
         VisionGrid grid = vision.grid(faction);
         Footprint f = building.footprint();
         for (int x = f.anchorX(); x < f.anchorX() + f.spanX(); x++) {
@@ -812,21 +812,44 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public boolean explored(int faction, double x, double z) {
+        if (faction < 0
+                || faction >= state.config().factions()
+                || !Double.isFinite(x)
+                || !Double.isFinite(z)
+                || x < 0
+                || z < 0
+                || x >= state.config().bounds().sizeX()
+                || z >= state.config().bounds().sizeZ()) return false;
         VisionSystem vision = state.visionSystem();
-        if (seesAll(faction) || state.config().rules().play().explored() || vision == null) {
+        if (seesAll() || state.config().rules().play().explored() || vision == null) {
             return true;
         }
         return vision.isExplored(
                 faction, VisionGrid.cellOf((int) Math.floor(x)), VisionGrid.cellOf((int) Math.floor(z)));
     }
 
-    /** Revealed map, AI omniscience, or a faction outside the player set: everything is seen. */
-    private boolean seesAll(int faction) {
+    @Override
+    public boolean visibleCell(int faction, double x, double z) {
+        if (faction < 0
+                || faction >= state.config().factions()
+                || !Double.isFinite(x)
+                || !Double.isFinite(z)
+                || x < 0
+                || z < 0
+                || x >= state.config().bounds().sizeX()
+                || z >= state.config().bounds().sizeZ()) return false;
+        VisionSystem vision = state.visionSystem();
+        if (seesAll() || vision == null) {
+            return true;
+        }
+        return vision.grid(faction)
+                        .count(VisionGrid.cellOf((int) Math.floor(x)), VisionGrid.cellOf((int) Math.floor(z)))
+                > 0;
+    }
+
+    /** A public revealed map or the legacy absence of a vision system; never the private AI exception. */
+    private boolean seesAll() {
         PlayRules play = state.config().rules().play();
-        return play.revealMap()
-                || play.aiVision()
-                || state.visionSystem() == null
-                || faction < 0
-                || faction >= state.config().factions();
+        return play.revealMap() || state.visionSystem() == null;
     }
 }

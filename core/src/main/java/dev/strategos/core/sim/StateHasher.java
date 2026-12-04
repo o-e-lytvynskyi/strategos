@@ -139,7 +139,9 @@ public final class StateHasher {
         }
         if (s.visionSystem() != null) { // explored cells and hysteresis, once any exist (FOW-01)
             h = s.visionSystem().mix(h);
+            h = s.visionSystem().mixReceived(h);
         }
+        h = mixBuildingMemories(h, s);
         if (!s.stances().empty()) { // only once a stance was set or a defensive unit holds a spot (CMB-05)
             h = s.stances().mix(h);
         }
@@ -249,6 +251,21 @@ public final class StateHasher {
         }
         if (!s.presentation().isLegacy()) h = s.presentation().mixHash(h);
         return Hasher.finish(h);
+    }
+
+    private static long mixBuildingMemories(long h, MatchState state) {
+        boolean present = false;
+        int factions = state.config().factions();
+        var memories = state.buildingMemories();
+        for (int f = 0; f < factions; f++) {
+            if (!memories.hasMemory(f)) continue;
+            if (!present) {
+                h = Hasher.mix(Hasher.mix(h, 0x4255494c444d454dL), factions); // BUILDMEM
+                present = true;
+            }
+            h = Hasher.mix(h, memories.digest(f));
+        }
+        return present ? Hasher.mix(h, 0x454e444d454dL) : h; // ENDMEM
     }
 
     private static long mixQueue(long h, OrderQueues orders, int i) {

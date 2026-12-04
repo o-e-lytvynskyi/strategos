@@ -130,13 +130,17 @@ public final class RecipientFxTests {
                     VisionGrid second = vision.grid(1);
                     VisionGrid third = vision.grid(2);
                     check(
-                            first.count(0, 0) > 0 && second.count(9, 9) > 0 && third.count(9, 0) > 0,
-                            "vision not stamped");
+                            first.count(0, 0) > 0
+                                    && first.count(9, 9) > 0
+                                    && second.count(0, 0) > 0
+                                    && second.count(9, 9) > 0
+                                    && third.count(9, 0) > 0,
+                            "team vision not stamped");
                     check(
                             first.count(3, 3) == 0
-                                    && first.count(9, 9) == 0
-                                    && second.count(0, 0) == 0
+                                    && first.count(9, 0) == 0
                                     && second.count(3, 3) == 0
+                                    && second.count(9, 0) == 0
                                     && third.count(0, 0) == 0
                                     && third.count(3, 3) == 0
                                     && third.count(9, 9) == 0,
@@ -169,9 +173,11 @@ public final class RecipientFxTests {
                     observer.poll();
                     unbound.poll();
                     check(
-                            NetFixtures.fxOf(kit.viewer(0), rt).containsAll(List.of(own, launch, landing))
-                                    && NetFixtures.fxOf(kit.viewer(1), rt).containsAll(List.of(own, launch, landing))
-                                    && NetFixtures.fxOf(kit.viewer(2), rt).contains(other)
+                            NetFixtures.fxOf(kit.viewer(0), rt).containsAll(List.of(own, other, launch, landing))
+                                    && NetFixtures.fxOf(kit.viewer(1), rt)
+                                            .containsAll(List.of(own, other, launch, landing))
+                                    && NetFixtures.fxOf(kit.viewer(2), rt)
+                                            .containsAll(List.of(own, other, launch, landing))
                                     && NetFixtures.fxOf(kit.viewer(3), rt).contains(enemy)
                                     && NetFixtures.fxOf(observer, rt)
                                             .containsAll(List.of(own, hidden, other, enemy, launch, landing, unseen)),
@@ -181,7 +187,6 @@ public final class RecipientFxTests {
                     check(NetFixtures.fxOf(unbound, rt).isEmpty(), "non-member received match FX");
                     check(
                             !NetFixtures.fxOf(kit.viewer(1), rt).contains(hidden)
-                                    && !NetFixtures.fxOf(kit.viewer(1), rt).contains(other)
                                     && !NetFixtures.fxOf(kit.viewer(1), rt).contains(enemy)
                                     && !NetFixtures.fxOf(kit.viewer(1), rt).contains(unseen),
                             "co-op primary received hidden FX");
@@ -191,18 +196,10 @@ public final class RecipientFxTests {
                     var first = NetFixtures.fxOf(kit.viewer(0), rt);
                     var second = NetFixtures.fxOf(kit.viewer(2), rt);
                     check(
-                            !first.contains(hidden)
-                                    && !first.contains(other)
-                                    && !first.contains(enemy)
-                                    && !first.contains(unseen),
+                            !first.contains(hidden) && !first.contains(enemy) && !first.contains(unseen),
                             "hidden page/shot event leaked to faction zero");
                     check(
-                            !second.contains(enemy)
-                                    && !second.contains(own)
-                                    && !second.contains(hidden)
-                                    && !second.contains(launch)
-                                    && !second.contains(landing)
-                                    && !second.contains(unseen),
+                            !second.contains(enemy) && !second.contains(hidden) && !second.contains(unseen),
                             "hidden page/shot event leaked to faction one");
                 })
                 .thenExecute(kit::close)

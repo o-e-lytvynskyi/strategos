@@ -17,8 +17,10 @@ import dev.strategos.core.sim.BuildingHurt;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.FlameShown;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.OutputEvent;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.UnitGear;
@@ -50,7 +52,11 @@ class StructureAttackTest {
     final MatchState s;
 
     StructureAttackTest() {
-        h = SimHarness.builder().size(64, 64).yBand(0, 31, 1).build();
+        h = SimHarness.builder()
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
         h.step();
         s = KernelAccess.state(h.core());

@@ -13,10 +13,8 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -35,9 +33,7 @@ import org.jspecify.annotations.Nullable;
  * camera, its own game mode and place kept in its persistent data, so they come back when it leaves the match, even
  * after a restart. A {@code camera_jump} is checked here (a commander only, at most {@value #JUMPS_PER_SECOND} a
  * second, inside the match space plus {@value #REACH} blocks) and teleports at the start of the next tick, before the
- * connections tick, which spike S9 found draws no "moved too quickly". After a chunk reaches a commander, the next
- * tick re-runs the chunk map's pairing for it once, so bodies in chunks sent after a jump pair at once even when the
- * camera stands still (sending a chunk pairs nothing, PlayerChunkSender.java:76).
+ * connections tick, which spike S9 found draws no "moved too quickly".
  *
  * <p>A commander may step down into first person (CAM-05, 04 §13.7, D-08): a {@code mode_switch} at most once a second
  * and {@value #COOLDOWN_TICKS} ticks after the last switch, to a column inside the match space that is explored and
@@ -70,7 +66,6 @@ public final class CommanderService {
 
     private final Map<UUID, CameraJump> due = new HashMap<>();
     private final Map<UUID, List<Long>> recentJumps = new HashMap<>();
-    private final Set<UUID> sent = new HashSet<>();
     private long jumps;
     private long refused;
 
@@ -255,14 +250,7 @@ public final class CommanderService {
         return vision.grid(faction).isExplored(VisionGrid.cellOf(localX), VisionGrid.cellOf(localZ));
     }
 
-    /** A chunk reached {@code player}: if it commands, its pairing re-runs at the next tick's start. */
-    public void chunkSent(ServerPlayer player) {
-        if (commands(player)) {
-            sent.add(player.getUUID());
-        }
-    }
-
-    /** The tick's start, before the connections tick: due jumps teleport, then marked commanders re-pair. */
+    /** Apply due camera and mode changes before the connections tick. */
     public void tickStarts(MinecraftServer server) {
         for (Map.Entry<UUID, CameraJump> e : due.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
@@ -282,13 +270,6 @@ public final class CommanderService {
         }
         dueSwitches.clear();
         keepObserversInside(server);
-        for (UUID id : sent) {
-            ServerPlayer player = server.getPlayerList().getPlayer(id);
-            if (player != null) {
-                player.serverLevel().getChunkSource().move(player);
-            }
-        }
-        sent.clear();
     }
 
     /** To first person: adventure mode at the feet; back: spectator mode, the RTS focus on where it stood. */
@@ -352,7 +333,6 @@ public final class CommanderService {
         refusedOf.remove(player.getUUID());
         due.remove(player.getUUID());
         recentJumps.remove(player.getUUID());
-        sent.remove(player.getUUID());
     }
 
     /** Jumps teleported so far. */

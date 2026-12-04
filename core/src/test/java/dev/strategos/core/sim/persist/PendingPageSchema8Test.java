@@ -21,9 +21,9 @@ class PendingPageSchema8Test {
     }
 
     @Test
-    void schemaEightPreservesTheExplicitPendingReferenceWithoutMakingItPublished() {
+    void currentSchemaPreservesTheExplicitPendingReferenceWithoutMakingItPublished() {
         var json = pending();
-        assertThat(json.get("v").getAsInt()).isEqualTo(8);
+        assertThat(json.get("v").getAsInt()).isEqualTo(SchemaVersion.CURRENT);
         var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
                 .getOrThrow();
         assertThat(decoded.pages()).hasSize(1).allMatch(PageRef::pending);

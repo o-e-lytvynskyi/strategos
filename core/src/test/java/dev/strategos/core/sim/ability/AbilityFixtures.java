@@ -17,7 +17,9 @@ import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.testkit.SimHarness;
 import java.util.ArrayList;
@@ -101,7 +103,10 @@ final class AbilityFixtures {
 
     /** A match on {@link #ALL}, two factions. */
     static SimHarness match() {
-        return SimHarness.builder().templates(set(ALL)).build();
+        return SimHarness.builder()
+                .templates(set(ALL))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
     }
 
     static MatchState state(SimHarness h) {

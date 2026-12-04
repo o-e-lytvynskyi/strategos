@@ -20,7 +20,9 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.Attacked;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.testkit.SimHarness;
@@ -290,7 +292,10 @@ class StanceTest {
                 .isTrue();
         assertThat(a.stateChanges()).isNotEmpty();
         // a far target ordered is walked to, not given up before the chase begins
-        SimHarness b = SimHarness.builder().size(96, 48).build();
+        SimHarness b = SimHarness.builder()
+                .size(96, 48)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
         int walker = spearman(b, null);
         int distant = spawn(b, TemplateSet.DEBUG_WALKER, F1, X + 25, Z);
         b.submit(P0, Attack.replace(UnitSet.of(walker), distant));

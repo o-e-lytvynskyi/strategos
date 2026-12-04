@@ -99,4 +99,41 @@ class TerritoryFeedTest {
         feed.offer(A, 8, 6, 1, grid); // another match
         assertThat(feed.poll(A).full()).isTrue();
     }
+
+    @Test
+    void lazyOfferSkipsSupplierOnUnchangedVersionAndHidesGlobalVersionBumps() {
+        TerritoryFeed feed = new TerritoryFeed();
+        TerritoryGrid masked = new TerritoryGrid(40, 30);
+        int[] calls = {0};
+        java.util.function.Supplier<TerritoryGrid> supplier = () -> {
+            calls[0]++;
+            return masked;
+        };
+
+        feed.offer(A, 7, 1, 1, supplier, false);
+        assertThat(calls[0]).isEqualTo(1);
+        TerritoryUpdate initial = feed.poll(A);
+        assertThat(initial).isNotNull();
+        assertThat(initial.full()).isTrue();
+        assertThat(initial.version()).isEqualTo(1);
+        assertThat(feed.poll(A)).isNull();
+
+        // Same version, no recheck: supplier is skipped entirely.
+        feed.offer(A, 7, 2, 1, supplier, false);
+        assertThat(calls[0]).isEqualTo(1);
+        assertThat(feed.poll(A)).isNull();
+
+        // Global version jumps due to unseen enemy construction: masked grid unchanged -> no packet, no version jump.
+        feed.offer(A, 7, 3, 5, supplier, false);
+        assertThat(calls[0]).isEqualTo(2);
+        assertThat(feed.poll(A)).isNull();
+
+        // Next visible change advances the viewer's own monotonic version to 2 (not 6).
+        masked.set(12, (byte) 1);
+        feed.offer(A, 7, 4, 6, supplier, false);
+        TerritoryUpdate delta = feed.poll(A);
+        assertThat(delta).isNotNull();
+        assertThat(delta.full()).isFalse();
+        assertThat(delta.version()).isEqualTo(2);
+    }
 }

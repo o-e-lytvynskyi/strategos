@@ -165,6 +165,7 @@ public final class NetTests {
         spawn(rt, 4.5, 16.5, 1, 0);
         Vec3 at = h.absoluteVec(new Vec3(16.5, 2, 8.5));
         MockViewer viewer = MockViewer.join(h.getLevel(), "strategos-pose", at.x, at.y, at.z, 4);
+        NetFixtures.seat(rt, viewer, 0);
         var state = new Object() {
             int id = -1;
             boolean ordered;
@@ -325,19 +326,25 @@ public final class NetTests {
         Vec3 at = h.absoluteVec(new Vec3(9.5, 2, 12.5));
         MockViewer member = MockViewer.join(h.getLevel(), "strategos-other", at.x, at.y, at.z, 4);
         MockViewer outsider = MockViewer.join(h.getLevel(), "strategos-none", at.x, at.y, at.z, 4);
+        MockViewer observer = MockViewer.join(h.getLevel(), "strategos-obs", at.x, at.y, at.z, 4);
         NetFixtures.seat(b, member, 0);
+        StrategosServer.get().matches().join(a, observer.player().getUUID(), PlayerSlot.ADMIN);
         var state = new Object() {
             int ticks;
         };
         h.onEachTick(() -> {
             member.poll();
             outsider.poll();
+            observer.poll();
             Set<Integer> bodies = NetFixtures.bodyIds(a);
-            if (bodies.size() != 3 || !NetFixtures.added(outsider).containsAll(bodies)) {
-                return; // the outsider sees them first: they are there to be seen
+            if (bodies.size() != 3 || !NetFixtures.added(observer).containsAll(bodies)) {
+                return; // the observer sees them first: they are there to be seen
             }
             for (int id : NetFixtures.added(member)) {
                 check(!bodies.contains(id), "the other match's member was sent body " + id);
+            }
+            for (int id : NetFixtures.added(outsider)) {
+                check(!bodies.contains(id), "the unseated outsider was sent body " + id);
             }
             check(
                     StrategosServer.get()
@@ -355,6 +362,7 @@ public final class NetTests {
                         "B's member never got B's state");
                 member.close();
                 outsider.close();
+                observer.close();
                 h.succeed();
             }
         });
@@ -830,6 +838,7 @@ public final class NetTests {
         Vec3 near = h.absoluteVec(new Vec3(16.5, 2, 4.5));
         MockViewer close = MockViewer.join(h.getLevel(), "strategos-near", near.x, near.y, near.z, 4);
         MockViewer far = MockViewer.join(h.getLevel(), "strategos-far", near.x + 400, near.y, near.z, 2);
+        StrategosServer.get().matches().join(rt, close.player().getUUID(), PlayerSlot.ADMIN);
         h.onEachTick(() -> {
             close.poll();
             far.poll();
@@ -854,13 +863,14 @@ public final class NetTests {
                 check(
                         close.capture().counts().get("minecraft:add_entity") >= 3,
                         "counts " + close.capture().counts());
-                for (MockViewer v : List.of(close, far)) {
-                    check(
-                            v.bytes().ours() == v.bytes().bytes(TEMPLATE_SET)
-                                    && v.bytes().bytes(TEMPLATE_SET) > 0,
-                            "payloads of ours beyond the template set: "
-                                    + v.bytes().toJson());
-                }
+                check(
+                        close.bytes().bytes(TEMPLATE_SET) > 0,
+                        "near viewer missed template set: " + close.bytes().toJson());
+                check(
+                        far.bytes().ours() == far.bytes().bytes(TEMPLATE_SET)
+                                && far.bytes().bytes(TEMPLATE_SET) > 0,
+                        "unseated far viewer got payloads beyond the template set: "
+                                + far.bytes().toJson());
                 check(
                         close.bytes().failures().isEmpty(),
                         "unencodable packets: " + close.bytes().failures());

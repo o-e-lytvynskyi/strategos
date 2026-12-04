@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,6 +24,7 @@ public final class TerritoryFeed {
         @Nullable TerritoryGrid last;
 
         long version = -1;
+        int sentVersion = 0;
         final ArrayDeque<TerritoryUpdate> queue = new ArrayDeque<>();
 
         Sent(int matchId) {
@@ -37,15 +39,39 @@ public final class TerritoryFeed {
      * The grid is copied only then.
      */
     public void offer(UUID player, int matchId, long tick, long version, TerritoryGrid grid) {
+        offer(player, matchId, tick, version, () -> grid, false);
+    }
+
+    /**
+     * As {@link #offer(UUID, int, long, long, TerritoryGrid)}, evaluating {@code gridSupplier} only when the queue is
+     * empty and either the raw version moved or {@code checkDiff} asks to check newly explored tiles. Viewer version
+     * numbers increment only when the viewer's masked grid actually changes, avoiding global recompute-count leaks.
+     */
+    public void offer(
+            UUID player,
+            int matchId,
+            long tick,
+            long version,
+            Supplier<TerritoryGrid> gridSupplier,
+            boolean checkDiff) {
         Sent s = sent.get(player);
         if (s == null || s.matchId != matchId) {
             s = new Sent(matchId);
             sent.put(player, s);
         }
-        if (s.version == version || !s.queue.isEmpty()) {
+        if (!s.queue.isEmpty()) {
             return;
         }
-        s.queue.addAll(TerritoryUpdates.encode(matchId, tick, (int) version, s.last, grid));
+        if (s.version == version && (!checkDiff || s.last == null)) {
+            return;
+        }
+        TerritoryGrid grid = gridSupplier.get();
+        if (s.last != null && s.last.equals(grid)) {
+            s.version = version;
+            return;
+        }
+        int nextVersion = s.sentVersion + 1;
+        var parts = TerritoryUpdates.encode(matchId, tick, nextVersion, s.last, grid);
         TerritoryGrid last = s.last;
         if (last == null || last.tilesX() != grid.tilesX() || last.tilesZ() != grid.tilesZ()) {
             last = new TerritoryGrid(grid.tilesX(), grid.tilesZ());
@@ -53,6 +79,10 @@ public final class TerritoryFeed {
         }
         last.copyFrom(grid);
         s.version = version;
+        if (!parts.isEmpty()) {
+            s.queue.addAll(parts);
+            s.sentVersion = nextVersion;
+        }
     }
 
     /** The next part for {@code player}, or null when none is queued. */

@@ -5,6 +5,7 @@ import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.diag.PhaseTimers;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.CommandKinds;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.sim.ability.AbilitySystem;
 import dev.strategos.core.sim.capture.CaptureSystem;
@@ -20,6 +21,7 @@ import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalWriter;
 import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.nav.PathService;
+import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.unitai.UnitAiSystem;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -48,16 +50,19 @@ final class MatchCoreImpl implements MatchCore {
             int checkpointEvery,
             int maxJournalTicks,
             List<Long> savedVision,
+            FogSnapshot savedFog,
             List<Long> savedTerritory) {
         CommandRules rules = CommandRules.m0();
         rules.verifyCovers(CommandKinds.DEFAULT);
         this.state = state;
         VisionSystem vision = new VisionSystem(state.config());
         state.setVisionSystem(vision);
-        if (!savedVision.isEmpty()) {
+        if (!savedVision.isEmpty() || !savedFog.received().isEmpty()) {
             vision.restore(savedVision);
+            vision.restoreReceived(savedFog.received());
             vision.rebuild(state);
         }
+        state.buildingMemories().restore(savedFog.memories(), state.tick());
         TerritorySystem territory = new TerritorySystem(
                 state.config().bounds().sizeX(),
                 state.config().bounds().sizeZ(),
@@ -93,6 +98,7 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(vision); // FOW-01: the grids and the visibility, before the terrain's edits
         scheduler.register(territory); // TERR-01: after vision, as 04 §10.6 orders the WORLD phase
         scheduler.register(new TerrainSystem());
+        scheduler.register(state.buildingMemories());
         scheduler.register(new GearSystem());
         scheduler.register(new AlertSystem());
         this.finalSystem = new FinalSystem(metrics, timers, journal, ports.journal());
@@ -114,7 +120,14 @@ final class MatchCoreImpl implements MatchCore {
         MatchState state =
                 new MatchState(config, templates, catalogue, new EntityStore(), MatchLog.forSim(config.id()));
         return new MatchCoreImpl(
-                state, ports, SliceSource.NONE, checkpointEvery, maxJournalTicks, List.of(), List.of());
+                state,
+                ports,
+                SliceSource.NONE,
+                checkpointEvery,
+                maxJournalTicks,
+                List.of(),
+                FogSnapshot.EMPTY,
+                List.of());
     }
 
     static MatchCoreImpl restore(
@@ -138,6 +151,7 @@ final class MatchCoreImpl implements MatchCore {
                 checkpointEvery,
                 maxJournalTicks,
                 snapshot.play().vision(),
+                snapshot.play().fog(),
                 snapshot.play().territory());
     }
 
@@ -191,6 +205,11 @@ final class MatchCoreImpl implements MatchCore {
     @Override
     public PhaseTimers timers() {
         return timers;
+    }
+
+    @Override
+    public BuildingMemory buildingMemory(FactionSlot viewer) {
+        return state.buildingMemories().get(viewer);
     }
 
     @Override

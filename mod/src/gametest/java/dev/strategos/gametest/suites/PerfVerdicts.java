@@ -206,6 +206,13 @@ final class PerfVerdicts {
             if (costs.depth() != null) {
                 json.add("systems", depth(costs.depth()));
             }
+            if (costs.fog() != null) {
+                boolean fogEdge = r.config().scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
+                boolean teamsLocked = fogEdge && r.fights().length >= 3 && r.fights()[0] != 0;
+                long crossBoundaryHits = fogEdge && r.fights().length >= 3 ? r.fights()[1] : 0;
+                long crossBoundaryDeaths = fogEdge && r.fights().length >= 3 ? r.fights()[2] : 0;
+                json.add("fog", fog(costs.fog(), fogEdge, teamsLocked, crossBoundaryHits, crossBoundaryDeaths));
+            }
         }
         if (melee) {
             json.addProperty("waves", r.fights()[0]);
@@ -262,6 +269,41 @@ final class PerfVerdicts {
         result.addProperty("buildingReplacements", load.buildingReplacements());
         result.add("factions", factions);
         return result;
+    }
+
+    /** PERF-15: vision, targeted re-tracking, pairing and fog-edge combat telemetry over the sampled window. */
+    private static JsonObject fog(
+            SoakCosts.Fog f, boolean fogEdge, boolean teamsLocked, long crossBoundaryHits, long crossBoundaryDeaths) {
+        JsonObject json = new JsonObject();
+        json.addProperty("fogEdge", fogEdge);
+        json.addProperty("teamsLocked", teamsLocked);
+        json.addProperty("crossBoundaryHits", crossBoundaryHits);
+        json.addProperty("crossBoundaryDeaths", crossBoundaryDeaths);
+        JsonObject vision = spread(f.vision());
+        vision.addProperty("meanPerTick", Arrays.stream(f.vision()).average().orElse(0));
+        vision.addProperty("totalNanos", Arrays.stream(f.vision()).sum());
+        json.add("vision", vision);
+
+        JsonObject retracking = spread(f.retracking());
+        retracking.addProperty(
+                "meanPerTick", Arrays.stream(f.retracking()).average().orElse(0));
+        retracking.addProperty("totalNanos", Arrays.stream(f.retracking()).sum());
+        long[] activeRetrack = Arrays.stream(f.retracking()).filter(v -> v > 0).toArray();
+        retracking.addProperty("activeTicks", activeRetrack.length);
+        retracking.add("active", spread(activeRetrack));
+        json.add("retracking", retracking);
+
+        long totalPairs = Arrays.stream(f.pairing()).sum();
+        long activePairTicks = Arrays.stream(f.pairing()).filter(v -> v > 0).count();
+        JsonObject pairing = new JsonObject();
+        pairing.addProperty("totalPairs", totalPairs);
+        pairing.addProperty("meanPerTick", Arrays.stream(f.pairing()).average().orElse(0));
+        pairing.addProperty("maxPerTick", Arrays.stream(f.pairing()).max().orElse(0));
+        pairing.addProperty("activeTicks", activePairTicks);
+        pairing.addProperty(
+                "meanPerActiveRefresh", activeRetrack.length == 0 ? 0.0 : (double) totalPairs / activeRetrack.length);
+        json.add("pairing", pairing);
+        return json;
     }
 
     /**

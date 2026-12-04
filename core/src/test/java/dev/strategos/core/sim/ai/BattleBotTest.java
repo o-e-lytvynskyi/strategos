@@ -54,7 +54,7 @@ class BattleBotTest {
 
     static SimHarness ground(TemplateSet templates) {
         MatchRules d = MatchRules.DEFAULTS;
-        PlayRules ai = new PlayRules(PlayRules.Victory.NONE, false, true, true);
+        PlayRules ai = new PlayRules(PlayRules.Victory.NONE, true, true, false);
         SimHarness h = SimHarness.builder()
                 .size(128, 128)
                 .rules(d.withEconomy(new EconomyRules(d.economy().resources(), 300))

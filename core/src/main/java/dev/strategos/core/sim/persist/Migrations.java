@@ -24,7 +24,7 @@ public final class Migrations {
         this.steps = List.copyOf(steps);
     }
 
-    /** 1 to 2 terrain; 2 to 3 template identities; 3 to 4 authority; 4 to 5 frozen damage provenance; 5 to 6 coalition outcomes; 6 to 7 legacy presentation; 7 to 8 explicit pending terrain references. */
+    /** 1 to 2 terrain; 2 to 3 template identities; 3 to 4 authority; 4 to 5 frozen damage provenance; 5 to 6 coalition outcomes; 6 to 7 legacy presentation; 7 to 8 explicit pending terrain references; 8 to 9 received exploration. */
     public static Migrations production() {
         return new Migrations(List.of(
                 new AddTerrainPages(),
@@ -33,7 +33,22 @@ public final class Migrations {
                 new FrozenDamageSources(),
                 new CoalitionOutcomes(),
                 new LegacyPresentation(),
-                new PendingTerrainReferences()));
+                new PendingTerrainReferences(),
+                new LegacyFog()));
+    }
+
+    /** Schema 8 never stored received exploration; an unknown field cannot acquire that meaning. */
+    private static final class LegacyFog implements MigrationStep {
+        @Override
+        public int from() {
+            return 8;
+        }
+
+        @Override
+        public <T> Dynamic<T> apply(Dynamic<T> input) {
+            var play = input.get("play").result();
+            return play.isEmpty() ? input : input.set("play", play.orElseThrow().remove("fog"));
+        }
     }
 
     /** Schema 1 to 2: M0's snapshots had no terrain, so their page list is empty. */

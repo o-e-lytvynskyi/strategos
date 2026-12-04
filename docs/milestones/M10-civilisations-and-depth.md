@@ -737,8 +737,7 @@ Findings rows 1–33 (§1.6). The ones a reviewer should read first:
    validity is chance: lengthen the window.
 5. The perf batch runs about 190 minutes now; the next scene should come with a split of the batch, not another
    raise of its watchdog.
-6. `AFTER-M8` in `NightFactor`: FOW-02's team vision takes the stamped night radius. The `AFTER-M7` markers carried
-   from M9 stay.
+6. `AFTER-M8` in `NightFactor`: resolved in M8 (`VisionSystem.projectTeams` reads stamped solo grids; marker removed from `NightFactor.java`). The `AFTER-M7` markers carried from M9 stay.
 
 ### 10.5 Planned against actual
 

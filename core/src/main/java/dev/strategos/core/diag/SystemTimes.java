@@ -17,10 +17,12 @@ public final class SystemTimes {
     private long formationNanos;
     private long abilityNanos;
     private long faunaNanos;
+    private long visionNanos;
 
     /**
      * The nanoseconds so far: the territory system's whole run, its job joins, the garrison and capture systems, the
-     * formation system, the ability system (cooldowns, buffs and autocast) and the wild animals' thinking.
+     * formation system, the ability system (cooldowns, buffs and autocast), the wild animals' thinking, and the vision
+     * system (PERF-15).
      */
     public record Stats(
             long territoryNanos,
@@ -29,7 +31,19 @@ public final class SystemTimes {
             long captureNanos,
             long formationNanos,
             long abilityNanos,
-            long faunaNanos) {}
+            long faunaNanos,
+            long visionNanos) {
+        public Stats(
+                long territoryNanos,
+                long joinNanos,
+                long garrisonNanos,
+                long captureNanos,
+                long formationNanos,
+                long abilityNanos,
+                long faunaNanos) {
+            this(territoryNanos, joinNanos, garrisonNanos, captureNanos, formationNanos, abilityNanos, faunaNanos, 0);
+        }
+    }
 
     /** The clock the times are read from; until it is set they read 0. */
     public void clock(Clock clock) {
@@ -75,8 +89,20 @@ public final class SystemTimes {
         faunaNanos += clock.nanoTime() - start;
     }
 
+    /** The vision system, run from {@code start} (PERF-15). */
+    public void vision(long start) {
+        visionNanos += clock.nanoTime() - start;
+    }
+
     public Stats stats() {
         return new Stats(
-                territoryNanos, joinNanos, garrisonNanos, captureNanos, formationNanos, abilityNanos, faunaNanos);
+                territoryNanos,
+                joinNanos,
+                garrisonNanos,
+                captureNanos,
+                formationNanos,
+                abilityNanos,
+                faunaNanos,
+                visionNanos);
     }
 }

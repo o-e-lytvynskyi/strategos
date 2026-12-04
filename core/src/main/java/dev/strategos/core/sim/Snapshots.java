@@ -104,7 +104,12 @@ final class Snapshots {
                                 ranked,
                                 s.play().formations().save()),
                         s.diplomacy(),
-                        s.presentation()),
+                        s.presentation(),
+                        new FogSnapshot(
+                                s.visionSystem() == null
+                                        ? List.of()
+                                        : s.visionSystem().saveReceived(),
+                                s.buildingMemories().save())),
                 s.buildings().empty()
                         ? List.of()
                         : s.templates().all().stream()

@@ -4,15 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.protocol.Build;
 import dev.strategos.core.protocol.CommandOutcome;
+import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
+import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +54,15 @@ class BuildCommandTest {
 
     @Test
     void anotherFactionsAFinishedAndAnUnknownBuildingAreRefused() {
-        SimHarness h = ConstructionTest.match();
+        SimHarness h = SimHarness.builder()
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .build();
+        h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(ConstructionTest.CIVIC_CENTRE, new FactionSlot(0), 2, 2, 0));
+        h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), "wood", 1_000));
+        h.step();
         MatchState s = KernelAccess.state(h.core());
         int[] workers = ConstructionTest.buildersOnSlots(h, 1);
         int centre = s.buildings().handles()[0];

@@ -82,7 +82,8 @@ public final class CommanderGuard {
         var targetPrimary = target.primaryFaction();
         if (primary.isEmpty() || targetPrimary.isEmpty()) return false;
         if (primary.orElseThrow().equals(targetPrimary.orElseThrow())) return true;
-        // Allied factions do not share vision in M7. Grants never change this primary perspective.
+        // Spectators of other factions stay hidden (NET-09); first-person bodies below follow team vision. Grants never
+        // change this primary perspective.
         if (subject.isSpectator()) return false;
         var rt = seat.match();
         var core = rt.core();

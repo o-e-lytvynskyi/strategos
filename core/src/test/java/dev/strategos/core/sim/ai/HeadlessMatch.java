@@ -189,7 +189,7 @@ final class HeadlessMatch {
     }
 
     /** The rules of QA-11's matches: explored, the AI seeing through everything, no victory rule of its own. */
-    static final PlayRules EXPLORED = new PlayRules(PlayRules.Victory.NONE, false, true, true);
+    static final PlayRules EXPLORED = new PlayRules(PlayRules.Victory.NONE, true, true, false);
 
     /**
      * The rules of QA-12's matches (MAP-02 with fog on, AI-18's fair AI): conquest decides, no cell starts explored,

@@ -104,7 +104,7 @@ final class UnitsFrameTimeScenario implements Scenario {
                     frames = new FrameTimer(FRAMES);
                     intervals = new FrameTimer(FRAMES);
                     if (s != null) {
-                        s.execute(() -> match = ScenarioWorld.matchAtAnchor(s, 64, count, false));
+                        s.execute(() -> match = ScenarioWorld.matchAtAnchor(s, 64, count, false, true));
                     }
                     stage = Stage.SPAWNING;
                 }

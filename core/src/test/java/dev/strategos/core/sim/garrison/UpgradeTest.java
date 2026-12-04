@@ -23,7 +23,9 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.econ.Amount;
 import dev.strategos.core.sim.prod.Techs;
@@ -61,6 +63,7 @@ class UpgradeTest {
                     .size(96, 64)
                     .yBand(0, 31, 1)
                     .factions(3)
+                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
                     .build();
             h.publishAll(VoxelFixtures.flat(96, 64, 32, 1));
             h.step();

@@ -1067,7 +1067,7 @@ public final class CombatTests {
                     return;
                 }
                 state.centre = core.queries().buildings().get(0).handle();
-                rt.submit(new PlayerSlot(0), Attack.replace(UnitSet.of(raiders), state.centre));
+                rt.submit(PlayerSlot.ADMIN, Attack.replace(UnitSet.of(raiders), state.centre));
                 state.ordered = true;
                 return;
             }
@@ -1159,10 +1159,10 @@ public final class CombatTests {
                     if (a.length == counts[0] && b.length == counts[1]) {
                         long seed = seeds[state.duel];
                         rt.submit(
-                                new PlayerSlot(0),
+                                PlayerSlot.ADMIN,
                                 Attack.replace(UnitSet.of(a), b[DuelLayout.target(seed, 0, b.length)]));
                         rt.submit(
-                                new PlayerSlot(1),
+                                PlayerSlot.ADMIN,
                                 Attack.replace(UnitSet.of(b), a[DuelLayout.target(seed, 1, a.length)]));
                         state.fighting = 0;
                         state.phase = 2;

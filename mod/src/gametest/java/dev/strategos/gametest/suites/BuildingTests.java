@@ -10,12 +10,15 @@ import static dev.strategos.gametest.suites.Units.unit;
 
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.content.CivilisationArt;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.PresentationSetup;
 import dev.strategos.core.sim.build.BuildingView;
@@ -168,6 +171,8 @@ public final class BuildingTests {
         MockViewer owner = seated(h, rt, "strategos-bs-own", 0);
         MockViewer enemy = seated(h, rt, "strategos-bs-foe", 1);
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, new FactionSlot(0), 4, 4, 0));
+        rt.submit(
+                PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(1), new Vec2d(10, 4), 1, 0));
         h.startSequence()
                 .thenWaitUntil(() -> check(core(rt).queries().buildings().size() == 1, "no house yet"))
                 .thenExecuteAfter(25, () -> {

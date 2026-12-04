@@ -1,6 +1,8 @@
 package dev.strategos.mod.server.tick;
 
 import dev.strategos.core.content.TechDef;
+import dev.strategos.core.protocol.Fx;
+import dev.strategos.core.protocol.FxKind;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.NoticeMsg;
 import dev.strategos.core.shared.Handle;
@@ -41,15 +43,18 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.net.Audience;
 import dev.strategos.mod.server.net.FxSender;
 import dev.strategos.mod.server.net.payload.FeedbackPayload;
+import dev.strategos.mod.server.net.payload.FxPayload;
 import dev.strategos.mod.server.net.payload.MatchEventPayload;
 import dev.strategos.mod.server.world.BlockWriter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.level.block.LevelEvent;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jspecify.annotations.Nullable;
 
 /** Applies a step's outputs to the world: fx, replies, body requests, block writes for the writer, then the poses. */
 public final class OutputAppliers {
@@ -57,6 +62,7 @@ public final class OutputAppliers {
 
     public static void apply(MatchRuntime rt, ServerLevel level, TickOutputs out) {
         FxSender.send(rt, out, StrategosServer.get().net()); // while the dead still have their bodies
+        @Nullable List<Fx.Event> fallen = null;
         for (OutputEvent event : out.events()) {
             switch (event) {
                 case CommandResult result -> {
@@ -90,15 +96,23 @@ public final class OutputAppliers {
                         rt.bodies().die(died.handle(), level.damageSources().generic());
                     }
                 }
-                case BlockFell fell ->
-                    level.levelEvent(
-                            LevelEvent.PARTICLES_DESTROY_BLOCK,
-                            new net.minecraft.core.BlockPos(
-                                    rt.space().origin().getX() + fell.x(),
-                                    fell.y(),
-                                    rt.space().origin().getZ() + fell.z()),
-                            net.minecraft.world.level.block.Block.getId(
-                                    StrategosServer.get().writer().state(fell.state())));
+                case BlockFell fell -> {
+                    if (fell.x() >= 0
+                            && fell.z() >= 0
+                            && fell.x() < rt.space().sizeX()
+                            && fell.z() < rt.space().sizeZ()) {
+                        if (fallen == null) {
+                            fallen = new ArrayList<>();
+                        }
+                        BlockState state = StrategosServer.get().writer().state(fell.state());
+                        fallen.add(Fx.Event.block(
+                                FxKind.BLOCK_BREAK,
+                                fell.x(),
+                                fell.y() - rt.space().origin().getY(),
+                                fell.z(),
+                                Block.getId(state)));
+                    }
+                }
                 case CarcassLeft left -> {} // its UnitDied kept the body
                 case CarcassGone gone -> rt.bodies().carcassGone(gone.node());
                 case BlockCracked cracked -> {} // FxSender sent it before the outputs applied
@@ -236,6 +250,17 @@ public final class OutputAppliers {
                                     changed.from(),
                                     changed.to());
                 }
+            }
+        }
+        if (fallen != null) {
+            for (int from = 0; from < fallen.size(); from += Fx.MAX_EVENTS) {
+                List<Fx.Event> part = fallen.subList(from, Math.min(fallen.size(), from + Fx.MAX_EVENTS));
+                Fx.Event first = part.getFirst();
+                StrategosServer.get()
+                        .net()
+                        .send(
+                                new Audience.SeesCell(rt.id(), (first.x8() >> 7) * 16, (first.z8() >> 7) * 16),
+                                new FxPayload(new Fx(rt.id().value(), List.copyOf(part))));
             }
         }
         KinematicDriver.apply(level, rt.space(), rt.bodies(), out.bodies());

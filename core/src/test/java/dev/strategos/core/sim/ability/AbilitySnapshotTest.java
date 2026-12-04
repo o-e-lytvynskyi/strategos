@@ -73,7 +73,7 @@ class AbilitySnapshotTest {
         assertThat(json.has("play") && json.getAsJsonObject("play").has("abilities"))
                 .isFalse();
         assertThat(decode(json).play().abilities().ids()).isEmpty();
-        assertThat(SchemaVersion.CURRENT).isEqualTo(8); // M7's; M10's sections need none
+        assertThat(SchemaVersion.CURRENT).isEqualTo(9); // M8's; M10's sections need none
         JsonObject withOutOtherSections = encode(used().core().snapshot());
         withOutOtherSections.getAsJsonObject("play").remove("abilities");
         assertThat(decode(withOutOtherSections).play().abilities()).isEqualTo(MatchSnapshot.Play.EMPTY.abilities());

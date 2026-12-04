@@ -1,5 +1,7 @@
 package dev.strategos.mod.server.net;
 
+import dev.strategos.core.content.Footprint;
+import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
@@ -13,7 +15,6 @@ import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
-import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.replicate.HudMemory;
 import dev.strategos.core.sim.replicate.ReplicationService;
@@ -23,6 +24,7 @@ import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
+import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
 import dev.strategos.mod.server.net.payload.DepositStatePayload;
 import dev.strategos.mod.server.net.payload.FactionStatePayload;
@@ -90,6 +92,7 @@ public final class Replication {
 
     private final Map<UUID, FactionState> factions = new HashMap<>();
     private final Map<UUID, BuildingState> buildings = new HashMap<>();
+    private final Map<UUID, BuildingMemoryState> buildingMemories = new HashMap<>();
     private final Map<UUID, DepositState> deposits = new HashMap<>();
 
     private record AuthorityMemory(DiplomacyView source, PlayerAuthority frame) {}
@@ -173,6 +176,7 @@ public final class Replication {
         subscriptions.remove(player);
         factions.remove(player);
         buildings.remove(player);
+        buildingMemories.remove(player);
         deposits.remove(player);
         territoryFeed.forget(player);
     }
@@ -281,10 +285,12 @@ public final class Replication {
     }
 
     /**
-     * The territory (TERR-01), public: each online member of a running match gets the next part of its version, one a
-     * tick; a version that moved, or a player new to the match, queues the parts first ({@link TerritoryFeed}).
+     * The territory (TERR-01, FOW-05): each online member of a running match gets the next part of its fog-scoped
+     * territory grid, one a tick. Unexplored enemy tiles are masked to neutral under fog so unscouted bases do not
+     * leak through the territory channel.
      */
     private void sendTerritory() {
+        boolean recheck = server.getTickCount() % SUMMARY_EVERY == 0;
         for (MatchRuntime rt : matches.get().all()) {
             MatchCore core = rt.core();
             if (core == null || rt.lifecycle() != MatchLifecycle.RUNNING) {
@@ -297,17 +303,67 @@ public final class Replication {
             long version = core.territoryVersion();
             long tick = core.queries().tick();
             for (UUID player : rt.roster().members()) {
+                MatchRegistry.Seat seat = matches.get().seatOf(player);
                 ServerPlayer online = server.getPlayerList().getPlayer(player);
-                if (online == null) {
+                if (seat == null || seat.match() != rt || !seat.hasPerspective() || online == null) {
                     continue;
                 }
-                territoryFeed.offer(player, rt.id().value(), tick, version, grid);
+                territoryFeed.offer(
+                        player, rt.id().value(), tick, version, () -> fogTerritory(core, viewer(seat), grid), recheck);
                 var part = territoryFeed.poll(player);
                 if (part != null) {
                     net.send(new Audience.Player(online), new TerritoryPayload(part));
                 }
             }
         }
+    }
+
+    /** Masks unexplored enemy territory tiles to neutral under fog; observers, own/allied and explored tiles pass. */
+    static TerritoryGrid fogTerritory(MatchCore core, @Nullable FactionSlot viewer, TerritoryGrid raw) {
+        var queries = core.queries();
+        if (viewer == null || queries.config().rules().play().revealMap()) return raw;
+        if (queries.config().rules().play().explored()) return raw;
+        VisionSystem vision = core.vision();
+        if (vision == null) return raw;
+        VisionGrid grid = vision.grid(viewer.value());
+        var diplomacy = queries.diplomacy();
+        int alliedMask = 1 << viewer.value();
+        if (diplomacy.teamsLocked()) {
+            for (int f = 0; f < diplomacy.factions(); f++) {
+                if (diplomacy.allied(viewer, new FactionSlot(f))) {
+                    alliedMask |= 1 << f;
+                }
+            }
+        }
+        int tilesX = raw.tilesX();
+        int tilesZ = raw.tilesZ();
+        TerritoryGrid out = new TerritoryGrid(tilesX, tilesZ);
+        for (int tz = 0; tz < tilesZ; tz++) {
+            for (int tx = 0; tx < tilesX; tx++) {
+                int idx = tz * tilesX + tx;
+                int owner = raw.owner(tx, tz);
+                if (owner < 0) {
+                    out.set(idx, TerritoryGrid.NEUTRAL);
+                } else if ((owner <= FactionSlot.MAX && (alliedMask & (1 << owner)) != 0)
+                        || tileExplored(grid, tx, tz)) {
+                    out.set(idx, raw.value(idx));
+                } else {
+                    out.set(idx, TerritoryGrid.NEUTRAL);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean tileExplored(VisionGrid grid, int tx, int tz) {
+        int baseX = tx * 2;
+        int baseZ = tz * 2;
+        for (int dz = 0; dz < 2; dz++) {
+            for (int dx = 0; dx < 2; dx++) {
+                if (grid.isExplored(baseX + dx, baseZ + dz)) return true;
+            }
+        }
+        return false;
     }
 
     private void sendPresentations() {
@@ -397,7 +453,7 @@ public final class Replication {
     /**
      * Each seated player's buildings (BLD-01), when they differ from the last the player got, at the summaries' pace:
      * its own faction's with the owner's fields, the others' without them. Under fog, unexplored enemy buildings are
-     * hidden (MATCH-07); a pristine grid still sends every live building. The first frame includes empty tables.
+     * hidden (MATCH-07); remembered buildings use a separate immutable channel. The first frame includes empty tables.
      */
     private void sendBuildings() {
         for (MatchRuntime rt : matches.get().all()) {
@@ -412,9 +468,13 @@ public final class Replication {
                     continue;
                 }
                 FactionSlot view = viewer(seat);
-                BuildingState live =
-                        ReplicationService.buildingState(core.queries(), rt.id().value(), view);
-                BuildingState now = fogBuildings(core, view, live);
+                BuildingState now = fogBuildings(core, rt.id().value(), view);
+                BuildingMemoryState memory = fogMemory(core, rt.id().value(), view);
+                BuildingMemoryState previousMemory = buildingMemories.get(player);
+                if (previousMemory == null || !previousMemory.entries().equals(memory.entries())) {
+                    buildingMemories.put(player, memory);
+                    net.send(new Audience.Player(online), new BuildingMemoryStatePayload(memory));
+                }
                 BuildingState last = buildings.get(player);
                 if (last == null || !last.sameAs(now)) {
                     buildings.put(player, now);
@@ -424,33 +484,70 @@ public final class Replication {
         }
     }
 
-    /**
-     * Hide enemy buildings whose anchor cell the viewer has never explored. Own buildings and a revealed map keep the
-     * full list; a pristine grid (nothing explored yet) keeps today's send-all behaviour.
-     */
-    static BuildingState fogBuildings(MatchCore core, @Nullable FactionSlot viewer, BuildingState live) {
-        if (viewer == null || live.buildings().isEmpty()) {
-            return live;
-        }
-        PlayRules play = core.queries().config().rules().play();
-        if (play.revealMap() || play.explored()) {
-            return live;
-        }
-        VisionSystem vision = core.vision();
-        if (vision == null) {
-            return live;
-        }
-        VisionGrid grid = vision.grid(viewer.value());
-        if (grid.pristine()) {
-            return live;
-        }
-        List<BuildingState.Entry> out = new ArrayList<>(live.buildings().size());
-        for (BuildingState.Entry e : live.buildings()) {
-            if (e.faction() == viewer.value() || grid.isExplored(VisionGrid.cellOf(e.x()), VisionGrid.cellOf(e.z()))) {
-                out.add(e);
+    /** Live fields require current sight; filtered before the 512-entry frame cap. */
+    static BuildingState fogBuildings(MatchCore core, int matchId, @Nullable FactionSlot viewer) {
+        var queries = core.queries();
+        return ReplicationService.buildingState(
+                queries,
+                matchId,
+                viewer,
+                building -> viewer == null
+                        || building.faction() == viewer.value()
+                        || queries.visibleBuilding(viewer.value(), building));
+    }
+
+    /** Ghosts are observed values only and exclude every currently visible live identity, even past the live frame cap. */
+    static BuildingMemoryState fogMemory(MatchCore core, int matchId, @Nullable FactionSlot viewer) {
+        var queries = core.queries();
+        List<BuildingMemoryState.Entry> out = new ArrayList<>();
+        if (viewer != null) {
+            var visibleLive = new HashSet<Integer>();
+            for (var building : queries.buildings()) {
+                if (building.faction() == viewer.value() || queries.visibleBuilding(viewer.value(), building)) {
+                    visibleLive.add(building.handle());
+                }
+            }
+            for (var seen : core.buildingMemory(viewer).buildings()) {
+                if (!visibleLive.contains(seen.handle())) {
+                    out.add(new BuildingMemoryState.Entry(
+                            seen.handle(),
+                            seen.template(),
+                            seen.owner(),
+                            seen.x(),
+                            seen.y(),
+                            seen.z(),
+                            seen.rotation(),
+                            seen.spanX(),
+                            seen.spanZ(),
+                            seen.health(),
+                            seen.tick()));
+                }
             }
         }
-        return out.size() == live.buildings().size() ? live : new BuildingState(live.matchId(), live.tick(), out);
+        return new BuildingMemoryState(matchId, queries.tick(), out);
+    }
+
+    /** Current deposit amounts and locations are exposed only on positively visible cells, filtered before the 64-entry cap. */
+    static DepositState fogDeposits(MatchCore core, int matchId, @Nullable FactionSlot viewer) {
+        var queries = core.queries();
+        if (viewer == null || queries.config().rules().play().revealMap()) {
+            return ReplicationService.depositState(queries, matchId);
+        }
+        VisionSystem vision = core.vision();
+        if (vision == null) return new DepositState(matchId, queries.tick(), List.of());
+        VisionGrid grid = vision.grid(viewer.value());
+        return ReplicationService.depositState(queries, matchId, at -> depositVisible(grid, at));
+    }
+
+    private static boolean depositVisible(VisionGrid grid, Footprint at) {
+        int lastX = VisionGrid.cellOf((double) at.anchorX() + at.spanX() - 1);
+        int lastZ = VisionGrid.cellOf((double) at.anchorZ() + at.spanZ() - 1);
+        for (int cz = VisionGrid.cellOf(at.anchorZ()); cz <= lastZ; cz++) {
+            for (int cx = VisionGrid.cellOf(at.anchorX()); cx <= lastX; cx++) {
+                if (grid.count(cx, cz) > 0) return true;
+            }
+        }
+        return false;
     }
 
     /** Each seated player's deposits (ECO-08), when they differ from the last the player got, at the summaries' pace. */
@@ -460,14 +557,13 @@ public final class Replication {
             if (core == null || !publishesSnapshots(rt)) {
                 continue;
             }
-            DepositState now =
-                    ReplicationService.depositState(core.queries(), rt.id().value());
             for (UUID player : rt.roster().members()) {
                 MatchRegistry.Seat seat = matches.get().seatOf(player);
                 ServerPlayer online = server.getPlayerList().getPlayer(player);
                 if (seat == null || seat.match() != rt || !seat.hasPerspective() || online == null) {
                     continue;
                 }
+                DepositState now = fogDeposits(core, rt.id().value(), viewer(seat));
                 DepositState last = deposits.get(player);
                 if (last == null || !last.sameAs(now)) {
                     deposits.put(player, now);

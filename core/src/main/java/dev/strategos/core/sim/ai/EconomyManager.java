@@ -87,12 +87,16 @@ final class EconomyManager implements AiModule {
                 nodes.add(n);
             }
         }
+        int startScout = ScoutManager.scoutHandle(memory);
         Map<Integer, Integer> free = new TreeMap<>(); // a node's free slots, less this think's sends
         for (UnitView u : view.units()) {
             if (budget.exhausted()) {
                 return;
             }
-            if (u.handle() == walker || u.state() != UnitState.IDLE || !view.is(u.template(), "Gatherer")) {
+            if (u.handle() == walker
+                    || u.handle() == startScout
+                    || u.state() != UnitState.IDLE
+                    || !view.is(u.template(), "Gatherer")) {
                 continue;
             }
             NodeView target = null;
@@ -167,8 +171,12 @@ final class EconomyManager implements AiModule {
             }
             UnitView walker = null;
             double nearest = Double.POSITIVE_INFINITY;
+            int startScout = ScoutManager.scoutHandle(memory);
             for (UnitView u : view.units()) {
-                if (!view.is(u.template(), "Gatherer") || u.state() == UnitState.GARRISONED || view.building(u)) {
+                if (u.handle() == startScout
+                        || !view.is(u.template(), "Gatherer")
+                        || u.state() == UnitState.GARRISONED
+                        || view.building(u)) {
                     continue;
                 }
                 double d = DetMath.length(dark.anchorX() - u.x(), dark.anchorZ() - u.z())
@@ -244,12 +252,13 @@ final class EconomyManager implements AiModule {
         String rich = resources.get(over);
         String poor = resources.get(under);
         int moved = 0;
+        int startScout = ScoutManager.scoutHandle(memory);
         Map<Integer, Integer> free = new TreeMap<>();
         for (UnitView u : view.units()) {
             if (moved == MOVED || moved >= most || budget.exhausted()) {
                 return;
             }
-            if (u.state() == UnitState.GATHERING && rich.equals(view.gathering(u))) {
+            if (u.handle() != startScout && u.state() == UnitState.GATHERING && rich.equals(view.gathering(u))) {
                 NodeView target = nearest(nodes, poor, u, base, free);
                 if (target == null) {
                     return;
@@ -396,12 +405,13 @@ final class EconomyManager implements AiModule {
             return;
         }
         int moved = 0;
+        int startScout = ScoutManager.scoutHandle(memory);
         Map<Integer, Integer> free = new TreeMap<>();
         for (UnitView u : view.units()) {
             if (moved == MOVED || budget.exhausted()) {
                 return;
             }
-            if (u.state() == UnitState.GATHERING && rich.equals(view.gathering(u))) {
+            if (u.handle() != startScout && u.state() == UnitState.GATHERING && rich.equals(view.gathering(u))) {
                 NodeView target = nearest(nodes, poor, u, base, free);
                 if (target == null) {
                     return;

@@ -53,7 +53,10 @@ final class GarrisonRules {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
             int handle = garrison.building();
-            if (!BuildingStore.isBuilding(handle) || !state.buildings().alive(handle)) {
+            if (!BuildingStore.isBuilding(handle)
+                    || !state.buildings().alive(handle)
+                    || (Ownership.enforcesTargetVisibility(state)
+                            && !Ownership.buildingVisible(envelope.issuer(), handle, state))) {
                 return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
             }
             if (!controlsAnAlly(envelope, state, state.buildings().faction(handle))) {

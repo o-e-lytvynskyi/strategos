@@ -35,7 +35,10 @@ final class CaptureRule implements CommandRule<Capture> {
             return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
         }
         int target = capture.building();
-        if (!BuildingStore.isBuilding(target) || !state.buildings().alive(target)) {
+        if (!BuildingStore.isBuilding(target)
+                || !state.buildings().alive(target)
+                || (Ownership.enforcesTargetVisibility(state)
+                        && !Ownership.buildingVisible(envelope.issuer(), target, state))) {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNKNOWN_TARGET);
         }
         if (CaptureSystem.total(state, target) <= 0) {

@@ -116,18 +116,17 @@ class CoopCommandAuthorityTest {
     }
 
     @Test
-    void grantingControlDoesNotRevealAnArmyAndHiddenMatchesMissing() {
+    void alliedSightIsIndependentOfGrantsAndHiddenEnemiesMatchMissing() {
         Scene s = scene(true, false);
-        assertThat(s.state().visionSystem()).isNotNull();
-        assertThat(java.util.Objects.requireNonNull(s.state().visionSystem())
-                        .visibility(1)
-                        .isVisible(s.own()))
-                .isFalse();
-        assertThat(java.util.Objects.requireNonNull(s.state().visionSystem())
-                        .visibility(2)
-                        .isVisible(s.own()))
-                .isTrue();
-        RejectReason hidden = s.command(P2, move(s.own(), 30.5)).firstReason();
+        var vision = Objects.requireNonNull(s.state().visionSystem());
+        assertThat(vision.visibility(1).isVisible(s.own())).isTrue();
+        s.state().restoreDiplomacy(s.state().diplomacy().revoke(P0, P2));
+        s.h().step();
+        assertThat(vision.visibility(1).isVisible(s.own())).isTrue();
+        assertThat(s.command(P2, move(s.own(), 30.5)).firstReason()).isEqualTo(RejectReason.NOT_OWNER);
+        int hiddenEnemy = s.h().spawn(F2, new Vec2d(80.5, 180.5), 1, 0)[0];
+        assertThat(vision.visibility(1).isVisible(hiddenEnemy)).isFalse();
+        RejectReason hidden = s.command(P2, move(hiddenEnemy, 30.5)).firstReason();
         RejectReason missing = s.command(P2, move(Handle.of(1_000, 1), 30.5)).firstReason();
         assertThat(hidden).isEqualTo(RejectReason.UNKNOWN_TARGET).isEqualTo(missing);
     }
@@ -212,10 +211,13 @@ class CoopCommandAuthorityTest {
     }
 
     @Test
-    void grantedHiddenBuildingsAndMissingBuildingsHaveTheSameRefusal() {
+    void visibleAlliedBuildingRequiresGrantWhileMissingBuildingStaysUnknown() {
         Scene s = scene(true, false);
+        assertThat(s.command(P2, new Train(s.centre(), TemplateSet.WORKER)).outcome())
+                .isEqualTo(CommandOutcome.ACCEPTED);
+        s.state().restoreDiplomacy(s.state().diplomacy().revoke(P0, P2));
         assertThat(s.command(P2, new Train(s.centre(), TemplateSet.WORKER)).firstReason())
-                .isEqualTo(RejectReason.UNKNOWN_TARGET);
+                .isEqualTo(RejectReason.NOT_OWNER);
         assertThat(s.command(P2, new Train(Integer.MAX_VALUE, TemplateSet.WORKER))
                         .firstReason())
                 .isEqualTo(RejectReason.UNKNOWN_TARGET);
@@ -226,19 +228,17 @@ class CoopCommandAuthorityTest {
     @Test
     void coopAttackUsesPrimaryFogForBothUnitAndBuildingTargets() {
         Scene s = scene(false, false);
-        int hiddenUnit = -1;
-        for (int i = 0; i < s.state().entities().highWater(); i++) {
-            if (!s.state().entities().aliveAt(i)) continue;
-            int unit = s.state().entities().handleAt(i);
-            if (s.state().identity().faction(Handle.index(unit)) == 1) hiddenUnit = unit;
-        }
-        assertThat(hiddenUnit).isNotEqualTo(-1);
+        int hiddenUnit = s.h().spawn(F2, new Vec2d(80.5, 180.5), 1, 0)[0];
+        assertThat(Objects.requireNonNull(s.state().visionSystem())
+                        .visibility(0)
+                        .isVisible(hiddenUnit))
+                .isFalse();
         assertThat(s.command(P1, dev.strategos.core.protocol.Attack.replace(UnitSet.of(s.own()), hiddenUnit))
                         .firstReason())
                 .isEqualTo(RejectReason.UNKNOWN_TARGET);
         int hiddenBuilding = -1;
         for (int building : s.state().buildings().handles()) {
-            if (s.state().buildings().faction(building) == 1) hiddenBuilding = building;
+            if (s.state().buildings().faction(building) == 2) hiddenBuilding = building;
         }
         assertThat(s.command(P1, dev.strategos.core.protocol.Attack.replace(UnitSet.of(s.own()), hiddenBuilding))
                         .firstReason())
@@ -249,15 +249,18 @@ class CoopCommandAuthorityTest {
     }
 
     @Test
-    void attackSpreadRejectsHiddenEnemiesAndAlliesLikeMissingTargets() {
+    void attackSpreadRejectsHiddenEnemiesLikeMissingButVisibleAlliesAsInvalid() {
         Scene s = scene(false, false);
-        int hiddenEnemy = s.h().spawn(F2, new Vec2d(180.5, 180.5), 1, 0)[0];
-        int hiddenAlly = s.h().spawn(F1, new Vec2d(190.5, 190.5), 1, 0)[0];
+        int hiddenEnemy = s.h().spawn(F2, new Vec2d(80.5, 180.5), 1, 0)[0];
+        int visibleAlly = s.h().spawn(F1, new Vec2d(190.5, 190.5), 1, 0)[0];
         UnitSet attackers = UnitSet.of(s.own());
         var visibility = Objects.requireNonNull(s.state().visionSystem()).visibility(0);
         assertThat(visibility.isVisible(hiddenEnemy)).isFalse();
-        assertThat(visibility.isVisible(hiddenAlly)).isFalse();
-        for (int target : new int[] {hiddenEnemy, hiddenAlly, Handle.of(1000, 1)}) {
+        assertThat(visibility.isVisible(visibleAlly)).isTrue();
+        assertThat(s.command(P1, new AttackSpread(attackers, visibleAlly, QueueMode.REPLACE))
+                        .firstReason())
+                .isEqualTo(RejectReason.INVALID_ARGUMENT);
+        for (int target : new int[] {hiddenEnemy, Handle.of(1000, 1)}) {
             CommandResult rejected = s.command(P1, new AttackSpread(attackers, target, QueueMode.REPLACE));
             assertThat(rejected.outcome()).isEqualTo(CommandOutcome.REJECTED);
             assertThat(rejected.firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);

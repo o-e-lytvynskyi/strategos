@@ -3,6 +3,7 @@ package dev.strategos.core.sim.ai;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.shared.DetMath;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.List;
@@ -68,13 +69,16 @@ record Base(
             aimX = e.anchorX() + e.spanX() / 2.0;
             aimZ = e.anchorZ() + e.spanZ() / 2.0;
         } else {
-            StartSlot start = enemyStart(view, x, z);
-            if (start == null) {
+            Vec2d remembered = view.rememberedDestination(x, z);
+            if (remembered != null) {
+                aimX = remembered.x();
+                aimZ = remembered.z();
+            } else if (home != null) {
+                aimX = home.x() + 0.5;
+                aimZ = home.z() + 0.5;
+            } else {
                 aimX = x;
                 aimZ = z;
-            } else {
-                aimX = start.x() + 0.5;
-                aimZ = start.z() + 0.5;
             }
         }
         int mirror = x < view.bounds().sizeX() / 2.0 ? 1 : -1;

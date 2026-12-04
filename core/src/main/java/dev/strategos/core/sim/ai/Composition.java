@@ -2,7 +2,6 @@ package dev.strategos.core.sim.ai;
 
 import dev.strategos.core.content.CivRoles;
 import dev.strategos.core.shared.TemplateId;
-import dev.strategos.core.sim.UnitView;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,7 +23,7 @@ final class Composition {
             return;
         }
         int[] seen = new int[4];
-        for (UnitView e : view.enemyUnits()) {
+        for (ScoutKnowledge.Target e : view.enemyUnits()) {
             seen[view.role(e)]++;
         }
         int total = seen[AiView.ROLE_SPEAR] + seen[AiView.ROLE_ARCHER] + seen[AiView.ROLE_HORSE];

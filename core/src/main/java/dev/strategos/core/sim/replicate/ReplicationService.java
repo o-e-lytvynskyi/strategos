@@ -32,6 +32,7 @@ import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.stats.StatBreakdown;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -76,8 +77,23 @@ public final class ReplicationService {
      * observer, sees every building as no one's own.
      */
     public static BuildingState buildingState(MatchQueries q, int matchId, @Nullable FactionSlot viewer) {
+        return buildingState(q, matchId, viewer, ignored -> true);
+    }
+
+    /**
+     * As {@link #buildingState(MatchQueries, int, FactionSlot)}, filtering buildings by {@code visible} before
+     * enforcing {@link BuildingState#MAX_BUILDINGS} so hidden low-ID buildings cannot crowd out visible ones.
+     */
+    public static BuildingState buildingState(
+            MatchQueries q, int matchId, @Nullable FactionSlot viewer, Predicate<BuildingView> visible) {
         List<BuildingState.Entry> out = new ArrayList<>();
         for (BuildingView b : q.buildings()) {
+            if (!visible.test(b)) {
+                continue;
+            }
+            if (out.size() == BuildingState.MAX_BUILDINGS) {
+                break;
+            }
             boolean own = viewer != null && viewer.value() == b.faction();
             int template = q.templates().byId(b.template()) == null
                     ? -1
@@ -114,13 +130,27 @@ public final class ReplicationService {
      * most, in whole units rounded up.
      */
     public static DepositState depositState(MatchQueries q, int matchId) {
+        return depositState(q, matchId, ignored -> true);
+    }
+
+    /**
+     * As {@link #depositState(MatchQueries, int)}, filtering deposits by {@code visible} before enforcing
+     * {@link DepositState#MAX_DEPOSITS} so hidden low-ID deposits cannot crowd out visible ones.
+     */
+    public static DepositState depositState(MatchQueries q, int matchId, Predicate<Footprint> visible) {
         List<DepositState.Entry> out = new ArrayList<>();
         for (NodeView n : q.nodes()) {
             Blueprint b = n.template() < 0 ? null : q.templates().blueprint(n.template());
-            if (n.kind() != MaterialKind.DEPOSIT || b == null || out.size() == DepositState.MAX_DEPOSITS) {
+            if (n.kind() != MaterialKind.DEPOSIT || b == null) {
                 continue;
             }
             Footprint at = Deposits.footprint(b, n.anchorX(), n.anchorZ());
+            if (!visible.test(at)) {
+                continue;
+            }
+            if (out.size() == DepositState.MAX_DEPOSITS) {
+                break;
+            }
             int most = (int) Math.min(Integer.MAX_VALUE, (n.most() + 999) / 1000);
             out.add(new DepositState.Entry(
                     n.id(),
