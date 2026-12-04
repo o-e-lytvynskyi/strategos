@@ -81,7 +81,7 @@ public final class Headquarters implements AiModule {
         }
         syncBases(view, base);
         staff(view, budget, sink);
-        transfer(view, budget, sink);
+        transfer(view, budget, sink, base);
         lapse(view);
         long tick = view.tick();
         boolean waited = memory.get(Slots.PLACED) == 0 || tick - (memory.get(Slots.PLACED) - 1) >= BuildOrder.RETRY;
@@ -356,11 +356,12 @@ public final class Headquarters implements AiModule {
      * may spare both come from {@link BaseRoster#floor}, so no base is left under its own floor by giving. The workers
      * change owner at once and walk to the receiving centre, where its base manager puts them to work.
      */
-    private void transfer(AiView view, AiBudget budget, CommandSink sink) {
+    private void transfer(AiView view, AiBudget budget, CommandSink sink, Base home) {
         List<BaseRoster.Active> bases = BaseRoster.finished(view, board.state());
         if (bases.isEmpty() || budget.exhausted()) {
             return;
         }
+        BaseRoster.Rules rules = BaseRoster.Rules.of(script);
         Map<Integer, Integer> unitBase = new TreeMap<>();
         Map<Integer, Integer> owned = new TreeMap<>();
         for (WorkerRecord w : board.state().workers()) {
@@ -372,7 +373,7 @@ public final class Headquarters implements AiModule {
         int deficit = 0;
         int spare = 0;
         for (BaseRoster.Active a : bases) {
-            BaseRoster.Reach reach = BaseRoster.reach(view, script.ratio(), a);
+            BaseRoster.Reach reach = BaseRoster.reach(view, rules, home, a);
             int have = owned.getOrDefault(a.id(), 0);
             int floor = BaseRoster.floor(reach, unitBase.size(), bases.size());
             if (BaseRoster.starving(reach, have, floor) && floor - have > deficit) {
@@ -393,6 +394,8 @@ public final class Headquarters implements AiModule {
         for (UnitView u : view.units()) {
             if (unitBase.getOrDefault(u.handle(), -1) == donor
                     && u.state() != UnitState.GARRISONED
+                    && u.handle() != board.scoutHandle()
+                    && !board.isCommanded(u.handle()) // already ordered this think: a builder, a crew, a gatherer sent
                     && !view.building(u)) {
                 movable.add(u);
             }
@@ -407,10 +410,15 @@ public final class Headquarters implements AiModule {
         int[] moved = new int[n];
         for (int k = 0; k < n; k++) {
             moved[k] = movable.get(k).handle();
-            board.state().putWorker(new WorkerRecord(moved[k], target.id()));
+            board.commanded(moved[k]);
         }
         Footprint f = target.centre().footprint();
         sink.send(Move.replace(UnitSet.of(moved), new Vec2d(target.x(), f.anchorZ() + f.spanZ() + 2)));
+        // the owners change with the order. Were the sink to drop it, the worker keeps its job and its new owner: its
+        // base manager sends it to a node of its new base when it next goes idle, so the move is late, never wrong
+        for (int unit : moved) {
+            board.state().putWorker(new WorkerRecord(unit, target.id()));
+        }
     }
 
     /** Every own unfinished building with no worker on its site gets the nearest one not building elsewhere. */

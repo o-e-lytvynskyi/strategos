@@ -58,7 +58,7 @@ final class BaseOwnershipTest {
 
     private List<Command> bases() {
         return s.think((v, b, sink) ->
-                new BaseManager(SCRIPT, memory, Blackboard.of(SCRIPT, memory, v, state)).think(v, b, sink));
+                new BaseManager(SCRIPT, memory, Blackboard.of(SCRIPT, memory, v, state), 2).think(v, b, sink));
     }
 
     private List<Command> headquarters() {
@@ -119,16 +119,18 @@ final class BaseOwnershipTest {
     }
 
     @Test
-    void aWorkerOfAnotherBaseIsNotSentToANodeOutOfItsBasesReach() {
+    void aWorkerIsSentToANodeOfItsOwnBaseNotToAnotherBasesCloserOne() {
         s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
         rows();
         deposit(20, 100); // 75 from home, 144 from the second centre: only home reaches it
-        int w = s.spawn(DepthScene.WORKER, DepthScene.OWN, 135, 30, 1)[0];
-        bases(); // the worker joins base 1
-        assertThat(owner(w)).isEqualTo(1);
-        assertThat(bases()).as("base 1 has nothing in reach").noneMatch(Gather.class::isInstance);
-        state.putWorker(new WorkerRecord(w, 0));
-        assertThat(bases()).as("the same worker for home goes to it").anyMatch(Gather.class::isInstance);
+        deposit(150, 40); // by the second centre
+        int w = s.spawn(DepthScene.WORKER, DepthScene.OWN, 30, 90, 1)[0]; // standing nearer the first deposit
+        bases(); // joins home (the nearest base)
+        assertThat(owner(w)).isZero();
+        state.putWorker(new WorkerRecord(w, 1)); // now the second base's
+        assertThat(bases().stream().filter(Gather.class::isInstance).map(c -> (Gather) c))
+                .as("it works from its own base's node")
+                .allMatch(g -> g.x() > 100);
     }
 
     @Test
@@ -174,5 +176,139 @@ final class BaseOwnershipTest {
                 .isFalse();
         assertThat(BaseRoster.starving(new BaseRoster.Reach(5, 2), 1, 5)).isTrue();
         assertThat(BaseRoster.starving(new BaseRoster.Reach(5, 2), 5, 5)).isFalse();
+    }
+
+    private int centreAt(int x, int z) {
+        AiView v = new AiView(s.h.core().queries(), DepthScene.OWN.value(), new dev.strategos.core.sim.ai.AiBudget(1));
+        return v.buildings().stream()
+                .filter(b -> b.template().equals(DepthScene.CENTRE)
+                        && b.footprint().anchorX() == x
+                        && b.footprint().anchorZ() == z)
+                .findFirst()
+                .orElseThrow()
+                .handle();
+    }
+
+    private long owned(int base) {
+        return state.workers().stream().filter(w -> w.base() == base).count();
+    }
+
+    @Test
+    void anIdleWorkerWithNothingInItsBasesReachIsAdoptedByABaseThatHasWork() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        rows();
+        deposit(150, 40); // by the second base only: home has no node at all in its reach
+        int[] ws = s.spawn(DepthScene.WORKER, DepthScene.OWN, 28, 28, 3);
+        for (int w : ws) {
+            state.putWorker(new WorkerRecord(w, 0));
+        }
+        List<Command> sent = bases();
+        assertThat(sent.stream().filter(Gather.class::isInstance))
+                .as("they are put to work")
+                .isNotEmpty();
+        assertThat(owned(1)).as("and their owner is the base that has work").isPositive();
+    }
+
+    @Test
+    void severalThinksConvergeWithoutOscillation() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        rows();
+        deposit(150, 40);
+        int[] ws = s.spawn(DepthScene.WORKER, DepthScene.OWN, 28, 28, 10);
+        for (int w : ws) {
+            state.putWorker(new WorkerRecord(w, 0));
+        }
+        List<Long> second = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            bases();
+            headquarters();
+            second.add(owned(1));
+        }
+        for (int i = 1; i < second.size(); i++) {
+            assertThat(second.get(i)).as("think %d: never gives back", i).isGreaterThanOrEqualTo(second.get(i - 1));
+        }
+        assertThat(second.get(second.size() - 1)).isEqualTo(second.get(second.size() - 2));
+        assertThat(owned(0) + owned(1)).isEqualTo(10);
+    }
+
+    @Test
+    void threeBasesEachGetTheirShareAndNoWorkerKeepsAMissingOwner() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 20, 140);
+        rows();
+        deposit(150, 40);
+        deposit(80, 148); // by the third base only
+        int[] ws = s.spawn(DepthScene.WORKER, DepthScene.OWN, 28, 28, 12);
+        for (int w : ws) {
+            state.putWorker(new WorkerRecord(w, 0));
+        }
+        for (int i = 0; i < 6; i++) {
+            bases();
+            headquarters();
+        }
+        assertThat(owned(1)).isPositive();
+        assertThat(owned(2)).isPositive();
+        assertThat(state.workers()).allMatch(w -> w.base() >= 0 && w.base() <= 2);
+    }
+
+    @Test
+    void aDeadWorkersOwnerIsForgotten() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        rows();
+        state.putWorker(new WorkerRecord(987_654, 1)); // no such unit
+        s.spawn(DepthScene.WORKER, DepthScene.OWN, 28, 28, 1);
+        bases();
+        assertThat(owner(987_654)).isEqualTo(-1);
+        assertThat(state.workers()).hasSize(1);
+    }
+
+    @Test
+    void aWorkerSentToABaseThatIsThenLostReturnsToTheNearestBase() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 20, 140);
+        rows();
+        int w = s.spawn(DepthScene.WORKER, DepthScene.OWN, 30, 60, 1)[0]; // nearest home
+        bases();
+        state.putWorker(new WorkerRecord(w, 2)); // sent to the third base
+        s.h.submit(new PlayerSlot(DepthScene.OWN.value()), new dev.strategos.core.protocol.Demolish(centreAt(20, 140)));
+        s.ticks(100);
+        headquarters(); // its row goes with the centre, as it would in play
+        bases();
+        assertThat(state.bases()).extracting(BaseRecord::id).doesNotContain(2);
+        assertThat(owner(w)).as("the base nearest it that stands").isNotEqualTo(2);
+    }
+
+    @Test
+    void theTableStopsAtItsCapAndTheRestFallBackToTheNearestBase() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        rows();
+        s.spawn(DepthScene.WORKER, DepthScene.OWN, 28, 28, 130);
+        s.spawn(DepthScene.WORKER, DepthScene.OWN, 135, 30, 130);
+        bases();
+        assertThat(state.workers()).hasSize(AiState.MAX_WORKERS);
+    }
+
+    @Test
+    void aMoveTheSinkDropsLeavesTheWorkerTheNewBasesToSendWhenItIsIdle() {
+        s.building(DepthScene.CENTRE, DepthScene.OWN, 140, 20);
+        rows();
+        deposit(150, 40);
+        int[] ws = s.spawn(DepthScene.WORKER, DepthScene.OWN, 28, 28, 6);
+        for (int w : ws) {
+            state.putWorker(new WorkerRecord(w, 0));
+        }
+        List<Command> kept =
+                s.think((v, b, sink) -> new Headquarters(SCRIPT, memory, Blackboard.of(SCRIPT, memory, v, state), 4)
+                        .think(v, b, c -> {
+                            if (!(c instanceof Move)) {
+                                sink.send(c); // the Move is dropped
+                            }
+                        }));
+        assertThat(kept).noneMatch(Move.class::isInstance);
+        assertThat(owned(1)).as("the owner changed with the order").isPositive();
+        List<Command> next = bases(); // the workers are idle at home still
+        assertThat(next.stream().filter(Gather.class::isInstance).map(c -> (Gather) c))
+                .as("the new base sends them to its own nodes")
+                .anyMatch(g -> g.x() > 100);
     }
 }

@@ -17,12 +17,18 @@ import dev.strategos.core.sim.ai.AiModule;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.Base;
 import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Placement;
+import dev.strategos.core.sim.ai.SiteJob;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.BuildOrder;
+import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
+import dev.strategos.core.sim.ai.board.WorkerRecord;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.nav.MaterialKind;
 import java.util.List;
@@ -61,6 +67,9 @@ public final class BaseManager implements AiModule {
     private final StrategyScript script;
     private final AiMemory memory;
     private final Blackboard board;
+    private final int ordinal;
+    private final BaseRoster.Rules rules;
+    private final Placement placement;
     private final Map<String, Long> stocks = new TreeMap<>(); // this think's, by resource
     private final java.util.Set<String> lacking =
             new java.util.TreeSet<>(); // this think's: short for what is saved for
@@ -68,11 +77,16 @@ public final class BaseManager implements AiModule {
     private Map<Integer, Integer> owners =
             new TreeMap<>(); // this think's: worker handle to base id, none with one base
     private int mine = -1; // the base being worked, or -1 for the only base
+    private @Nullable List<UnitView> stuck; // idle workers with nothing in reach, while the bases are being worked
 
-    public BaseManager(StrategyScript script, AiMemory memory, Blackboard board) {
+    /** The base manager thinking as module number {@code ordinal} of its player (the treasury's requester). */
+    public BaseManager(StrategyScript script, AiMemory memory, Blackboard board, int ordinal) {
         this.script = script;
         this.memory = memory;
         this.board = board;
+        this.ordinal = ordinal;
+        this.rules = BaseRoster.Rules.of(script);
+        this.placement = new Placement(script, memory, board);
     }
 
     @Override
@@ -119,11 +133,16 @@ public final class BaseManager implements AiModule {
             return;
         }
         Map<Integer, Integer> free = new TreeMap<>(); // shared: two bases never send into one slot
-        for (BaseRoster.Active a : bases) { // each base works its own workers from its own nodes, in id order
+        List<UnitView> stranded = new java.util.ArrayList<>(); // idle, with nothing in their own base's reach
+        int count = bases.size();
+        int first = (int) ((view.tick() / 20) % count); // the budget running out must not always starve the same bases
+        for (int k = 0; k < count; k++) { // each base works its own workers from its own nodes
+            BaseRoster.Active a = bases.get((first + k) % count);
             mine = a.id();
             centres = new double[] {a.x(), a.z()};
             Base at = base == null ? null : atBase(base, a);
             int[] owned = ownedGatherers(view);
+            stuck = stranded;
             if (!sendIdle(view, budget, sink, nodes, at, owned, free, walker)) {
                 return;
             }
@@ -132,12 +151,211 @@ public final class BaseManager implements AiModule {
             } else {
                 rebalance(view, budget, sink, nodes, at);
             }
+            if (base != null
+                    && at != null
+                    && a.centre().handle() != base.centre().handle()
+                    && !budget.exhausted()) {
+                develop(view, budget, sink, a, at, nodes);
+            }
         }
+        stuck = null;
+        adopt(view, budget, sink, bases, base, nodes, free, stranded);
         mine = -1;
         if (script.balance()) {
             reseeding(view, budget, sink);
         }
     }
+
+    /**
+     * An idle worker with no usable node in its own base's reach goes to the nearest other base that has one and
+     * changes owner (the floors never leave a worker idle while a slot is free anywhere).
+     */
+    private void adopt(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            List<BaseRoster.Active> bases,
+            @Nullable Base home,
+            List<NodeView> nodes,
+            Map<Integer, Integer> free,
+            List<UnitView> stranded) {
+        List<String> resources = view.resources();
+        for (UnitView u : stranded) {
+            if (budget.exhausted()) {
+                return;
+            }
+            List<BaseRoster.Active> byDistance = new java.util.ArrayList<>(bases);
+            byDistance.removeIf(a -> a.id() == owners.getOrDefault(u.handle(), -1));
+            byDistance.sort(java.util.Comparator.<BaseRoster.Active>comparingDouble(
+                            a -> DetMath.length(a.x() - u.x(), a.z() - u.z()))
+                    .thenComparingInt(BaseRoster.Active::id));
+            for (BaseRoster.Active a : byDistance) {
+                mine = a.id();
+                centres = new double[] {a.x(), a.z()};
+                Base at = home == null ? null : atBase(home, a);
+                int[] owned = ownedGatherers(view);
+                NodeView target = null;
+                for (int choice : byNeed(resources, owned)) {
+                    target = nearest(nodes, resources.get(choice), u, at, free);
+                    if (target != null) {
+                        break;
+                    }
+                }
+                if (target != null) {
+                    free.merge(target.id(), -1, Integer::sum);
+                    owners.put(u.handle(), a.id());
+                    board.state().putWorker(new WorkerRecord(u.handle(), a.id()));
+                    budget.spend(10);
+                    board.commanded(u.handle());
+                    sink.send(Gather.replace(UnitSet.of(u.handle()), target.topX(), target.topY(), target.topZ()));
+                    break;
+                }
+            }
+        }
+    }
+
+    /** A base's own dropsite is raised for a cluster of at least this much, thousandths: a few groves' worth. */
+    static final long CLUSTER = 300_000;
+
+    /** How far from the centre a base's dropsite may go up: the sites' remote reach. */
+    static final double DROPSITE_REACH = 120;
+
+    /** Blocks on a side of the cells a cluster is summed over. */
+    static final int CELL = 16;
+
+    /** The fields a base sows besides its farmstead. */
+    static final int FIELDS = 2;
+
+    /**
+     * What a finished base other than the home builds for itself (§2.5), one building a placement wait, through the
+     * treasury like the home's: a dropsite by its largest explored cluster of nodes that no dropsite of its own covers
+     * (the build manager's remote dropsite serves the home); then, where the ratio asks for food, a farmstead by the
+     * centre and {@value #FIELDS} fields by the farmstead, the fields it sows and re-sows ({@link #reseeding} holds every
+     * farmstead's auto-reseed).
+     */
+    private void develop(
+            AiView view, AiBudget budget, CommandSink sink, BaseRoster.Active a, Base at, List<NodeView> nodes) {
+        long tick = view.tick();
+        boolean waited = memory.get(Slots.PLACED) == 0 || tick - (memory.get(Slots.PLACED) - 1) >= BuildOrder.RETRY;
+        if (!waited || board.houseTookThink()) {
+            return;
+        }
+        if (!script.dropsite().isEmpty() && view.needs(AiHint.NEEDS_DROPSITES)) {
+            TemplateId store = new TemplateId(script.dropsite());
+            if (!Placement.building(view, store) && dropsite(view, budget, sink, a, at, nodes, store)) {
+                return;
+            }
+        }
+        if (script.ratio().getOrDefault("food", 0) <= 0) {
+            return;
+        }
+        TemplateId farm = null;
+        TemplateId field = null;
+        for (StrategyScript.Step step : script.build()) {
+            if (step.researches()) {
+                continue;
+            }
+            farm = farm == null && view.is(step.building(), "Farmstead") ? step.building() : farm;
+            field = field == null && view.is(step.building(), "Field") ? step.building() : field;
+        }
+        if (farm == null || field == null) {
+            return;
+        }
+        double[] farmAt = null;
+        int fields = 0;
+        for (BuildingView b : view.buildings()) {
+            Footprint f = b.footprint();
+            double x = f.anchorX() + f.spanX() / 2.0;
+            double z = f.anchorZ() + f.spanZ() / 2.0;
+            if (DetMath.length(x - a.x(), z - a.z()) > OWN_FIELD) {
+                continue;
+            }
+            if (b.template().equals(farm)) {
+                farmAt = new double[] {x, z};
+            } else if (b.template().equals(field)) {
+                fields++;
+            }
+        }
+        TemplateId want = farmAt == null ? farm : fields < FIELDS ? field : null;
+        if (want == null || Placement.building(view, want)) {
+            return;
+        }
+        Request request = board.treasury().request(ordinal, Treasury.FIELD, want.value(), board.price(want));
+        if (!board.treasury().affords(request) || !placement.permitted(view, want)) {
+            return;
+        }
+        double[] at2 = farmAt == null ? new double[] {a.x(), a.z()} : farmAt;
+        placement.placeAt(view, budget, sink, at, SiteJob.KIND_BASE_BUILD, want, at2[0], at2[1], false, request);
+    }
+
+    /** Places the dropsite for the base's largest uncovered cluster; whether it went out or a search for its site goes on. */
+    private boolean dropsite(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            BaseRoster.Active a,
+            Base at,
+            List<NodeView> nodes,
+            TemplateId store) {
+        java.util.Set<String> takes = new java.util.TreeSet<>();
+        for (BuildingView b : view.buildings()) {
+            if (b.template().equals(store) && b.state() == BuildingStore.COMPLETE) {
+                takes.addAll(b.dropsite());
+            }
+        }
+        Map<Long, long[]> cells = new TreeMap<>(); // cell -> {total, heaviest node's amount, its id}
+        Map<Integer, NodeView> byId = new TreeMap<>();
+        for (NodeView n : nodes) {
+            if (script.ratio().getOrDefault(n.resource(), 0) <= 0
+                    || !takes.contains(n.resource())
+                    || n.amount() <= 0
+                    || n.kind() == MaterialKind.CROP
+                    || n.kind() == MaterialKind.CARCASS
+                    || DetMath.length(n.anchorX() - a.x(), n.anchorZ() - a.z()) > DROPSITE_REACH
+                    || BaseRoster.toDropsite(view, n.resource(), n.anchorX(), n.anchorZ()) <= COVERED) {
+                continue;
+            }
+            long key = ((long) Math.floor(n.anchorX() / CELL) << 32)
+                    | ((long) Math.floor(n.anchorZ() / CELL) & 0xFFFFFFFFL);
+            long[] cell = cells.computeIfAbsent(key, k -> new long[3]);
+            cell[0] += n.amount();
+            if (n.amount() > cell[1] || (n.amount() == cell[1] && n.id() < cell[2])) {
+                cell[1] = n.amount();
+                cell[2] = n.id();
+            }
+            byId.put(n.id(), n);
+        }
+        long best = CLUSTER - 1;
+        NodeView heart = null;
+        for (long[] cell : cells.values()) {
+            if (cell[0] > best) {
+                best = cell[0];
+                heart = byId.get((int) cell[2]);
+            }
+        }
+        if (heart == null) {
+            return false;
+        }
+        Request request = board.treasury().request(ordinal, Treasury.DROPSITE, store.value(), board.price(store));
+        if (!board.treasury().affords(request) || !placement.permitted(view, store, heart.resource())) {
+            return false;
+        }
+        boolean placed = placement.placeAt(
+                view,
+                budget,
+                sink,
+                at,
+                SiteJob.KIND_BASE_DROPSITE,
+                store,
+                heart.anchorX(),
+                heart.anchorZ(),
+                true,
+                request);
+        return placed || placement.searching(SiteJob.KIND_BASE_DROPSITE);
+    }
+
+    /** How far from an own dropsite a node is covered by it, blocks: the home's own rule. */
+    static final double COVERED = 24;
 
     /** {@code home} with its middle at base {@code a}'s centre: the enemy and the aim are the faction's. */
     private static Base atBase(Base home, BaseRoster.Active a) {
@@ -204,11 +422,15 @@ public final class BaseManager implements AiModule {
                 }
             }
             if (target == null) {
+                if (stuck != null) {
+                    stuck.add(u);
+                }
                 continue;
             }
             free.merge(target.id(), -1, Integer::sum);
             gatherers[r]++;
             budget.spend(10);
+            board.commanded(u.handle());
             sink.send(Gather.replace(UnitSet.of(u.handle()), target.topX(), target.topY(), target.topZ()));
         }
         return true;
@@ -284,6 +506,7 @@ public final class BaseManager implements AiModule {
             double len = Math.max(1, DetMath.length(dx, dz));
             double back = Math.min(SHORT_OF, len);
             budget.spend(10);
+            board.commanded(walker.handle());
             sink.send(Move.replace(
                     UnitSet.of(walker.handle()),
                     new Vec2d(dark.anchorX() + dx / len * back, dark.anchorZ() + dz / len * back)));
@@ -359,6 +582,7 @@ public final class BaseManager implements AiModule {
                 free.merge(target.id(), -1, Integer::sum);
                 moved++;
                 budget.spend(10);
+                board.commanded(u.handle());
                 sink.send(Gather.replace(UnitSet.of(u.handle()), target.topX(), target.topY(), target.topZ()));
             }
         }
@@ -512,6 +736,7 @@ public final class BaseManager implements AiModule {
                 free.merge(target.id(), -1, Integer::sum);
                 moved++;
                 budget.spend(10);
+                board.commanded(u.handle());
                 sink.send(Gather.replace(UnitSet.of(u.handle()), target.topX(), target.topY(), target.topZ()));
             }
         }
@@ -537,10 +762,7 @@ public final class BaseManager implements AiModule {
     /** Whether node {@code n} is one a worker of the script may gather {@code resource} at. */
     private boolean usable(NodeView n, String resource, @Nullable Base base, Map<Integer, Integer> free) {
         if (!n.resource().equals(resource)
-                || (n.kind() == MaterialKind.CARCASS && !script.livestock()) // M3's bot leaves the animals
-                || n.amount() <= 0
-                || n.ripening() > 0
-                || !n.hasBlock()
+                || !BaseRoster.workable(n, script.livestock()) // M3's bot leaves the animals
                 || n.freeSlots() + free.getOrDefault(n.id(), 0) <= 0) {
             return false;
         }
@@ -551,7 +773,7 @@ public final class BaseManager implements AiModule {
                 && (base == null || DetMath.length(n.anchorX() - base.x(), n.anchorZ() - base.z()) > OWN_FIELD)) {
             return false;
         }
-        return !(script.balance() && base != null && base.enemyHome(n.anchorX(), n.anchorZ())); // AI-02 leaves it
+        return !BaseRoster.enemyHome(rules, base, n); // AI-02 leaves it
     }
 
     private static double[] ownCentres(AiView view) {

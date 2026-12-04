@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 8 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T9 since 2026-12-04.
-- **Last finished task:** T8 (2026-12-04).
-- **Next task:** T9 (base managers; row 7's expansion bound).
+- **Milestone:** M11 Adaptive AI, 9 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** M11 T10 since 2026-12-04.
+- **Last finished task:** T9 (2026-12-04).
+- **Next task:** T10 (attack plans).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -71,8 +71,16 @@ Newest first; one entry per session in the worklog's shape.
     centre's lacking resources made it worse and was dropped.
   - Diagnosis: at the decision the stock is about 100 wood and 30–50 iron. Houses (priority 890), workers (900) and
     soldiers spend all the wood first. In one seed (Normal 4) no worker gathers wood from minute 18.
-- **Next:** T9's second part (the wood stall, each base's own dropsite and fields, the centre's priority against
-  houses and workers).
+- **M11 T9, second part** — each base's own dropsite and fields; the review's major (stranded idle workers) fixed by
+  adoption; one slot predicate; commanded units marked on the board (spec §1.6 row 19).
+  - The "wood stall" was a siege, not a bug: an enemy army camped 14–17 blocks from the centre and the bell
+    garrisoned every worker. A scan of 16 seeds found no stall without an enemy near.
+  - `BaseStarvationTest` can now fail: 3,488 floored base-seconds, 11 episodes closed, the longest starving and idle
+    runs 40 ticks each.
+  - V3 funding (ahead of houses and workers) founded no earlier, so it was dropped.
+  - Row 7 refined: AI-11.1's time is set at T17 (roadmap-changes §8).
+  - QA-12 holds with 73 / 68 / 88 / 145 / 175; `verify` and `verifySlow` green.
+- **Next:** T10 (attack plans).
 
 ### 2026-12-04 — M11 spec
 
@@ -93,9 +101,18 @@ Newest first; one entry per session in the worklog's shape.
 4. **Approve the new JMH row.** M11 T7 adds `AiThinkBench.think`, one think of a computer on a minute-15 match, at
    87.6 µs/op on the M4 Pro. It is in `perf/baseline-m4pro.proposed.json`, beside M10 T27's pending row. `jmhCompare`
    guards it only once the row is in the approved `perf/baseline-m4pro.json`.
+5. **The AI expands late.** A second centre comes at all in only 3 of 10 Normal seeds within 30 minutes. Funding it
+   ahead of soldiers fixed the timing but broke the opening balance (M11 §1.6 row 13). T15 (personalities) and T17
+   (ladder tuning) are where the economy is meant to pay for both. If expansion is more important to you than
+   QA-12's current bounds, say so.
 
 ## Decisions taken
 
+- 2026-12-04 · AI-11.1's documented time is moved to T17, as a refinement (roadmap-changes §8). Why: a centre funded
+  ahead of soldiers is founded on time but breaks QA-12, and funded after them it is founded late. Undo: fix a time
+  now and fund the centre ahead of soldiers.
+- 2026-12-04 · Ownership changes together with the transfer's `Move`. If the sink drops the `Move`, the worker keeps
+  its job under its new owner, which sends it to its own nodes when it goes idle. Undo: change the owner on arrival.
 - 2026-12-04 · `hard` becomes an honest level and `very_hard` the labelled top level with today's bonus (spec §1.6 row 9). Why: a five-level ladder with bonuses only at the top (D-19). Undo: map `HARD` back to the top knobs in `Levels`.
 - 2026-12-04 · `SetAi.SCRIPT_BYTES` 3,000 → 12,000 (row 10). Why: openings and personalities travel in the self-contained script, so journals replay alone. Undo: a content-set route for AI data instead.
 - 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
@@ -118,6 +135,9 @@ Newest first; one entry per session in the worklog's shape.
 - trial `implementer` (T8): pass — stopped twice at a red QA-12 with a measured diagnosis that disproved my hypothesis;
   chose the funding rule from a variant table.
 - trial `reviewer` (T8): pass — a fog-fairness leak and two economy stalls that every gate missed.
+- trial `implementer` (T9): pass — an identical move, then a disproof of the "wood stall" (a siege) with a 16-seed
+  scan instead of an invented fix.
+- trial `reviewer` (T9): pass — stranded idle workers in multi-base play, which every gate missed.
 - trial `implementer` (T7): pass — measured prices with a method, a real defect caught by its own hold-time check; the
   review's nine findings fixed in one round.
 - trial `reviewer` (T7): pass — two real defects (a shared cursor slot, a vacuous cap assertion) that the gates missed.

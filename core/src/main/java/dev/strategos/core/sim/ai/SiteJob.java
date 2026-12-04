@@ -40,6 +40,11 @@ public final class SiteJob implements AiJob {
     public static final int KIND_REMOTE = 4;
     public static final int KIND_CENTRE = 5;
 
+    /** A base's own dropsite by its largest uncovered cluster of nodes (T9), and its farmstead and fields. */
+    public static final int KIND_BASE_DROPSITE = 7;
+
+    public static final int KIND_BASE_BUILD = 8;
+
     private final int kind;
     private final Base base;
     private final TemplateId building;

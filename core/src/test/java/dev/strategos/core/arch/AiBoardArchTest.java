@@ -14,8 +14,12 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
+import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.archfixture.ManagerCallsManagerFixture;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.manager.Managers;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -57,13 +61,26 @@ class AiBoardArchTest {
     }
 
     @Test
-    void theNineManagersAreSeen() {
+    void theEightManagersOfTheManagerPackageAreSeen() {
         long managers = CORE.stream()
                 .filter(c -> c.getPackageName().equals("dev.strategos.core.sim.ai.manager"))
                 .filter(c -> c.getEnclosingClass().isEmpty())
                 .filter(c -> c.isAssignableTo(AiModule.class))
                 .count();
-        assertTrue(managers >= 8, "only " + managers + " managers implement AiModule");
+        assertTrue(managers == 8, managers + " managers implement AiModule in sim.ai.manager, not 8");
+    }
+
+    @Test
+    void theFactoryMakesTenModulesTheTreasurysRequesters() {
+        StrategyScript script = StrategyScript.parse("{ \"maxWorkers\": 0, \"ratio\": {}, \"build\": [],"
+                + " \"soldierQueue\": 0, \"attack\": { \"first\": 100000, \"every\": 600, \"min\": 1,"
+                + " \"muster\": 24, \"announce\": 30 }, \"sites\": [] }");
+        AiMemory memory = new AiMemory();
+        assertTrue(
+                Managers.create(script, memory, 0, new Blackboard(script, memory))
+                                .size()
+                        == 10,
+                "the factory no longer makes ten modules");
     }
 
     @Test

@@ -145,6 +145,7 @@ back and the five levels (T13, T17).
 | 16 | Finishing a faction (T8) | `MopUp` also sweeps unexplored 32-block cells when no enemy building or unit is known. The cells come nearest the enemy start first, ties by (x, z), at most 40, read through the view's own exploration only. The measured cause of longer matches was the centre's cost to the armies (row 13), not finding the last buildings. |
 | 17 | Expansion as built (T8) | Five deviations from §2.5:<br>1. The threat is the enemy units visible now plus the known enemy buildings, not "recent fights".<br>2. Ties go to the lower corner, x then z: no `SITE` stream exists.<br>3. A place's worth is summed over 16-block cells, so a search costs the same at any node density (at most 15 thinks).<br>4. Once asked, the request stands until placed or lapsed, with no re-check of strain each think.<br>5. Only nodes the AI has explored count (AI-18).<br>`EconomyManager` has no faction-wide part to move: it is all per base, so it waits for T9. |
 | 18 | Base managers as built (T9, first part) | `BaseManager` (`sim.ai.base`) replaces `EconomyManager` in the same place in the order. With one finished base it runs the old path unchanged: the opening balance was identical. Worker ownership (`WorkerRecord`, at most 256) is saved only with two or more finished bases. The floor is min(free slots in reach, `SHARE` × workers / bases), with `SHARE` 1.0 until T15. Headquarters derives starvation from the shared roster, so no fact is stored. It moves at most 4 workers a think, idle ones first, then those nearest the receiving centre. A base's own dropsite and fields come in T9's second part. |
+| 19 | Base managers as built (T9, second part) | A finished non-home base builds its own dropsite. The site is the heaviest 16-block cell of explored ratio nodes within 120 blocks that no own dropsite covers within 24 (`SiteJob` kind 7). Where food is in the ratio, it also builds a farmstead and two fields (kind 8), all through the treasury.<br>An idle worker with nothing workable in its own base's reach is adopted by the nearest base with a free node, so no worker is stranded.<br>`BaseRoster.workable` is the one test of a slot. Units commanded this think are marked on the board, and the transfer never takes them. The per-base loop starts at a base that rotates with the think.<br>A third funding form for the centre (V3: ahead of houses and workers, not soldiers) founded no earlier than row 13's and was dropped.<br>Row 7's time is refined: roadmap-changes §8, 2026-12-04. |
 
 ### 1.7 Consent plan
 
@@ -592,7 +593,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T6 (2026-12-04, as T6a: §1.6 row 11)
 - [x] T7 (2026-12-04; jmhCompare green, verifySoak green at 82314de3 in 3 h 55 min)
 - [x] T8 (2026-12-04)
-- [ ] T9
+- [x] T9 (2026-12-04; row 7 refined to T17)
 - [ ] T10
 - [ ] T11
 - [ ] T12

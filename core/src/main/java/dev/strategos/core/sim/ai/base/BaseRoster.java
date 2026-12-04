@@ -5,6 +5,7 @@ import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.BaseRecord;
 import dev.strategos.core.sim.ai.board.WorkerRecord;
@@ -136,29 +137,70 @@ public final class BaseRoster {
         return null;
     }
 
+    /** What the script lets a worker gather: the ratio's resources, the animals only under {@code livestock}, the enemy's home only without {@code balance}. */
+    public record Rules(Map<String, Integer> ratio, boolean livestock, boolean balance) {
+        public static Rules of(StrategyScript script) {
+            return new Rules(script.ratio(), script.livestock(), script.balance());
+        }
+    }
+
     /**
-     * The work slots {@code base} reaches: the live nodes of the ratio the player has explored (AI-18) within {@link
-     * Base#REACH} of its centre, a field's only within {@link #OWN_FIELD}; animals are not counted, they
-     * move.
+     * Whether node {@code n} is one a worker of the player may gather at all, wherever it stands: the faction uses its
+     * resource, the player has explored it, it has something left, is ripe and has a block, and it is no animal unless
+     * {@code livestock}. The one predicate a base's slots ({@link #reach}) and a worker's pick (the base manager) share.
      */
-    public static Reach reach(AiView view, Map<String, Integer> ratio, Active base) {
+    public static boolean live(AiView view, Rules rules, NodeView n) {
+        return view.uses(n.resource()) && workable(n, rules.livestock()) && view.explored(n.anchorX(), n.anchorZ());
+    }
+
+    /** Whether there is work at {@code n} now: something left, ripe, a block to stand at, and no animal unless {@code livestock}. */
+    public static boolean workable(NodeView n, boolean livestock) {
+        return n.amount() > 0 && n.ripening() <= 0 && n.hasBlock() && (n.kind() != MaterialKind.CARCASS || livestock);
+    }
+
+    /** Whether {@code n} is the enemy's, to be left alone (AI-02's balance): within the enemy's home of {@code home}. */
+    public static boolean enemyHome(Rules rules, @Nullable Base home, NodeView n) {
+        return rules.balance() && home != null && home.enemyHome(n.anchorX(), n.anchorZ());
+    }
+
+    /** Whether {@code n} lies in the reach of a base centred at ({@code x}, {@code z}): a field only close, else {@link Base#REACH}. */
+    public static boolean reaches(NodeView n, double x, double z) {
+        return DetMath.length(n.anchorX() - x, n.anchorZ() - z)
+                <= (n.kind() == MaterialKind.CROP ? OWN_FIELD : Base.REACH);
+    }
+
+    /**
+     * The work slots {@code base} reaches: the nodes {@link #live} for the ratio's resources (animals as the rules
+     * allow, never the enemy's home) within its reach; a base's free slots are those among them that are free now.
+     */
+    public static Reach reach(AiView view, Rules rules, @Nullable Base home, Active base) {
         int slots = 0;
         int free = 0;
         for (NodeView n : view.nodes()) {
-            if (n.amount() <= 0
-                    || n.kind() == MaterialKind.CARCASS
-                    || !ratio.containsKey(n.resource())
-                    || !view.explored(n.anchorX(), n.anchorZ())) {
-                continue;
-            }
-            double d = DetMath.length(n.anchorX() - base.x(), n.anchorZ() - base.z());
-            if (d > (n.kind() == MaterialKind.CROP ? OWN_FIELD : Base.REACH)) {
+            if (rules.ratio().getOrDefault(n.resource(), 0) <= 0
+                    || !live(view, rules, n)
+                    || enemyHome(rules, home, n)
+                    || !reaches(n, base.x(), base.z())) {
                 continue;
             }
             slots += n.slots();
             free += n.freeSlots();
         }
         return new Reach(slots, free);
+    }
+
+    /** How far (x, z) lies from the nearest own building, in any state, that takes {@code resource}: to its edge. */
+    public static double toDropsite(AiView view, String resource, double x, double z) {
+        double best = Double.POSITIVE_INFINITY;
+        for (BuildingView b : view.buildings()) {
+            if (b.dropsite().contains(resource)) {
+                Footprint f = b.footprint();
+                double dx = Math.max(0, Math.max(f.anchorX() - x, x - (f.anchorX() + f.spanX())));
+                double dz = Math.max(0, Math.max(f.anchorZ() - z, z - (f.anchorZ() + f.spanZ())));
+                best = Math.min(best, DetMath.length(dx, dz));
+            }
+        }
+        return best;
     }
 
     /**

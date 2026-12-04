@@ -33,7 +33,7 @@ public final class Managers {
         return List.of(
                 new DefenceManager(memory, reaction, board),
                 new ScoutManager(memory, board),
-                new BaseManager(script, memory, board),
+                new BaseManager(script, memory, board, BASES),
                 new ProductionManager(script, memory, board),
                 new Headquarters(script, memory, board, HEADQUARTERS),
                 new BuildManager(script, memory, board),

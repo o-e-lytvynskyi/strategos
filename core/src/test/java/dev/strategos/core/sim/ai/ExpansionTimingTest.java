@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  * M11 T8 (AI-11, §1.6 row 7), first reading: on first_skirmish, ten seeds of the Normal and of the Hard mirror, the
  * tick each computer founds its second civic centre (placed, and completed). Printed as a table. The decision must
  * fire in every seed (no stall), no search may run out of age, and a second centre is placed within 30 minutes at
- * each level; row 7's bound (a second centre by 20:00 in at least 9 of 10 seeds per level) is printed, not asserted: it did not hold after T9 either.
+ * each level; row 7's bound (a second centre by 20:00 in at least 9 of 10 seeds per level) is printed, not asserted: it does not hold so far.
  */
 final class ExpansionTimingTest {
     private static final int SEEDS = 10;
@@ -111,8 +111,8 @@ final class ExpansionTimingTest {
             assertThat(searches[2]).as(level + ": no search runs out of age").isZero();
             bound &= sidesByTwenty >= 18;
         }
-        System.out.println("ExpansionTimingTest: row 7's bound (9 of 10 by 20:00) "
-                + (bound ? "holds" : "does not hold after T9 (row 7 is to be refined)"));
+        System.out.println(
+                "ExpansionTimingTest: row 7's bound (9 of 10 by 20:00) " + (bound ? "holds" : "does not hold so far"));
     }
 
     private static List<Founding> play(

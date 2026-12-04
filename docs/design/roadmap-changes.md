@@ -520,3 +520,10 @@ a criterion testable; none adds scope, and no status changed. The owner may veto
 | Card | Change | Why |
 |---|---|---|
 | PERF-10 / T7 hot-path gate | Preserve 21 completed scene reports from standard run 44296716682, then execute only battle_soak, group_paths_budget_d and the full 36,000-tick mvp_soak on the same immutable production source 4dd51afa. Require exact disjoint 21+3 inventory, original report hashes, passing completion XML and unchanged verdicts/windows. Future standard workflow orchestration permits the existing 150-minute process bound plus build/upload overhead. | The outer 90-minute workflow limit interrupted the 24-scene suite before completion. No performance threshold, CI factor, per-scene baseline, foreign-load rule or measurement duration changes; same-host ratio cases remain in their original run. |
+
+### 2026-12-04 — M11: the documented expansion time
+
+| Card | Change | Why |
+|---|---|---|
+| AI-11 | Criterion 1's "documented time" is no longer fixed at 20:00. Until T17, `ExpansionTimingTest` asserts that every computer takes the expansion decision and that each level founds at least one second centre in 10 seeds within 30 minutes. T17 sets the time per level and personality, from the ladder's tuned runs. Measured after T9 (`first_skirmish`, 10 seeds a level): the decision stands for 20 of 20 computers from 12:00. A centre is placed in 3 of 10 Normal seeds and 5 of 10 Hard seeds; by 20:00, 0 of 20 Normal and 1 of 20 Hard computers have one standing. | Funding the centre ahead of soldiers met 20:00 (20 of 20 Normal, 17 of 20 Hard) but broke QA-12: only 556 of 1,000 matches were won by conquest (M11 §1.6 row 13). Rules that fund it after soldiers keep QA-12 but found late. The economy that can pay for both is the personalities' and the ladder's work (T15, T17), not a constant in T9. |
+

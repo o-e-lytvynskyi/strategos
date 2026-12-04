@@ -30,6 +30,8 @@ public final class Blackboard {
     private final SortedMap<String, long[]> techPrices = new TreeMap<>();
     private @Nullable Perception perception;
 
+    private final java.util.Set<Integer> commanded =
+            new java.util.TreeSet<>(); // this think's: units already given an order
     private boolean houseTookThink; // this think's: set by Headquarters, read by the build order's manager
 
     /** The board of a player playing {@code script}, over its {@code memory}. */
@@ -76,6 +78,16 @@ public final class Blackboard {
         houseTookThink = true;
     }
 
+    /** A module gave {@code handle} an order this think: no other takes it for another (a transfer, a crew). */
+    public void commanded(int handle) {
+        commanded.add(handle);
+    }
+
+    /** Whether some module has already ordered unit {@code handle} this think. */
+    public boolean isCommanded(int handle) {
+        return commanded.contains(handle);
+    }
+
     /** The records the planner keeps between thinks. */
     public AiState state() {
         return state;
@@ -90,6 +102,7 @@ public final class Blackboard {
     public void begin(AiView view) {
         perception = new Perception(view);
         houseTookThink = false;
+        commanded.clear();
         prices.clear();
         techPrices.clear();
         treasury.begin(TreasuryMarket.of(view));
@@ -166,12 +179,20 @@ public final class Blackboard {
 
     /** The builders a placement at ({@code x}, {@code z}) sends ({@link Crews#crew}); null when none is free. */
     public @Nullable UnitSet crew(double x, double z, int n) {
-        return Crews.crew(view(), x, z, n);
+        UnitSet crew = Crews.crew(view(), x, z, n);
+        if (crew != null) {
+            for (int k = 0; k < crew.size(); k++) {
+                commanded.add(crew.get(k));
+            }
+        }
+        return crew;
     }
 
     /** The {@code n} workers nearest ({@code x}, {@code z}) ({@link Crews#nearestWorkers}). */
     public List<Integer> nearestWorkers(double x, double z, int n) {
-        return Crews.nearestWorkers(view(), x, z, n);
+        List<Integer> workers = Crews.nearestWorkers(view(), x, z, n);
+        commanded.addAll(workers);
+        return workers;
     }
 
     /** The tick wave {@code wave} is due to muster ({@link Waves#nominalMuster}). */
