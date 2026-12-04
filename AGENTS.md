@@ -116,7 +116,10 @@ section until lifted.
   mandatory report — the hand-in pull request's body, also posted in chat — and work goes on
   without waiting. Tasks (T) are documented in the repository (spec, cards, branch file), never
   reported one by one. A session that stops says why. No other pauses.
-- **No questions with a sensible default.** Ask only what blocks all remaining ready work.
+- **No questions** (the owner, 2026-12-04). A development session asks nothing in chat and never
+  waits for an answer: a choice with a recommended option is taken and recorded; what only the
+  owner may decide goes to the branch file's "For the owner" while other ready work continues; when
+  nothing else is ready, the session stops with its report.
 
 ## Client windows (a real Minecraft client)
 
