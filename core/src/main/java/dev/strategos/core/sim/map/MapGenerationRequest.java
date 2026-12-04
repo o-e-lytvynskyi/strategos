@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.map;
 
+import dev.strategos.core.content.MapGeneration;
 import dev.strategos.core.shared.CoreApi;
 import java.util.Objects;
 
@@ -7,7 +8,7 @@ import java.util.Objects;
 @CoreApi
 public record MapGenerationRequest(Script script, int size, long seed, int players, int version) {
     /** Bump when generation changes intentionally; seeds are reproducible within this version. */
-    public static final int GENERATOR_VERSION = 1;
+    public static final int GENERATOR_VERSION = MapGeneration.CURRENT_VERSION;
 
     public MapGenerationRequest(Script script, int size, long seed, int players) {
         this(script, size, seed, players, GENERATOR_VERSION);
