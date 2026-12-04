@@ -1322,7 +1322,7 @@ public final class MapTests {
                     h.assertTrue(rt.lifecycle() == MatchLifecycle.RUNNING, "population failed: " + rt.faultMessage());
                     h.assertTrue(populations.equals(List.of(256, 257)), "unexpected population steps: " + populations);
                     MatchRecord running = Objects.requireNonNull(registry.record(rt.id()));
-                    h.assertTrue(running.launchTick() == 2, "registry launch tick: " + running.launchTick());
+                    h.assertTrue(running.minimumSnapshotTick() == 2, "registry launch tick: " + running.minimumSnapshotTick());
                     registry.unload(rt.id());
                     MatchRuntime stale = registry.restore(h.getLevel(), running, MatchData.load(rt.id(), tickZero));
                     h.assertTrue(stale.lifecycle() == MatchLifecycle.FAULTED, "restored a pre-launch tick-zero blob");
