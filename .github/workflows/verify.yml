@@ -55,7 +55,7 @@ jobs:
           cache-read-only: false
       - name: Startup RED GameTests
         run: >-
-          ./gradlew --console=plain --max-workers=2 :mod:runGameTestServer
+          ./gradlew --console=plain --max-workers=2 :mod:runGameTestSlow
           -Pgametest.filter='(full_population_and_setup_complete_before_running|running_registry_rejects_pre_launch_blob|deposit_rejects_mismatched_declared_height|generated_match_rejects_mismatched_faction_count)'
       - name: Upload startup RED evidence
         if: always()
@@ -65,7 +65,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            mod/build/test-results/gametest/
+            mod/build/test-results/gametest-slow/
             mod/build/reports/
   verify:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
