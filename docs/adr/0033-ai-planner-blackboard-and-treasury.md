@@ -4,7 +4,7 @@ Date: 2026-12-04
 
 ## Status
 
-Proposed (M11 T4). Accepted when M11 T7 lands with its gates.
+Accepted (2026-12-04, M11 T7: `verify`, `verifySlow`, `verifySoak`, `jmhCompare` and the opening balance green). Proposed at M11 T4.
 
 ## Context
 

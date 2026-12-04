@@ -544,13 +544,13 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| AI-10 | AI architecture: managers and one budget | L | AI-09 | specified |
-| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | specified |
+| AI-10 | AI architecture: managers and one budget | L | AI-09 | done |
+| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | in_progress |
 | AI-12 | Attack planning | L | AI-10, AI-07 | specified |
 | AI-13 | Defence manager | M | AI-10, BLD-10 | specified |
 | AI-14 | Personalities and openings | M | AI-11, AI-12 | specified |
 | AI-15 | Difficulty ladder | M | AI-14, QA-16 | specified |
-| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | specified |
+| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,
 > `charge`, marches, workers by phase) on in the shipped skirmish script, with QA-12.1 as the gate — the late game must

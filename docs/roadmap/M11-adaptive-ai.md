@@ -47,7 +47,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   3. Seeded matches run on the new architecture within the AI's evaluation cap (L1).
   4. An L3 sample reaches the hash of its L1 run (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** AI-09 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-04 — M11 T4–T7: 1 `TreasuryInvariantTest` (seeded matches, no overspend or deadlock) and `AiWorkCapTest` (no refused spend over 40 matches); 2 `AiBoardArchTest` (`MANAGERS_TALK_THROUGH_THE_BOARD`, `MANAGERS_ARE_NOT_CALLED_BACK`); 3 `AiWorkCapTest` (cap 16,000 units, spec §5.2); 4 the L3 `ai_sample` journal replays to its live hash (`AiSoak`, `GameTestJournalReplayTest`), `verifySoak` green at 82314de3
 
 #### AI-11 · Expansion and multi-base economy
 - **Value:** The AI grows like a player: new bases, new fields, new dropsites (P5).
@@ -58,7 +59,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. On a 384² map the AI founds a second base by the documented time in seeded runs (L1).
   2. No base starves of workers (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, TERR-02 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### AI-12 · Attack planning
 - **Value:** Attacks that adapt to what the AI has seen of you, and that it still announces (P5).
@@ -115,4 +116,4 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Total AI time stays ≤ 1 ms p95 per tick, within budget A (L6).
   2. No single AI think exceeds 5 ms (L6).
 - **Tests:** L6 · **Depends on:** AI-10, QA-07 · **Size:** S · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress

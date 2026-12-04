@@ -584,7 +584,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T4 (2026-12-04; verifySoak green at 26c93d87, 3 h 39 min)
 - [x] T5 (2026-12-04)
 - [x] T6 (2026-12-04, as T6a: §1.6 row 11)
-- [ ] T7
+- [x] T7 (2026-12-04; jmhCompare green, verifySoak green at 82314de3 in 3 h 55 min)
 - [ ] T8
 - [ ] T9
 - [ ] T10
