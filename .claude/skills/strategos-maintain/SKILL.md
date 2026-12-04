@@ -62,7 +62,8 @@ session approves each one, or merges it on GitHub (docs/security.md §1.5).
 2. For each, `runner` reports: `gh pr diff <n> --name-only` (only one `docs/branches/*.md`: new,
    or a `reserved` one turned `claimed`, for a claim; the holder's own, turned `released`, for a
    release); in a worktree of the pull
-   request's head, `python3 tools/claims.py check --base origin/main`.
+   request's head (`../strategos-wt/pr-<n>`, removed after the check),
+   `python3 tools/claims.py check --base origin/main`.
 3. Also check: the work is open (STATE "Open for claims") or planning; a `reserved` file is claimed
    only by its developer; a takeover's note links the holder's approval (their release pull
    request, or their comment on this one); a milestone claim's branch file has its "Depends on
@@ -101,8 +102,8 @@ Cost rules:
 
 Steps:
 1. `git fetch` (a fork: `gh pr checkout <n>` in a new worktree, or `git fetch origin
-   pull/<n>/head:review/<n>`); a worktree for the branch (`git worktree add ../strategos-review
-   <ref>`), so `main`'s working copy stays untouched. **A fork or an outsider's branch is not
+   pull/<n>/head:review/<n>`); a worktree for the branch (`git worktree add --detach
+   ../strategos-wt/review-<n> <ref>`), so `main`'s working copy stays untouched. **A fork or an outsider's branch is not
    built locally** until the owner has read its build-surface changes (docs/security.md §2):
    its gates are CI's — `verify` runs on the pull request; add the labels `full-ci` (and `perf`
    for hot-path changes) to run the rest there.
@@ -148,7 +149,8 @@ Every change reaches `main` through its pull request (branch protection may enfo
 3. `gh pr merge <n> --merge` — the permission prompt is the owner's approval, or the owner merges on
    GitHub (a merge commit; squash and rebase are off, so task commits stay findable). Never
    `gh pr review --approve`: agents comment, people approve. Then `git switch main && git pull --ff-only`, and `./gradlew verify` on `main`.
-4. `git worktree remove ../strategos-review`. GitHub deletes the merged branch on `origin`; its
+4. `git worktree remove ../strategos-wt/review-<n>`, and `git branch -D review/<n>` if you fetched
+   one (AGENTS.md "Worktrees"). GitHub deletes the merged branch on `origin`; its
    history and branch file stay in `main`.
 5. Stacked claims based on the merged branch: tell their developers, in their pull requests, to
    merge `origin/main`.

@@ -43,7 +43,10 @@ commits and pushes. The implementation loop applies only when development is aut
    - `python3 tools/claims.py --fetch list`: the claims on `main` (the branch files in
      docs/branches/) — yours and everyone else's — and `gh pr list --author @me` for your open pull requests;
    - on your branch: if `origin/main` moved since your last merge of it, `git merge origin/main`
-     and re-run `./gradlew verifyFast`; if the branch is ahead of `origin`, push first.
+     and re-run `./gradlew verifyFast`; if the branch is ahead of `origin`, push first;
+   - `git worktree list`: worktrees outside `../strategos-wt/`, or ones there that no session
+     holds (AGENTS.md "Worktrees"), are leftovers — name them in your report, never remove one you
+     did not add.
 3. **Read, by heading** (`grep -n '^## '`, then a range — never the whole file):
    - docs/STATE.md: "Open for claims", "Standing restrictions", "Blocked", and the
      "For the owner" items that name your branch (answers to your questions land there);
@@ -395,7 +398,8 @@ posted in chat; then work continues with the next claim — no pause, no waiting
 
 ### 11.2 The stop report (when a stop condition holds)
 
-First delete the lock (`rm -f .session.lock`): nothing runs after the final message. Then report
+First remove the worktrees you added (AGENTS.md "Worktrees") and delete the lock
+(`rm -f .session.lock`): nothing runs after the final message. Then report
 briefly:
 - **Done:** tasks and cards, with numbers.
 - **The state of your branch:** green or red; handed in or not; the pull request.

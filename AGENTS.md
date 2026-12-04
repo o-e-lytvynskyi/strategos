@@ -80,6 +80,13 @@ push your branch, repeat until a stop condition; then report.
 - **Branches.** A developer commits only to their own `dev/<developer>/<work>` branch, and only
   for work they hold by a merged claim (their branch file); nobody but the maintainer writes to `main`. Never force-push, never rewrite pushed
   history, never delete someone else's branch or edits.
+- **Worktrees.** Every extra working copy is a `git worktree` in `../strategos-wt/<name>` — one
+  folder beside the checkout for all of them (`review-<pr>`, `pr-<n>`, `<task>`, `base-<commit>`,
+  `soak-<name>`), never a new sibling. Remove it (`git worktree remove`, with any temporary local
+  branch) as soon as it has served and before your report; work that spans sessions (a review until
+  its merge, a long run until its result is read) removes it when it ends. Never remove a worktree
+  you did not add: a fresh `.session.lock` or a session working there means it is in use; report
+  leftovers instead. A worktree's `build/` grows to tens of GB (two forgotten M6 copies: 56 GB).
 - **Permissions.** Unattended sessions run without prompts (Claude Code: auto mode with the
   project allowlist `.claude/settings.json`; Codex: the equivalent approval policy). Never edit
   `.claude/settings.json`; propose changes in your branch file's "For the owner".

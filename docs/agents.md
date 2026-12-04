@@ -63,8 +63,10 @@ so the worker does not rediscover it.
 **Where a worker works.** Claude Code's `isolation: worktree` cuts the worker's worktree from
 `main`, not from the branch being developed (M6, 2026-11-14: two workers found none of the code
 they were to test). For work on a `dev/*` branch, add a detached worktree at the branch head yourself
-(`git worktree add --detach ../strategos-<task> <commit>`), name it in the brief, and carry the
-worker's diff back with `git diff --binary` and `git apply --index`. Two workers can build side by
+(`git worktree add --detach ../strategos-wt/<task> <commit>`), name it in the brief, carry the
+worker's diff back with `git diff --binary` and `git apply --index`, and remove the worktree. A
+worker under `isolation: worktree` that changed files leaves its worktree in `.claude/worktrees/`
+and a `worktree-agent-*` branch: remove both once its diff is carried over (AGENTS.md "Worktrees"). Two workers can build side by
 side in two worktrees, but `runServerSmoke` binds one fixed port: at the same moment one of them
 fails "FAILED TO BIND TO PORT" ([minecraft-mod-build.md](kb/minecraft-mod-build.md)).
 

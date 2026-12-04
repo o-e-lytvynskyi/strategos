@@ -16,7 +16,7 @@ spends its time, not which work makes the slow 1 % of ticks. Two cheap steps did
    p99 needs about 1 % of ticks, so one pause a minute is not it. Never export the samples as JSON (12 GB
    for a 2.5-hour batch); stream `jfr print --events jdk.ExecutionSample --stack-depth 64` through a
    script that counts project frames on the `Server thread` in the scene's time window.
-2. **Per-system times of the slowest ticks, without Minecraft.** In a scratch worktree, time each
+2. **Per-system times of the slowest ticks, without Minecraft.** In a scratch worktree (`../strategos-wt/<name>`, removed after), time each
    `system.run` in `Scheduler.runPhase` into a static map, play a headless AI match
    (`HeadlessMatch.run` on MAP-02, as `OpeningBalance` does), and for the slowest 1 % of ticks sum each
    system's time and print the ticks' residues modulo the cadences. Run the same on `main` to tell a
