@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T2 since 2026-12-04.
+- **In progress:** M11 T4 since 2026-12-04 (T2 and T3 wait for their quiet-machine runs).
 - **Last finished task:** T1 (2026-12-04).
 - **Next task:** the intermittent `constructiontests.field_is_built_and_equals_its_blueprint` (a bug, fixed next), then T2.
 - **Merged from main last:** 171e6114 (2026-12-04).
@@ -27,7 +27,10 @@ Newest first; one entry per session in the worklog's shape.
 
 - **M11 T1 · Health: core splits** — moves only: `BuiltinTemplates` 1,298 → 322 (`BuiltinUnits`, `BuiltinBuildings`, `BuiltinTechs`; assembly order untouched, the template set's pinned SHA unchanged); `MatchSnapshot` 928 → 321 (`MatchSnapshot.Play` → top-level `PlaySnapshot`); `QueriesImpl` 855 → 758 (`VisibilityQueries`, `FactionLooks`); `MatchState` 877 → 796 (`MatchScratch`: the derived, measured, never-saved data — agents, leaders, deliveries, tiers, rungs, night flag, damage ranks, the economy/combat/system times — through `state.scratch()`). No hash, golden or pin touched. `verify verifySlow` 7 min 56 s: all green but `:mod:runGameTestServer` 1 of 354, `constructiontests.field_is_built_and_equals_its_blueprint` ("is air, not wheat[age=0]"); `runGameTestServer` alone then passed 354 of 354 in 40 s. The test touches nothing T1 moved; it is an intermittent failure, treated as a bug and fixed next (procedure §3.6).
 - **Spec fix** — §0.3: the snapshot schema is 9 since M7/M8, not 3.
-- **Next:** the field test, then T2.
+- **Fix · the intermittent field GameTest** — cause: a race in the test, not the game. The core's `COMPLETE` does not wait for the `BlockWriter`, whose queue (64 writes a tick) is shared by every match in the batch; the field's wheat, its last layer, could still be queued at the +20-tick check (reproduced about one full run in three with the writer's writes logged after the failure line; deterministic with the budget forced to 1). `builtEqualsBlueprint` and the three other COMPLETE-then-check sites (two houses, the tower) now wait for `writesLanded`. 15 isolated runs and a full `runGameTestServer` green; `verify` 3 min 3 s. Pitfall in docs/kb/minecraft-mod-gametest.md.
+- **M11 T2 · client splits** (code committed, not yet ticked) — `RtsHud` 885 → 706 (`HudSelectionPanel`, `HudCommandCard`), `RtsMode` 850 → 738 (`RtsPicks`, `RtsOutlines`), `CommandCard` 827 → 686 (`CardGate`, `CardBreakdown`); `walk_600` is paced (it never called `TickPacer.pace`, so 600 samples took about 0.4 s; paced they span 30 s, every bound unchanged). `verify` 1 min 41 s. Waits for `walk_600` alone and `runClientSmokeJar` on a quiet machine.
+- **M11 T3 · AI timers** (code committed, not yet ticked) — `AiTimers` (core.diag, the Clock port, never saved or hashed), `ModuleObserver` around each module, `:core:aiCostReport`; `AiTimersTest`, and a ticking clock changes no state hash. Smoke reading (2 seeds, no warm-up, not meaningful yet): the worst thinks are about 3 ms, nearly all `BuildManager`'s placements. The full 20-match report waits for a quiet machine.
+- **Next:** T4 (running), then the quiet-machine batch: `:core:aiCostReport`, `walk_600`, `runClientSmokeJar`.
 
 ### 2026-12-04 — M11 spec
 
@@ -52,6 +55,9 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-04 · `SetAi.SCRIPT_BYTES` 3,000 → 12,000 (row 10). Why: openings and personalities travel in the self-contained script, so journals replay alone. Undo: a content-set route for AI data instead.
 - 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
 - 2026-12-04 · `MatchRegistry` and `NetGateway` splits deferred past M12 (§1.5). Undo: add them to T1.
+- 2026-12-04 · The field-test race is fixed in the test (wait for the writer), with no dedicated regression test: reproducing it needs a starved write budget that breaks the whole batch. Undo: a solo batch with the budget lowered.
+- trial `implementer` (field-test diagnosis): pass — real cause with evidence, hypotheses ruled out by runs, temporary logging removed.
+- trial `implementer` (T2, T3): pass — clean moves, the pacing pattern reused, the clock kept out of `sim.ai`.
 - trial `implementer` (T1, move-only splits of four core classes): pass — clean moves, gates run, the flake reported honestly; `MatchState` only 4 lines under the limit.
 - trial `Explore` (mapping the AI package for the spec): pass — accurate file:line map; two facts (PERF-09's AI numbers, `SCRIPT_BYTES`) re-checked by hand and held.
 

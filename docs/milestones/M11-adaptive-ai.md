@@ -44,7 +44,7 @@ M10 §0.3 holds. Additions:
 | Topic | Rule |
 |---|---|
 | Packages | `sim.ai` keeps the ports (`AiModule`, `AiView`, `AiBudget`, `CommandSink`, `ComputerPlayer`) and the shared helpers. New packages: `sim.ai.board` (`Blackboard`, `Perception`, `Treasury`, `Request`, `AiState` and its records); `sim.ai.hq` (`Headquarters`, `ExpansionJob`); `sim.ai.base` (`BaseManager`, `BaseRoster`); `sim.ai.attack` (`AttackManager`, `AttackPlan`, `PlanType`); `sim.ai.defence` (`DefenceManager`, `ThreatMap`, `DefenceArmy`). The other managers move to `sim.ai.manager`. |
-| Boundaries | A manager package depends on `sim.ai`, `sim.ai.board` and the core's read-only types only, never on another manager package. This is ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD` (AI-10.2). `AI_NEVER_WRITES_STATE` and `CivBoundaryArchTest` hold unchanged. |
+| Boundaries | A manager (a class implementing `AiModule`) never depends on another manager class: ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD` (AI-10.2), checked per class so it holds whatever package a manager sits in. Shared pure computations live in `sim.ai.board`; shared helpers that send commands stay in `sim.ai`. `AI_NEVER_WRITES_STATE` and `CivBoundaryArchTest` hold unchanged. |
 | Persistence | `AiState` holds the records the planner keeps between thinks: bases, plans, armies, the request queue and job cursors. It is saved beside `AiMemory` in `AiSlots.Saved` as an optional `plans` field, written only when non-empty. `SchemaVersion` stays 9 (optional fields need no migration). `AiMemory` keeps its 39 slots; new scalar facts take slots from 39 on (`SIZE` grows, and `restore` already tolerates shorter lists). |
 | Hash | `AiSlots.mix` mixes `AiState` only when it is non-empty (the `PlayRules` pattern), so T4–T5 keep every hash. |
 | Work units | Every `AiView` list, placement probe and job step is charged as today (§2.1). A job is charged per step it takes, and its cursor survives the think. The cap per think (`AiBudget.CAP`, 5,000) is re-derived from T3's measurement (§5). |
@@ -183,7 +183,7 @@ The manager order is `Headquarters`, `DefenceManager`, `ScoutManager`, `BaseMana
     `Alerts`, `Veterans`, `Scouting`, `Crews`, `Waves`).
   - `DefenceManager.assistAlly`, which the military calls and which sends commands, becomes a shared helper in
     `sim.ai` (`AllyAssist`), called from the same place.
-- **Rule.** A manager reads other managers only through the board. ArchUnit enforces it per package (§0.3).
+- **Rule.** A manager reads other managers only through the board. ArchUnit enforces it per class (§0.3).
 - **T4 is a pure refactor.** Each fact has exactly the old value, so the soak's hashes and `:core:openingBalance`'s
   results stay identical.
 
