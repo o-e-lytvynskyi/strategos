@@ -12,6 +12,7 @@ import dev.strategos.core.sim.ai.Depth;
 import dev.strategos.core.sim.ai.DepthScene;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.base.BaseManager;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.BuildOrder;
@@ -52,17 +53,15 @@ class SpendingFollowsStockTest {
 
     @Test
     void aShortResourceOfTheReserveDrawsGatherersAndAPileDoesNot() {
-        double base = EconomyManager.shape(10, 200_000, true, false);
+        double base = BaseManager.shape(10, 200_000, true, false);
         assertThat(base).isEqualTo(10);
-        assertThat(EconomyManager.shape(10, 200_000, true, true))
+        assertThat(BaseManager.shape(10, 200_000, true, true))
                 .as("lacking for the reserve: its weight grows even in the middle band")
                 .isGreaterThan(base);
-        assertThat(EconomyManager.shape(10, 50_000, true, true))
+        assertThat(BaseManager.shape(10, 50_000, true, true))
                 .as("lacking and low: more than low alone")
-                .isGreaterThan(EconomyManager.shape(10, 50_000, true, false));
-        assertThat(EconomyManager.shape(10, 200_000, false, true))
-                .as("knob off")
-                .isEqualTo(10);
+                .isGreaterThan(BaseManager.shape(10, 50_000, true, false));
+        assertThat(BaseManager.shape(10, 200_000, false, true)).as("knob off").isEqualTo(10);
     }
 
     @Test

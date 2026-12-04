@@ -63,7 +63,17 @@ class AiBoardArchTest {
                 .filter(c -> c.getEnclosingClass().isEmpty())
                 .filter(c -> c.isAssignableTo(AiModule.class))
                 .count();
-        assertTrue(managers >= 9, "only " + managers + " managers implement AiModule");
+        assertTrue(managers >= 8, "only " + managers + " managers implement AiModule");
+    }
+
+    @Test
+    void theBaseManagerIsAManagerTheRuleBinds() {
+        long base = CORE.stream()
+                .filter(c -> c.getPackageName().equals("dev.strategos.core.sim.ai.base"))
+                .filter(c -> c.getEnclosingClass().isEmpty())
+                .filter(c -> c.isAssignableTo(AiModule.class))
+                .count();
+        assertTrue(base == 1, "BaseManager is not seen as a manager in sim.ai.base");
     }
 
     @Test

@@ -21,13 +21,17 @@ public final class AiState {
     public static final int MAX_REQUESTS = 32;
     public static final int MAX_JOBS = 8;
 
-    /** The five lists as saved. */
+    /** The most workers whose owner is kept: one a unit of the population cap; a worker past it is nearest-owned. */
+    public static final int MAX_WORKERS = 256;
+
+    /** The six lists as saved. */
     public record Saved(
             List<BaseRecord> bases,
             List<PlanRecord> plans,
             List<ArmyRecord> armies,
             List<RequestRecord> requests,
-            List<JobCursor> jobs) {
+            List<JobCursor> jobs,
+            List<WorkerRecord> workers) {
         public static final Saved EMPTY = new Saved(List.of(), List.of(), List.of(), List.of(), List.of());
 
         public Saved {
@@ -36,6 +40,17 @@ public final class AiState {
             armies = List.copyOf(armies);
             requests = List.copyOf(requests);
             jobs = List.copyOf(jobs);
+            workers = List.copyOf(workers);
+        }
+
+        /** The lists before worker ownership: no worker has an owner. */
+        public Saved(
+                List<BaseRecord> bases,
+                List<PlanRecord> plans,
+                List<ArmyRecord> armies,
+                List<RequestRecord> requests,
+                List<JobCursor> jobs) {
+            this(bases, plans, armies, requests, jobs, List.of());
         }
 
         /** What is wrong with these lists (a cap broken, an id out of order or repeated), or null when nothing. */
@@ -44,7 +59,8 @@ public final class AiState {
             p = p != null ? p : check("plans", plans, MAX_PLANS, PlanRecord::id, true);
             p = p != null ? p : check("armies", armies, MAX_ARMIES, ArmyRecord::id, true);
             p = p != null ? p : check("requests", requests, MAX_REQUESTS, RequestRecord::requester, false);
-            return p != null ? p : check("jobs", jobs, MAX_JOBS, JobCursor::kind, true);
+            p = p != null ? p : check("jobs", jobs, MAX_JOBS, JobCursor::kind, true);
+            return p != null ? p : check("workers", workers, MAX_WORKERS, WorkerRecord::unit, true);
         }
 
         private static <T> @Nullable String check(
@@ -126,6 +142,7 @@ public final class AiState {
     private final Table<ArmyRecord> armies = new Table<>("armies", MAX_ARMIES, ArmyRecord::id);
     private final Table<RequestRecord> requests = new Table<>("requests", MAX_REQUESTS, null);
     private final Table<JobCursor> jobs = new Table<>("job cursors", MAX_JOBS, JobCursor::kind);
+    private final Table<WorkerRecord> workers = new Table<>("workers", MAX_WORKERS, WorkerRecord::unit);
 
     public List<BaseRecord> bases() {
         return Collections.unmodifiableList(bases.rows);
@@ -146,6 +163,25 @@ public final class AiState {
 
     public List<JobCursor> jobs() {
         return Collections.unmodifiableList(jobs.rows);
+    }
+
+    /** Who owns which worker, by unit handle ascending: empty while the faction holds one base. */
+    public List<WorkerRecord> workers() {
+        return Collections.unmodifiableList(workers.rows);
+    }
+
+    /** Sets a worker's owner; throws {@link IllegalStateException} past {@value #MAX_WORKERS} workers. */
+    public void putWorker(WorkerRecord r) {
+        workers.put(r);
+    }
+
+    public boolean removeWorker(int unit) {
+        return workers.remove(unit);
+    }
+
+    /** Forgets every worker's owner. */
+    public void clearWorkers() {
+        workers.rows.clear();
     }
 
     /** Adds the base or replaces the one of its id; throws {@link IllegalStateException} past {@value #MAX_BASES}. */
@@ -204,11 +240,12 @@ public final class AiState {
                 && plans.rows.isEmpty()
                 && armies.rows.isEmpty()
                 && requests.rows.isEmpty()
-                && jobs.rows.isEmpty();
+                && jobs.rows.isEmpty()
+                && workers.rows.isEmpty();
     }
 
     public Saved save() {
-        return new Saved(bases.rows, plans.rows, armies.rows, requests.rows, jobs.rows);
+        return new Saved(bases.rows, plans.rows, armies.rows, requests.rows, jobs.rows, workers.rows);
     }
 
     /** Replaces everything with {@code saved}; throws {@link IllegalArgumentException} if its lists break a cap or the order. */
@@ -222,6 +259,7 @@ public final class AiState {
         armies.load(saved.armies());
         requests.load(saved.requests());
         jobs.load(saved.jobs());
+        workers.load(saved.workers());
     }
 
     /** Folds every field of every record, list by list in order, into {@code h}. */
@@ -245,6 +283,12 @@ public final class AiState {
         h = Hasher.mix(h, jobs.rows.size());
         for (JobCursor r : jobs.rows) {
             h = r.mix(h);
+        }
+        if (!workers.rows.isEmpty()) { // folded only when there are owners: a single base hashes as it always did
+            h = Hasher.mix(h, workers.rows.size());
+            for (WorkerRecord r : workers.rows) {
+                h = r.mix(h);
+            }
         }
         return h;
     }

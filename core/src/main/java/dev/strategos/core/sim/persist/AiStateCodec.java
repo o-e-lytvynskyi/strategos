@@ -9,6 +9,7 @@ import dev.strategos.core.sim.ai.board.BaseRecord;
 import dev.strategos.core.sim.ai.board.JobCursor;
 import dev.strategos.core.sim.ai.board.PlanRecord;
 import dev.strategos.core.sim.ai.board.RequestRecord;
+import dev.strategos.core.sim.ai.board.WorkerRecord;
 import java.util.List;
 
 /** The planner's saved state (AI-10): bounded lists, decoded with every cap enforced and never truncated. */
@@ -60,6 +61,11 @@ final class AiStateCodec {
                     Codec.LONG.fieldOf("result").forGetter(JobCursor::result))
             .apply(i, JobCursor::new));
 
+    private static final Codec<WorkerRecord> WORKER = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("unit").forGetter(WorkerRecord::unit),
+                    Codec.INT.fieldOf("base").forGetter(WorkerRecord::base))
+            .apply(i, WorkerRecord::new));
+
     /** An oversized list fails decoding with the list codec's own message; order and repeats are checked after. */
     static final Codec<AiState.Saved> SAVED = RecordCodecBuilder.<AiState.Saved>create(i -> i.group(
                             BASE.listOf(0, AiState.MAX_BASES)
@@ -76,7 +82,10 @@ final class AiStateCodec {
                                     .forGetter(AiState.Saved::requests),
                             JOB.listOf(0, AiState.MAX_JOBS)
                                     .optionalFieldOf("jobs", List.of())
-                                    .forGetter(AiState.Saved::jobs))
+                                    .forGetter(AiState.Saved::jobs),
+                            WORKER.listOf(0, AiState.MAX_WORKERS)
+                                    .optionalFieldOf("workers", List.of())
+                                    .forGetter(AiState.Saved::workers))
                     .apply(i, AiState.Saved::new))
             .flatXmap(
                     s -> {

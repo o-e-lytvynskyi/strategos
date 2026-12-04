@@ -3,6 +3,7 @@ package dev.strategos.core.sim.ai.manager;
 import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.AiModule;
 import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.base.BaseManager;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.hq.Headquarters;
 import java.util.List;
@@ -15,7 +16,7 @@ public final class Managers {
     public static final int DEFENCE = 0;
 
     public static final int SCOUT = 1;
-    public static final int ECONOMY = 2;
+    public static final int BASES = 2;
     public static final int PRODUCTION = 3;
     public static final int HEADQUARTERS = 4;
     public static final int BUILD = 5;
@@ -26,13 +27,13 @@ public final class Managers {
 
     /**
      * The ten modules for a player playing {@code script} over {@code memory}: defence ({@code reaction} ticks slow),
-     * scout, economy, production, headquarters, building, research, military, healer and rebuild, all reading {@code board}.
+     * scout, bases, production, headquarters, building, research, military, healer and rebuild, all reading {@code board}.
      */
     public static List<AiModule> create(StrategyScript script, AiMemory memory, int reaction, Blackboard board) {
         return List.of(
                 new DefenceManager(memory, reaction, board),
                 new ScoutManager(memory, board),
-                new EconomyManager(script, memory, board),
+                new BaseManager(script, memory, board),
                 new ProductionManager(script, memory, board),
                 new Headquarters(script, memory, board, HEADQUARTERS),
                 new BuildManager(script, memory, board),

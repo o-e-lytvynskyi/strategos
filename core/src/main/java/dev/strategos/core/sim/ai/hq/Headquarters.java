@@ -5,11 +5,14 @@ import dev.strategos.core.content.CivRoles;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.Build;
+import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiJob;
@@ -22,6 +25,7 @@ import dev.strategos.core.sim.ai.Placement;
 import dev.strategos.core.sim.ai.SiteJob;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.base.BaseRoster;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.BaseRecord;
 import dev.strategos.core.sim.ai.board.Blackboard;
@@ -30,6 +34,7 @@ import dev.strategos.core.sim.ai.board.JobCursor;
 import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.TreasuryTerms;
+import dev.strategos.core.sim.ai.board.WorkerRecord;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.civ.AiHint;
@@ -76,6 +81,7 @@ public final class Headquarters implements AiModule {
         }
         syncBases(view, base);
         staff(view, budget, sink);
+        transfer(view, budget, sink);
         lapse(view);
         long tick = view.tick();
         boolean waited = memory.get(Slots.PLACED) == 0 || tick - (memory.get(Slots.PLACED) - 1) >= BuildOrder.RETRY;
@@ -338,6 +344,73 @@ public final class Headquarters implements AiModule {
     private static BaseRecord record(int id, BuildingView centre, long tick) {
         Footprint f = centre.footprint();
         return new BaseRecord(id, centre.handle(), f.anchorX() + f.spanX() / 2, f.anchorZ() + f.spanZ() / 2, tick);
+    }
+
+    /** The most workers moved between bases in a think. */
+    static final int TRANSFER = 4;
+
+    /**
+     * Moves workers from the base with the most over its floor to the one furthest under it (§2.5), while it has a free
+     * slot to put them in: at most {@value #TRANSFER} a think, the idle ones first, then the nearest to the receiving
+     * centre, then the lowest handle. A base is starving when {@link BaseRoster#starving}; what it owes and what a base
+     * may spare both come from {@link BaseRoster#floor}, so no base is left under its own floor by giving. The workers
+     * change owner at once and walk to the receiving centre, where its base manager puts them to work.
+     */
+    private void transfer(AiView view, AiBudget budget, CommandSink sink) {
+        List<BaseRoster.Active> bases = BaseRoster.finished(view, board.state());
+        if (bases.isEmpty() || budget.exhausted()) {
+            return;
+        }
+        Map<Integer, Integer> unitBase = new TreeMap<>();
+        Map<Integer, Integer> owned = new TreeMap<>();
+        for (WorkerRecord w : board.state().workers()) {
+            unitBase.put(w.unit(), w.base());
+            owned.merge(w.base(), 1, Integer::sum);
+        }
+        BaseRoster.Active to = null;
+        BaseRoster.Active from = null;
+        int deficit = 0;
+        int spare = 0;
+        for (BaseRoster.Active a : bases) {
+            BaseRoster.Reach reach = BaseRoster.reach(view, script.ratio(), a);
+            int have = owned.getOrDefault(a.id(), 0);
+            int floor = BaseRoster.floor(reach, unitBase.size(), bases.size());
+            if (BaseRoster.starving(reach, have, floor) && floor - have > deficit) {
+                deficit = floor - have;
+                to = a;
+            }
+            if (have - floor > spare) {
+                spare = have - floor;
+                from = a;
+            }
+        }
+        if (to == null || from == null || to.id() == from.id()) {
+            return;
+        }
+        BaseRoster.Active target = to;
+        int donor = from.id();
+        List<UnitView> movable = new ArrayList<>();
+        for (UnitView u : view.units()) {
+            if (unitBase.getOrDefault(u.handle(), -1) == donor
+                    && u.state() != UnitState.GARRISONED
+                    && !view.building(u)) {
+                movable.add(u);
+            }
+        }
+        movable.sort(java.util.Comparator.<UnitView>comparingInt(u -> u.state() == UnitState.IDLE ? 0 : 1)
+                .thenComparingDouble(u -> DetMath.length(u.x() - target.x(), u.z() - target.z()))
+                .thenComparingInt(UnitView::handle));
+        int n = Math.min(Math.min(deficit, spare), Math.min(TRANSFER, movable.size()));
+        if (n == 0 || !budget.spend(10)) {
+            return;
+        }
+        int[] moved = new int[n];
+        for (int k = 0; k < n; k++) {
+            moved[k] = movable.get(k).handle();
+            board.state().putWorker(new WorkerRecord(moved[k], target.id()));
+        }
+        Footprint f = target.centre().footprint();
+        sink.send(Move.replace(UnitSet.of(moved), new Vec2d(target.x(), f.anchorZ() + f.spanZ() + 2)));
     }
 
     /** Every own unfinished building with no worker on its site gets the nearest one not building elsewhere. */

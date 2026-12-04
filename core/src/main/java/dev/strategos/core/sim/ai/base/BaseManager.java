@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai.manager;
+package dev.strategos.core.sim.ai.base;
 
 import dev.strategos.core.content.CivRoles;
 import dev.strategos.core.content.Footprint;
@@ -38,9 +38,9 @@ import org.jspecify.annotations.Nullable;
  * shares of the ratio, leaves the nodes of the enemy's home ({@link Base#enemyHome}) and holds the fields' auto-reseed
  * while the reserve keeps the stock for the build order.
  */
-final class EconomyManager implements AiModule {
+public final class BaseManager implements AiModule {
     /** How far from its centre a field is its own. */
-    static final double OWN_FIELD = 32;
+    public static final double OWN_FIELD = BaseRoster.OWN_FIELD;
 
     /**
      * Farther than this from its centre no node is gathered at: a load carried that far home is minutes of walking, and
@@ -51,9 +51,9 @@ final class EconomyManager implements AiModule {
     static final double FAR_NODE = Base.REACH;
 
     /** A stock under this is low, over that piled up, in thousandths. */
-    static final long LOW = 100_000;
+    public static final long LOW = 100_000;
 
-    static final long HIGH = 400_000;
+    public static final long HIGH = 400_000;
 
     /** The most gatherers moved a think. */
     static final int MOVED = 2;
@@ -64,9 +64,12 @@ final class EconomyManager implements AiModule {
     private final Map<String, Long> stocks = new TreeMap<>(); // this think's, by resource
     private final java.util.Set<String> lacking =
             new java.util.TreeSet<>(); // this think's: short for what is saved for
-    private double[] centres = new double[0]; // this think's finished own centres, (x, z) pairs
+    private double[] centres = new double[0]; // the finished own centres the work reaches from, (x, z) pairs
+    private Map<Integer, Integer> owners =
+            new TreeMap<>(); // this think's: worker handle to base id, none with one base
+    private int mine = -1; // the base being worked, or -1 for the only base
 
-    EconomyManager(StrategyScript script, AiMemory memory, Blackboard board) {
+    public BaseManager(StrategyScript script, AiMemory memory, Blackboard board) {
         this.script = script;
         this.memory = memory;
         this.board = board;
@@ -75,6 +78,9 @@ final class EconomyManager implements AiModule {
     @Override
     public void think(AiView view, AiBudget budget, CommandSink sink) {
         Base base = Base.of(view);
+        List<BaseRoster.Active> bases = BaseRoster.finished(view, board.state());
+        owners = BaseRoster.sync(view, board.state(), bases);
+        mine = -1;
         centres = ownCentres(view);
         List<String> resources = view.resources();
         stocks.clear();
@@ -99,16 +105,93 @@ final class EconomyManager implements AiModule {
                 nodes.add(n);
             }
         }
+        if (bases.isEmpty()) { // one base: it owns every worker, and works as it always did
+            Map<Integer, Integer> free = new TreeMap<>(); // a node's free slots, less this think's sends
+            if (!sendIdle(view, budget, sink, nodes, base, gatherers, free, walker)) {
+                return;
+            }
+            if (script.balance()) {
+                balance(view, budget, sink, nodes, base, gatherers);
+                reseeding(view, budget, sink);
+            } else {
+                rebalance(view, budget, sink, nodes, base);
+            }
+            return;
+        }
+        Map<Integer, Integer> free = new TreeMap<>(); // shared: two bases never send into one slot
+        for (BaseRoster.Active a : bases) { // each base works its own workers from its own nodes, in id order
+            mine = a.id();
+            centres = new double[] {a.x(), a.z()};
+            Base at = base == null ? null : atBase(base, a);
+            int[] owned = ownedGatherers(view);
+            if (!sendIdle(view, budget, sink, nodes, at, owned, free, walker)) {
+                return;
+            }
+            if (script.balance()) {
+                balance(view, budget, sink, nodes, at, owned);
+            } else {
+                rebalance(view, budget, sink, nodes, at);
+            }
+        }
+        mine = -1;
+        if (script.balance()) {
+            reseeding(view, budget, sink);
+        }
+    }
+
+    /** {@code home} with its middle at base {@code a}'s centre: the enemy and the aim are the faction's. */
+    private static Base atBase(Base home, BaseRoster.Active a) {
+        return new Base(a.centre(), a.x(), a.z(), home.enemy(), home.mirror(), home.aimX(), home.aimZ(), home.fallen());
+    }
+
+    /** Whether the base being worked owns {@code u}: always with one base. */
+    private boolean owns(UnitView u) {
+        return mine < 0 || owners.getOrDefault(u.handle(), -1) == mine;
+    }
+
+    /** The gatherers of the base being worked per resource, and last its idle workers: its own workers' orders. */
+    private int[] ownedGatherers(AiView view) {
+        List<String> resources = view.resources();
+        int[] out = new int[resources.size() + 1];
+        for (UnitView u : view.units()) {
+            if (!owns(u) || !view.is(u.template(), "Gatherer")) {
+                continue;
+            }
+            String resource = view.gathering(u);
+            int r = resource == null ? -1 : resources.indexOf(resource);
+            if (r >= 0) {
+                out[r]++;
+            } else if (u.state() == UnitState.IDLE) {
+                out[resources.size()]++;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Each idle worker of the base goes to the resource furthest under its share that has a node left (see the class
+     * comment). False when the budget ran out: the think ends.
+     */
+    private boolean sendIdle(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            List<NodeView> nodes,
+            @Nullable Base base,
+            int[] gatherers,
+            Map<Integer, Integer> free,
+            int walker) {
+        List<String> resources = view.resources();
         int startScout = board.scoutHandle();
-        Map<Integer, Integer> free = new TreeMap<>(); // a node's free slots, less this think's sends
         for (UnitView u : view.units()) {
             if (budget.exhausted()) {
-                return;
+                return false;
             }
             if (u.handle() == walker
                     || u.handle() == startScout
                     || u.state() != UnitState.IDLE
-                    || !view.is(u.template(), "Gatherer")) {
+                    || !view.is(u.template(), "Gatherer")
+                    || !owns(u)) {
                 continue;
             }
             NodeView target = null;
@@ -128,12 +211,7 @@ final class EconomyManager implements AiModule {
             budget.spend(10);
             sink.send(Gather.replace(UnitSet.of(u.handle()), target.topX(), target.topY(), target.topZ()));
         }
-        if (script.balance()) {
-            balance(view, budget, sink, nodes, base, gatherers);
-            reseeding(view, budget, sink);
-        } else {
-            rebalance(view, budget, sink, nodes, base);
-        }
+        return true;
     }
 
     /** How long one explorer is left to walk before another may be sent: ticks. */
@@ -270,7 +348,10 @@ final class EconomyManager implements AiModule {
             if (moved == MOVED || moved >= most || budget.exhausted()) {
                 return;
             }
-            if (u.handle() != startScout && u.state() == UnitState.GATHERING && rich.equals(view.gathering(u))) {
+            if (u.handle() != startScout
+                    && owns(u)
+                    && u.state() == UnitState.GATHERING
+                    && rich.equals(view.gathering(u))) {
                 NodeView target = nearest(nodes, poor, u, base, free);
                 if (target == null) {
                     return;
@@ -325,7 +406,7 @@ final class EconomyManager implements AiModule {
     }
 
     /** {@code weight} shaped by {@code stock} (thousandths) when {@code finish} is on; unchanged otherwise. */
-    static double shape(double weight, long stock, boolean finish) {
+    public static double shape(double weight, long stock, boolean finish) {
         return shape(weight, stock, finish, false);
     }
 
@@ -333,7 +414,7 @@ final class EconomyManager implements AiModule {
      * As above, and {@code lacking}: the resource is short for what the reserve or the queue wants, so its weight grows
      * (tripled while the stock is also low).
      */
-    static double shape(double weight, long stock, boolean finish, boolean lacking) {
+    public static double shape(double weight, long stock, boolean finish, boolean lacking) {
         if (weight <= 0 || !finish) {
             return weight;
         }
@@ -420,7 +501,10 @@ final class EconomyManager implements AiModule {
             if (moved == MOVED || budget.exhausted()) {
                 return;
             }
-            if (u.handle() != startScout && u.state() == UnitState.GATHERING && rich.equals(view.gathering(u))) {
+            if (u.handle() != startScout
+                    && owns(u)
+                    && u.state() == UnitState.GATHERING
+                    && rich.equals(view.gathering(u))) {
                 NodeView target = nearest(nodes, poor, u, base, free);
                 if (target == null) {
                     return;

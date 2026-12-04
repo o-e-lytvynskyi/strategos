@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai.manager;
+package dev.strategos.core.sim.ai.base;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,7 +31,7 @@ class FarNodeTest {
     private List<Command> economy() {
         AiMemory memory = new AiMemory();
         return s.think(
-                (v, b, sink) -> new EconomyManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
+                (v, b, sink) -> new BaseManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     private void deposit(int x, int z) {

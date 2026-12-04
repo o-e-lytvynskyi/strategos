@@ -62,7 +62,17 @@ Newest first; one entry per session in the worklog's shape.
     and 1 of 20 Hard computers have a second centre by 20:00, so row 7 does not hold yet (row 15; T9).
   - Reviews: the first measurement rejected a due centre (QA-12 at 556 of 1,000 by conquest). The code review found
     three real defects (fogged nodes scored, an unbuyable centre blocking steps, a search stalled on stock), all fixed.
-- **Next:** T9 (base managers; row 7's bound).
+- **M11 T9, first part · base managers** — the move was identical in the opening balance, then multi-base play (spec
+  §1.6 row 18).
+  - Results: `verify` and `verifySlow` green; QA-12 holds with 73 / 68 / 87 / 145 / 176.
+  - `BaseStarvationTest` (16 seeds, Normal and Hard mirrors, 1,715 computer-seconds with two or more bases): the
+    longest starving run was 1 s, against a 60 s bound.
+  - `ExpansionTimingTest` is unchanged from T8, so row 7 is still not met. A lever weighting gathering toward the
+    centre's lacking resources made it worse and was dropped.
+  - Diagnosis: at the decision the stock is about 100 wood and 30–50 iron. Houses (priority 890), workers (900) and
+    soldiers spend all the wood first. In one seed (Normal 4) no worker gathers wood from minute 18.
+- **Next:** T9's second part (the wood stall, each base's own dropsite and fields, the centre's priority against
+  houses and workers).
 
 ### 2026-12-04 — M11 spec
 
