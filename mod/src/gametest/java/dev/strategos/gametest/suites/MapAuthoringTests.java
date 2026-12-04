@@ -122,7 +122,8 @@ public final class MapAuthoringTests {
                                 MapExporter.export(level, id, draft, templates, classes, materials, economy);
                         state.exported = exported;
                         assertValidationReport(h, level, id, report);
-                        h.assertTrue(MapPackageLoader.list(level.getServer()).contains(id), "nested map missing from list");
+                        h.assertTrue(
+                                MapPackageLoader.list(level.getServer()).contains(id), "nested map missing from list");
 
                         MapPackage pkg = MapPackageLoader.load(level.getServer(), id);
                         MapManifest reloaded = pkg.manifest();
@@ -174,15 +175,17 @@ public final class MapAuthoringTests {
                 .thenSucceed();
     }
 
-    @StrategosTest(batch = "map_authoring", solo = true)
+    @StrategosTest(batch = "map_authoring_identifiers", solo = true)
     public static void rejectsUnsafeExportIdentifiers(GameTestHelper h) {
         var server = h.getLevel().getServer();
-        for (String path : new String[] {"", "/arena", "arena//nested", "arena/./nested", "arena/../nested", "arena/"}) {
+        for (String path :
+                new String[] {"", "/arena", "arena//nested", "arena/./nested", "arena/../nested", "arena/"}) {
             ResourceLocation id = Ids.id(path);
             try {
                 MapPackageLoader.manifest(server, id);
             } catch (IllegalArgumentException e) {
-                h.assertTrue(String.valueOf(e.getMessage()).contains("unsafe map path"),
+                h.assertTrue(
+                        String.valueOf(e.getMessage()).contains("unsafe map path"),
                         "did not reject unsafe identifier " + id + ": " + e.getMessage());
                 continue;
             }
@@ -327,7 +330,8 @@ public final class MapAuthoringTests {
             JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
             h.assertTrue(json.get("ok").getAsBoolean(), "exported validation report is invalid");
             h.assertTrue(json.getAsJsonArray("problems").size() == 0, "valid export reports problems");
-            h.assertTrue(json.getAsJsonArray("measures").size() == report.measures().size(), "missing report measures");
+            h.assertTrue(
+                    json.getAsJsonArray("measures").size() == report.measures().size(), "missing report measures");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -350,8 +354,7 @@ public final class MapAuthoringTests {
 
     private static boolean allLoaded(ServerLevel level, Set<ChunkPos> chunks) {
         for (ChunkPos chunk : chunks) {
-            if (!level.hasChunk(chunk.x, chunk.z)
-                    || level.getChunkSource().getChunkNow(chunk.x, chunk.z) == null) {
+            if (!level.hasChunk(chunk.x, chunk.z) || level.getChunkSource().getChunkNow(chunk.x, chunk.z) == null) {
                 return false;
             }
         }

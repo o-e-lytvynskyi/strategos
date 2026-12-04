@@ -6,6 +6,7 @@ import static dev.strategos.gametest.suites.Units.move;
 import static dev.strategos.gametest.suites.Units.onlyUnit;
 import static dev.strategos.gametest.suites.Units.spawn;
 import static dev.strategos.gametest.suites.Units.unit;
+
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.MapManifest;
@@ -95,9 +96,6 @@ import net.minecraft.world.phys.AABB;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-
-
 
 /**
  * The map batch (spec §7.4, MAP-01), in {@code runGameTestSlow}: each test alone in its batch, importing far from its
@@ -210,11 +208,12 @@ public final class MapTests {
                 origin.getY(),
                 origin.getY() + manifest.height() - 1);
         try {
-            server.matches().createGenerated(
-                    level,
-                    space,
-                    new MapGenerationRequest(request.script(), request.size(), request.seed(), 4),
-                    MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+            server.matches()
+                    .createGenerated(
+                            level,
+                            space,
+                            new MapGenerationRequest(request.script(), request.size(), request.seed(), 4),
+                            MatchFixture.options(SimHarness.DEFAULT_SEED, h));
             throw new AssertionError("accepted a four-player generation request for two match factions");
         } catch (MatchRefusedException expected) {
             h.assertTrue(expected.getMessage().contains("faction"), "unexpected refusal: " + expected.getMessage());
@@ -223,11 +222,17 @@ public final class MapTests {
                 .createGenerated(level, space, request, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
         var state = new Object() {
             long populatedTick = -1;
+
             @Nullable MatchLifecycle populatedLifecycle;
+
             @Nullable MatchSnapshot populatedSnapshot;
+
             List<NodeView> populatedDeposits = List.of();
+
             @Nullable MapImporter standalone;
+
             final List<ChunkPos> standaloneChunks = new ArrayList<>();
+
             @Nullable BlockPos standaloneOrigin;
         };
         rt.addListener(out -> {
@@ -249,8 +254,7 @@ public final class MapTests {
                             manifest.terrainHash().equals(rt.importedHash()),
                             "terrain " + rt.importedHash() + ", the manifest " + manifest.terrainHash());
                     h.assertTrue(
-                            state.populatedTick == 1,
-                            "population ran at tick " + state.populatedTick + ", expected 1");
+                            state.populatedTick == 1, "population ran at tick " + state.populatedTick + ", expected 1");
                     h.assertTrue(
                             state.populatedLifecycle == MatchLifecycle.PREPARING,
                             "population lifecycle was " + state.populatedLifecycle + ", expected PREPARING");
@@ -277,8 +281,8 @@ public final class MapTests {
 
                     server.matches().dispose(rt.id());
 
-                    BlockPos standaloneOrigin = new BlockPos(
-                            corner.getX() + GENERATED_STANDALONE_LANE * FAR, corner.getY(), corner.getZ());
+                    BlockPos standaloneOrigin =
+                            new BlockPos(corner.getX() + GENERATED_STANDALONE_LANE * FAR, corner.getY(), corner.getZ());
                     state.standaloneOrigin = standaloneOrigin;
                     for (int x = standaloneOrigin.getX() >> 4;
                             x <= (standaloneOrigin.getX() + manifest.sizeX() - 1) >> 4;
@@ -339,8 +343,10 @@ public final class MapTests {
             piles.add(new MapObject(ironCache, i / 32, 1, i % 32));
         }
         MatchOptions options = MatchOptions.gameTest(17L, space.minY() + 1);
-        MatchRuntime rt = registry.create(level, space, options, flatStartupMap(33, new MapPopulation(List.of(), piles)));
-        rt.initializeDiplomacy(new DiplomacySetup(new DiplomacyState(2).lockTeams().snapshot()));
+        MatchRuntime rt =
+                registry.create(level, space, options, flatStartupMap(33, new MapPopulation(List.of(), piles)));
+        rt.initializeDiplomacy(
+                new DiplomacySetup(new DiplomacyState(2).lockTeams().snapshot()));
         var setupReplies = new Object() {
             int accepted;
         };
@@ -359,11 +365,13 @@ public final class MapTests {
                 .thenExecute(() -> {
                     h.assertTrue(rt.lifecycle() == MatchLifecycle.RUNNING, "launch fault: " + rt.faultMessage());
                     h.assertTrue(setupReplies.accepted == 1, "setup command did not finish once before RUNNING");
-                    h.assertTrue(core(rt).queries().treasures().size() == MapPopulation.MAX_OBJECTS,
+                    h.assertTrue(
+                            core(rt).queries().treasures().size() == MapPopulation.MAX_OBJECTS,
                             "missing or duplicated treasure piles");
                     int budget = core(rt).queries().config().rules().commandsPerTick();
                     int ticks = (MapPopulation.MAX_OBJECTS + budget) / budget;
-                    h.assertTrue(preparingServerTicks.size() == ticks
+                    h.assertTrue(
+                            preparingServerTicks.size() == ticks
                                     && preparingServerTicks.stream().distinct().count() == ticks,
                             "expected " + ticks + " separate startup ticks: " + preparingServerTicks);
                 })
@@ -377,8 +385,8 @@ public final class MapTests {
         MatchSpace space = startupSpace(h, 29, 16);
         MapObject pile = new MapObject(new TemplateId("strategos:treasure/iron_cache"), 8, 1, 8);
         MatchOptions options = MatchOptions.gameTest(17L, space.minY() + 1).withPersistent(true);
-        MatchRuntime rt = registry.create(
-                level, space, options, flatStartupMap(16, new MapPopulation(List.of(), List.of(pile))));
+        MatchRuntime rt =
+                registry.create(level, space, options, flatStartupMap(16, new MapPopulation(List.of(), List.of(pile))));
         MatchData data = Objects.requireNonNull(rt.data());
         var registries = level.registryAccess();
         CompoundTag beforeLaunch = data.save(new CompoundTag(), registries);
@@ -387,21 +395,23 @@ public final class MapTests {
                 .thenWaitUntil(() -> h.assertTrue(rt.lifecycle() != MatchLifecycle.PREPARING, "preparing"))
                 .thenExecute(() -> {
                     h.assertTrue(rt.lifecycle() == MatchLifecycle.RUNNING, "launch fault: " + rt.faultMessage());
-                    CompoundTag registryTag = Objects.requireNonNull(registry.persisted())
-                            .save(new CompoundTag(), registries);
+                    CompoundTag registryTag =
+                            Objects.requireNonNull(registry.persisted()).save(new CompoundTag(), registries);
                     MatchRecord decoded = Objects.requireNonNull(
                             RegistryData.load(registryTag, registries).record(rt.id()));
                     CompoundTag afterLaunch = data.save(new CompoundTag(), registries);
                     registry.unload(rt.id());
 
                     MatchRuntime back = registry.restore(level, decoded, MatchData.load(rt.id(), afterLaunch));
-                    h.assertTrue(back.lifecycle() == MatchLifecycle.PAUSED
+                    h.assertTrue(
+                            back.lifecycle() == MatchLifecycle.PAUSED
                                     && core(back).queries().treasures().size() == 1,
                             "completed startup snapshot did not restore its population");
                     registry.unload(rt.id());
 
                     MatchRuntime refused = registry.restore(level, decoded, MatchData.load(rt.id(), beforeLaunch));
-                    h.assertTrue(refused.lifecycle() == MatchLifecycle.FAULTED
+                    h.assertTrue(
+                            refused.lifecycle() == MatchLifecycle.FAULTED
                                     && refused.core() == null
                                     && refused.reconciled() == null,
                             "running record accepted a pre-launch snapshot");
@@ -414,8 +424,9 @@ public final class MapTests {
         MatchSpace space = startupSpace(h, 27, 16);
         MapObject node = new MapObject(MapPopulation.DEFAULT_QUARRY, 8, 2, 8);
         MapPackage map = flatStartupMap(16, new MapPopulation(List.of(node), List.of()));
-        MatchRuntime rt = StrategosServer.get().matches().create(
-                h.getLevel(), space, MatchOptions.gameTest(17L, space.minY() + 1), map);
+        MatchRuntime rt = StrategosServer.get()
+                .matches()
+                .create(h.getLevel(), space, MatchOptions.gameTest(17L, space.minY() + 1), map);
         h.startSequence()
                 .thenWaitUntil(() -> h.assertTrue(rt.lifecycle() != MatchLifecycle.PREPARING, "preparing"))
                 .thenExecute(() -> {
@@ -457,10 +468,22 @@ public final class MapTests {
             }
         }
         var manifest = new MapManifest(
-                "strategos:startup_test", size, size, 0, height, "minecraft:air", size,
-                List.of("minecraft:stone", "minecraft:air"), List.of(), Map.of(), 1,
+                "strategos:startup_test",
+                size,
+                size,
+                0,
+                height,
+                "minecraft:air",
+                size,
+                List.of("minecraft:stone", "minecraft:air"),
+                List.of(),
+                Map.of(),
+                1,
                 TerrainHash.of(size, size, height, (x, y, z) -> y == 0 ? 0 : 1),
-                List.of(), List.of(), population, Optional.empty());
+                List.of(),
+                List.of(),
+                population,
+                Optional.empty());
         return new MapPackage(manifest, List.of(blocks), air, List.of(stone, air));
     }
 
@@ -1299,7 +1322,7 @@ public final class MapTests {
         return MapPackageLoader.load(h.getLevel().getServer(), FIRST_SKIRMISH).manifest();
     }
 
-    @StrategosTest(batch = "map_generated", solo = true, timeoutTicks = 10_000)
+    @StrategosTest(batch = "map_generated_dense_population", solo = true, timeoutTicks = 10_000)
     public static void densePopulationDrainsBeforeRunningAndRequiresItsLaunchSnapshot(GameTestHelper h) {
         var registry = StrategosServer.get().matches();
         List<MapObject> treasures = new ArrayList<>();
@@ -1322,7 +1345,9 @@ public final class MapTests {
                     h.assertTrue(rt.lifecycle() == MatchLifecycle.RUNNING, "population failed: " + rt.faultMessage());
                     h.assertTrue(populations.equals(List.of(256, 257)), "unexpected population steps: " + populations);
                     MatchRecord running = Objects.requireNonNull(registry.record(rt.id()));
-                    h.assertTrue(running.minimumSnapshotTick() == 2, "registry launch tick: " + running.minimumSnapshotTick());
+                    h.assertTrue(
+                            running.minimumSnapshotTick() == 2,
+                            "registry launch tick: " + running.minimumSnapshotTick());
                     registry.unload(rt.id());
                     MatchRuntime stale = registry.restore(h.getLevel(), running, MatchData.load(rt.id(), tickZero));
                     h.assertTrue(stale.lifecycle() == MatchLifecycle.FAULTED, "restored a pre-launch tick-zero blob");
@@ -1332,10 +1357,11 @@ public final class MapTests {
                 .thenSucceed();
     }
 
-    @StrategosTest(batch = "map_generated", solo = true, timeoutTicks = 10_000)
+    @StrategosTest(batch = "map_generated_deposit_height", solo = true, timeoutTicks = 10_000)
     public static void depositWithIncorrectManifestHeightFailsBeforePopulationEffects(GameTestHelper h) {
         MapObject deposit = new MapObject(MapPopulation.DEFAULT_QUARRY, 16, 2, 16);
-        MatchRuntime rt = populationFixture(h, POPULATION_BAD_Y_LANE, new MapPopulation(List.of(deposit), List.of()), false);
+        MatchRuntime rt =
+                populationFixture(h, POPULATION_BAD_Y_LANE, new MapPopulation(List.of(deposit), List.of()), false);
         h.startSequence()
                 .thenWaitUntil(() -> h.assertTrue(rt.lifecycle() != MatchLifecycle.PREPARING, "importing"))
                 .thenExecute(() -> {
@@ -1347,7 +1373,8 @@ public final class MapTests {
                 .thenSucceed();
     }
 
-    private static MatchRuntime populationFixture(GameTestHelper h, int lane, MapPopulation population, boolean persistent) {
+    private static MatchRuntime populationFixture(
+            GameTestHelper h, int lane, MapPopulation population, boolean persistent) {
         ServerLevel level = h.getLevel();
         BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(FAR * lane, 24, 0);
         int size = 32;
@@ -1360,15 +1387,29 @@ public final class MapTests {
         }
         var id = Ids.id("test_population_" + lane);
         MapManifest manifest = new MapManifest(
-                id.toString(), size, size, origin.getY(), height, "minecraft:air", size,
+                id.toString(),
+                size,
+                size,
+                origin.getY(),
+                height,
+                "minecraft:air",
+                size,
                 List.of("minecraft:air", "minecraft:stone"),
                 List.of(new StartSlot(1, 1, 1, 0), new StartSlot(30, 1, 30, 0)),
-                Map.of(), 1, TerrainHash.of(size, size, height, (x, y, z) -> y == 0 ? 1 : 0),
-                List.of(), List.of(), population, Optional.empty());
+                Map.of(),
+                1,
+                TerrainHash.of(size, size, height, (x, y, z) -> y == 0 ? 1 : 0),
+                List.of(),
+                List.of(),
+                population,
+                Optional.empty());
         MapPackage map = new MapPackage(
-                manifest, List.of(blocks), Blocks.AIR.defaultBlockState(), List.of(Blocks.AIR.defaultBlockState(), stone()));
-        MatchSpace space = new MatchSpace(
-                level.dimension(), origin, size, size, origin.getY(), origin.getY() + height - 1);
+                manifest,
+                List.of(blocks),
+                Blocks.AIR.defaultBlockState(),
+                List.of(Blocks.AIR.defaultBlockState(), stone()));
+        MatchSpace space =
+                new MatchSpace(level.dimension(), origin, size, size, origin.getY(), origin.getY() + height - 1);
         MatchOptions options = MatchFixture.options(SimHarness.DEFAULT_SEED, h)
                 .withPersistent(persistent)
                 .withMap(id, origin.getY() + 1);
