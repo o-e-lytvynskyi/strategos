@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai.manager;
+package dev.strategos.core.sim.ai.attack;
 
 import dev.strategos.core.protocol.AnnounceWave;
 import dev.strategos.core.protocol.Attack;
@@ -26,26 +26,58 @@ import dev.strategos.core.sim.ai.Seize;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.Tactics;
+import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.PlanRecord;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Attacks in announced waves (AI-17, AI-18, 04 §14's MilitaryManager): when a wave is due by the schedule and enough
- * spearmen stand, they muster {@code muster} blocks from the civic centre toward the enemy's (or the enemy start when
- * none is visible), and the wave is announced to the other players; once its warning has run, every spearman goes to
- * burn the enemy's civic centre, or attack-moves to the enemy start under fog until a building is seen. Waves repeat
- * on the schedule until the match is won.
+ * Attacks in announced waves (AI-17, AI-18, 04 §14's MilitaryManager; M11 AI-12's attack plans): when a wave is due by
+ * the schedule and enough spearmen stand, they muster {@code muster} blocks from the civic centre toward the enemy's
+ * (or the enemy start when none is visible), and the wave is announced to the other players; once its warning has run,
+ * every spearman goes to burn the enemy's civic centre, or attack-moves to the enemy start under fog until a building
+ * is seen. Waves repeat on the schedule until the match is won.
+ *
+ * <p>The wave is the {@link PlanType#ATTACK} plan, and its decisions are those of the wave cycle before there were
+ * plans (a journal of seeded matches pins the commands, {@code AttackJournalDiffTest}). Its working state stays in the
+ * player's memory (the slots {@code Tactics}, the scout and the player's projections read); after each think it is
+ * published as the plan's saved record in the planner's table, which also holds what the memory never did: the staging
+ * point, the target, the units and the strength the wave left with. A plan goes through:
+ *
+ * <ul>
+ *   <li>{@link PlanState#FORMING}: not visited, the wave not yet due has no plan (there is nothing to save);
+ *   <li>{@link PlanState#STAGING}: not visited, the units walk to the camp while the warning runs, so staging and
+ *       announcing are one phase;
+ *   <li>{@link PlanState#ANNOUNCED}: the muster order and the announcement went out ({@code MUSTER} set), until the
+ *       warning has run and the wave leaves;
+ *   <li>{@link PlanState#MARCHING}: the wave is out ({@code FIGHT} 1: marching and fighting are one state of
+ *       {@code Tactics.fight}), or, with no battle tactics, pushing on the enemy start between waves;
+ *   <li>{@link PlanState#ENGAGED}: not visited, see marching;
+ *   <li>{@link PlanState#RETREATING}: {@code FIGHT} 2, the wave is falling back;
+ *   <li>{@link PlanState#DONE}: the wave is gone home or lost ({@code FIGHT} back to 0): the record is removed.
+ * </ul>
  */
-final class MilitaryManager implements AiModule {
+public final class AttackManager implements AiModule {
     private static final long MAX_ALLIED_DELAY = 1_200;
 
     private final StrategyScript script;
     private final AiMemory memory;
     private final Blackboard board;
 
-    MilitaryManager(StrategyScript script, AiMemory memory, Blackboard board) {
+    /** What this think decided for the plan's record: set where the wave musters and leaves, read when it is published. */
+    private @Nullable List<Integer> staged;
+
+    private int stageX;
+    private int stageZ;
+    private @Nullable List<Integer> launched;
+    private int targetX;
+    private int targetZ;
+    private long strength;
+
+    public AttackManager(StrategyScript script, AiMemory memory, Blackboard board) {
         this.script = script;
         this.memory = memory;
         this.board = board;
@@ -53,6 +85,13 @@ final class MilitaryManager implements AiModule {
 
     @Override
     public void think(AiView view, AiBudget budget, CommandSink sink) {
+        staged = null;
+        launched = null;
+        run(view, budget, sink);
+        publish(view.tick());
+    }
+
+    private void run(AiView view, AiBudget budget, CommandSink sink) {
         Base base = Base.of(view);
         if (base == null || budget.exhausted()) {
             return;
@@ -158,6 +197,9 @@ final class MilitaryManager implements AiModule {
             }
             sink.send(new AnnounceWave(mx, mz, 20 * a.announce()));
             memory.set(Slots.MUSTER, tick + 1);
+            staged = members(handles);
+            stageX = mx;
+            stageZ = mz;
             return;
         }
         if (tick - (mustered - 1) >= 20L * a.announce() && handles.length > 0) {
@@ -171,6 +213,12 @@ final class MilitaryManager implements AiModule {
             } else {
                 sink.send(strike(view, memory, handles, java.util.Objects.requireNonNull(base.enemy())));
             }
+            launched = members(handles);
+            targetX =
+                    (int) Math.floor(base.enemy() == null ? Tactics.front(base).x() : base.enemyX());
+            targetZ =
+                    (int) Math.floor(base.enemy() == null ? Tactics.front(base).z() : base.enemyZ());
+            strength = strengthOf(view, soldiers);
             memory.set(Slots.WAVE, memory.get(Slots.WAVE) + 1);
             if (battle.finish() && battle.rams() > 0) {
                 rams(view, budget, sink, base);
@@ -181,6 +229,84 @@ final class MilitaryManager implements AiModule {
                 memory.set(Slots.FIGHT, 1);
                 memory.set(Slots.FOCUS, 0);
             }
+        }
+    }
+
+    /** The plan's units: the handles, as many as a record holds. */
+    private static List<Integer> members(int[] handles) {
+        List<Integer> out = new ArrayList<>(Math.min(handles.length, PlanRecord.MEMBERS));
+        for (int i = 0; i < handles.length && i < PlanRecord.MEMBERS; i++) {
+            out.add(handles[i]);
+        }
+        return out;
+    }
+
+    /** The worth times health of {@code own}, in thousandths. */
+    private static long strengthOf(AiView view, List<UnitView> own) {
+        double mine = 0;
+        for (UnitView u : own) {
+            mine += view.worth(u) * view.health(u);
+        }
+        return Math.round(mine * 1_000);
+    }
+
+    /**
+     * Where the wave stands, from the memory's slots: null once it is over, and with it the plan. {@code pushing}: a
+     * wave with no battle tactics that has left keeps pushing on the enemy start until the next one musters.
+     */
+    static @Nullable PlanState stateOf(long muster, long fight, boolean pushing) {
+        if (muster != 0) {
+            return PlanState.ANNOUNCED;
+        }
+        if (fight == 2) {
+            return PlanState.RETREATING;
+        }
+        return fight == 1 || pushing ? PlanState.MARCHING : null;
+    }
+
+    private @Nullable PlanState stateNow(@Nullable AttackPlan was) {
+        boolean pushing = !script.battle().fights()
+                && was != null
+                && (was.state() == PlanState.ANNOUNCED || was.state() == PlanState.MARCHING)
+                && memory.get(Slots.WAVE) > 0;
+        return stateOf(memory.get(Slots.MUSTER), memory.get(Slots.FIGHT), pushing);
+    }
+
+    /** Saves the wave as the attack plan's record (or removes it when it is over), writing only what changed. */
+    private void publish(long tick) {
+        AiState state = board.state();
+        PlanRecord saved = null;
+        for (PlanRecord r : state.plans()) {
+            if (r.id() == PlanType.ATTACK.id()) {
+                saved = r;
+            }
+        }
+        AttackPlan was = saved == null ? null : AttackPlan.of(saved);
+        PlanState now = stateNow(was);
+        if (now == null) {
+            if (saved != null) {
+                state.removePlan(saved.id());
+            }
+            return;
+        }
+        AttackPlan plan = was != null && staged == null
+                ? was
+                : new AttackPlan(PlanType.ATTACK, now, 0, 0, 0, 0, tick, 0, List.of());
+        List<Integer> unitsStaged = staged;
+        if (unitsStaged != null) { // a new wave musters: a fresh plan
+            plan = plan.staged(stageX, stageZ, unitsStaged);
+        }
+        List<Integer> unitsOut = launched;
+        if (unitsOut != null) {
+            plan = plan.launched(targetX, targetZ, strength, unitsOut);
+        }
+        plan = plan.in(now, tick);
+        PlanRecord next = plan.record();
+        if (!next.equals(saved)) {
+            if (saved == null && state.plans().size() >= AttackPlan.MOST_AT_ONCE) {
+                return; // the planner holds two plans at once
+            }
+            state.putPlan(next);
         }
     }
 

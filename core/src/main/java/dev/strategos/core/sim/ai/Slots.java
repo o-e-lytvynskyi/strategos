@@ -67,7 +67,7 @@ public final class Slots {
     /** One more than the tick a soldier of ours stood at the enemy's start and saw no centre (QA-12's mop-up); 0 before. */
     public static final int FELL = 28;
 
-    /** The most enemy soldiers seen at once in the last {@code MilitaryManager.SEEN_FOR} ticks (QA-12); 0 before. */
+    /** The most enemy soldiers seen at once in the last {@code AttackManager.SEEN_FOR} ticks (QA-12); 0 before. */
     public static final int SEEN = 29;
     /** One more than the tick of that sighting; 0 before. */
     public static final int SEEN_AT = 30;

@@ -15,6 +15,7 @@ import dev.strategos.core.sim.ai.DepthScene;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.Tactics;
+import dev.strategos.core.sim.ai.attack.AttackManager;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -80,8 +81,8 @@ class NoDepthTest {
         memory.set(Slots.MUSTER, 1);
         s.ticks(20 * script.attack().announce() + 5);
 
-        List<Command> sent = s.think((v, b, sink) ->
-                new MilitaryManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
+        List<Command> sent = s.think(
+                (v, b, sink) -> new AttackManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
 
         assertThat(sent).noneMatch(FormationMove.class::isInstance);
         assertThat(sent).anyMatch(c -> c instanceof dev.strategos.core.protocol.AttackMove);

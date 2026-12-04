@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 9 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T10 since 2026-12-04.
-- **Last finished task:** T9 (2026-12-04).
-- **Next task:** T10 (attack plans).
+- **Milestone:** M11 Adaptive AI, 10 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** M11 T11 since 2026-12-04.
+- **Last finished task:** T10 (2026-12-04).
+- **Next task:** T11 (plan types and counters).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -80,7 +80,11 @@ Newest first; one entry per session in the worklog's shape.
   - V3 funding (ahead of houses and workers) founded no earlier, so it was dropped.
   - Row 7 refined: AI-11.1's time is set at T17 (roadmap-changes §8).
   - QA-12 holds with 73 / 68 / 88 / 145 / 175; `verify` and `verifySlow` green.
-- **Next:** T10 (attack plans).
+- **M11 T10 · attack plans** — `sim.ai.attack` (`AttackManager`, `AttackPlan`, `PlanType`, `PlanState`). Today's
+  wave is the `attack` type, its decisions unchanged (spec §1.6 row 20). `AttackJournalDiffTest` holds five seeded
+  matches' command streams identical to 34a34b6c. The opening balance was identical (73 / 68 / 88 / 145 / 175);
+  `verify` and `verifySlow` (12 min) green; no hash pin moved. `verifySoak` follows T8's.
+- **Next:** T11 (plan types and counters).
 
 ### 2026-12-04 — M11 spec
 
@@ -138,6 +142,7 @@ Newest first; one entry per session in the worklog's shape.
 - trial `implementer` (T9): pass — an identical move, then a disproof of the "wood stall" (a siege) with a 16-seed
   scan instead of an invented fix.
 - trial `reviewer` (T9): pass — stranded idle workers in multi-base play, which every gate missed.
+- trial `implementer` (T10): pass — a pinned journal diff it built itself, identical; it reported the fields it left out.
 - trial `implementer` (T7): pass — measured prices with a method, a real defect caught by its own hold-time check; the
   review's nine findings fixed in one round.
 - trial `reviewer` (T7): pass — two real defects (a shared cursor slot, a vacuous cap assertion) that the gates missed.

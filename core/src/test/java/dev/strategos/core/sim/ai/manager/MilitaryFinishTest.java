@@ -23,6 +23,7 @@ import dev.strategos.core.sim.ai.HeadlessMatch;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.attack.AttackManager;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -78,7 +79,7 @@ class MilitaryFinishTest {
         AiBudget budget = new AiBudget(AiBudget.CAP);
         StrategyScript script = script(spears);
         AiView view = new AiView(h.core().queries(), 0, budget);
-        new MilitaryManager(script, memory, Blackboard.of(script, memory, view)).think(view, budget, sent::add);
+        new AttackManager(script, memory, Blackboard.of(script, memory, view)).think(view, budget, sent::add);
         return sent;
     }
 

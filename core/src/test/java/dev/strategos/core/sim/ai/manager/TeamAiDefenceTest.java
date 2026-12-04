@@ -22,6 +22,7 @@ import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.FairAiTest;
 import dev.strategos.core.sim.ai.HeadlessMatch;
 import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.attack.AttackManager;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.testkit.SimHarness;
@@ -88,7 +89,7 @@ class TeamAiDefenceTest {
         var script = StrategyScript.parse(FairAiTest.waveScript());
         var memory = new AiMemory();
         var view = new AiView(harness.core().queries(), 0, budget);
-        new MilitaryManager(script, memory, Blackboard.of(script, memory, view)).think(view, budget, result::add);
+        new AttackManager(script, memory, Blackboard.of(script, memory, view)).think(view, budget, result::add);
         return result;
     }
 

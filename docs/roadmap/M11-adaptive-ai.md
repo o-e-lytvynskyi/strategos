@@ -71,7 +71,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. The composition counters the enemy's scouted majority class (L1).
   3. An attack retreats when its strength ratio drops below the threshold (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, AI-07 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### AI-13 · Defence manager
 - **Value:** An AI base that defends itself sensibly (P5).
