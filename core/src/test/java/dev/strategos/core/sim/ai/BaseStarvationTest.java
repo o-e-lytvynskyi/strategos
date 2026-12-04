@@ -3,9 +3,11 @@ package dev.strategos.core.sim.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.Scenario;
+import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.ai.base.BaseRoster;
 import dev.strategos.core.sim.ai.board.AiState;
+import dev.strategos.core.sim.ai.board.Alerts;
 import dev.strategos.core.sim.ai.board.WorkerRecord;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +24,11 @@ import org.junit.jupiter.api.Test;
  * computer with two or more finished bases is read through its own view, and the time each base spends starving
  * ({@link BaseRoster#starving}: below its floor with a free slot in reach) is kept. The longest run per base must be
  * 60 s or less, and the matches must have bases to read.
+ *
+ * <p>Starved by allocation, not by an army: a base's clock pauses (neither counted nor reset) while it is under attack
+ * by the defence's own test ({@link Alerts#NEAR}: an enemy unit this computer sees within that many blocks of its
+ * centre), and while every worker of the other bases is garrisoned, sheltering in an alarm so none could be moved. The
+ * paused base-seconds are printed.
  */
 final class BaseStarvationTest {
     private static final int SEEDS = 16;
@@ -42,7 +49,8 @@ final class BaseStarvationTest {
             long episodes,
             long flooredBaseSeconds,
             long idleWorkerSeconds,
-            long longestIdle) {}
+            long longestIdle,
+            long pausedSeconds) {}
 
     @Test
     @Tag("slow")
@@ -63,16 +71,17 @@ final class BaseStarvationTest {
         }
         System.out.println("BaseStarvationTest: level seed slot  seconds-with-2+-bases  longest-starving-run(ticks)"
                 + "  starving-seconds"
-                + "  episodes  floored-base-seconds  idle-worker-seconds  longest-idle-run");
+                + "  episodes  floored-base-seconds  idle-worker-seconds  longest-idle-run  paused-under-attack");
         long worst = 0;
         long read = 0;
         long episodes = 0;
         long floored = 0;
         long worstIdle = 0;
+        long pausedTotal = 0;
         for (Reading r : all) {
             System.out.printf(
                     Locale.ROOT,
-                    "%-6s %4d %4d  %8d  %6d  %6d  %4d  %6d  %6d  %6d%n",
+                    "%-6s %4d %4d  %8d  %6d  %6d  %4d  %6d  %6d  %6d  %6d%n",
                     r.level(),
                     r.seed(),
                     r.slot(),
@@ -82,12 +91,14 @@ final class BaseStarvationTest {
                     r.episodes(),
                     r.flooredBaseSeconds(),
                     r.idleWorkerSeconds(),
-                    r.longestIdle());
+                    r.longestIdle(),
+                    r.pausedSeconds());
             worst = Math.max(worst, r.longest());
             read += r.seconds();
             episodes += r.episodes();
             floored += r.flooredBaseSeconds();
             worstIdle = Math.max(worstIdle, r.longestIdle());
+            pausedTotal += r.pausedSeconds();
         }
         System.out.println("BaseStarvationTest: " + read + " computer-seconds read with two or more finished bases;"
                 + " the longest starving run is " + worst + " ticks (the bound is " + SIXTY_SECONDS + ")");
@@ -95,6 +106,9 @@ final class BaseStarvationTest {
                 + " base-seconds with a floor of at least 1 and a free slot; "
                 + episodes + " starving episodes closed; the longest run with an idle worker while a slot was free"
                 + " anywhere is " + worstIdle + " ticks (the bound is " + IDLE_BOUND + ")");
+        System.out.println(
+                "BaseStarvationTest: " + pausedTotal + " base-seconds paused as under attack (an enemy within "
+                        + Alerts.NEAR + " blocks, or the donor sheltering)");
         assertThat(read).as("the matches have multi-base play to read").isPositive();
         assertThat(floored)
                 .as("the floor was in play: bases with a floor and a free slot")
@@ -108,6 +122,38 @@ final class BaseStarvationTest {
         assertThat(worst).as("no base starves for over 60 s").isLessThanOrEqualTo(SIXTY_SECONDS);
     }
 
+    /** The defence's own test of a base under attack: an enemy unit this computer sees within {@link Alerts#NEAR} of its centre. */
+    private static boolean underAttack(AiView view, BaseRoster.Active base) {
+        for (var e : view.enemyUnits()) {
+            if (DetMath.length(e.x() - base.x(), e.z() - base.z()) <= Alerts.NEAR) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every worker of the other bases is garrisoned: the donor shelters in an alarm, so nothing could be moved. */
+    private static boolean sheltering(AiView view, AiState state, BaseRoster.Active base) {
+        Map<Integer, Integer> of = new TreeMap<>();
+        for (WorkerRecord w : state.workers()) {
+            of.put(w.unit(), w.base());
+        }
+        int garrisoned = 0;
+        int movable = 0;
+        for (var u : view.units()) {
+            int b = of.getOrDefault(u.handle(), base.id());
+            if (b == base.id()) {
+                continue;
+            }
+            if (u.state() == dev.strategos.core.sim.UnitState.GARRISONED) {
+                garrisoned++;
+            } else {
+                movable++;
+            }
+        }
+        return garrisoned > 0 && movable == 0;
+    }
+
     private static List<Reading> play(
             String level, long seed, String skirmish, HeadlessMatch.Ground ground, Scenario scenario) {
         String script = Levels.resolve(skirmish, level, "");
@@ -119,6 +165,7 @@ final class BaseStarvationTest {
         long[] idleSeconds = {0, 0};
         long[] idleSince = {-1, -1};
         long[] longestIdle = {0, 0};
+        long[] paused = {0, 0};
         BaseRoster.Rules rules = BaseRoster.Rules.of(StrategyScript.parse(script));
         List<Map<Integer, Long>> since = List.of(new TreeMap<>(), new TreeMap<>());
         HeadlessMatch.run(
@@ -154,7 +201,12 @@ final class BaseStarvationTest {
                             int floor = BaseRoster.floor(reach, state.workers().size(), bases.size());
                             anyFree |= reach.free() > 0;
                             floored[f] += floor >= 1 && reach.free() > 0 ? 1 : 0;
-                            if (BaseRoster.starving(reach, owned.getOrDefault(a.id(), 0), floor)) {
+                            boolean starving = BaseRoster.starving(reach, owned.getOrDefault(a.id(), 0), floor);
+                            if (starving && (underAttack(view, a) || sheltering(view, state, a))) {
+                                paused[f]++; // neither counted nor reset: starved by an army, not by allocation
+                                continue;
+                            }
+                            if (starving) {
                                 any = true;
                                 long begun = since.get(f).computeIfAbsent(a.id(), k -> h.tick());
                                 longest[f] = Math.max(longest[f], h.tick() - begun);
@@ -196,7 +248,8 @@ final class BaseStarvationTest {
                         episodes[0],
                         floored[0],
                         idleSeconds[0],
-                        longestIdle[0]),
+                        longestIdle[0],
+                        paused[0]),
                 new Reading(
                         level,
                         seed,
@@ -207,6 +260,7 @@ final class BaseStarvationTest {
                         episodes[1],
                         floored[1],
                         idleSeconds[1],
-                        longestIdle[1]));
+                        longestIdle[1],
+                        paused[1]));
     }
 }

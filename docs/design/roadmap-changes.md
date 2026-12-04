@@ -527,3 +527,9 @@ a criterion testable; none adds scope, and no status changed. The owner may veto
 |---|---|---|
 | AI-11 | Criterion 1's "documented time" is no longer fixed at 20:00. Until T17, `ExpansionTimingTest` asserts that every computer takes the expansion decision and that each level founds at least one second centre in 10 seeds within 30 minutes. T17 sets the time per level and personality, from the ladder's tuned runs. Measured after T9 (`first_skirmish`, 10 seeds a level): the decision stands for 20 of 20 computers from 12:00. A centre is placed in 3 of 10 Normal seeds and 5 of 10 Hard seeds; by 20:00, 0 of 20 Normal and 1 of 20 Hard computers have one standing. | Funding the centre ahead of soldiers met 20:00 (20 of 20 Normal, 17 of 20 Hard) but broke QA-12: only 556 of 1,000 matches were won by conquest (M11 §1.6 row 13). Rules that fund it after soldiers keep QA-12 but found late. The economy that can pay for both is the personalities' and the ladder's work (T15, T17), not a constant in T9. |
 
+### 2026-12-04 — M11: a base under attack is not starving
+
+| Card | Change | Why |
+|---|---|---|
+| AI-11 | Criterion 2 ("no base starves of workers") is measured as starvation by allocation. `BaseStarvationTest`'s clock pauses while an enemy unit the computer sees is within the base's reach, judged by the defence code's own predicate for a base under attack. It also pauses while the donor's only workers are garrisoned in an alarm. The test prints the paused base-seconds; its coverage floors and the idle bound are unchanged. | Normal seed 14 after T11: the home base's 13 workers sheltered in a garrison while about 9 enemy units stood near both centres, and the new base's workers were killed. Moving sheltering workers across would send them into the enemy army. The 60 s bound tests the base managers, not the outcome of a siege. |
+

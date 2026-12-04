@@ -36,7 +36,7 @@ class AiStatePersistenceTest {
         List<Integer> units = List.of(11, 12, 13);
         return new AiState.Saved(
                 List.of(new BaseRecord(1, 41, 8, 9, 100), new BaseRecord(3, 42, 20, 21, 900)),
-                List.of(new PlanRecord(1, 2, 3, 40, 50, 30, 35, 600, 7_000, units)),
+                List.of(new PlanRecord(1, 2, 3, 40, 50, 30, 35, 600, 7_000, units, 800)),
                 List.of(new ArmyRecord(1, 4, 5, 6_000, units)),
                 List.of(new RequestRecord(2, 1, 3, "strategos:building/house", 1, 10, 5_000, 20)),
                 List.of(new JobCursor(1, 77, 5, 0)));

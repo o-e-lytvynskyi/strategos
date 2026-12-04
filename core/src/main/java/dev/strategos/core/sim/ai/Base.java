@@ -168,6 +168,14 @@ public record Base(
         return best;
     }
 
+    /**
+     * This base aimed at ({@code x}, {@code z}) in place of the enemy's centre: no enemy building to burn, the front
+     * short of the point. A rush goes at the enemy's economy this way (M11 AI-12).
+     */
+    public Base aimedAt(double x, double z) {
+        return new Base(centre, this.x, this.z, null, mirror, x, z, false);
+    }
+
     /** How near the enemy's centre a node is its, not to be gathered or built by (AI-02). */
     static final double ENEMY_HOME = 64;
 

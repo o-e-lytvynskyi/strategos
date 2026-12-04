@@ -105,6 +105,22 @@
   "camp": {
     "minDistance": 40
   },
+  "plans": {
+    "raid": {
+      "min": 4,
+      "max": 8,
+      "announce": 15,
+      "every": 150,
+      "retreat": 0.8
+    },
+    "allIn": {
+      "ahead": 2.5,
+      "min": 16,
+      "stall": 600,
+      "guard": 4,
+      "retreat": 0.3
+    }
+  },
   "openings": [
     {
       "name": "rush",
@@ -145,6 +161,8 @@
       "commands": 8,
       "wave": 0.6,
       "tactics": false,
+      "sorties": false,
+      "warn": 30,
       "handicap": {
         "gather": 0.85,
         "train": 1.15
@@ -155,7 +173,9 @@
       "reaction": 60,
       "commands": 16,
       "wave": 1.0,
-      "tactics": true
+      "tactics": true,
+      "counter": 1.0,
+      "warn": 30
     },
     "hard": {
       "think": 20,
@@ -163,6 +183,7 @@
       "commands": 32,
       "wave": 1.0,
       "tactics": true,
+      "counter": 1.0,
       "handicap": {
         "gather": 3.0,
         "train": 0.35

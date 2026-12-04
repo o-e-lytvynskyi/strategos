@@ -69,7 +69,10 @@ final class ProductionManager implements AiModule {
         int workerCap =
                 script.maxWorkers() + script.depth().extraWorkers(view::researched); // AI-09: grows with the phase
         if (compose) {
-            Composition.replan(view, battle, memory);
+            if (script.plans().counter() > 0) {
+                Composition.observe(view, memory);
+            }
+            Composition.replan(view, battle, script.plans().counter(), memory);
         }
         for (BuildingView b : view.buildings()) {
             if (b.state() != 2) {

@@ -32,6 +32,7 @@ import dev.strategos.core.sim.ai.board.PlanRecord;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,6 +67,7 @@ public final class AttackManager implements AiModule {
     private final StrategyScript script;
     private final AiMemory memory;
     private final Blackboard board;
+    private final Sorties sorties;
 
     /** What this think decided for the plan's record: set where the wave musters and leaves, read when it is published. */
     private @Nullable List<Integer> staged;
@@ -76,26 +78,31 @@ public final class AttackManager implements AiModule {
     private int targetX;
     private int targetZ;
     private long strength;
+    private PlanType startsAs = PlanType.ATTACK;
+    private @Nullable Vec2d aim; // this think's: where a rush goes, null when not known or not a rush
 
     public AttackManager(StrategyScript script, AiMemory memory, Blackboard board) {
         this.script = script;
         this.memory = memory;
         this.board = board;
+        this.sorties = new Sorties(script, memory, board);
     }
 
     @Override
     public void think(AiView view, AiBudget budget, CommandSink sink) {
         staged = null;
         launched = null;
-        run(view, budget, sink);
+        aim = null;
+        Base base = Base.of(view);
+        if (base != null && !budget.exhausted()) {
+            run(view, budget, sink, base);
+            sorties.think(view, budget, sink, base);
+        }
         publish(view.tick());
     }
 
-    private void run(AiView view, AiBudget budget, CommandSink sink) {
-        Base base = Base.of(view);
-        if (base == null || budget.exhausted()) {
-            return;
-        }
+    private void run(AiView view, AiBudget budget, CommandSink sink, Base home) {
+        Base base = home;
         int scout = board.scoutHandle();
         if (view.hasAlliedFaction()
                 && memory.get(Slots.MUSTER) == 0
@@ -111,11 +118,18 @@ public final class AttackManager implements AiModule {
             return; // no visible enemy, remembered building or start to march on
         }
         StrategyScript.Attack a = script.attack();
+        int lead = Math.max(a.announce(), script.plans().warn()); // a level's promise of warning (AI-04)
         long tick = view.tick();
-        if (script.battle().finish()) {
+        StrategyScript.Plans.AllIn allIn = script.plans().allIn();
+        if (script.battle().finish() || allIn.ahead() > 0) {
             watch(view, memory, tick);
         }
         StrategyScript.Battle battle = script.battle();
+        PlanType type = waveType();
+        if (type == PlanType.RUSH) { // the rush goes at the enemy's economy: the wave's base is aimed there
+            base = aimedAtEconomy(view, home);
+        }
+        Set<Integer> sortied = Sorties.held(board.state().plans());
         List<Integer> army = new ArrayList<>();
         List<UnitView> soldiers = new ArrayList<>();
         Depth.Veterans veterans = script.depth().veterans();
@@ -123,6 +137,7 @@ public final class AttackManager implements AiModule {
             // those inside cannot muster; with battle tactics on, the horsemen march too (AI-03); a veteran healing
             // stays out (AI-09); the active start scout finishes scouting before joining a wave (AI-07)
             if (u.handle() != scout
+                    && !sortied.contains(u.handle())
                     && u.state() != UnitState.GARRISONED
                     && (battle.enabled() ? view.role(u) != AiView.ROLE_NONE : view.is(u.template(), "Infantry"))
                     && !(veterans.on() && board.resting(u, veterans))) {
@@ -142,10 +157,15 @@ public final class AttackManager implements AiModule {
                 && away(base, soldiers, Tactics.home(a))) {
             rams(view, budget, sink, base);
         }
-        if (battle.spears() > 0 && reserve(view, budget, sink, memory, base, battle, army, soldiers)) {
+        int keep = type == PlanType.ALL_IN ? allIn.guard() : battle.spears(); // an all-in leaves its home guard
+        if (battle.spears() > 0 && reserve(view, budget, sink, memory, base, battle, keep, army, soldiers)) {
             return; // the way is clear: the spearmen are at its centre
         }
-        if (memory.get(Slots.FIGHT) != 0 && Tactics.fight(view, budget, sink, memory, base, script, soldiers)) {
+        if (type == PlanType.ALL_IN && battle.spears() == 0) {
+            guard(army, soldiers, allIn.guard(), base, Tactics.home(a));
+        }
+        if (memory.get(Slots.FIGHT) != 0
+                && Tactics.fight(view, budget, sink, memory, base, script, soldiers, retreatFor(type))) {
             return; // a wave is out: its fight is this think's work
         }
         int[] handles = army.stream().mapToInt(Integer::intValue).toArray();
@@ -153,8 +173,21 @@ public final class AttackManager implements AiModule {
         if (mustered == 0) {
             long wave = memory.get(Slots.WAVE);
             long due = board.nominalMuster(a, wave);
-            boolean waveDue = tick >= due && army.size() >= a.min() && strongEnough(view, battle, soldiers);
-            waveDue |= battle.finish() && outnumbers(memory, army.size(), tick) && strongEnough(view, battle, soldiers);
+            boolean waveDue;
+            startsAs = type == PlanType.RUSH ? PlanType.RUSH : PlanType.ATTACK;
+            if (allInDue(view, soldiers, army.size(), tick)) { // the stronger plan goes first, schedule or not
+                waveDue = true;
+                startsAs = PlanType.ALL_IN;
+                if (battle.spears() == 0) {
+                    guard(army, soldiers, allIn.guard(), base, Tactics.home(a));
+                    handles = army.stream().mapToInt(Integer::intValue).toArray();
+                }
+            } else {
+                waveDue = tick >= due && army.size() >= a.min() && strongEnough(view, battle, soldiers);
+                waveDue |= battle.finish()
+                        && outnumbers(memory, army.size(), tick)
+                        && strongEnough(view, battle, soldiers);
+            }
             // AI-18: between waves, keep marching on the enemy start, or burn the centre once seen
             if (!waveDue
                     && memory.get(Slots.WAVE) > 0
@@ -169,7 +202,7 @@ public final class AttackManager implements AiModule {
             if (board.defending()) {
                 return; // the base is under attack: its soldiers stay to defend it (AI-04)
             }
-            if (tick >= due && view.hasAlliedFaction()) {
+            if (startsAs == PlanType.ATTACK && tick >= due && view.hasAlliedFaction()) {
                 long allyMuster = view.latestAlliedLaunch(wave) - 20L * a.announce();
                 long dueWithAllies = Math.min(due + MAX_ALLIED_DELAY, allyMuster);
                 if (tick < dueWithAllies) return;
@@ -195,14 +228,14 @@ public final class AttackManager implements AiModule {
                             new Vec2d(mx + 0.5, mz + 0.5)));
                 }
             }
-            sink.send(new AnnounceWave(mx, mz, 20 * a.announce()));
+            sink.send(new AnnounceWave(mx, mz, 20 * lead));
             memory.set(Slots.MUSTER, tick + 1);
-            staged = members(handles);
+            staged = AttackPlan.members(handles);
             stageX = mx;
             stageZ = mz;
             return;
         }
-        if (tick - (mustered - 1) >= 20L * a.announce() && handles.length > 0) {
+        if (tick - (mustered - 1) >= 20L * lead && handles.length > 0) {
             budget.spend(10);
             if (base.enemy() == null) {
                 // AI-18: no enemy building in sight — attack-move short of the enemy start (not onto its footprint); a
@@ -213,12 +246,12 @@ public final class AttackManager implements AiModule {
             } else {
                 sink.send(strike(view, memory, handles, java.util.Objects.requireNonNull(base.enemy())));
             }
-            launched = members(handles);
+            launched = AttackPlan.members(handles);
             targetX =
                     (int) Math.floor(base.enemy() == null ? Tactics.front(base).x() : base.enemyX());
             targetZ =
                     (int) Math.floor(base.enemy() == null ? Tactics.front(base).z() : base.enemyZ());
-            strength = strengthOf(view, soldiers);
+            strength = AttackPlan.strengthOf(view, soldiers);
             memory.set(Slots.WAVE, memory.get(Slots.WAVE) + 1);
             if (battle.finish() && battle.rams() > 0) {
                 rams(view, budget, sink, base);
@@ -230,24 +263,6 @@ public final class AttackManager implements AiModule {
                 memory.set(Slots.FOCUS, 0);
             }
         }
-    }
-
-    /** The plan's units: the handles, as many as a record holds. */
-    private static List<Integer> members(int[] handles) {
-        List<Integer> out = new ArrayList<>(Math.min(handles.length, PlanRecord.MEMBERS));
-        for (int i = 0; i < handles.length && i < PlanRecord.MEMBERS; i++) {
-            out.add(handles[i]);
-        }
-        return out;
-    }
-
-    /** The worth times health of {@code own}, in thousandths. */
-    private static long strengthOf(AiView view, List<UnitView> own) {
-        double mine = 0;
-        for (UnitView u : own) {
-            mine += view.worth(u) * view.health(u);
-        }
-        return Math.round(mine * 1_000);
     }
 
     /**
@@ -272,15 +287,113 @@ public final class AttackManager implements AiModule {
         return stateOf(memory.get(Slots.MUSTER), memory.get(Slots.FIGHT), pushing);
     }
 
-    /** Saves the wave as the attack plan's record (or removes it when it is over), writing only what changed. */
-    private void publish(long tick) {
-        AiState state = board.state();
-        PlanRecord saved = null;
+    /**
+     * The type of the wave that is out: its saved record's. With none, the wave about to muster is a rush when it is the
+     * first of an opening that trains soldiers early and the rush is played, else the attack plan.
+     */
+    private PlanType waveType() {
+        PlanRecord saved = savedWave(board.state());
+        PlanType type = saved == null ? null : PlanType.of(saved.type());
+        if (type != null) {
+            return type;
+        }
+        return script.plans().rush().on() && script.early() > 0 && memory.get(Slots.WAVE) == 0
+                ? PlanType.RUSH
+                : PlanType.ATTACK;
+    }
+
+    /**
+     * The base the rush aims at: the enemy's economy, the spot of the plan's record once it has left (kept, so the aim
+     * does not drift as the front is short of it), else the nearest economy building known (never the centre first); the
+     * base itself when none is known.
+     */
+    private Base aimedAtEconomy(AiView view, Base home) {
+        PlanRecord saved = savedWave(board.state());
+        if (saved != null && saved.launchStrength() > 0) {
+            aim = new Vec2d(saved.targetX() + 0.5, saved.targetZ() + 0.5);
+        } else {
+            aim = Sorties.economy(view, home, false);
+        }
+        Vec2d at = aim;
+        return at == null ? home : home.aimedAt(at.x(), at.z());
+    }
+
+    private static @Nullable PlanRecord savedWave(AiState state) {
         for (PlanRecord r : state.plans()) {
-            if (r.id() == PlanType.ATTACK.id()) {
-                saved = r;
+            if (r.type() == PlanType.ATTACK.code()
+                    || r.type() == PlanType.ALL_IN.code()
+                    || r.type() == PlanType.RUSH.code()) {
+                return r;
             }
         }
+        return null;
+    }
+
+    /** The strength ratio below which a wave of {@code type} falls back: its type's threshold, in the script. */
+    private double retreatFor(PlanType type) {
+        return switch (type) {
+            case ALL_IN -> script.plans().allIn().retreat();
+            case RUSH -> script.plans().rush().retreat();
+            default -> script.battle().retreat();
+        };
+    }
+
+    /**
+     * Holds {@code guard} soldiers out of {@code army} and {@code soldiers}: an all-in's home guard, the lowest handles
+     * among those at home (within {@code home} of the base), so the guard is the same ones while the others are away.
+     */
+    private static void guard(List<Integer> army, List<UnitView> soldiers, int guard, Base base, double home) {
+        List<Integer> here = new ArrayList<>();
+        for (UnitView u : soldiers) {
+            if (DetMath.length(u.x() - base.x(), u.z() - base.z()) <= home) {
+                here.add(u.handle());
+            }
+        }
+        here.sort(Integer::compare);
+        for (Integer h : here.subList(0, Math.min(guard, here.size()))) {
+            army.remove(Integer.valueOf(h));
+            soldiers.removeIf(u -> u.handle() == h);
+        }
+    }
+
+    /**
+     * Whether an all-in leaves now (AI-12): the army, without its guard, is at least {@code allIn.min} and either clearly
+     * ahead or stalled. <b>Ahead</b> is fog-fair: the enemy's army has been in sight within the last {@value
+     * #SEEN_FOR} ticks, the army outnumbers the most enemy soldiers seen at once by {@code ahead}, and its strength (worth
+     * times health) is {@code ahead} times that of the enemy soldiers in sight now plus the civic centre's defence.
+     * <b>Stalled</b> is the population at its cap with no wave out and none left for {@code stall} seconds.
+     */
+    private boolean allInDue(AiView view, List<UnitView> soldiers, int armySize, long tick) {
+        StrategyScript.Plans.AllIn g = script.plans().allIn();
+        if (g.ahead() <= 0 || board.defending()) {
+            return false;
+        }
+        int going = armySize - (script.battle().spears() == 0 ? Math.min(g.guard(), armySize) : 0);
+        if (going < g.min()) {
+            return false;
+        }
+        long lastLeft = memory.get(Slots.LAST_ATTACK) == 0 ? 0 : memory.get(Slots.LAST_ATTACK) - 1;
+        if (view.populationUsed() >= view.populationCap() && tick - lastLeft >= 20L * g.stall()) {
+            return true;
+        }
+        long seen = memory.get(Slots.SEEN);
+        long at = memory.get(Slots.SEEN_AT) - 1;
+        if (seen <= 0 || at < 0 || tick - at > SEEN_FOR || going < g.ahead() * seen) {
+            return false;
+        }
+        double theirs = script.battle().defence();
+        for (ScoutKnowledge.Target e : view.enemyUnits()) {
+            if (view.role(e) != AiView.ROLE_NONE) {
+                theirs += view.worth(e) * view.health(e);
+            }
+        }
+        return AttackPlan.strengthOf(view, soldiers) / 1_000.0 >= g.ahead() * theirs;
+    }
+
+    /** Saves the wave as its plan's record (or removes it when it is over), writing only what changed. */
+    private void publish(long tick) {
+        AiState state = board.state();
+        PlanRecord saved = savedWave(state);
         AttackPlan was = saved == null ? null : AttackPlan.of(saved);
         PlanState now = stateNow(was);
         if (now == null) {
@@ -291,14 +404,21 @@ public final class AttackManager implements AiModule {
         }
         AttackPlan plan = was != null && staged == null
                 ? was
-                : new AttackPlan(PlanType.ATTACK, now, 0, 0, 0, 0, tick, 0, List.of());
+                : new AttackPlan(
+                        startsAs, now, 0, 0, 0, 0, tick, 0, List.of(), AttackPlan.permille(retreatFor(startsAs)));
         List<Integer> unitsStaged = staged;
         if (unitsStaged != null) { // a new wave musters: a fresh plan
             plan = plan.staged(stageX, stageZ, unitsStaged);
+            if (saved != null && saved.id() != plan.type().id()) {
+                state.removePlan(saved.id()); // the last wave's record, of the other type
+            }
         }
         List<Integer> unitsOut = launched;
         if (unitsOut != null) {
-            plan = plan.launched(targetX, targetZ, strength, unitsOut);
+            Vec2d spot = aim;
+            plan = plan.type() == PlanType.RUSH && spot != null
+                    ? plan.launched((int) Math.floor(spot.x()), (int) Math.floor(spot.z()), strength, unitsOut)
+                    : plan.launched(targetX, targetZ, strength, unitsOut);
         }
         plan = plan.in(now, tick);
         PlanRecord next = plan.record();
@@ -462,6 +582,7 @@ public final class AttackManager implements AiModule {
             AiMemory memory,
             Base base,
             StrategyScript.Battle battle,
+            int keep,
             List<Integer> army,
             List<UnitView> soldiers) {
         boolean retreating = memory.get(Slots.FIGHT) == 2 && battle.finish(); // QA-12: no spearman goes out meanwhile
@@ -510,7 +631,7 @@ public final class AttackManager implements AiModule {
         spears.sort(java.util.Comparator.comparingInt(UnitView::handle));
         List<Integer> home = new ArrayList<>();
         Vec2d centre = new Vec2d(base.x(), base.z());
-        for (UnitView u : spears.subList(0, Math.min(battle.spears(), spears.size()))) {
+        for (UnitView u : spears.subList(0, Math.min(keep, spears.size()))) {
             army.remove(Integer.valueOf(u.handle()));
             soldiers.remove(u);
             Vec2d t = u.target();

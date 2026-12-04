@@ -368,6 +368,13 @@ public final class Headquarters implements AiModule {
             unitBase.put(w.unit(), w.base());
             owned.merge(w.base(), 1, Integer::sum);
         }
+        Map<Integer, Integer> free = new TreeMap<>();
+        for (UnitView u : view.units()) {
+            int b = unitBase.getOrDefault(u.handle(), -1);
+            if (b >= 0 && movable(u, view)) {
+                free.merge(b, 1, Integer::sum);
+            }
+        }
         BaseRoster.Active to = null;
         BaseRoster.Active from = null;
         int deficit = 0;
@@ -380,8 +387,9 @@ public final class Headquarters implements AiModule {
                 deficit = floor - have;
                 to = a;
             }
-            if (have - floor > spare) {
-                spare = have - floor;
+            int give = spare(have, floor, free.getOrDefault(a.id(), 0));
+            if (give > spare) {
+                spare = give;
                 from = a;
             }
         }
@@ -392,11 +400,7 @@ public final class Headquarters implements AiModule {
         int donor = from.id();
         List<UnitView> movable = new ArrayList<>();
         for (UnitView u : view.units()) {
-            if (unitBase.getOrDefault(u.handle(), -1) == donor
-                    && u.state() != UnitState.GARRISONED
-                    && u.handle() != board.scoutHandle()
-                    && !board.isCommanded(u.handle()) // already ordered this think: a builder, a crew, a gatherer sent
-                    && !view.building(u)) {
+            if (unitBase.getOrDefault(u.handle(), -1) == donor && movable(u, view)) {
                 movable.add(u);
             }
         }
@@ -419,6 +423,22 @@ public final class Headquarters implements AiModule {
         for (int unit : moved) {
             board.state().putWorker(new WorkerRecord(unit, target.id()));
         }
+    }
+
+    /**
+     * What a base may give: its workers over its floor, but no more than {@code movable} can be moved. A donor whose
+     * workers are all garrisoned (sheltering from an attack) has none to spare, whatever it owns.
+     */
+    static int spare(int owned, int floor, int movable) {
+        return Math.max(0, Math.min(owned - floor, movable));
+    }
+
+    /** Whether {@code transfer} could move {@code u}: out of a garrison, no scout, not ordered this think, not building. */
+    private boolean movable(UnitView u, AiView view) {
+        return u.state() != UnitState.GARRISONED
+                && u.handle() != board.scoutHandle()
+                && !board.isCommanded(u.handle()) // already ordered this think: a builder, a crew, a gatherer sent
+                && !view.building(u);
     }
 
     /** Every own unfinished building with no worker on its site gets the nearest one not building elsewhere. */

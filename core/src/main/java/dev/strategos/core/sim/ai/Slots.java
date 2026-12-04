@@ -34,7 +34,7 @@ public final class Slots {
     /** What the plan wants trained, in permille: spearmen, archers << 16, horsemen << 32. */
     static final int WANT = 14;
     /** The retreats ordered so far. */
-    static final int RETREATS = 15;
+    public static final int RETREATS = 15;
 
     /** 1 when the last think of the wave's fight stood at the enemy centre and saw no enemy soldier near it (the way is clear), else 0. */
     public static final int CLEAR = 16;
@@ -102,6 +102,15 @@ public final class Slots {
 
     /** AI-07: one more than the index of the start slot {@link #SCOUT_UNIT} is heading toward; 0 while none. */
     public static final int SCOUT_TARGET = 38;
+
+    /**
+     * AI-12: the enemy's soldiers by role as last seen (spearmen, archers << 16, horsemen << 32): what a re-plan counters
+     * when none stands in sight; 0 before any was seen.
+     */
+    public static final int SEEN_MIX = 39;
+
+    /** AI-12: one more than the tick the last raid or rush left or fell back; 0 before any. */
+    public static final int LAST_SORTIE = 40;
 
     private Slots() {}
 }

@@ -175,7 +175,12 @@ public final class AiView {
 
     /** Whether building {@code b} is a centre of its owner: it has the class its owner's civilisation names (CIV-01). */
     public boolean isCentre(BuildingView b) {
-        return is(b.template(), q.centreClass(new FactionSlot(b.faction())));
+        return isCentre(b.template(), b.faction());
+    }
+
+    /** Whether a building of {@code template} owned by faction {@code owner} is one of its centres. */
+    public boolean isCentre(TemplateId template, int owner) {
+        return is(template, q.centreClass(new FactionSlot(owner)));
     }
 
     /**
@@ -326,6 +331,18 @@ public final class AiView {
             }
         }
         return rememberedDestination;
+    }
+
+    /** The enemy buildings this faction has seen and remembers, in handle order: coordinates and templates, never handles to attack (AI-12). */
+    public List<dev.strategos.core.sim.replicate.BuildingMemory.Seen> rememberedEnemyBuildings() {
+        List<dev.strategos.core.sim.replicate.BuildingMemory.Seen> out = new ArrayList<>();
+        for (var building : memory.buildings()) {
+            if (!budget.spend(1)) break;
+            if (hostileFaction(building.owner())) {
+                out.add(building);
+            }
+        }
+        return out;
     }
 
     /** Its own buildings. */

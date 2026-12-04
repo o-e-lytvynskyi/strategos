@@ -119,7 +119,7 @@ class AttackPlanTest {
     @Test
     void aWaveThatIsOverLeavesNoPlan() {
         world(6);
-        state.putPlan(new AttackPlan(PlanType.ATTACK, PlanState.MARCHING, 1, 2, 3, 4, 5, 6, List.of(7)).record());
+        state.putPlan(new AttackPlan(PlanType.ATTACK, PlanState.MARCHING, 1, 2, 3, 4, 5, 6, List.of(7), 0).record());
         memory.set(Slots.WAVE, 1);
         memory.set(Slots.FIGHT, 0); // Tactics ended the fight: no one of the wave is away from home
 
@@ -144,7 +144,8 @@ class AttackPlanTest {
 
     @Test
     void aPlanRoundTripsItsRecordAndAnUnknownOneIsNone() {
-        AttackPlan plan = new AttackPlan(PlanType.ATTACK, PlanState.RETREATING, 1, 2, 3, 4, 5, 6_000, List.of(7, 8));
+        AttackPlan plan =
+                new AttackPlan(PlanType.ATTACK, PlanState.RETREATING, 1, 2, 3, 4, 5, 6_000, List.of(7, 8), 600);
         PlanRecord record = plan.record();
         assertThat(record.id()).isEqualTo(3);
         assertThat(AttackPlan.of(record)).isEqualTo(plan);

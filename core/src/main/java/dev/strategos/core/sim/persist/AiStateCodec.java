@@ -32,7 +32,8 @@ final class AiStateCodec {
                     Codec.INT.fieldOf("stagingZ").forGetter(PlanRecord::stagingZ),
                     Codec.LONG.fieldOf("since").forGetter(PlanRecord::since),
                     Codec.LONG.fieldOf("launchStrength").forGetter(PlanRecord::launchStrength),
-                    Codec.INT.listOf(0, PlanRecord.MEMBERS).fieldOf("members").forGetter(PlanRecord::members))
+                    Codec.INT.listOf(0, PlanRecord.MEMBERS).fieldOf("members").forGetter(PlanRecord::members),
+                    Codec.intRange(0, 1_000).optionalFieldOf("retreat", 0).forGetter(PlanRecord::retreat))
             .apply(i, PlanRecord::new));
 
     private static final Codec<ArmyRecord> ARMY = RecordCodecBuilder.create(i -> i.group(

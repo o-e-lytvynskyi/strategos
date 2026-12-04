@@ -60,6 +60,27 @@ public final class Tactics {
             Base base,
             StrategyScript script,
             List<UnitView> soldiers) {
+        return fight(
+                view,
+                budget,
+                sink,
+                memory,
+                base,
+                script,
+                soldiers,
+                script.battle().retreat());
+    }
+
+    /** As {@link #fight}, the wave falling back below {@code retreat} (its plan type's threshold) of the enemy's strength. */
+    public static boolean fight(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            AiMemory memory,
+            Base base,
+            StrategyScript script,
+            List<UnitView> soldiers,
+            double retreat) {
         StrategyScript.Battle battle = script.battle();
         double home = home(script.attack());
         List<UnitView> wave = new ArrayList<>();
@@ -101,7 +122,7 @@ public final class Tactics {
         }
         long state = memory.get(Slots.FIGHT);
         memory.set(Slots.CLEAR, state != 2 && arrived && near.isEmpty() ? 1 : 0);
-        if (state == 2 || (battle.retreat() > 0 && enemy > 0 && own < battle.retreat() * enemy)) {
+        if (state == 2 || (retreat > 0 && enemy > 0 && own < retreat * enemy)) {
             retreat(view, budget, sink, memory, base, script.depth().veterans(), wave, state != 2);
             return true;
         }
@@ -157,25 +178,40 @@ public final class Tactics {
             Depth.Veterans veterans,
             List<UnitView> wave,
             boolean first) {
+        retreat(view, budget, sink, base, veterans, wave, first);
+        memory.set(Slots.FIGHT, 2);
+        memory.set(Slots.FOCUS, 0);
+        if (first) {
+            memory.set(Slots.RETREATS, memory.get(Slots.RETREATS) + 1);
+        }
+    }
+
+    /**
+     * Orders {@code group} home, veterans first as above ({@code first}: this is the first think of the retreat). Every
+     * plan type falls back through this (AI-12); the wave keeps its own state in the memory.
+     */
+    public static void retreat(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            Base base,
+            Depth.Veterans veterans,
+            List<UnitView> group,
+            boolean first) {
         Vec2d home = new Vec2d(base.x(), base.z());
         List<Integer> going = new ArrayList<>();
         boolean ranked = false;
         if (first && veterans.on()) {
-            for (UnitView u : wave) {
+            for (UnitView u : group) {
                 ranked |= veterans.veteran(view.rank(u));
             }
         }
-        for (UnitView u : wave) {
+        for (UnitView u : group) {
             Vec2d t = u.target();
             if ((!first || !ranked || veterans.veteran(view.rank(u)))
                     && (t == null || DetMath.length(t.x() - home.x(), t.z() - home.z()) > SETTLED)) {
                 going.add(u.handle());
             }
-        }
-        memory.set(Slots.FIGHT, 2);
-        memory.set(Slots.FOCUS, 0);
-        if (first) {
-            memory.set(Slots.RETREATS, memory.get(Slots.RETREATS) + 1);
         }
         if (!going.isEmpty()) {
             budget.spend(10);

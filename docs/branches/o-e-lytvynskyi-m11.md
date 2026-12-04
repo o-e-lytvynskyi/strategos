@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 10 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T11 since 2026-12-04.
-- **Last finished task:** T10 (2026-12-04).
-- **Next task:** T11 (plan types and counters).
+- **Milestone:** M11 Adaptive AI, 11 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** none (session paused by the owner's word, 2026-12-04). T11 still needs its review and `verifySoak`.
+- **Last finished task:** T11 (2026-12-04).
+- **Next task:** T11's review and soak, then T12 (defence armies).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -84,7 +84,21 @@ Newest first; one entry per session in the worklog's shape.
   wave is the `attack` type, its decisions unchanged (spec §1.6 row 20). `AttackJournalDiffTest` holds five seeded
   matches' command streams identical to 34a34b6c. The opening balance was identical (73 / 68 / 88 / 145 / 175);
   `verify` and `verifySlow` (12 min) green; no hash pin moved. `verifySoak` at 1535602e running (covers T9 and T10). T8's `verifySoak` green at 7b74aaa0 in 3 h 47 min.
-- **Next:** T11 (plan types and counters).
+- **M11 T11 · plan types and counters** — raid, all-in and the rush type; composition toward the scouted majority's
+  counter; retreat thresholds per type; finishing kept without tactics (spec §1.6 row 21).
+  - The rush is off in the shipped data: both forms that fired in play broke QA-12.2.
+  - A sortie's telegraph is at least 30 s on Easy and Normal (AI-04).
+  - `SortieResumeTest`: a raid restored mid-march equals the uninterrupted match.
+  - `BaseStarvationTest` went red on a siege (normal seed 14). The cause was proven: garrisoned home workers and the
+    new base's workers killed. AI-11.2's measurement is refined so the clock pauses under attack (roadmap-changes
+    §8): 138 base-seconds paused, longest run 1,040 of 1,200 ticks.
+  - `spare` counts only movable workers (`SpareTest`).
+  - Gates: `verify` 1 min 41 s; `verifySlow` 12 min; QA-12 holds with 66 / 77 / 72 / 146 / 155, a pooled median of
+    35:57 and 77.9 % by conquest. The AI journal golden was re-recorded.
+- **Next:**
+  1. the T11 code review (reviewer, not yet run);
+  2. `verifySoak` at T11's commit;
+  3. T12 (defence armies).
 
 ### 2026-12-04 — M11 spec
 
@@ -143,6 +157,12 @@ Newest first; one entry per session in the worklog's shape.
   scan instead of an invented fix.
 - trial `reviewer` (T9): pass — stranded idle workers in multi-base play, which every gate missed.
 - trial `implementer` (T10): pass — a pinned journal diff it built itself, identical; it reported the fields it left out.
+- 2026-12-04 · The shipped rush is off (spec §1.6 row 21). Why: both rush forms that fired in play broke QA-12.2.
+  Undo: a `rush` block in `skirmish.json`'s `plans`; T15 may switch it on per personality.
+- 2026-12-04 · AI-11.2 is measured as starvation by allocation: the clock pauses while the base is under attack
+  (roadmap-changes §8). Undo: drop the pause in `BaseStarvationTest`.
+- trial `implementer` (T11): pass — measured four rush variants and stopped at every red gate; diagnosed a siege
+  rather than loosening a test.
 - trial `implementer` (T7): pass — measured prices with a method, a real defect caught by its own hold-time check; the
   review's nine findings fixed in one round.
 - trial `reviewer` (T7): pass — two real defects (a shared cursor slot, a vacuous cap assertion) that the gates missed.

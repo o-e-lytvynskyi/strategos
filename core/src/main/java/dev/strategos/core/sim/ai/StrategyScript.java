@@ -2,6 +2,7 @@ package dev.strategos.core.sim.ai;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.TemplateId;
@@ -30,7 +31,8 @@ import java.util.TreeMap;
  * step may research a tech or a phase instead of placing a building. AI-09's {@code depth} block is the late game: the
  * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}). M11 AI-11's
  * {@code expandFrom} is the game minute from which a second civic centre may be founded (0: as soon as the rules and
- * the economy ask; a personality sets it from T15).
+ * the economy ask; a personality sets it from T15). AI-12's {@code plans} block holds the plan types' triggers and the counter
+ * weight ({@link Plans}).
  */
 public record StrategyScript(
         String worker,
@@ -53,7 +55,8 @@ public record StrategyScript(
         String opening,
         int early,
         Depth depth,
-        int expandFrom) {
+        int expandFrom,
+        Plans plans) {
     /**
      * A build order step: the building, once the population reaches {@code population}, by {@code near} when it names
      * one: a resource's nearest node, or an own building of that template id; "" for no preference. A research step
@@ -240,6 +243,124 @@ public record StrategyScript(
     }
 
     /**
+     * The attack plan types beside the wave (M11 AI-12, §2.6): each is off at its zero (a script with no block plays
+     * the wave alone, as M10 did). {@code rush}: early, small, at the enemy's economy; {@code raid}: a fast group at an
+     * exposed scouted dropsite or field; {@code allIn}: everything but a home guard; {@code counter}: the weight (0 to
+     * 1) of the scouted majority class's counter in what the soldiers train ({@link Composition}); {@code warn}: the
+     * fewest seconds any plan's telegraph gives (a level's promise, AI-04: 30 on Easy and Normal; 0 above).
+     */
+    public record Plans(Rush rush, Raid raid, AllIn allIn, double counter, int warn) {
+        public static final Plans NONE = new Plans(Rush.OFF, Raid.OFF, AllIn.OFF, 0, 0);
+
+        /**
+         * A rush is the first wave of an opening that trains soldiers early ({@code early}): the same soldiers and
+         * timing as that wave, but at the enemy's economy, and it falls back below {@code retreat} (0: the rush is off) of
+         * the enemy's strength.
+         */
+        public record Rush(double retreat) {
+            public static final Rush OFF = new Rush(0);
+
+            static final Codec<Rush> CODEC = RecordCodecBuilder.create(i -> i.group(fraction("rush.retreat")
+                            .optionalFieldOf("retreat", 0.5)
+                            .forGetter(Rush::retreat))
+                    .apply(i, Rush::new));
+
+            /** Whether the rush is played. */
+            public boolean on() {
+                return retreat > 0;
+            }
+        }
+
+        /**
+         * A raid is a group of {@code min} to {@code max} (0 {@code min}: off), a telegraph of {@code announce}
+         * seconds, one at most every {@code every} seconds, and it falls back below {@code retreat} of the enemy's.
+         */
+        public record Raid(int min, int max, int announce, int every, double retreat) {
+            public static final Raid OFF = new Raid(0, 0, 15, 120, 0.8);
+
+            static final Codec<Raid> CODEC = RecordCodecBuilder.<Raid>create(i -> i.group(
+                                    range("raid.min", 0, 32)
+                                            .optionalFieldOf("min", 4)
+                                            .forGetter(Raid::min),
+                                    range("raid.max", 0, 32)
+                                            .optionalFieldOf("max", 8)
+                                            .forGetter(Raid::max),
+                                    range("raid.announce", 15, 600)
+                                            .optionalFieldOf("announce", 15)
+                                            .forGetter(Raid::announce),
+                                    range("raid.every", 10, 7_200)
+                                            .optionalFieldOf("every", 120)
+                                            .forGetter(Raid::every),
+                                    fraction("raid.retreat")
+                                            .optionalFieldOf("retreat", 0.8)
+                                            .forGetter(Raid::retreat))
+                            .apply(i, Raid::new))
+                    .validate(r -> Plans.ordered("raid", r, r.min(), r.max()));
+        }
+
+        /**
+         * An all-in goes ({@code ahead} 0: never) when the army of at least {@code min} is clearly ahead, a multiple
+         * {@code ahead} of what it has seen of the enemy's, or the population is capped and no wave has left for
+         * {@code stall} seconds. It leaves {@code guard} spearmen at home and falls back below {@code retreat}.
+         */
+        public record AllIn(double ahead, int min, int stall, int guard, double retreat) {
+            public static final AllIn OFF = new AllIn(0, 0, 600, 4, 0.3);
+
+            static final Codec<AllIn> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.DOUBLE
+                                    .validate(a -> a == 0 || (a >= 1 && a <= 10)
+                                            ? DataResult.success(a)
+                                            : DataResult.<Double>error(
+                                                    () -> "allIn.ahead is 0 (off) or 1 to 10, not " + a))
+                                    .optionalFieldOf("ahead", 0.0)
+                                    .forGetter(AllIn::ahead),
+                            range("allIn.min", 1, 200)
+                                    .optionalFieldOf("min", 16)
+                                    .forGetter(AllIn::min),
+                            range("allIn.stall", 30, 7_200)
+                                    .optionalFieldOf("stall", 600)
+                                    .forGetter(AllIn::stall),
+                            range("allIn.guard", 0, 32)
+                                    .optionalFieldOf("guard", 4)
+                                    .forGetter(AllIn::guard),
+                            fraction("allIn.retreat")
+                                    .optionalFieldOf("retreat", 0.3)
+                                    .forGetter(AllIn::retreat))
+                    .apply(i, AllIn::new));
+        }
+
+        static final Codec<Plans> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        Rush.CODEC.optionalFieldOf("rush", Rush.OFF).forGetter(Plans::rush),
+                        Raid.CODEC.optionalFieldOf("raid", Raid.OFF).forGetter(Plans::raid),
+                        AllIn.CODEC.optionalFieldOf("allIn", AllIn.OFF).forGetter(Plans::allIn),
+                        fraction("counter").optionalFieldOf("counter", 0.0).forGetter(Plans::counter),
+                        range("warn", 0, 600).optionalFieldOf("warn", 0).forGetter(Plans::warn))
+                .apply(i, Plans::new));
+
+        private static <T> DataResult<T> ordered(String name, T value, int min, int max) {
+            return min > max
+                    ? DataResult.error(() -> name + ".min " + min + " is above " + name + ".max " + max)
+                    : DataResult.success(value);
+        }
+
+        private static Codec<Integer> range(String field, int lo, int hi) {
+            return Codec.INT.validate(v -> v >= lo && v <= hi
+                    ? DataResult.success(v)
+                    : DataResult.error(() -> field + " is " + lo + " to " + hi + ", not " + v));
+        }
+
+        private static Codec<Double> fraction(String field) {
+            return Codec.DOUBLE.validate(v ->
+                    v >= 0 && v <= 1 ? DataResult.success(v) : DataResult.error(() -> field + " is 0 to 1, not " + v));
+        }
+
+        /** Whether the raid is played. */
+        public boolean raids() {
+            return raid.min() > 0 && raid.max() >= raid.min();
+        }
+    }
+
+    /**
      * Where a wave musters (AI-04): at least {@code minDistance} blocks from the base's centre; 0 keeps the attack's own
      * {@code muster} distance on the line to the enemy, as M3 to M5 scripts played.
      */
@@ -300,7 +421,8 @@ public record StrategyScript(
                 opening,
                 o.early() >= 0 ? o.early() : early,
                 depth,
-                expandFrom);
+                expandFrom,
+                plans);
     }
 
     /**
@@ -359,7 +481,8 @@ public record StrategyScript(
                             script.opening(),
                             script.early(),
                             script.depth(),
-                            script.expandFrom())))
+                            script.expandFrom(),
+                            script.plans())))
             .apply(
                     i,
                     (worker,
@@ -398,10 +521,11 @@ public record StrategyScript(
                             tail.opening(),
                             tail.early(),
                             tail.depth(),
-                            tail.expandFrom())));
+                            tail.expandFrom(),
+                            tail.plans())));
 
-    /** The last six fields, grouped: a record codec takes at most 16 fields. */
-    private record Tail(Camp camp, Level level, String opening, int early, Depth depth, int expandFrom) {
+    /** The last seven fields, grouped: a record codec takes at most 16 fields. */
+    private record Tail(Camp camp, Level level, String opening, int early, Depth depth, int expandFrom, Plans plans) {
         static final com.mojang.serialization.MapCodec<Tail> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                         Camp.CODEC.optionalFieldOf("camp", Camp.DEFAULT).forGetter(Tail::camp),
                         Level.CODEC.optionalFieldOf("level", Level.NONE).forGetter(Tail::level),
@@ -414,7 +538,8 @@ public record StrategyScript(
                                         : com.mojang.serialization.DataResult.error(
                                                 () -> "expandFrom is game minutes from 0 to 240, not " + m))
                                 .optionalFieldOf("expandFrom", 0)
-                                .forGetter(Tail::expandFrom))
+                                .forGetter(Tail::expandFrom),
+                        Plans.CODEC.optionalFieldOf("plans", Plans.NONE).forGetter(Tail::plans))
                 .apply(i, Tail::new));
     }
 

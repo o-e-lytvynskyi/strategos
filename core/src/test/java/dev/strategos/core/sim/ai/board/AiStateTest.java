@@ -114,6 +114,11 @@ class AiStateTest {
         }
         assertThatThrownBy(() -> new PlanRecord(1, 1, 1, 1, 1, 1, 1, 1, 1, many))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PlanRecord(1, 1, 1, 1, 1, 1, 1, 1, 1, UNITS, 1_001))
+                .as("a threshold is thousandths of a ratio")
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PlanRecord(1, 1, 1, 1, 1, 1, 1, 1, 1, UNITS, -1))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ArmyRecord(1, 1, 1, 1, many)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new RequestRecord(1, 1, 1, "x".repeat(RequestRecord.ITEM + 1), 1, 1, 1, 1))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -164,6 +169,7 @@ class AiStateTest {
                 s -> s.putPlan(new PlanRecord(1, 1, 2, 3, 4, 5, 9, 7, 8, UNITS)),
                 s -> s.putPlan(new PlanRecord(1, 1, 2, 3, 4, 5, 6, 9, 8, UNITS)),
                 s -> s.putPlan(new PlanRecord(1, 1, 2, 3, 4, 5, 6, 7, 9, UNITS)),
+                s -> s.putPlan(new PlanRecord(1, 1, 2, 3, 4, 5, 6, 7, 8, UNITS, 600)),
                 s -> s.putPlan(new PlanRecord(1, 1, 2, 3, 4, 5, 6, 7, 8, List.of(4, 5))),
                 s -> s.putPlan(new PlanRecord(1, 1, 2, 3, 4, 5, 6, 7, 8, List.of(4, 5, 7))),
                 s -> s.putArmy(new ArmyRecord(2, 1, 2, 3, UNITS)),
