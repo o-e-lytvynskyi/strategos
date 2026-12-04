@@ -28,7 +28,9 @@ import java.util.TreeMap;
  * names one (QA-12's pairings). AI-05's
  * {@code level} (resolved into a script by {@link Levels}) holds the pace of a difficulty ({@link Level}); a build
  * step may research a tech or a phase instead of placing a building. AI-09's {@code depth} block is the late game: the
- * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}).
+ * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}). M11 AI-11's
+ * {@code expandFrom} is the game minute from which a second civic centre may be founded (0: as soon as the rules and
+ * the economy ask; a personality sets it from T15).
  */
 public record StrategyScript(
         String worker,
@@ -50,7 +52,8 @@ public record StrategyScript(
         Level level,
         String opening,
         int early,
-        Depth depth) {
+        Depth depth,
+        int expandFrom) {
     /**
      * A build order step: the building, once the population reaches {@code population}, by {@code near} when it names
      * one: a resource's nearest node, or an own building of that template id; "" for no preference. A research step
@@ -296,7 +299,8 @@ public record StrategyScript(
                 level,
                 opening,
                 o.early() >= 0 ? o.early() : early,
-                depth);
+                depth,
+                expandFrom);
     }
 
     /**
@@ -349,8 +353,13 @@ public record StrategyScript(
                             .listOf()
                             .optionalFieldOf("openings", List.of())
                             .forGetter(StrategyScript::openings),
-                    Tail.CODEC.forGetter(script ->
-                            new Tail(script.camp(), script.level(), script.opening(), script.early(), script.depth())))
+                    Tail.CODEC.forGetter(script -> new Tail(
+                            script.camp(),
+                            script.level(),
+                            script.opening(),
+                            script.early(),
+                            script.depth(),
+                            script.expandFrom())))
             .apply(
                     i,
                     (worker,
@@ -388,16 +397,24 @@ public record StrategyScript(
                             tail.level(),
                             tail.opening(),
                             tail.early(),
-                            tail.depth())));
+                            tail.depth(),
+                            tail.expandFrom())));
 
-    /** The last five fields, grouped: a record codec takes at most 16 fields. */
-    private record Tail(Camp camp, Level level, String opening, int early, Depth depth) {
+    /** The last six fields, grouped: a record codec takes at most 16 fields. */
+    private record Tail(Camp camp, Level level, String opening, int early, Depth depth, int expandFrom) {
         static final com.mojang.serialization.MapCodec<Tail> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                         Camp.CODEC.optionalFieldOf("camp", Camp.DEFAULT).forGetter(Tail::camp),
                         Level.CODEC.optionalFieldOf("level", Level.NONE).forGetter(Tail::level),
                         Codec.STRING.optionalFieldOf("opening", "").forGetter(Tail::opening),
                         Codec.intRange(0, 100).optionalFieldOf("early", 0).forGetter(Tail::early),
-                        Depth.CODEC.optionalFieldOf("depth", Depth.NONE).forGetter(Tail::depth))
+                        Depth.CODEC.optionalFieldOf("depth", Depth.NONE).forGetter(Tail::depth),
+                        Codec.INT
+                                .validate(m -> m >= 0 && m <= 240
+                                        ? com.mojang.serialization.DataResult.success(m)
+                                        : com.mojang.serialization.DataResult.error(
+                                                () -> "expandFrom is game minutes from 0 to 240, not " + m))
+                                .optionalFieldOf("expandFrom", 0)
+                                .forGetter(Tail::expandFrom))
                 .apply(i, Tail::new));
     }
 

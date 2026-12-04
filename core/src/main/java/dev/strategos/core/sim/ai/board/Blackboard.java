@@ -30,6 +30,8 @@ public final class Blackboard {
     private final SortedMap<String, long[]> techPrices = new TreeMap<>();
     private @Nullable Perception perception;
 
+    private boolean houseTookThink; // this think's: set by Headquarters, read by the build order's manager
+
     /** The board of a player playing {@code script}, over its {@code memory}. */
     public Blackboard(StrategyScript script, AiMemory memory) {
         this(script, memory, new AiState());
@@ -61,6 +63,19 @@ public final class Blackboard {
         return board;
     }
 
+    /**
+     * Whether Headquarters needs a house this think and may pay for it: it is placing one, or searching for its site,
+     * and the build order's manager leaves the rest of the think alone (no room to grow comes first).
+     */
+    public boolean houseTookThink() {
+        return houseTookThink;
+    }
+
+    /** Headquarters holds this think for a house. */
+    public void takeThinkForHouse() {
+        houseTookThink = true;
+    }
+
     /** The records the planner keeps between thinks. */
     public AiState state() {
         return state;
@@ -74,6 +89,7 @@ public final class Blackboard {
     /** Starts a think: the facts read from now on are read through {@code view}, and the treasury reads the stock once. */
     public void begin(AiView view) {
         perception = new Perception(view);
+        houseTookThink = false;
         prices.clear();
         techPrices.clear();
         treasury.begin(TreasuryMarket.of(view));

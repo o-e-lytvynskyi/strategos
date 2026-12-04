@@ -4,6 +4,7 @@ import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.AiModule;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.hq.Headquarters;
 import java.util.List;
 
 /** The computer player's modules in the order they think; the managers themselves stay package-private. */
@@ -16,15 +17,16 @@ public final class Managers {
     public static final int SCOUT = 1;
     public static final int ECONOMY = 2;
     public static final int PRODUCTION = 3;
-    public static final int BUILD = 4;
-    public static final int TECH = 5;
-    public static final int MILITARY = 6;
-    public static final int HEALER = 7;
-    public static final int REBUILD = 8;
+    public static final int HEADQUARTERS = 4;
+    public static final int BUILD = 5;
+    public static final int TECH = 6;
+    public static final int MILITARY = 7;
+    public static final int HEALER = 8;
+    public static final int REBUILD = 9;
 
     /**
-     * The nine modules for a player playing {@code script} over {@code memory}: defence ({@code reaction} ticks slow),
-     * scout, economy, production, building, research, military, healer and rebuild, all reading {@code board}.
+     * The ten modules for a player playing {@code script} over {@code memory}: defence ({@code reaction} ticks slow),
+     * scout, economy, production, headquarters, building, research, military, healer and rebuild, all reading {@code board}.
      */
     public static List<AiModule> create(StrategyScript script, AiMemory memory, int reaction, Blackboard board) {
         return List.of(
@@ -32,6 +34,7 @@ public final class Managers {
                 new ScoutManager(memory, board),
                 new EconomyManager(script, memory, board),
                 new ProductionManager(script, memory, board),
+                new Headquarters(script, memory, board, HEADQUARTERS),
                 new BuildManager(script, memory, board),
                 new TechManager(script, memory, board),
                 new MilitaryManager(script, memory, board),

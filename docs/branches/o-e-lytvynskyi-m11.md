@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 7 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T8 since 2026-12-04 .
-- **Last finished task:** T7 (2026-12-04).
-- **Next task:** T8 (headquarters and expansion).
+- **Milestone:** M11 Adaptive AI, 8 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** M11 T9 since 2026-12-04.
+- **Last finished task:** T8 (2026-12-04).
+- **Next task:** T9 (base managers; row 7's expansion bound).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -49,7 +49,20 @@ Newest first; one entry per session in the worklog's shape.
     matches; Hard beats Normal 147 of 200; `verify verifySlow` green in 10 min 53 s.
   - The review found two real defects, both fixed: callers sharing one cursor slot overwrote each other, and the cap
     assertion could never fail.
-- **Next:** T8 (headquarters and expansion).
+- **M11 T8 · headquarters and expansion** — AI-11 in progress.
+  - Step A (a move): `sim.ai.hq.Headquarters` takes houses, staffing and the second centre from `BuildManager`; the
+    shared helpers go to `sim.ai.Placement`. The opening balance was identical.
+  - Step B: `ExpansionJob` (kind 6, fog-fair, cell-binned worth, at most 15 thinks) and the decision (limit and phase,
+    no unfinished centre, `expandFrom` 12 min, strain). The centre's funding was measured over three forms
+    (spec §1.6 row 13). `BaseRecord` rows from the second centre on. `MopUp` sweeps unexplored cells.
+  - The auto-reseed race fixed at its cause (row 14, `ReseedReserveTest`).
+  - Results: `verify` 1 min 48 s; `verifySlow` 11 min; QA-12 holds with 73 / 67 / 87 / 145 / 176, a pooled median of
+    35:03 and 82.3 % by conquest.
+  - `ExpansionTimingTest`: the decision stands for 40 of 40 computers, with no search timing out. Only 0 of 20 Normal
+    and 1 of 20 Hard computers have a second centre by 20:00, so row 7 does not hold yet (row 15; T9).
+  - Reviews: the first measurement rejected a due centre (QA-12 at 556 of 1,000 by conquest). The code review found
+    three real defects (fogged nodes scored, an unbuyable centre blocking steps, a search stalled on stock), all fixed.
+- **Next:** T9 (base managers; row 7's bound).
 
 ### 2026-12-04 — M11 spec
 
@@ -87,6 +100,14 @@ Newest first; one entry per session in the worklog's shape.
   cap could take about 65 ms; now it is about 2 ms. Undo: revert the constants; the opening balance moves.
 - 2026-12-04 · `SiteFinder.find` and `neutral` deleted (no production caller left after `SiteJob`); tests use
   `SiteJob.complete`. Undo: restore them as wrappers.
+- 2026-12-04 · Treasury requester ids follow the managers' order, and T8 inserts `Headquarters` at 4, so Build to
+  Rebuild move up by one with no migration. Why: AI state is saved only by unreleased M11 builds (T5–T7); a migration
+  would be code for saves nobody has. Undo: append Headquarters at the end of the order instead.
+- 2026-12-04 · The second centre's funding is row 13's form (not due, priority 850, patience 3 min, cooldown 2 min),
+  chosen by measurement over two other forms (spec §1.6 row 13). Undo: `TreasuryTerms`.
+- trial `implementer` (T8): pass — stopped twice at a red QA-12 with a measured diagnosis that disproved my hypothesis;
+  chose the funding rule from a variant table.
+- trial `reviewer` (T8): pass — a fog-fairness leak and two economy stalls that every gate missed.
 - trial `implementer` (T7): pass — measured prices with a method, a real defect caught by its own hold-time check; the
   review's nine findings fixed in one round.
 - trial `reviewer` (T7): pass — two real defects (a shared cursor slot, a vacuous cap assertion) that the gates missed.
@@ -102,7 +123,7 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Pitfalls
 
-- None yet.
+- [The sim spends in the think's tick, after the think](../kb/rts-sim-economy.md) — the auto-reseed race (T8).
 
 ## Review
 

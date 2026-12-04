@@ -48,7 +48,7 @@ final class EconomyManager implements AiModule {
      * map). It is the economy's reach: a remote dropsite goes up at most {@code BuildManager.REMOTE_REACH} from the
      * centre, and a node a few blocks beyond it.
      */
-    static final double FAR_NODE = 128;
+    static final double FAR_NODE = Base.REACH;
 
     /** A stock under this is low, over that piled up, in thousandths. */
     static final long LOW = 100_000;

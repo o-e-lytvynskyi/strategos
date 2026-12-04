@@ -37,13 +37,13 @@ public final class SiteFinder {
     static final int REMOTE = 10;
 
     /** A civic centre's least distance from another's: the template's spacing is 64 blocks between footprints (AI-08). */
-    static final int CENTRE_SPACING = 64;
+    public static final int CENTRE_SPACING = 64;
 
     /** How far from the centre a second civic centre's site's middle may lie. */
-    static final int CENTRE_REACH = 120;
+    public static final int CENTRE_REACH = 120;
 
     /** The stride of the second centre's search, and the most places it looks at. */
-    static final int CENTRE_STRIDE = 4;
+    public static final int CENTRE_STRIDE = 4;
 
     static final int CENTRE_LOOKS = 400;
 

@@ -338,4 +338,54 @@ class TreasuryTest {
         assertThat(state.requests()).isEmpty();
         assertThat(treasury.skipped()).isOne();
     }
+
+    private static final int HQ = 4;
+
+    @Test
+    void theCentreIsSavedForWithinItsPatienceAndSoldiersIgnoreIt() {
+        think(0, 0, 0);
+        treasury.stand(want(HQ, Treasury.CENTRE, "centre", 0, 300));
+        assertThat(treasury.centre())
+                .as("the build order's step goes beside it")
+                .containsExactly(0, 300);
+        assertThat(treasury.due())
+                .as("a soldier's rule is M10's: the centre is no due item")
+                .isNull();
+        for (long tick = PERIOD; tick <= TreasuryTerms.CENTRE_PATIENCE + PERIOD; tick += PERIOD) {
+            think(tick, 0, 0);
+            treasury.keepAlive(HQ); // its owner thinks and does not withdraw it: the lapse is its owner's to see
+        }
+        assertThat(treasury.stands(Treasury.CENTRE)).as("still standing").isTrue();
+        assertThat(treasury.holds(Treasury.CENTRE)).as("but not kept for").isFalse();
+        assertThat(treasury.centre()).isNull();
+    }
+
+    @Test
+    void aStepIsBlockedOnlyOnAResourceTheCentreStillLacks() {
+        think(0, 200, 50);
+        treasury.stand(want(HQ, Treasury.CENTRE, "centre", 100, 300)); // food covered, wood short by 250
+        assertThat(treasury.fits(new long[] {80, 0}, LACKING, treasury.centre()))
+                .as("a step in food, which the centre has in full")
+                .isTrue();
+        assertThat(treasury.fits(new long[] {0, 20}, LACKING, treasury.centre()))
+                .as("a step in the wood the centre lacks")
+                .isFalse();
+        assertThat(treasury.fits(new long[] {80, 20}, WHOLE, treasury.centre()))
+                .as("the whole-price rule would block both")
+                .isFalse();
+    }
+
+    @Test
+    void theCooldownMarkerTakesAPlaceInAFullQueue() {
+        think(0, 0, 0);
+        for (int i = 0; i < AiState.MAX_REQUESTS; i++) {
+            treasury.stand(want(PRODUCTION, Treasury.SOLDIER, "unit" + i, 1, 0));
+        }
+        assertThat(state.requests()).hasSize(AiState.MAX_REQUESTS);
+        treasury.stand(treasury.request(HQ, Treasury.COOLDOWN, "strategos:cooldown", new long[2]));
+        assertThat(treasury.stands(Treasury.COOLDOWN))
+                .as("a place was made for the marker")
+                .isTrue();
+        assertThat(state.requests()).hasSize(AiState.MAX_REQUESTS);
+    }
 }

@@ -37,6 +37,9 @@ public final class Treasury {
     public static final int RAM = 12;
     public static final int SOLDIER = 13;
 
+    /** A marker, not a spend: Headquarters' cooldown after a centre request lapsed (its item is "strategos:cooldown", its cost nothing). */
+    public static final int COOLDOWN = 14;
+
     /** Thinks a standing request survives without being asked again. */
     public static final int EXPIRY_THINKS = 2;
 
@@ -265,6 +268,21 @@ public final class Treasury {
                 costs.remove(i);
             }
         }
+    }
+
+    /** Whether a request of one of {@code categories} stands, within its patience or past it. */
+    public boolean stands(int... categories) {
+        for (RequestRecord rec : state.requests()) {
+            if (has(categories, rec.category())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The price of the civic centre being saved for, within its patience; null for none or when the script keeps nothing. */
+    public long @Nullable [] centre() {
+        return priceOf(CENTRE);
     }
 
     /** Whether a request of one of {@code categories} stands and is still within its patience. */

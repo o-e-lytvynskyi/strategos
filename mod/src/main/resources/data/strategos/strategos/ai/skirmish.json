@@ -10,6 +10,7 @@
   "balance": true,
   "reserve": true,
   "dropsite": "strategos:building/storehouse",
+  "expandFrom": 12,
   "build": [
     {
       "building": "strategos:building/storehouse",

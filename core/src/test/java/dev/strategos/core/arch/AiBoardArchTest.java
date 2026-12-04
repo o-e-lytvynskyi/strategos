@@ -67,6 +67,16 @@ class AiBoardArchTest {
     }
 
     @Test
+    void headquartersIsAManagerTheRuleBinds() {
+        long hq = CORE.stream()
+                .filter(c -> c.getPackageName().equals("dev.strategos.core.sim.ai.hq"))
+                .filter(c -> c.getEnclosingClass().isEmpty())
+                .filter(c -> c.isAssignableTo(AiModule.class))
+                .count();
+        assertTrue(hq == 1, "Headquarters is not seen as a manager in sim.ai.hq");
+    }
+
+    @Test
     void theRuleSeesAManagerReadingAnother() {
         JavaClasses fixtures = new ClassFileImporter()
                 .importClasses(

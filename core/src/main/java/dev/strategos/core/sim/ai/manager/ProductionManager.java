@@ -15,6 +15,7 @@ import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
+import dev.strategos.core.sim.ai.board.TreasuryMarket;
 import dev.strategos.core.sim.ai.board.TreasuryMode;
 import dev.strategos.core.sim.ai.board.Veterans;
 import dev.strategos.core.sim.build.BuildingView;
@@ -29,9 +30,6 @@ import org.jspecify.annotations.Nullable;
  * sown again. A temple trains the script's few healers ({@code depth.healers}, AI-09).
  */
 final class ProductionManager implements AiModule {
-    /** What a field's reseed costs in M3, in thousandths; the server's refusal stands if it costs more. */
-    static final long RESEED_WOOD = 40_000;
-
     private final StrategyScript script;
     private final AiMemory memory;
     private final Blackboard board;
@@ -105,8 +103,8 @@ final class ProductionManager implements AiModule {
                 ramWanted |= b.state() == 2 && view.trains(b.template(), ram);
             }
         }
-        Request reseed =
-                treasury.request(Managers.PRODUCTION, Treasury.FIELD, "reseed", board.price("wood", RESEED_WOOD));
+        Request reseed = treasury.request(
+                Managers.PRODUCTION, Treasury.FIELD, "reseed", board.price("wood", TreasuryMarket.RESEED_WOOD));
         Request workerRequest = worker == null ? null : request(Treasury.WORKER, worker);
         Predicate<TemplateId> affordable = u -> treasury.affordable(board.price(u)); // the ledger's, not the view's
         for (BuildingView b : view.buildings()) {

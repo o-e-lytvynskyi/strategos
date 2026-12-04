@@ -23,6 +23,9 @@ public record Base(
         double aimX,
         double aimZ,
         boolean fallen) {
+    /** The economy's reach from a centre, blocks: farther than this no node is gathered at (QA-12), and no base's resources lie. */
+    public static final double REACH = 128;
+
     /** The base in {@code view}, or null while the player holds no finished centre. */
     public static @Nullable Base of(AiView view) {
         BuildingView own = homeCentre(view);
