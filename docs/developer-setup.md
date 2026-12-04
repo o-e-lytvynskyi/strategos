@@ -37,6 +37,12 @@ Works out of the box: the repository carries everything.
   your branch file's "For the owner".
 - **Unattended runs:** say «продолжай» / "continue" (or `/loop` for a self-paced run); the skill
   does the rest.
+- **No questions, Remote Control:** development sessions ask nothing (AGENTS.md "Autonomy by
+  default"). To make that hard, add `"deny": ["AskUserQuestion"]` under `permissions` in your
+  `.claude/settings.local.json`. Remote Control (following and steering a session from claude.ai or
+  the phone) and auto mode cannot be switched on by a project file: start the session with
+  `claude --remote-control --permission-mode auto`, or set `remoteControlAtStartup: true` in your
+  user settings (`/config`, every project).
 
 ## 3. Codex: a specification
 

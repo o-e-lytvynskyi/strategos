@@ -32,6 +32,13 @@ local source inspection and edits do not replace those gates. Standalone source 
 For a read-only review request, inspect only: skip lock writes, branch updates, builds, edits,
 commits and pushes. The implementation loop applies only when development is authorized.
 
+**No questions.** A development session never asks whoever runs it anything and never waits for
+an answer: no question tool (Claude Code's `AskUserQuestion`), no «shall I …?», no menu of options
+in chat. A choice with a recommended option is taken, applied and recorded in "Decisions taken"
+(AGENTS.md "Autonomy by default"); what AGENTS.md keeps for the owner goes to "For the owner"
+(§10) while every other ready piece of work goes on. The only stops are §8; the only messages are
+the milestone report, the stop report and the one-line client-window announcement.
+
 ## 1. Orient (start of every session)
 
 1. **Lock.** The lock file is `.session.lock` in the working copy's root; git ignores it.
@@ -355,8 +362,9 @@ and report when:
 - **Dirty tree, and your branch file's "In progress" names a task:** that is the interrupted
   task. Read the diff (`git diff --stat`, then the files), run `./gradlew verifyFast`, finish the
   task or revert your own half-done edits.
-- **Dirty tree otherwise:** these may be someone else's edits. Never discard them; leave them
-  and ask.
+- **Dirty tree otherwise:** these may be someone else's edits. Never discard, stash or commit
+  them. Name them in "For the owner" and your report, and go on without asking: commit only your
+  own files, by path; if they touch the files your task needs, take other ready work.
 - **A `WIP` commit at your branch's tip:** finish the task, then its own commit.
 - **Your branch is red:** `git bisect start HEAD <last green task commit>`, `git bisect run
   ./gradlew verifyFast`, fix it before anything else.
