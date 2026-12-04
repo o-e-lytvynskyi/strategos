@@ -138,6 +138,7 @@ back and the five levels (T13, T17).
 | 9 | Hard's bonus | Today `hard` is the labelled top, with gather ×3.0 and train ×0.35. On the ladder, `very_hard` becomes the labelled top and keeps the bonus, and `hard` becomes honest with no bonus. Saved setups that chose `hard` get the honest level. A journal replays the script it carries, so its play is unchanged. This is a "Decisions taken" line, undone by mapping `HARD` back to the top knobs. |
 | 10 | Script size | The shipped `skirmish.json` is 3,230 bytes on disk and travels compact, under `SetAi.SCRIPT_BYTES` = 3,000 characters. Openings and personalities do not fit. The cap goes to 12,000 for an admin-only, once-a-match command (§2.7). |
 | 11 | The treasury's first form (T6) | The first build of §2.3 had new semantics: per-resource reservations, a patience model, workers and houses above the build step, a bounded ram hold. It broke QA-12 at once: Normal beat Easy 83 of 200 (was 176), Hard beat Normal 90 (was 129), 561 of 1,000 matches ended by conquest, median 41:51. Town came at the same time, so the opening was intact and the late game stalled. T6 is split. T6a makes the treasury the single money gate with M10's rules exactly: one reservation (the old due item) at its whole price, the same per-site checks, holds and scopes, plus only the in-think ledger and the persisted queue. Any further change to the semantics (per-resource reservations, patience, data priorities) is a separate step, measured on `:core:openingBalance` alone. |
+| 12 | Slices (T7) | T3 measured a think at p50 88 µs and p95 600 µs headless. The tail is `BuildManager`'s placement searches, priced at one unit a probe but costing about 13 µs each. Pricing probes at their measured ratio, deriving the cap from it, and running site searches as jobs bounds a think at about 2 ms of work. Slicing a think over ticks would move every AI hash and change command timing for a gain the measurement does not need. T7 therefore builds jobs and the calibrated cap and leaves slices out. They are R1's first fallback, if PERF-11's server scene (T18) is red. |
 
 ### 1.7 Consent plan
 
@@ -415,19 +416,56 @@ Per think: p50 88 µs, p95 600 µs, max 3.18 ms; units p50 441, p95 656, max 895
   1. A placement probe is charged at its measured cost ratio, rounded to 100 units, and so is a step of a
      placement or site job.
   2. `SiteFinder`'s searches become `SiteJob`s with a step allowance per think.
-  3. The two slices are (Defence, Scout, Economy, Production) and (Build with its jobs, Tech, Military, Healer,
-     Rebuild).
+  3. (Withdrawn: no slices in T7, §1.6 row 12.)
   4. The cap is re-derived so that a think at the cap costs about 2 ms of list-read-priced work.
+
+### 5.2 Measured (T7, 2026-12-04)
+
+The prices come from timing each step of a search, using `System.nanoTime` in a scratch build. The runs were Normal
+mirrors on `first_skirmish`, seeds 1–3, timed from minute 5, and a micro-run on a minute-15 view (M4 Pro). One unit is
+one list read, about 100–125 ns. T3's "13 µs a unit" was mostly the candidate listing and walks that were not charged,
+not the probes.
+
+| Step | Measured | Charged (was) |
+|---|---|---|
+| Placement probe | 2.2–3.3 µs a refusal, 18 µs free, 32 µs accepted (9–11 µs in a far grove's remote search) | `PROBE` 30 (1) |
+| Floor walk (the 113 × 113 reach) | 100 µs warm, 144 µs in a match | `WALK` 1,400 (10, its reads free) |
+| Screening a candidate | 75 ns | `SCREEN` 1 (free) |
+| Listing and sorting the candidates | about 14 ns a candidate (5,089 in 70 µs) | 1 unit per 8 (free) |
+
+- **The cap** is 16,000 units: 2 ms at 125 ns a unit. A job advances at most `STEP_ALLOWANCE` = 5,000 units a think,
+  which covers a search's listing plus two walks.
+- **`:core:aiCostReport`** (the same 20 mirrors as §5.1, 73,156 thinks):
+  - per think: p50 92 µs, p95 496 µs, max 2.84 ms (T3: 88 µs, 600 µs, 3.18 ms);
+  - units: p50 446, p95 3,549, max 10,394;
+  - `BuildManager`: p95 422 µs, max 2.73 ms, 192 ns a unit;
+  - the other modules' maxima, 1.8–2.3 ms, are pauses, as in §5.1.
+- **`AiWorkCapTest`** (20 seeds × 20 minutes, Normal and Hard mirrors): no think had a refused spend, the most a
+  think spent was 10,394 units, and the longest a job cursor was held was 619 ticks.
+- **Searches rarely span thinks:** twice in six matches, one think each. The job and its cursor exist to bound the worst
+  case, not to change ordinary play.
+- **`AiThinkBench`:** 90.6 µs/op ± 2.4, 261 KB/op (seed 7, a fogged Normal mirror at minute 15).
+- **Opening balance after T7:**
+
+  | Pairing | After T6 | After T7 |
+  |---|---|---|
+  | rush-boom | 76 | 67 |
+  | rush-balanced | 82 | 77 |
+  | boom-balanced | 81 | 83 |
+  | hard-normal | 135 | 147 |
+  | normal-easy | 174 | 177 |
+
+  Every criterion holds.
 
 ## 6. Risks and fallbacks
 
 | # | Risk | Fallback |
 |---|---|---|
-| R1 | Slices and jobs do not bring the AI phase under 1 ms p95 | Lower the cap and lengthen the period at the top levels. The work still counts units, not time. If that also fails, PERF-11 goes to "For the owner" with the measured split, and the stop rule for budgets (procedure §8) holds for new features. |
+| R1 | Jobs and the calibrated cap do not bring the AI phase under 1 ms p95 | Slice the think over two ticks (§2.4), then lower the cap and lengthen the period at the top levels. The work still counts units, not time. If that also fails, PERF-11 goes to "For the owner" with the measured split, and the stop rule for budgets (procedure §8) holds for new features. |
 | R2 | An honest `hard` cannot beat `normal` in 124 of 200 | Penalties at Normal and below are allowed at every level (D-19). Widen the reaction and counter gap first, then add an open Normal penalty, recorded in "Decisions taken". Never a hidden bonus. |
 | R3 | The depth block keeps late games undecided (QA-12.1 red) | §2.9: three attempts, then keep it off and report. |
 | R4 | The treasury changes the economy's pace too much, and the openings' balance (60–140) breaks | The priorities are data. Tune them, and run `:core:openingBalance` per change (§0.2). |
-| R5 | `AiState` grows the snapshot and the hash cost | The records are bounded: 8 bases, 2 plans, 4 armies, 32 requests, 4 job cursors. `AiStateCodec` caps them on decode (an oversized list fails, never truncates), and `AiStateTest` pins the caps. |
+| R5 | `AiState` grows the snapshot and the hash cost | The records are bounded: 8 bases, 2 plans, 4 armies, 32 requests, 8 job cursors (4 until T7, which gave each search caller its own slot). `AiStateCodec` caps them on decode (an oversized list fails, never truncates), and `AiStateTest` pins the caps. |
 | R6 | M12 changes the setup screen while T16 adds the disclosure list | The list lives in one widget fed by `AiDisclosure`. M12 is told in its branch file's dependency row, which already exists. |
 
 ## 7. Task breakdown
@@ -475,8 +513,9 @@ the uninterrupted run, hashes unchanged. Size: 700.
 `TreasuryTest`, `TreasuryInvariantTest`. Verify: `verify verifySlow`, `:core:openingBalance` (every QA-12 criterion
 holds; new numbers recorded). Size: 900.
 
-#### T7 · AI-10, PERF-11 · Jobs and slices
-`AiJob` with `SiteJob` (placement searches) and the cursor in `AiState`. Slices and the offset check. The command cap
+#### T7 · AI-10, PERF-11 · Jobs and the work cap
+`AiJob` with `SiteJob` (placement searches) and the cursor in `AiState`; placement probes priced at their measured
+ratio and the cap derived from it (§5.1); slices only as R1's fallback (§1.6 row 12). The command cap
 of 127 (row 1). The work cap from T3. `AiWorkCapTest`, `AiThinkBench` and its baseline, and `ai_sample` re-pinned on
 the new architecture (AI-10.4). ADR-0033 Accepted. Verify: `verify verifySlow verifySoak`, `:core:jmh :core:jmhCompare`,
 `:core:openingBalance`. Size: 900.
@@ -542,7 +581,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T1 (2026-12-04)
 - [x] T2 (2026-12-04)
 - [x] T3 (2026-12-04)
-- [ ] T4
+- [x] T4 (2026-12-04; verifySoak green at 26c93d87, 3 h 39 min)
 - [x] T5 (2026-12-04)
 - [x] T6 (2026-12-04, as T6a: §1.6 row 11)
 - [ ] T7

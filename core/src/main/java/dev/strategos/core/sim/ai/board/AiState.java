@@ -19,7 +19,7 @@ public final class AiState {
     public static final int MAX_PLANS = 2;
     public static final int MAX_ARMIES = 4;
     public static final int MAX_REQUESTS = 32;
-    public static final int MAX_JOBS = 4;
+    public static final int MAX_JOBS = 8;
 
     /** The five lists as saved. */
     public record Saved(

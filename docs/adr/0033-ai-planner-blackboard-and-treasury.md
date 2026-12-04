@@ -40,18 +40,20 @@ computers, against ≤ 1 ms p95 and ≤ 5 ms per think.
   - The first build with new semantics (per-resource reservations, patience, new precedence) broke QA-12 at once
     (M11 §1.6 row 11). Any change to the rules is a separate decision, measured on the opening balance.
 - **Planner state.** `AiState` holds the bounded records that outlive a think: at most 8 bases, 2 attack plans,
-  4 defence armies, 32 requests and 4 job cursors.
+  4 defence armies, 32 requests and 8 job cursors (one per search caller; M11 T7).
   - It is saved beside `AiMemory` as an optional field of the AI slot, so no schema migration is needed.
   - It is hashed only when non-empty, so earlier matches keep their hashes.
 - **Jobs.** Heavy searches (sites, expansion scoring, threat clustering) are `AiJob`s.
   - A job is a pure function of the view and a saved cursor.
   - It advances a bounded number of steps a think, charged in work units.
   - It delivers its result on the think it completes, so the timing is a count of thinks, never of time.
-- **Slices.** A think may run over 2–4 consecutive ticks. Each slice runs a fixed run of modules.
-  - Faction offsets keep the computers' slices on distinct ticks while `slices × factions ≤ period`. Otherwise the
-    slice count drops.
-  - Work is still capped in units (architecture §4.6). Milliseconds are measured by `AiTimers` through the `Clock`
-    port, for reports only.
+- **The work cap is priced by measurement.** M11 T3 measured each kind of work: a list entry costs about 120 ns, and a
+  placement probe about 13 µs. Each kind is charged in proportion, and the cap is derived so that a think at the cap
+  costs about 2 ms. Work is still counted in units, never in time (architecture §4.6). `AiTimers` measure
+  milliseconds through the `Clock` port, for reports only.
+- **Slices, held in reserve.** Running one think over two to four consecutive ticks is the fallback if PERF-11's
+  server scene is red. It is not built in M11 T7: it would move every AI hash for a gain the measurement does not
+  need (M11 §1.6 row 12).
 - **Data.** Openings and personalities are data files that the mod composes into the one self-contained script
   `SetAi` carries. Its cap grows to 12,000 characters, so a journal still replays alone.
 
@@ -60,7 +62,7 @@ computers, against ≤ 1 ms p95 and ≤ 5 ms per think.
 - Managers can be replaced one at a time (architecture §14's planner path). A new manager is a package and a set of
   facts.
 - Spending is visible in one place: tests can assert the treasury's invariants over seeded matches (AI-10.1).
-- Slices and the treasury change when commands are sent, so the AI matches' hashes move once, at T6 and T7. The
+- The treasury and the priced searches change when commands are sent, so the AI matches' hashes move at T6 and T7. The
   pinned AI hashes are re-pinned there, with the gates re-run. T4 and T5 change no hash.
 - The snapshot grows by the bounded records. Their codec caps them, and `WireCodecSizeTest` pins the cap.
 

@@ -410,7 +410,7 @@ public final class AiView {
     /** Why a building of {@code id} at corner ({@code x}, {@code z}) breaks a rule of the ground, or null (AI-02). */
     public @Nullable String placementRefusal(TemplateId id, int x, int z) {
         UnitTemplate t = q.templates().byId(id);
-        budget.spend(1);
+        budget.spend(AiBudget.PROBE);
         return t == null ? "UNKNOWN_TEMPLATE" : q.placementRefusal(t.netIndex(), x, z, faction);
     }
 

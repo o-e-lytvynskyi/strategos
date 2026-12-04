@@ -15,16 +15,19 @@ import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiJob;
 import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.AiModule;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.Base;
 import dev.strategos.core.sim.ai.CommandSink;
 import dev.strategos.core.sim.ai.SiteFinder;
+import dev.strategos.core.sim.ai.SiteJob;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.BuildOrder;
+import dev.strategos.core.sim.ai.board.JobCursor;
 import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.TreasuryMode;
@@ -86,7 +89,15 @@ final class BuildManager implements AiModule {
                 && view.populationCap() - view.populationUsed() <= script.housingMargin()
                 && !building(view, house)
                 && board.treasury().affords(request(Treasury.HOUSE, house))) {
-            place(view, budget, sink, base, house, "", request(Treasury.HOUSE, house)); // no room to grow comes first
+            place(
+                    view,
+                    budget,
+                    sink,
+                    base,
+                    SiteJob.KIND_HOUSE,
+                    house,
+                    "",
+                    request(Treasury.HOUSE, house)); // no room to grow comes first
             return;
         }
         if (waited
@@ -138,7 +149,7 @@ final class BuildManager implements AiModule {
                     && view.populationUsed() >= s.population()
                     && board.treasury().affords(due)
                     && permitted(view, s.building())) {
-                place(view, budget, sink, base, s.building(), s.near(), due);
+                place(view, budget, sink, base, SiteJob.KIND_STEP, s.building(), s.near(), due);
             }
         } else if (waited) {
             if (script.depth().late(tick) && catchUp(view, budget, sink, base)) {
@@ -191,7 +202,15 @@ final class BuildManager implements AiModule {
                     && view.populationUsed() >= s.population()
                     && board.treasury().affords(stepRequest(view, s.building(), i))
                     && permitted(view, s.building())) {
-                place(view, budget, sink, base, s.building(), s.near(), stepRequest(view, s.building(), i));
+                place(
+                        view,
+                        budget,
+                        sink,
+                        base,
+                        SiteJob.KIND_CATCH_UP,
+                        s.building(),
+                        s.near(),
+                        stepRequest(view, s.building(), i));
                 return true;
             }
         }
@@ -231,6 +250,16 @@ final class BuildManager implements AiModule {
     private boolean researchBefore(int step) {
         for (int k = 0; k < step; k++) {
             if (script.build().get(k).researches()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a search of {@code kind} holds its cursor: it did not finish this think. */
+    private boolean searching(int kind) {
+        for (JobCursor c : board.state().jobs()) {
+            if (c.kind() == kind) {
                 return true;
             }
         }
@@ -293,7 +322,7 @@ final class BuildManager implements AiModule {
     /**
      * AI-08: once the build order is done and Town has raised the civic centre limit above the centres it has, with the
      * stock twice the price of one (so soldiers are not starved), a second civic centre goes up on the neutral land
-     * nearest the base ({@link SiteFinder#neutral}). One at a time, none while one stands unfinished.
+     * nearest the base ({@link SiteJob#neutral}). One at a time, none while one stands unfinished.
      */
     private void expandCentre(AiView view, AiBudget budget, CommandSink sink, Base base) {
         TemplateId centre = view.civRole(CivRoles.CENTRE);
@@ -309,13 +338,17 @@ final class BuildManager implements AiModule {
                 return;
             }
         }
-        int[] at = SiteFinder.neutral(view, budget, base, centre);
+        AiJob.Step found = AiJob.drive(board.state(), SiteJob.neutral(base, centre), view, budget);
+        if (!found.done()) {
+            return; // still searching: nothing is waited for, the next think takes the search up
+        }
         memory.set(Slots.PLACED, view.tick() + 1);
         UnitTemplate t = view.templates().byId(centre);
         Blueprint bp = t == null ? null : view.templates().blueprint(t.netIndex());
-        if (at == null || bp == null) {
+        if (!found.found() || bp == null) {
             return;
         }
+        int[] at = {found.x(), found.z()};
         Footprint f = Footprint.of(bp, at[0], at[1], 0);
         UnitSet crew = board.crew(f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
         if (crew == null) {
@@ -423,9 +456,28 @@ final class BuildManager implements AiModule {
                 }
                 return true;
             }
+            long since = memory.get(Slots.EXPAND_SINCE);
             memory.set(Slots.EXPAND_SINCE, 0);
             board.treasury().cancel(Managers.BUILD, Treasury.DROPSITE);
-            return placeAt(view, budget, sink, base, template, far.anchorX(), far.anchorZ(), true, request);
+            boolean placed = placeAt(
+                    view,
+                    budget,
+                    sink,
+                    base,
+                    SiteJob.KIND_REMOTE,
+                    template,
+                    far.anchorX(),
+                    far.anchorZ(),
+                    true,
+                    request);
+            if (!placed && searching(SiteJob.KIND_REMOTE)) {
+                // the search goes on next think: what is kept for the dropsite stays kept meanwhile
+                memory.set(Slots.EXPAND_SINCE, since == 0 ? view.tick() + 1 : since);
+                if (script.reserve()) {
+                    board.treasury().stand(request, memory.get(Slots.EXPAND_SINCE) - 1);
+                }
+            }
+            return placed;
         }
         memory.set(Slots.EXPAND_SINCE, 0);
         board.treasury().cancel(Managers.BUILD, Treasury.DROPSITE);
@@ -524,11 +576,12 @@ final class BuildManager implements AiModule {
             AiBudget budget,
             CommandSink sink,
             Base base,
+            int kind,
             TemplateId template,
             String near,
             Request request) {
         double[] want = want(view, base, near);
-        placeAt(view, budget, sink, base, template, want[0], want[1], false, request);
+        placeAt(view, budget, sink, base, kind, template, want[0], want[1], false, request);
     }
 
     /** Places {@code template} by (wantX, wantZ); whether a placement went out. */
@@ -537,6 +590,7 @@ final class BuildManager implements AiModule {
             AiBudget budget,
             CommandSink sink,
             Base base,
+            int kind,
             TemplateId template,
             double wantX,
             double wantZ,
@@ -548,12 +602,19 @@ final class BuildManager implements AiModule {
             return false;
         }
         if (script.sites().isEmpty()) { // no scripted sites: the player finds its own (AI-02)
-            int[] at = SiteFinder.find(
-                    view, budget, base, template, wantX, wantZ, memory.get(Slots.LAST_SITE) - 1, remote);
+            AiJob.Step found = AiJob.drive(
+                    board.state(),
+                    SiteJob.site(kind, base, template, wantX, wantZ, memory.get(Slots.LAST_SITE) - 1, remote),
+                    view,
+                    budget);
+            if (!found.done()) {
+                return false; // still searching: the next think takes the search up, no wait between
+            }
             memory.set(Slots.PLACED, view.tick() + 1);
-            if (at == null) {
+            if (!found.found()) {
                 return false; // nothing within reach now; the wait, then a look again
             }
+            int[] at = {found.x(), found.z()};
             Footprint f = Footprint.of(bp, at[0], at[1], 0);
             UnitSet crew = board.crew(f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
             if (crew == null) {

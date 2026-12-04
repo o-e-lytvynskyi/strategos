@@ -17,6 +17,12 @@ import org.jspecify.annotations.Nullable;
  * of the last, which the headless runner's watchdog reads.
  */
 public final class ComputerPlayer {
+    /**
+     * The most commands one think sends, whatever its level allows: the envelope id is {@code (tick << 7) | k}, so
+     * {@code k} must stay below 128 (M11 T7); the rest of such a think is dropped and ends it.
+     */
+    public static final int MAX_COMMANDS = 127;
+
     private final int faction;
     private final String profile;
     private final String script;
@@ -26,6 +32,7 @@ public final class ComputerPlayer {
     private @Nullable List<AiModule> modules;
     private @Nullable Blackboard board;
     private int lastSpent;
+    private int lastRefused;
 
     /** A scripted player of {@code faction}; a malformed {@code script} throws {@link IllegalArgumentException}. */
     public ComputerPlayer(int faction, String profile, String script) {
@@ -152,16 +159,8 @@ public final class ComputerPlayer {
 
     /** As above, {@code observer} told around each module with the units it spent; it never reaches a decision. */
     public void think(AiView view, AiBudget budget, CommandSink sink, ModuleObserver observer) {
-        int most = strategy.level().commands();
-        int[] sent = {0};
-        CommandSink counted = command -> {
-            memory.set(Slots.COMMANDS, memory.get(Slots.COMMANDS) + 1);
-            memory.set(Slots.LAST_COMMAND, view.tick());
-            sink.send(command);
-            if (most > 0 && ++sent[0] >= most) {
-                budget.exhaust(); // a level's commands per think: the rest wait for the next one
-            }
-        };
+        CommandSink counted =
+                counting(view.tick(), budget, sink, strategy.level().commands());
         List<AiModule> all = modules(view);
         Objects.requireNonNull(board).begin(view); // the board reads this think's view from here
         Treasury treasury = Objects.requireNonNull(board).treasury();
@@ -178,12 +177,42 @@ public final class ComputerPlayer {
             m.think(view, budget, counted);
             observer.end(budget.spent() - before);
         }
+        AiJob.expire(state, view.tick());
         lastSpent = budget.spent();
+        lastRefused = budget.refused();
+    }
+
+    /**
+     * The sink a think sends through: counts each command, and ends the think at its level's {@code most} commands (0:
+     * no limit) or drops what comes past {@value #MAX_COMMANDS}. A command dropped there has already had its side
+     * effects in its manager (the memory it set, the treasury it asked), which is why it is a guard and not a policy:
+     * no play reaches that count (the busiest think sends a few commands).
+     */
+    CommandSink counting(long tick, AiBudget budget, CommandSink sink, int most) {
+        int[] sent = {0};
+        return command -> {
+            if (sent[0] >= MAX_COMMANDS) {
+                budget.exhaust(); // the envelope id has seven bits for the command's place in the think (AiSystem)
+                return;
+            }
+            memory.set(Slots.COMMANDS, memory.get(Slots.COMMANDS) + 1);
+            memory.set(Slots.LAST_COMMAND, tick);
+            sink.send(command);
+            sent[0]++;
+            if (most > 0 && sent[0] >= most) {
+                budget.exhaust(); // a level's commands per think: the rest wait for the next one
+            }
+        };
     }
 
     /** What its last think spent, in evaluation units: the view's, not the match's, so neither hashed nor saved. */
     public int lastSpent() {
         return lastSpent;
+    }
+
+    /** How many spends of its last think did not fit its cap: above 0, that think needed more than the cap. */
+    public int lastRefused() {
+        return lastRefused;
     }
 
     /** How many commands it has sent. */
