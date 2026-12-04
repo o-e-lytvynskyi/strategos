@@ -83,7 +83,7 @@ Newest first; one entry per session in the worklog's shape.
 - **M11 T10 · attack plans** — `sim.ai.attack` (`AttackManager`, `AttackPlan`, `PlanType`, `PlanState`). Today's
   wave is the `attack` type, its decisions unchanged (spec §1.6 row 20). `AttackJournalDiffTest` holds five seeded
   matches' command streams identical to 34a34b6c. The opening balance was identical (73 / 68 / 88 / 145 / 175);
-  `verify` and `verifySlow` (12 min) green; no hash pin moved. `verifySoak` at 1535602e running (covers T9 and T10). T8's `verifySoak` green at 7b74aaa0 in 3 h 47 min.
+  `verify` and `verifySlow` (12 min) green; no hash pin moved. `verifySoak` green at 1535602e in 3 h 26 min (covers T9 and T10). T8's `verifySoak` green at 7b74aaa0 in 3 h 47 min.
 - **M11 T11 · plan types and counters** — raid, all-in and the rush type; composition toward the scouted majority's
   counter; retreat thresholds per type; finishing kept without tactics (spec §1.6 row 21).
   - The rush is off in the shipped data: both forms that fired in play broke QA-12.2.
