@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-02 · **Owner last seen:** 2026-12-02 · **Milestones done:** M0–M7, M9, M10 (M0 accepted) · **Open for claims:** none
+**Last update:** 2026-12-04 · **Owner last seen:** 2026-12-04 · **Milestones done:** M0–M10 (M0 accepted) · **Open for claims:** none
 
 ## For the owner
 
@@ -111,13 +111,30 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
 36. **M10: two meanings of "civilisation".** M7's lobby picks an art style per seat; M10's civilisation is the
     gameplay record. They do not collide now; when M14 adds the second civilisation (CIV-02) the lobby should pick
     M10's and its art follow. Recommendation: a card for M14.
+37. **M8 Fog of war: merged 2026-12-04** ([PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66), with PR #61's
+    T1–T6). The 2026-12-03 review sent it back; the re-review of 2026-12-04 found majors 1–6 fixed and nothing new that
+    blocks; the owner merged it. Still yours:
+    - **L7 two-client 2v2 playtest** (spec §6) and the **GPU consent batch**: `m8_goldens` promotion and budget F on a
+      real GPU (frame p50 ≤ 16.7 ms, client tick ≤ 1 ms, "ours" ≤ 3 ms; llvmpipe gave 1.77 / 1.50 ms). FOW-03 and
+      PERF-15 stay `in_progress` until then; Accepted waits for both.
+    - **Minors A–J of the re-review** (an untested `BlockFell` route, `FogGate` allocating per `broadcastToPlayer`, stack
+      traces logged per failed call, no tests of the fail-closed paths or of the projection cache, `lastSeenTick`
+      semantics, test-only `TeamVision`, PERF-15 counter names, a few nits): recommendation, one `fix-m8-followups`
+      claim, open to anyone.
+    - **For your veto:** command target visibility is enforced whenever `!revealMap`; a Hard AI with `aiVision` is
+      exempt, keyed by faction (a human in such a faction is exempt too). `Placing.world` still answers for enemy
+      buildings on explored ground, which the review files under FOW-06 (M15): that card should name `Placing.world`.
+    - Moonrise is not pinned in the compat catalog; the ADR-0016 move fallback is implemented and tested (FOW-02).
+    - A quiet-machine `jmhCompare` on `main` is still to run: the local re-review run was invalid (foreign CPU load),
+      though `VisionBench.moveAndRestamp` was back at 1.05× the baseline.
+38. **fix-main, claimable by anyone:** `tools/ai_soak_reports.py` (and its test) still expect
+    `twenty_seeds_of_normal_against_normal`, which M10 renamed to `twentySeedsOfTheMirrorsAcrossTheLevels`, so
+    full-ci's AI-soak evidence step is red on every branch although the shards pass (runs 47002322694 and
+    47196520439, "expected exactly one AI soak case").
 
 ## Since the owner's last visit
 
-- 2026-12-02 · M9 Territory, capture and defence, by `o-e-lytvynskyi`, merges with [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58): territory and its borders, capture of buildings, garrisons and towers, palisades with gates, the AI on territory; after M7 (T21) allies are MATCH-06's teams.
-- 2026-12-02 · M10 Civilisations foundation and depth, by `o-e-lytvynskyi`, merges with [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60): one default civilisation on a per-faction civilisation foundation, abilities, ranks, healing, loot, the City phase, the technology tree, formations, patrol and guard, hunting, hotkeys, the orthographic view, day and night; after M7 (T32) on M7's authority.
-- 2026-12-02 · core-test-budget, [PR #64](https://github.com/o-e-lytvynskyi/strategos/pull/64): thirteen whole-match core tests moved to `verifySlow`; CI's `verify` green again.
-- 2026-12-01 · M7 Multiplayer, by `lev1pes`, merges with [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34): team skirmish for up to four players, shared control, reconnect, hardened ingress, bandwidth budgets, team AI and Roman art; 12 of 13 cards done (QA-14 has its own gate).
+Nothing yet: the owner was here on 2026-12-04.
 
 ## Milestones
 
@@ -131,7 +148,7 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
 | M5 Combat | Done 2026-10-28 | the owner's sessions (`o-e-lytvynskyi`) | [M5](milestones/M5-combat.md) | 24 tasks; merged by [PR #33](https://github.com/o-e-lytvynskyi/strategos/pull/33) without a separate maintainer review; the owner closed it 2026-10-29; Accepted waits for the L7 playtest (item 22) |
 | M6 First skirmish (MVP) | Done 2026-11-15 | the owner's sessions (`o-e-lytvynskyi`), taken over from `dyadik` | [M6](milestones/M6-first-skirmish.md) | 28 tasks; delivered by [PR #55](https://github.com/o-e-lytvynskyi/strategos/pull/55), merged by the owner 2026-11-15; the owner's word on the hand-in 2026-11-15: goldens and the JMH baseline approved, nine cards done, buildings above the shroud left for M8; merge records folded 2026-12-01; Accepted waits for the QA-13 playtest (the last "For the owner" item) |
 | M7 Multiplayer | Done 2026-12-01 | `lev1pes` | [M7](milestones/M7-multiplayer.md) | Scope and assignment approved by the owner on 2026-12-01, after the work (the claim was never merged on main); delivered by [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34) after the review of 2026-11-26 and the re-review of 2026-12-01; 27 of 28 tasks (T24, QA-14, on its own schedule); Accepted waits for the L7 demo (the last "For the owner" item) |
-| M8 Fog of war | proposed | `lev1pes` (T1–T6, claimed) | — | Specification and contract-tested foundations only, on the owner's request of 2026-10-28; assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); runtime M6/M7 integration excluded until they merge; hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61) open |
+| M8 Fog of war | Done 2026-12-04 | `lev1pes` | [M8](milestones/M8-fog-of-war.md) | 12 tasks; T1–T6 assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31) (hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), contained in #66); the whole milestone approved by the owner on 2026-12-03, after the work (as for M7); delivered by [PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66) after the review of 2026-12-03 and the re-review of 2026-12-04, merged by the owner 2026-12-04; FOW-02, FOW-05 and AI-07 done, FOW-03 and PERF-15 wait for the GPU consent batch; Accepted waits for the L7 playtest (item 37) |
 | M9 Territory, capture and defence | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M9](milestones/M9-territory-capture-and-defence.md) | 21 tasks, ten cards done; claim [PR #56](https://github.com/o-e-lytvynskyi/strategos/pull/56); delivered by [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58), merged by the owner 2026-12-02 without a separate maintainer review; T21 after M7; Accepted waits for the playtest (item 28) |
 | M10 Civilisations and depth | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M10](milestones/M10-civilisations-and-depth.md) | 34 tasks; claim [PR #59](https://github.com/o-e-lytvynskyi/strategos/pull/59), reshaped on the owner's word (one default civilisation and a civilisation foundation; CIV-02 and ART-04 to M14); delivered by [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60), merged by the owner 2026-12-02 without a separate maintainer review; T32 after M7; Accepted waits for the playtest (item 28) |
 | M11–M15 | proposed | — | — | Approved by the owner closer to their time |
@@ -144,7 +161,7 @@ Milestones whose tasks any developer may claim (AGENTS.md "Developers and claims
 Planning work (the next milestone's spec) is always claimable.
 
 - None open.
-- Assigned on the owner's word: M8 T1–T6 (`lev1pes`, [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31), independent foundations only), M9 and M10 (`o-e-lytvynskyi`). M6 T2–T17 (`dyadik`) was released on the owner's word in [PR #54](https://github.com/o-e-lytvynskyi/strategos/pull/54) and delivered with M6 in #55. M7 (`lev1pes`) was approved on 2026-12-01 and delivered in [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34).
+- Assigned on the owner's word: M8 (`lev1pes`: T1–T6 in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); T7–T12 approved on 2026-12-03 after the work, delivered in [PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66)), M9 and M10 (`o-e-lytvynskyi`). M6 T2–T17 (`dyadik`) was released on the owner's word in [PR #54](https://github.com/o-e-lytvynskyi/strategos/pull/54) and delivered with M6 in #55. M7 (`lev1pes`) was approved on 2026-12-01 and delivered in [PR #34](https://github.com/o-e-lytvynskyi/strategos/pull/34).
 
 ## Standing restrictions
 
@@ -309,6 +326,13 @@ branch), and the maintainer's own: what, why, how to undo. The owner vetoes by a
 - (m9) 2026-11-24…12-01 · 26 decisions of M9, in its [branch file](branches/o-e-lytvynskyi-m9.md) "Decisions taken"; new since the owner last saw them: wire ids 33–35 after M7's; the palisade keeps its wood under the Roman art; the soak's seeds 17–20 covered by M10's sharded soak.
 - (m10) 2026-11-25…12-01 · 111 decisions of M10, in its [branch file](branches/o-e-lytvynskyi-m10.md) "Decisions taken"; new: wire ids 36–40; the play codec in two groups (saved JSON unchanged); the lobby's skirmish setup length-prefixed; the AI soak in two shards of ten seeds.
 - (core-test-budget) 2026-12-02 · Thirteen whole-match and scene core tests run in `verifySlow`, not `verify`; `OpeningBalanceTest` stays. Undo: remove their class-level `@Tag("slow")`.
+- (dev/lev1pes/m8-foundations) 2026-10-28 · Scope the assignment to the specification and contract-tested foundations (T1–T6); test vision, building memory and audiences over explicit inputs, never rebuilding M6/M7 internals; keep the five cards specified, never `done` from isolated contracts.
+- (dev/lev1pes/m8-foundations) 2026-12-01 · `ScoutKnowledge.capture` freezes start-observation evidence (no live read-time predicate); `BuildingMemory` persists up to 4,096 same-watermark clear handles; DETAIL follows M6's owner/explicit-observer gate (a visible opponent gets SUMMARY, never DETAIL).
+- (dev/lev1pes/m8) 2026-12-01 · Keep PR #61 stable and build the rest of M8 on `dev/lev1pes/m8`, the claim deferred until the work was done (approved by the owner 2026-12-03); reuse M6 vision and exploration and M7 authority and recipients, no parallel fog state.
+- (dev/lev1pes/m8) 2026-12-03 · Unexplored enemy territory is masked to NEUTRAL per viewer (lazy `TerritoryFeed.offer`); explored-but-unseen tiles stream live owners (within FOW-05's "unexplored"). Undo in `Replication.fogTerritory`.
+- (dev/lev1pes/m8) 2026-12-03 · Command target visibility is enforced whenever `!revealMap`, with a Hard-only `aiVision` exemption (`Ownership.aiOmniscient`, keyed by faction). Undo in `Ownership.java`.
+- (dev/lev1pes/m8) 2026-12-03 · `ScoutManager` dispatches only in the first 5 minutes, before waves, not defending, with a worker fallback. Undo in `ScoutManager.java`.
+- (dev/lev1pes/m8) 2026-12-03 · Agent-roster trials recorded for `implementer`, `reviewer` and `runner` (pass), toward docs/agents.md's role status.
 
 ## Blocked
 

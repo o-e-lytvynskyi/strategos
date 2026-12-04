@@ -1,8 +1,8 @@
 # M8 T1–T6 on dev/lev1pes/m8-foundations
 
-**Developer:** lev1pes · **Branch:** dev/lev1pes/m8-foundations · **Work:** M8 T1–T6 · **Base:** main @ bb800d0e526bf4d05d5bf2bcc3b71797e52e1d6b · **Claimed:** 2026-10-28 · **Status:** ready for review
+**Developer:** lev1pes · **Branch:** dev/lev1pes/m8-foundations · **Work:** M8 T1–T6 · **Base:** main @ bb800d0e526bf4d05d5bf2bcc3b71797e52e1d6b · **Claimed:** 2026-10-28 · **Status:** merged 2026-12-04
 
-**Note:** owner requested M8 independent work in the operator session; assignment merged in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); completed T1–T6 hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), source `6699c80b`. Runtime integration and final M8 gates remain outside this claim until prerequisites merge and the next work is assigned.
+**Note:** owner requested M8 independent work in the operator session; assignment merged in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31); completed T1–T6 hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), source `6699c80b`. Runtime integration and final M8 gates remain outside this claim until prerequisites merge and the next work is assigned. Merged 2026-12-04 inside [PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66) (`ae4dd2a1`), which contains this branch's head `786caf8f`; GitHub marked PR #61 merged with it.
 
 ## Now
 
@@ -123,6 +123,8 @@ Full FOW-02 targeted tracking, FOW-03 live save/minimap ghosts, FOW-05 all-chann
 - Main already replaces the old ProtectedBlockIndex timing comparison with structural coverage; the earlier failed run remains historical evidence. Fresh verifyFast plus FogChannelInventoryTest and ProtectedBlockIndexTest pass in 2m28s: 1645 core tests and 3 targeted mod tests, zero failures/errors/skips. Claims: 13/0; roadmap: 245/0. Runtime/test/build trees equal the independently calculated main-plus-original-branch merge result. No full verify, slow/soak, JMH or client acceptance was rerun; T5/T6 completion is unchanged.
 
 ## For the owner
+
+*(2026-12-04, maintainer, at the merge: all items below are closed. T1–T6 were delivered with the whole of M8 in PR #66; what remains for the owner is STATE "For the owner" 37.)*
 
 - **Refresh verification (2026-10-29):** verifyFast plus the targeted
   FogChannelInventoryTest pass in 5m 17s; 1,631 core tests and the L2 inventory test

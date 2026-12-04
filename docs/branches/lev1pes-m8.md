@@ -1,8 +1,8 @@
 # M8 runtime on dev/lev1pes/m8
 
-**Developer:** lev1pes · **Branch:** dev/lev1pes/m8 · **Work:** M8 T7–T12 · **Base:** dev/lev1pes/m8-foundations @ 786caf8f + main @ 718ed2e1 · **Claimed:** 2026-12-01 · **Status:** ready for review
+**Developer:** lev1pes · **Branch:** dev/lev1pes/m8 · **Work:** M8 T7–T12 · **Base:** dev/lev1pes/m8-foundations @ 786caf8f + main @ 718ed2e1 · **Claimed:** 2026-12-01 · **Status:** merged 2026-12-04
 
-**Note:** the operator explicitly requested full M8 implementation on 2026-12-01 and instructed that the formal claim be submitted only after M8 is implemented. This overrides the normal pre-development claim wait for this work. M7 is delivered by PR #34; the tested T1–T6 foundations from PR #61 are included without changing that separate branch. Independent review has been completed and all P1/P2 findings resolved; human acceptance and merge remain required.
+**Note:** the operator explicitly requested full M8 implementation on 2026-12-01 and instructed that the formal claim be submitted only after M8 is implemented. This overrides the normal pre-development claim wait for this work. M7 is delivered by PR #34; the tested T1–T6 foundations from PR #61 are included without changing that separate branch. Independent review has been completed and all P1/P2 findings resolved; human acceptance and merge remain required. Merged 2026-12-04: delivered by [PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66) (`ae4dd2a1`), merged by the owner after the re-review of 2026-12-04; the whole of M8 was approved by the owner on 2026-12-03, after the work.
 
 ## Now
 
@@ -118,6 +118,8 @@ Independent read-only milestone review completed on 2026-12-03 over the initial 
 - Added runtime integration notes to `docs/kb/fog-contracts.md` (`initializeDiplomacy` tick-1 join ordering, lazy `TerritoryFeed` supplier & version isolation, zero-alloc typed `==` helpers in `TrackerRefresher`, and Modrinth `exclusiveContent` avoiding Maven Central HTTP 429 on `-Pcompat`).
 
 ## For the owner
+
+*(2026-12-04, maintainer, at the merge: 1 answered (the owner approved the whole of M8 on 2026-12-03); 2, 3 and 4 are carried to STATE "For the owner" 37; 5 is STATE item 38; 6 (D-21) stays in STATE's open decisions.)*
 
 1. **Deferred claim and hand-in merge order:** Per your 2026-12-01 instruction, the formal claim PR (`Claim: M8 T7–T12`) and hand-in PR (`dev/lev1pes/m8 -> main`) are submitted together now that implementation and cloud gates are complete. PR #61 (`dev/lev1pes/m8-foundations`) remains intact and untouched.
 2. **Owner L7 two-client 2v2 acceptance:** Human playtesting has not been run by the agent. Please execute the 7-point two-client 2v2 acceptance questionnaire in [M8-fog-of-war.md §6](../milestones/M8-fog-of-war.md#6-owner-acceptance-protocol-l7-two-client-2v2-questionnaire).
