@@ -39,6 +39,38 @@ permissions:
   actions: read
 
 jobs:
+  authoring-red:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: false
+      - name: Authoring RED regression (expected failure)
+        run: ./gradlew --console=plain --max-workers=2 :core:test --tests '*MapCheckerTest'
+      - name: Capture authoring GameTest RED
+        run: ./gradlew --console=plain --max-workers=2 :mod:runGameTestServer -Pscenario.filter=map_authoring_invalid
+      - name: Upload authoring RED evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m12-authoring-red
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            core/build/test-results/
+            core/build/reports/tests/
+            mod/build/test-results/
+            mod/build/reports/
+            mod/build/gametest-results/
+jobs:
   verify:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
