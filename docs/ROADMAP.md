@@ -557,6 +557,9 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 > stay decisive (AI-11's multi-base economy, AI-12's attack planning) — and teaches Easy to finish a won match, so QA-16's
 > matrix takes the easy mirror back. M10's diagnosis is in its spec, §1.6 row 29.
 
+> 2026-12-04: specified in [M11's spec](milestones/M11-adaptive-ai.md) (20 tasks; ADR-0033 at T4). The cards stay
+> `proposed` until the owner approves them; T1–T3 (health and the AI's cost measurement) change no card's scope.
+
 ### M12 · Maps and game setup
 
 Cards: [roadmap/M12-maps-and-setup.md](roadmap/M12-maps-and-setup.md#cards). 7 cards, at most 38 card-days.

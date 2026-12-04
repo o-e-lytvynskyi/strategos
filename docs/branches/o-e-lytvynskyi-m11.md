@@ -1,16 +1,16 @@
 # M11 on dev/o-e-lytvynskyi/m11
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m11 · **Work:** M11 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** claimed
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m11 · **Work:** M11 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** in progress
 
 **Note:** the owner's word in the developer session, 2026-12-04: «берем в работу м11, сделай мр». The claim covers the M11 spec and every M11 task (AI-10 to AI-15, PERF-11). The seven cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them.
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, spec not written yet.
+- **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
-- **Last finished task:** none.
-- **Next task:** after the claim merges: specify M11 (`docs/milestones/M11-adaptive-ai.md`).
-- **Merged from main last:** 56840b46 (2026-12-04).
+- **Last finished task:** the spec (2026-12-04).
+- **Next task:** T1 (core splits); T4 onwards wait for the cards' approval.
+- **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
 
@@ -23,6 +23,11 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
+### 2026-12-04 — M11 spec
+
+- **M11 · spec** — `docs/milestones/M11-adaptive-ai.md`: 20 tasks (T1–T3 scope-neutral: core and client splits, the AI's cost per module; T4–T7 AI-10, T8–T9 AI-11, T10–T13 AI-12/AI-13 and the depth block, T14–T17 AI-14/AI-15, T18 PERF-11, T19 consent, T20 close). Design: a blackboard with facts instead of static calls between managers, `AiState` beside `AiMemory`, a central `Treasury` with one priority queue and reservations, jobs and think slices for PERF-11, base managers, attack plans, defence armies, openings and personalities as data, a five-level ladder with `AiDisclosure`. Found: PERF-09's archived AI phase (p95 1.41 ms, max 16.2 ms) is already above PERF-11's bound (§1.6 row 5); a think could reuse a command id above 128 commands (row 1). The claim PR #70 merged; `main` merged in at 171e6114; verifyFast green.
+- **Next:** T1.
+
 ### 2026-12-04 — M11 claim
 
 - **M11 · claim** — the owner's word above; the cards' dependencies are all on `main`, nothing waits for an unfinished milestone.
@@ -30,12 +35,17 @@ Newest first; one entry per session in the worklog's shape.
 
 ## For the owner
 
-1. **Merge the claim pull request** (`Claim: M11`): it adds this file only. Development starts after it.
-2. **Approve M11's seven cards** (AI-10, AI-11, AI-12, AI-13, AI-14, AI-15, PERF-11, all `proposed`). The spec is written meanwhile; tasks start once the cards are approved.
+1. ~~Merge the claim pull request~~ — merged as #70, 2026-12-04.
+2. **Approve M11's seven cards** (AI-10, AI-11, AI-12, AI-13, AI-14, AI-15, PERF-11, all `proposed`) as specified in [the spec](../milestones/M11-adaptive-ai.md). T1–T3 run meanwhile; T4 onwards wait for it.
+3. **Known follow-up for after M12:** split `MatchRegistry` (829 lines) and `NetGateway` (885); M11 leaves them alone so as not to collide with M12's lobby and setup work (spec §1.5).
 
 ## Decisions taken
 
-- None yet.
+- 2026-12-04 · `hard` becomes an honest level and `very_hard` the labelled top level with today's bonus (spec §1.6 row 9). Why: a five-level ladder with bonuses only at the top (D-19). Undo: map `HARD` back to the top knobs in `Levels`.
+- 2026-12-04 · `SetAi.SCRIPT_BYTES` 3,000 → 12,000 (row 10). Why: openings and personalities travel in the self-contained script, so journals replay alone. Undo: a content-set route for AI data instead.
+- 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
+- 2026-12-04 · `MatchRegistry` and `NetGateway` splits deferred past M12 (§1.5). Undo: add them to T1.
+- trial `Explore` (mapping the AI package for the spec): pass — accurate file:line map; two facts (PERF-09's AI numbers, `SCRIPT_BYTES`) re-checked by hand and held.
 
 ## Pitfalls
 
