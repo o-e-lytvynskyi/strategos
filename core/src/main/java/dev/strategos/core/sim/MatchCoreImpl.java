@@ -77,6 +77,7 @@ final class MatchCoreImpl implements MatchCore {
         state.scratch().economyTimes().clock(ports.clock());
         state.scratch().combatTimes().clock(ports.clock());
         state.scratch().systemTimes().clock(ports.clock());
+        state.scratch().aiTimers().clock(ports.clock());
         CommandSystem commands = new CommandSystem(state, rules);
         scheduler.register(new IngestSystem(commands, journal));
         scheduler.register(paths.delivery());

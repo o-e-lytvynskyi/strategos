@@ -21,6 +21,7 @@ public final class MatchScratch {
     private final dev.strategos.core.sim.combat.CombatTimes combatTimes =
             new dev.strategos.core.sim.combat.CombatTimes();
     private final dev.strategos.core.diag.SystemTimes systemTimes = new dev.strategos.core.diag.SystemTimes();
+    private final dev.strategos.core.diag.AiTimers aiTimers = new dev.strategos.core.diag.AiTimers();
     private final DamageRankCache damageRanks = new DamageRankCache();
     private boolean nightApplied;
 
@@ -46,6 +47,11 @@ public final class MatchScratch {
     /** PERF-16's times of the territory, garrison and capture systems; measured, never saved or hashed. */
     public dev.strategos.core.diag.SystemTimes systemTimes() {
         return systemTimes;
+    }
+
+    /** M11 T3's cost of the computer players' thinking; measured, never saved or hashed. */
+    public dev.strategos.core.diag.AiTimers aiTimers() {
+        return aiTimers;
     }
 
     /** Counts a rung of the stuck ladder reached (PATH-07): statistics for the overlay and the soak, not state. */

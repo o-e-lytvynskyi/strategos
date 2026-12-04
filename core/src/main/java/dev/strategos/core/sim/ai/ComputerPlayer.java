@@ -135,6 +135,11 @@ public final class ComputerPlayer {
 
     /** One think: every module in turn, within {@code budget}, sending through {@code sink}. */
     public void think(AiView view, AiBudget budget, CommandSink sink) {
+        think(view, budget, sink, ModuleObserver.NONE);
+    }
+
+    /** As above, {@code observer} told around each module with the units it spent; it never reaches a decision. */
+    public void think(AiView view, AiBudget budget, CommandSink sink, ModuleObserver observer) {
         int most = strategy.level().commands();
         int[] sent = {0};
         CommandSink counted = command -> {
@@ -149,7 +154,10 @@ public final class ComputerPlayer {
             if (budget.exhausted()) {
                 break;
             }
+            int before = budget.spent();
+            observer.begin(m.getClass().getSimpleName());
             m.think(view, budget, counted);
+            observer.end(budget.spent() - before);
         }
         lastSpent = budget.spent();
     }

@@ -96,6 +96,24 @@ tasks.register('openingBalance', JavaExec) {
     outputs.upToDateWhen { false }
 }
 
+// [M11 T3] The AI's time: whole fogged AI-versus-AI matches played one at a time on a real clock (-Pseeds=<n per level, 10>
+// or a..b, -Plimit=<game minutes, 45>, -Pwarmup=<minutes of an unmeasured match first, 10>); the report is in
+// build/reports/ai-cost.md. Run it on a quiet machine: nothing else may compete for the cores.
+tasks.register('aiCostReport', JavaExec) {
+    group = 'verification'
+    description = 'M11 T3: the cost of the AI thinks, per module and per think, over 20 matches on a real clock.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.ai.AiCostReport'
+    workingDir = projectDir
+    maxHeapSize = '4g'
+    args(layout.buildDirectory.file('reports/ai-cost.md').get().asFile.absolutePath,
+            providers.gradleProperty('seeds').getOrElse('10'),
+            providers.gradleProperty('limit').getOrElse('45'),
+            providers.gradleProperty('warmup').getOrElse('10'))
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
 // [M10 T26] QA-16: the balance matrix, whole AI-versus-AI matches for every ordered civilisation pair at normal and
 // hard (-Pseeds=<n per pairing, 200>, -Pthreads=<n>, -Plimit=<game minutes, 90>); the report, with the balance sheet's
 // changes since the previous run, is in build/reports/balance-matrix; exits 1 when a pairing is outside 80-120 of 200.

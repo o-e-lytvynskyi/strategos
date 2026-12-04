@@ -129,7 +129,7 @@ back and the five levels (T13, T17).
 |---|---|---|
 | 1 | Command ids in one think | `ComputerPlayer` numbers its commands `(tick << 7) \| k` with `k` unbounded. `Level.NONE` sets no command limit, so a think above 128 commands would reuse an id. The sink stops at 127 (T7). A test fills one think. |
 | 2 | "One central budget" | AI-10 means one *resource* budget for all managers (Petra's accounts are the cautionary example). The *work* budget (`AiBudget`, evaluation units) is already one per think. M11 keeps both: `Treasury` for resources (§2.3), `AiBudget` for work (§2.4). |
-| 3 | "Managers talk only through the blackboard" | Today they share `AiMemory` slots and call each other statically (`DefenceManager.defending`, `HealerManager.resting`, `ProductionManager.spendable`, `TechManager.savingPhase`, `ScoutManager.scoutHandle`, `BuildManager.due`). T4 turns each such call into a blackboard fact, computed once a think by its owner, with the same value (§2.2). |
+| 3 | "Managers talk only through the blackboard" | Today they share `AiMemory` slots and call each other statically (`DefenceManager.defending`, `HealerManager.resting`, `ProductionManager.spendable`, `TechManager.savingPhase`, `ScoutManager.scoutHandle`, `BuildManager.due`). T4 turns each such call into a board function evaluated when read, so every value stays the same (§2.2). |
 | 4 | "Heavy searches as pure jobs" | Site searches (`SiteFinder`, up to 400 looks for a second centre) and threat clustering run as `AiJob`s. A job is a pure function of the view plus a saved cursor, advanced a bounded number of steps a think, with its result delivered on the think it completes (§2.4). |
 | 5 | PERF-11 and today's cost | PERF-09's archived run (`perf/mvp-m4pro.json`, two AIs) has the AI phase at p95 1.41 ms, p99 2.15 ms and max 16.2 ms. That is already above PERF-11's 1 ms p95 and 5 ms per think, before M11 adds anything. T3 measures per module, and T7 slices the think (§2.4). If slicing cannot meet the bound, the fallback is §6 R1. |
 | 6 | "Telegraphing through AI-04's raid bar" for every plan type | Every plan announces (`AnnounceWave`). The lead time is per type in data: a raid's is short (the default is 15 s), an attack's is today's `announce`. The raid bar's audience rules (AI-04) are unchanged. |
@@ -174,8 +174,15 @@ The manager order is `Headquarters`, `DefenceManager`, `ScoutManager`, `BaseMana
   strength, the threats (§2.6), the scouted enemy composition (from `ScoutKnowledge`, fog-fair), the stock and its
   income over the last minute, and the phase.
 - **Facts** are the values a manager publishes for the others. Each one replaces a static call: `defending`
-  (Defence), `resting` (Healer), `spendable` (Treasury), `savingPhase` (Tech), `scout` (Scout), `stepDue` (HQ).
-  Owners publish facts before their readers run. T4 checks this order with an assertion in tests.
+  (Defence), `resting` (Healer), `spendable` (Treasury), `savingPhase` and `due` (Tech), `scoutHandle` (Scout),
+  `due` and `stepDue` (the build order), `crew`, `nominalMuster`.
+  - Several of these read `AiMemory`, which earlier managers change during the same think. For example,
+    `BuildManager.due` is read by the economy before the build manager advances its step, and by technology after.
+  - A fact is therefore a board function evaluated when read, never a value cached at the start of the think. The
+    pure computations move out of the manager classes into board helpers (`BuildOrder`, `TechOrder`, `Spending`,
+    `Alerts`, `Veterans`, `Scouting`, `Crews`, `Waves`).
+  - `DefenceManager.assistAlly`, which the military calls and which sends commands, becomes a shared helper in
+    `sim.ai` (`AllyAssist`), called from the same place.
 - **Rule.** A manager reads other managers only through the board. ArchUnit enforces it per package (§0.3).
 - **T4 is a pure refactor.** Each fact has exactly the old value, so the soak's hashes and `:core:openingBalance`'s
   results stay identical.

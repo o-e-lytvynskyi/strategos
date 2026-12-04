@@ -1,10 +1,12 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.diag.AiTimers;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.ComputerPlayer;
+import dev.strategos.core.sim.ai.ModuleObserver;
 
 /**
  * P3, AI: every computer player thinks every {@value #EVERY} ticks (a level's own period, AI-05), its turn offset by its faction and the seed, or in the tick
@@ -57,6 +59,8 @@ final class AiSystem implements MatchSystem {
             PlayerSlot issuer = new PlayerSlot(controller);
             int[] k = {0};
             AiBudget budget = new AiBudget(AiBudget.CAP);
+            AiTimers timers = s.scratch().aiTimers();
+            timers.beginThink(tick, f);
             player.think(
                     new AiView(
                             queries,
@@ -71,7 +75,19 @@ final class AiSystem implements MatchSystem {
                             player.scoutedStartsMask()),
                     budget,
                     command -> s.pendingCommands()
-                            .addLast(new CommandEnvelope(issuer, (int) ((tick << 7) | k[0]++), tick, command)));
+                            .addLast(new CommandEnvelope(issuer, (int) ((tick << 7) | k[0]++), tick, command)),
+                    new ModuleObserver() {
+                        @Override
+                        public void begin(String module) {
+                            timers.beginModule(module);
+                        }
+
+                        @Override
+                        public void end(int units) {
+                            timers.endModule(units);
+                        }
+                    });
+            timers.endThink(budget.spent());
         }
     }
 }

@@ -5,6 +5,7 @@ import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.port.Clock;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.FactionSlot;
@@ -29,6 +30,7 @@ import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.testkit.FirstSkirmish;
+import dev.strategos.core.testkit.FixedClock;
 import dev.strategos.core.testkit.ProvingGround;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelWorld;
@@ -222,7 +224,24 @@ final class HeadlessMatch {
             PlayRules ai,
             TemplateSet set,
             List<dev.strategos.core.shared.CivId> civs) {
+        return run(ground, scenario, seed, limit, scripts, watcher, decided, ai, set, civs, new FixedClock(0));
+    }
+
+    /** As above on {@code clock}, which only the measurements read (the AI's timers): AiCostReport's real one. */
+    static Result run(
+            Ground ground,
+            Scenario scenario,
+            long seed,
+            long limit,
+            List<String> scripts,
+            Watcher watcher,
+            boolean decided,
+            PlayRules ai,
+            TemplateSet set,
+            List<dev.strategos.core.shared.CivId> civs,
+            Clock clock) {
         SimHarness h = SimHarness.builder()
+                .clock(clock)
                 .templates(set)
                 .civs(civs)
                 .size(ground.size(), ground.size())

@@ -716,6 +716,11 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
+    public dev.strategos.core.diag.AiTimers.Stats aiTimes() {
+        return state.scratch().aiTimers().stats();
+    }
+
+    @Override
     public dev.strategos.core.diag.SystemTimes.Stats systemTimes() {
         return state.scratch().systemTimes().stats();
     }
