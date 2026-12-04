@@ -53,9 +53,19 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: false
+      - name: Validate official Central endpoint
+        run: |
+          mkdir -p build/reports/central-endpoint
+          base=https://repo1.maven.org/maven2/com/palantir/javaformat/palantir-java-format/2.102.0
+          curl --fail --location --silent --show-error "$base/palantir-java-format-2.102.0.pom" -o build/reports/central-endpoint/formatter.pom
+          curl --fail --location --silent --show-error "$base/palantir-java-format-2.102.0.jar" -o build/reports/central-endpoint/formatter.jar
+          cd build/reports/central-endpoint
+          echo 'fe8d312e5310946775e6ba35053b6358f166336accd944b02ee82a0064d2c3f8  formatter.pom' | sha256sum --check
+          echo '8074d7e21832edcad422f8dbf6002d296551963bec410daad97317210a55b5c1  formatter.jar' | sha256sum --check
       - name: Startup RED regressions
         run: >-
-          ./gradlew --console=plain --max-workers=2 :mod:runGameTestSlow
+          ./gradlew --console=plain --max-workers=2 --init-script tools/maven-central-alternate.init.gradle
+          :mod:runGameTestSlow
           -Pgametest.filter='(full_population_and_setup_complete_before_running|running_registry_rejects_pre_launch_blob|deposit_rejects_mismatched_declared_height|generated_match_rejects_mismatched_faction_count)'
       - name: Upload startup regression report
         if: always()
