@@ -164,7 +164,9 @@ public final class FullSetupPlan {
             String actualLevel;
             try {
                 String raw = scriptsByProfile.apply(profile);
-                script = raw != null && Levels.PROFILE.equals(profile) ? Levels.resolve(raw, level) : raw;
+                script = raw != null && Levels.PROFILE.equals(profile)
+                        ? Levels.resolve(raw, level)
+                        : raw;
                 actualLevel = script == null ? "" : StrategyScript.parse(script).level().name();
             } catch (JsonParseException | IllegalArgumentException | IllegalStateException e) {
                 throw new IllegalArgumentException("invalid computer strategy for profile " + profile, e);
@@ -173,7 +175,8 @@ public final class FullSetupPlan {
                 throw new IllegalArgumentException("missing computer strategy for profile " + profile);
             }
             if (!actualLevel.equals(level)) {
-                throw new IllegalArgumentException("computer strategy does not support " + level + " in slot " + faction);
+                throw new IllegalArgumentException(
+                        "computer strategy does not support " + level + " in slot " + faction);
             }
             return script;
         };
