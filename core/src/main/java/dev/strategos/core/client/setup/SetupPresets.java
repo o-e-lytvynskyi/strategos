@@ -1,4 +1,4 @@
-package dev.strategos.core.content;
+package dev.strategos.core.client.setup;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;

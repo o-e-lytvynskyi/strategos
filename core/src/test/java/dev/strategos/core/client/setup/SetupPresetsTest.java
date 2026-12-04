@@ -1,4 +1,4 @@
-package dev.strategos.core.content;
+package dev.strategos.core.client.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

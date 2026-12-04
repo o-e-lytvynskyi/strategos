@@ -24,11 +24,20 @@ public final class GeneratedMapPackage {
     public static GeneratedMap generate(
             MapGenerationRequest request, TemplateSet templates, BlockClassTable classes, MaterialTable materials,
             EconomyRules economy) {
+        return prepare(request, templates, classes, materials, economy).generate();
+    }
+
+    /** Captures palette states and immutable content on the server thread, before any background computation. */
+    public static Preparation prepare(
+            MapGenerationRequest request, TemplateSet templates, BlockClassTable classes, MaterialTable materials,
+            EconomyRules economy) {
         Map<String, Short> navigation = new HashMap<>();
         Map<String, Material> yields = new HashMap<>();
+        List<BlockState> palette = new ArrayList<>();
         for (String text : SeededMaps.palette(request.script())) {
             BlockState state =
                     MapPackageLoader.parse("generated " + request.script().id(), text);
+            palette.add(state);
             short classification = classes.classOf(state);
             if (BlockClassTable.needsPosition(classification)) {
                 throw new IllegalArgumentException("generated palette requires positional classification: " + text);
@@ -46,7 +55,26 @@ public final class GeneratedMapPackage {
                 }
             }
         }
-        return SeededMaps.generate(request, templates, yields, navigation, economy);
+        return new Preparation(request, templates, Map.copyOf(yields), Map.copyOf(navigation), economy, List.copyOf(palette));
+    }
+
+    /** No world, registry lookup or mutable server supplier is accessed while this captured job runs. */
+    public record Preparation(
+            MapGenerationRequest request, TemplateSet templates, Map<String, Material> yields,
+            Map<String, Short> navigation, EconomyRules economy, List<BlockState> palette) {
+        public Preparation {
+            yields = Map.copyOf(yields);
+            navigation = Map.copyOf(navigation);
+            palette = List.copyOf(palette);
+        }
+
+        public GeneratedMap generate() {
+            return SeededMaps.generate(request, templates, yields, navigation, economy);
+        }
+
+        public MapPackage build() {
+            return create(generate(), palette);
+        }
     }
 
     public static MapPackage create(GeneratedMap generated) {
@@ -54,6 +82,14 @@ public final class GeneratedMapPackage {
         List<BlockState> palette = manifest.palette().stream()
                 .map(text -> MapPackageLoader.parse(manifest.id(), text))
                 .toList();
+        return create(generated, palette);
+    }
+
+    private static MapPackage create(GeneratedMap generated, List<BlockState> palette) {
+        MapManifest manifest = generated.manifest();
+        if (palette.size() != manifest.palette().size()) {
+            throw new IllegalArgumentException("captured palette differs from the generated map");
+        }
         int base = manifest.palette().indexOf(manifest.baseBlock());
         int air = manifest.palette().indexOf("minecraft:air");
         if (base < 0 || air < 0) throw new IllegalArgumentException("generated palette lacks its base or air");

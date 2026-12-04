@@ -27,6 +27,17 @@ import org.junit.jupiter.api.Test;
 
 final class GeneratedMapPackageTest {
     @Test
+    void frozenPreparationBuildsOnAWorkerWithoutReadingLiveServerTables() throws Exception {
+        MapGenerationRequest request = new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 17, 2);
+        var prepared = GeneratedMapPackage.prepare(
+                request, TemplateSet.builtin(), BlockClassTable.build(block -> null), materials(), EconomyRules.DEFAULTS);
+        MapPackage map = java.util.concurrent.CompletableFuture.supplyAsync(prepared::build)
+                .get(60, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(map.manifest().generation()).contains(new MapGeneration("mainland", 17, request.version()));
+        assertThat(map.manifest().population().nodes()).hasSize(4);
+    }
+
+    @Test
     void tiledVanillaStructuresAndImporterBaseFillReproduceTheGeneratedTerrain() {
         BlockClassTable classes = BlockClassTable.build(block -> null);
         GeneratedMap generated = GeneratedMapPackage.generate(
