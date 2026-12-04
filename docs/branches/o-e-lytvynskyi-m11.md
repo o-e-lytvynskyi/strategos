@@ -9,7 +9,7 @@
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
 - **Last finished task:** the spec (2026-12-04).
-- **Next task:** T1 (core splits); T4 onwards wait for the cards' approval.
+- **Next task:** T1 (core splits).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -26,6 +26,7 @@ Newest first; one entry per session in the worklog's shape.
 ### 2026-12-04 — M11 spec
 
 - **M11 · spec** — `docs/milestones/M11-adaptive-ai.md`: 20 tasks (T1–T3 scope-neutral: core and client splits, the AI's cost per module; T4–T7 AI-10, T8–T9 AI-11, T10–T13 AI-12/AI-13 and the depth block, T14–T17 AI-14/AI-15, T18 PERF-11, T19 consent, T20 close). Design: a blackboard with facts instead of static calls between managers, `AiState` beside `AiMemory`, a central `Treasury` with one priority queue and reservations, jobs and think slices for PERF-11, base managers, attack plans, defence armies, openings and personalities as data, a five-level ladder with `AiDisclosure`. Found: PERF-09's archived AI phase (p95 1.41 ms, max 16.2 ms) is already above PERF-11's bound (§1.6 row 5); a think could reuse a command id above 128 commands (row 1). The claim PR #70 merged; `main` merged in at 171e6114; verifyFast green.
+- **M11 · cards approved** — the owner approved AI-10 to AI-15 and PERF-11 as specified (chat, the recommended option); all seven `specified`.
 - **Next:** T1.
 
 ### 2026-12-04 — M11 claim
@@ -36,7 +37,7 @@ Newest first; one entry per session in the worklog's shape.
 ## For the owner
 
 1. ~~Merge the claim pull request~~ — merged as #70, 2026-12-04.
-2. **Approve M11's seven cards** (AI-10, AI-11, AI-12, AI-13, AI-14, AI-15, PERF-11, all `proposed`) as specified in [the spec](../milestones/M11-adaptive-ai.md). T1–T3 run meanwhile; T4 onwards wait for it.
+2. ~~Approve M11's seven cards~~ — approved by the owner in the developer session, 2026-12-04 (the recommended option); `specified`.
 3. **Known follow-up for after M12:** split `MatchRegistry` (829 lines) and `NetGateway` (885); M11 leaves them alone so as not to collide with M12's lobby and setup work (spec §1.5).
 
 ## Decisions taken

@@ -544,21 +544,21 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| AI-10 | AI architecture: managers and one budget | L | AI-09 | proposed |
-| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | proposed |
-| AI-12 | Attack planning | L | AI-10, AI-07 | proposed |
-| AI-13 | Defence manager | M | AI-10, BLD-10 | proposed |
-| AI-14 | Personalities and openings | M | AI-11, AI-12 | proposed |
-| AI-15 | Difficulty ladder | M | AI-14, QA-16 | proposed |
-| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | proposed |
+| AI-10 | AI architecture: managers and one budget | L | AI-09 | specified |
+| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | specified |
+| AI-12 | Attack planning | L | AI-10, AI-07 | specified |
+| AI-13 | Defence manager | M | AI-10, BLD-10 | specified |
+| AI-14 | Personalities and openings | M | AI-11, AI-12 | specified |
+| AI-15 | Difficulty ladder | M | AI-14, QA-16 | specified |
+| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | specified |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,
 > `charge`, marches, workers by phase) on in the shipped skirmish script, with QA-12.1 as the gate — the late game must
 > stay decisive (AI-11's multi-base economy, AI-12's attack planning) — and teaches Easy to finish a won match, so QA-16's
 > matrix takes the easy mirror back. M10's diagnosis is in its spec, §1.6 row 29.
 
-> 2026-12-04: specified in [M11's spec](milestones/M11-adaptive-ai.md) (20 tasks; ADR-0033 at T4). The cards stay
-> `proposed` until the owner approves them; T1–T3 (health and the AI's cost measurement) change no card's scope.
+> 2026-12-04: specified in [M11's spec](milestones/M11-adaptive-ai.md) (20 tasks; ADR-0033 at T4). The owner approved
+> the seven cards as specified in the developer session the same day (the recommended option, «Approve all 7»).
 
 ### M12 · Maps and game setup
 

@@ -4,9 +4,8 @@ Cards: [roadmap/M11-adaptive-ai.md](../roadmap/M11-adaptive-ai.md#cards) (AI-10 
 owner's word in the developer session, 2026-12-04 («берем в работу м11, сделай мр»). Developer: `o-e-lytvynskyi`
 ([branch file](../branches/o-e-lytvynskyi-m11.md)). Base: `main` at 171e6114 (M7–M10 merged; M12 claimed by `lev1pes`).
 
-**The cards are `proposed`.** This spec is written first. Tasks T1 to T3 change no card's scope, so they may start
-before approval. The card tasks (T4 onwards) start once the owner approves the seven cards. Approval moves them to
-`specified`.
+**The cards are approved.** The owner approved the seven cards as specified here, in the developer session on
+2026-12-04 (the recommended option), and they are `specified`.
 
 ## 0. Read this first
 
@@ -396,7 +395,7 @@ module dominates (likely `BuildManager`'s placements or `EconomyManager`'s node 
 
 T1 ∥ T2 → T3 → T4 → T5 → T6 → T7 → (T8 → T9) ∥ (T10 → T11) → T12 → T13 → T14 → T15 → T16 → T17 → T18 → T19 → T20.
 
-T1–T3 are scope-neutral and may start before the cards are approved. T4 onwards wait for the approval. T12 follows T11
+T12 follows T11
 because defence armies borrow units from plans.
 
 ### 7.2 Tasks
@@ -530,7 +529,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 
 ## 9. Owner inputs
 
-1. **Approve the seven cards** (AI-10 to AI-15, PERF-11). T4 onwards wait for it.
+1. ~~Approve the seven cards~~ — approved 2026-12-04.
 2. **The demo and the playtest** (Acceptance) at the close.
 
 No other decision is open. Rows 7, 9 and 10 of §1.6 and R2 are taken as recommended and listed in the branch file's
