@@ -245,7 +245,7 @@ public final class SkirmishTests {
     }
 
     /** M12 T12: the production full setup prepares the generated terrain and starts a configured four-player match. */
-    @StrategosTest(batch = "map_skirmish_setup", solo = true, timeoutTicks = 40_000)
+    @StrategosTest(batch = "map_full_skirmish_setup", solo = true, timeoutTicks = 40_000)
     public static void fullSetupStartsASeededTeamMatch(GameTestHelper h) {
         int lane = SETUP_LANE + 1;
         MockViewer player = viewer(h, "st-full-team", lane).operator(2);

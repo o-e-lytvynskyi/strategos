@@ -95,8 +95,11 @@ public final class MapSeedSmokeTests {
         BlockPos corner = h.absolutePos(BlockPos.ZERO).offset(lane * FAR, 0, 0);
         var state = new Object() {
             @Nullable MatchRuntime match;
+
             @Nullable MapManifest manifest;
+
             @Nullable StartupSnapshot startup;
+
             int activeSeed = -1;
         };
         var sequence = h.startSequence();
@@ -104,8 +107,8 @@ public final class MapSeedSmokeTests {
             int currentSeed = seed;
             String label = script.id() + " seed " + seed;
             sequence.thenExecute(() -> {
-                MapPackage map = generateAndVerify(
-                        script, currentSeed, templates, blockClasses, materials, economy, hashes);
+                MapPackage map =
+                        generateAndVerify(script, currentSeed, templates, blockClasses, materials, economy, hashes);
                 MapManifest manifest = map.manifest();
                 BlockPos origin = corner.offset(0, 0, currentSeed * STRIDE);
                 MatchSpace space = new MatchSpace(
@@ -118,7 +121,9 @@ public final class MapSeedSmokeTests {
                 ResourceLocation mapId = Objects.requireNonNull(
                         ResourceLocation.tryParse(manifest.id()), "invalid map id " + manifest.id());
                 MatchOptions options = MatchFixture.options(SimHarness.DEFAULT_SEED, h)
-                        .withMap(mapId, origin.getY() + manifest.startSlots().getFirst().y());
+                        .withMap(
+                                mapId,
+                                origin.getY() + manifest.startSlots().getFirst().y());
                 MatchRuntime rt = server.matches().create(h.getLevel(), space, options, map);
                 state.match = rt;
                 state.manifest = manifest;
@@ -138,8 +143,7 @@ public final class MapSeedSmokeTests {
                 });
             });
             sequence.thenWaitUntil(() -> check(
-                    Objects.requireNonNull(state.match).lifecycle() != MatchLifecycle.PREPARING,
-                    "importing " + label));
+                    Objects.requireNonNull(state.match).lifecycle() != MatchLifecycle.PREPARING, "importing " + label));
             sequence.thenExecute(() -> {
                 MatchRuntime rt = Objects.requireNonNull(state.match);
                 try {
@@ -170,10 +174,14 @@ public final class MapSeedSmokeTests {
         check(match.config().starts().equals(manifest.startSlots()), label + " start slots differ from manifest");
         List<NodeView> nodes = match.nodes();
         int expectedDeposits = manifest.population().nodes().size();
-        long deposits = nodes.stream().filter(node -> node.kind() == MaterialKind.DEPOSIT).count();
+        long deposits = nodes.stream()
+                .filter(node -> node.kind() == MaterialKind.DEPOSIT)
+                .count();
         check(deposits == expectedDeposits, label + " spawned " + deposits + " deposits, expected " + expectedDeposits);
         check(nodes.stream().anyMatch(node -> node.kind() == MaterialKind.LOG), label + " discovered no timber nodes");
-        check(nodes.stream().anyMatch(node -> node.kind() == MaterialKind.FORAGE), label + " discovered no forage nodes");
+        check(
+                nodes.stream().anyMatch(node -> node.kind() == MaterialKind.FORAGE),
+                label + " discovered no forage nodes");
         check(startup != null, label + " did not produce a PREPARING snapshot");
         StartupSnapshot snapshot = Objects.requireNonNull(startup);
         SurfaceGrid grid = match.surfaces();
@@ -212,7 +220,10 @@ public final class MapSeedSmokeTests {
                     .filter(node -> node.kind() == MaterialKind.DEPOSIT.code())
                     .count();
             return new StartupSnapshot(
-                    snapshot.tick(), snapshot.pendingCommands().size(), snapshot.pages().size(), deposits);
+                    snapshot.tick(),
+                    snapshot.pendingCommands().size(),
+                    snapshot.pages().size(),
+                    deposits);
         }
     }
 

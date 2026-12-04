@@ -41,6 +41,12 @@ public final class Tutorials {
 
     private final Map<UUID, Launch> launches = new HashMap<>();
 
+    /** Entity.equals compares entity IDs; launch ownership must follow the exact live player instance. */
+    @SuppressWarnings("ReferenceEquality")
+    private static boolean currentPlayer(StrategosServer server, UUID id, ServerPlayer expected) {
+        return server.server().getPlayerList().getPlayer(id) == expected;
+    }
+
     public boolean pending(UUID player) {
         Launch launch = launches.get(player);
         return launch != null && !launch.admitted;
@@ -55,7 +61,7 @@ public final class Tutorials {
     /** Launches the same tutorial transaction with an explicitly placed runtime (used in headless tests). */
     public MatchRuntime start(StrategosServer server, ServerPlayer player, Skirmishes.Placer placer) {
         UUID owner = player.getUUID();
-        if (player.hasDisconnected() || server.server().getPlayerList().getPlayer(owner) != player) {
+        if (player.hasDisconnected() || !currentPlayer(server, owner, player)) {
             throw new MatchRefusedException("the tutorial owner is disconnected");
         }
         if (pending(owner) || server.matches().occupiesMatchStart(owner)) {
@@ -93,7 +99,7 @@ public final class Tutorials {
         ServerPlayer owner = launch.owner;
         UUID player = owner.getUUID();
         if (server.matches().get(rt.id()) != rt) return true;
-        if (owner.hasDisconnected() || server.server().getPlayerList().getPlayer(player) != owner) {
+        if (owner.hasDisconnected() || !currentPlayer(server, player, owner)) {
             dispose(server, rt);
             return true;
         }

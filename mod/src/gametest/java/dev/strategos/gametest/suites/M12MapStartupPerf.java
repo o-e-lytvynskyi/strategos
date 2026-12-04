@@ -63,11 +63,23 @@ final class M12MapStartupPerf {
         JsonObject startup = new JsonObject();
         describeMap(manifest, startup);
         BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(52 * 2_048, 0, 0);
-        MatchSpace space = new MatchSpace(h.getLevel().dimension(), origin, manifest.sizeX(), manifest.sizeZ(),
-                origin.getY(), origin.getY() + manifest.height() - 1);
+        MatchSpace space = new MatchSpace(
+                h.getLevel().dimension(),
+                origin,
+                manifest.sizeX(),
+                manifest.sizeZ(),
+                origin.getY(),
+                origin.getY() + manifest.height() - 1);
         ResourceLocation mapId = Objects.requireNonNull(ResourceLocation.tryParse(manifest.id()));
-        MatchOptions options = new MatchOptions(SEED, FACTIONS, false, MatchSource.GAMETEST, null,
-                MetricsSink.none(), origin.getY() + manifest.startSlots().getFirst().y(), mapId);
+        MatchOptions options = new MatchOptions(
+                SEED,
+                FACTIONS,
+                false,
+                MatchSource.GAMETEST,
+                null,
+                MetricsSink.none(),
+                origin.getY() + manifest.startSlots().getFirst().y(),
+                mapId);
         // Window samples in the background throughout asynchronous import and prewarm.
         Window startupWindow = new Window();
         startupWindow.start();
@@ -75,8 +87,9 @@ final class M12MapStartupPerf {
         MatchRuntime runtime = server.matches().create(h.getLevel(), space, options, map);
         int expectedPages = (manifest.sizeX() / VoxelSlice.SIDE) * (manifest.sizeZ() / VoxelSlice.SIDE);
         h.startSequence()
-                .thenWaitUntil(() -> h.assertTrue(runtime.lifecycle() == MatchLifecycle.FAULTED
-                        || (runtime.lifecycle() == MatchLifecycle.RUNNING && ready(runtime, expectedPages)),
+                .thenWaitUntil(() -> h.assertTrue(
+                        runtime.lifecycle() == MatchLifecycle.FAULTED
+                                || (runtime.lifecycle() == MatchLifecycle.RUNNING && ready(runtime, expectedPages)),
                         "importing and publishing all generated terrain pages"))
                 .thenExecute(() -> {
                     long launchNanos = System.nanoTime() - started;
@@ -93,7 +106,9 @@ final class M12MapStartupPerf {
                         long prewarmUpperBound = launchNanos - importerMillis * NANOS_PER_MILLI;
                         long navBytes = core(runtime).queries().navigationBytes();
                         startup.addProperty("prewarmUpperBoundNanos", prewarmUpperBound);
-                        startup.addProperty("publishedPages", core(runtime).queries().pageRefs().size());
+                        startup.addProperty(
+                                "publishedPages",
+                                core(runtime).queries().pageRefs().size());
                         startup.addProperty("navBytes", navBytes);
                         if (!manifest.terrainHash().equals(runtime.importedHash())) {
                             violations.add("PERF-12: imported terrain differs from the generated package");
@@ -134,8 +149,11 @@ final class M12MapStartupPerf {
     private static MapPackage measureGeneration(StrategosServer server, int size, JsonObject report) {
         long start = System.nanoTime();
         MapPackage map = GeneratedMapPackage.prepare(
-                        new MapGenerationRequest(SCRIPT, size, SEED, FACTIONS), server.templates().set(),
-                        server.blockClasses(), server.materials(), server.economy())
+                        new MapGenerationRequest(SCRIPT, size, SEED, FACTIONS),
+                        server.templates().set(),
+                        server.blockClasses(),
+                        server.materials(),
+                        server.economy())
                 .build();
         long nanos = System.nanoTime() - start;
         describeMap(map.manifest(), report);

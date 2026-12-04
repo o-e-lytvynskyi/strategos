@@ -175,7 +175,7 @@ public final class MapAuthoringTests {
                 .thenSucceed();
     }
 
-    @StrategosTest(batch = "map_authoring", solo = true)
+    @StrategosTest(batch = "map_authoring_identifiers", solo = true)
     public static void rejectsUnsafeExportIdentifiers(GameTestHelper h) {
         var server = h.getLevel().getServer();
         for (String path :

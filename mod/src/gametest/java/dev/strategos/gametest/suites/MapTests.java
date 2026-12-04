@@ -1322,7 +1322,7 @@ public final class MapTests {
         return MapPackageLoader.load(h.getLevel().getServer(), FIRST_SKIRMISH).manifest();
     }
 
-    @StrategosTest(batch = "map_generated", solo = true, timeoutTicks = 10_000)
+    @StrategosTest(batch = "map_generated_dense_population", solo = true, timeoutTicks = 10_000)
     public static void densePopulationDrainsBeforeRunningAndRequiresItsLaunchSnapshot(GameTestHelper h) {
         var registry = StrategosServer.get().matches();
         List<MapObject> treasures = new ArrayList<>();
@@ -1345,7 +1345,9 @@ public final class MapTests {
                     h.assertTrue(rt.lifecycle() == MatchLifecycle.RUNNING, "population failed: " + rt.faultMessage());
                     h.assertTrue(populations.equals(List.of(256, 257)), "unexpected population steps: " + populations);
                     MatchRecord running = Objects.requireNonNull(registry.record(rt.id()));
-                    h.assertTrue(running.minimumSnapshotTick() == 2, "registry launch tick: " + running.minimumSnapshotTick());
+                    h.assertTrue(
+                            running.minimumSnapshotTick() == 2,
+                            "registry launch tick: " + running.minimumSnapshotTick());
                     registry.unload(rt.id());
                     MatchRuntime stale = registry.restore(h.getLevel(), running, MatchData.load(rt.id(), tickZero));
                     h.assertTrue(stale.lifecycle() == MatchLifecycle.FAULTED, "restored a pre-launch tick-zero blob");
@@ -1355,7 +1357,7 @@ public final class MapTests {
                 .thenSucceed();
     }
 
-    @StrategosTest(batch = "map_generated", solo = true, timeoutTicks = 10_000)
+    @StrategosTest(batch = "map_generated_deposit_height", solo = true, timeoutTicks = 10_000)
     public static void depositWithIncorrectManifestHeightFailsBeforePopulationEffects(GameTestHelper h) {
         MapObject deposit = new MapObject(MapPopulation.DEFAULT_QUARRY, 16, 2, 16);
         MatchRuntime rt =
