@@ -52,7 +52,10 @@ public final class UnitAiSystem implements MatchSystem {
             }
         }
         this.machine = tree.machine(state, state.ai());
-        state.bus().subscribe(OrderReceived.class, m -> state.tiers().ordered(Handle.index(m.handle()), state.tick()));
+        state.bus()
+                .subscribe(
+                        OrderReceived.class,
+                        m -> state.scratch().tiers().ordered(Handle.index(m.handle()), state.tick()));
         for (Route<?> route : routes) {
             if (tree.handles(route.type())) {
                 subscribe(state, route);
@@ -89,9 +92,9 @@ public final class UnitAiSystem implements MatchSystem {
                 boolean wild = state.identity().faction(i) == gaia;
                 if (wild != inRun) {
                     if (wild) {
-                        faunaStart = state.systemTimes().start();
+                        faunaStart = state.scratch().systemTimes().start();
                     } else {
-                        state.systemTimes().fauna(faunaStart);
+                        state.scratch().systemTimes().fauna(faunaStart);
                     }
                     inRun = wild;
                 }
@@ -99,7 +102,7 @@ public final class UnitAiSystem implements MatchSystem {
             }
         }
         if (inRun) {
-            state.systemTimes().fauna(faunaStart);
+            state.scratch().systemTimes().fauna(faunaStart);
         }
     }
 }

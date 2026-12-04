@@ -16,6 +16,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.protocol.UseAbility;
 import dev.strategos.core.shared.AbilityId;
 import dev.strategos.core.sim.MatchSnapshot;
+import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.persist.SchemaVersion;
@@ -76,7 +77,7 @@ class AbilitySnapshotTest {
         assertThat(SchemaVersion.CURRENT).isEqualTo(9); // M8's; M10's sections need none
         JsonObject withOutOtherSections = encode(used().core().snapshot());
         withOutOtherSections.getAsJsonObject("play").remove("abilities");
-        assertThat(decode(withOutOtherSections).play().abilities()).isEqualTo(MatchSnapshot.Play.EMPTY.abilities());
+        assertThat(decode(withOutOtherSections).play().abilities()).isEqualTo(PlaySnapshot.EMPTY.abilities());
     }
 
     @Test

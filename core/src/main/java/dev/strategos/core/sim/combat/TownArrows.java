@@ -48,9 +48,9 @@ public final class TownArrows implements MatchSystem {
 
     @Override
     public void run(MatchState s) {
-        long start = s.combatTimes().start();
+        long start = s.scratch().combatTimes().start();
         volleys(s);
-        s.combatTimes().volleys(start);
+        s.scratch().combatTimes().volleys(start);
     }
 
     private void volleys(MatchState s) {

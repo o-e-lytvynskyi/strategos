@@ -1,0 +1,107 @@
+package dev.strategos.core.sim;
+
+import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.sim.econ.EconomyTimes;
+import dev.strategos.core.sim.unitai.ActivityTiers;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * What a match derives or measures as it runs and never hashes or saves: this tick's agents, commanders and path
+ * deliveries, the units' activity tiers, the stuck ladder's rung counts, the night factor's flag and the systems'
+ * times. Moved out of {@link MatchState}, as its play state was (M10 T1, M11 T1).
+ */
+public final class MatchScratch {
+    private final long[] rungs = new long[Stuck.GIVE_UP + 1]; // the stuck ladder's rungs reached in this run, by rung
+    private final List<Agent> agents = new ArrayList<>();
+    private final Leaders leaders = new Leaders();
+    private final ActivityTiers tiers = new ActivityTiers();
+    private final List<JobDelivery> deliveries = new ArrayList<>();
+    private final EconomyTimes economyTimes = new EconomyTimes();
+    private final dev.strategos.core.sim.combat.CombatTimes combatTimes =
+            new dev.strategos.core.sim.combat.CombatTimes();
+    private final dev.strategos.core.diag.SystemTimes systemTimes = new dev.strategos.core.diag.SystemTimes();
+    private final DamageRankCache damageRanks = new DamageRankCache();
+    private boolean nightApplied;
+
+    MatchScratch() {}
+
+    /** A tick starts: its agents, commanders and deliveries are those its inputs bring. */
+    void beginTick() {
+        agents.clear();
+        leaders.clear();
+        deliveries.clear();
+    }
+
+    /** PERF-07.4's times of the node index and the dropsite queries; measured, never saved or hashed. */
+    public EconomyTimes economyTimes() {
+        return economyTimes;
+    }
+
+    /** PERF-08's times of the combat systems; measured, never saved or hashed. */
+    public dev.strategos.core.sim.combat.CombatTimes combatTimes() {
+        return combatTimes;
+    }
+
+    /** PERF-16's times of the territory, garrison and capture systems; measured, never saved or hashed. */
+    public dev.strategos.core.diag.SystemTimes systemTimes() {
+        return systemTimes;
+    }
+
+    /** Counts a rung of the stuck ladder reached (PATH-07): statistics for the overlay and the soak, not state. */
+    public void countRung(int rung) {
+        rungs[rung]++;
+    }
+
+    /** How often each rung of the stuck ladder was reached in this run, by rung; index 0 is unused. */
+    public long[] rungs() {
+        return rungs.clone();
+    }
+
+    /** This tick's agents, from its {@link AgentUpdate}s in order; none on a tick without one. */
+    public List<Agent> agents() {
+        return agents;
+    }
+
+    void addAgents(List<Agent> more) {
+        agents.addAll(more);
+    }
+
+    /** When each unit was last ordered, for its activity tier (UNIT-05): a statistic, not state. */
+    public ActivityTiers tiers() {
+        return tiers;
+    }
+
+    /** This tick's commanders in first person (CAM-07). */
+    public Leaders leaders() {
+        return leaders;
+    }
+
+    /** Whether this tick's {@link JobDelivery} inputs list path request {@code id}; none on a tick without one. */
+    public boolean delivered(int id) {
+        for (JobDelivery delivery : deliveries) {
+            if (delivery.contains(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void addDelivery(JobDelivery delivery) {
+        deliveries.add(delivery);
+    }
+
+    /** Blueprint {@code b}'s damage ranks (BLD-05), worked out once a match: derived, neither hashed nor saved. */
+    public int[] damageRanks(Blueprint b) {
+        return damageRanks.of(b);
+    }
+
+    /** Whether {@link NightFactor}'s modifiers are in the stats now: derived, never saved. */
+    boolean nightApplied() {
+        return nightApplied;
+    }
+
+    void setNightApplied(boolean applied) {
+        nightApplied = applied;
+    }
+}

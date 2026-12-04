@@ -55,7 +55,7 @@ public final class NightFactor {
     /** Brings the modifiers to what the clock and the rule say now; touches nothing when they already do. */
     public static void refresh(MatchState s) {
         boolean night = active(s);
-        if (night != s.nightApplied()) {
+        if (night != s.scratch().nightApplied()) {
             reapply(s);
         }
     }
@@ -78,6 +78,6 @@ public final class NightFactor {
                                         .withFilter("Structure"));
             }
         }
-        s.setNightApplied(night);
+        s.scratch().setNightApplied(night);
     }
 }

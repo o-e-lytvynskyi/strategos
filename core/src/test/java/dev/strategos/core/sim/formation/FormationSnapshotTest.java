@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchSnapshot;
+import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.persist.SchemaVersion;
@@ -55,7 +56,7 @@ class FormationSnapshotTest {
         assertThat(json.getAsJsonObject("play").getAsJsonArray("formations")).hasSize(1);
         assertThat(SchemaVersion.CURRENT).isEqualTo(9); // M8's; M10's sections need none
         json.getAsJsonObject("play").remove("formations");
-        assertThat(decode(json).play().formations()).isEqualTo(MatchSnapshot.Play.EMPTY.formations());
+        assertThat(decode(json).play().formations()).isEqualTo(PlaySnapshot.EMPTY.formations());
     }
 
     @Test

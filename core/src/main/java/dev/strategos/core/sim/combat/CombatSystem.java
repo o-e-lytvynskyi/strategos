@@ -53,9 +53,9 @@ public final class CombatSystem implements MatchSystem {
 
     @Override
     public void run(MatchState s) {
-        long start = s.combatTimes().start();
+        long start = s.scratch().combatTimes().start();
         apply(s);
-        s.combatTimes().damage(start);
+        s.scratch().combatTimes().damage(start);
     }
 
     private void apply(MatchState s) {

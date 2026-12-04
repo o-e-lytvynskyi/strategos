@@ -247,7 +247,8 @@ public final class PathService {
             if (p.due() > tick) {
                 break;
             }
-            if (p.due() + HELP_AFTER <= tick || s.delivered(p.request().id())) {
+            if (p.due() + HELP_AFTER <= tick
+                    || s.scratch().delivered(p.request().id())) {
                 ready[n++] = p.request().id();
             }
         }
@@ -435,7 +436,7 @@ public final class PathService {
             s.paths().decided(i, s.tick());
             return;
         }
-        s.countRung(Stuck.GIVE_UP);
+        s.scratch().countRung(Stuck.GIVE_UP);
         s.outputs()
                 .add(new Notice(
                         new FactionSlot(s.identity().faction(i)),

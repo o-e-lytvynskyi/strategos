@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** none.
-- **Last finished task:** the spec (2026-12-04).
-- **Next task:** T1 (core splits).
+- **In progress:** M11 T2 since 2026-12-04.
+- **Last finished task:** T1 (2026-12-04).
+- **Next task:** the intermittent `constructiontests.field_is_built_and_equals_its_blueprint` (a bug, fixed next), then T2.
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -22,6 +22,12 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-04 — M11 T1
+
+- **M11 T1 · Health: core splits** — moves only: `BuiltinTemplates` 1,298 → 322 (`BuiltinUnits`, `BuiltinBuildings`, `BuiltinTechs`; assembly order untouched, the template set's pinned SHA unchanged); `MatchSnapshot` 928 → 321 (`MatchSnapshot.Play` → top-level `PlaySnapshot`); `QueriesImpl` 855 → 758 (`VisibilityQueries`, `FactionLooks`); `MatchState` 877 → 796 (`MatchScratch`: the derived, measured, never-saved data — agents, leaders, deliveries, tiers, rungs, night flag, damage ranks, the economy/combat/system times — through `state.scratch()`). No hash, golden or pin touched. `verify verifySlow` 7 min 56 s: all green but `:mod:runGameTestServer` 1 of 354, `constructiontests.field_is_built_and_equals_its_blueprint` ("is air, not wheat[age=0]"); `runGameTestServer` alone then passed 354 of 354 in 40 s. The test touches nothing T1 moved; it is an intermittent failure, treated as a bug and fixed next (procedure §3.6).
+- **Spec fix** — §0.3: the snapshot schema is 9 since M7/M8, not 3.
+- **Next:** the field test, then T2.
 
 ### 2026-12-04 — M11 spec
 
@@ -46,6 +52,7 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-04 · `SetAi.SCRIPT_BYTES` 3,000 → 12,000 (row 10). Why: openings and personalities travel in the self-contained script, so journals replay alone. Undo: a content-set route for AI data instead.
 - 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
 - 2026-12-04 · `MatchRegistry` and `NetGateway` splits deferred past M12 (§1.5). Undo: add them to T1.
+- trial `implementer` (T1, move-only splits of four core classes): pass — clean moves, gates run, the flake reported honestly; `MatchState` only 4 lines under the limit.
 - trial `Explore` (mapping the AI package for the spec): pass — accurate file:line map; two facts (PERF-09's AI numbers, `SCRIPT_BYTES`) re-checked by hand and held.
 
 ## Pitfalls
