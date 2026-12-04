@@ -155,3 +155,28 @@ The full text is in [PR #66's review](https://github.com/o-e-lytvynskyi/stratego
   - The PERF-15 scene is unasserted.
   - Stale docs and test names.
 - **Re-review:** only the commits after a5f4d5b8.
+
+### Maintainer re-review, 2026-12-04 (commits 2e3c20af..bc7d00bd): merge recommended
+
+The full text is in PR #66's review of 2026-12-04.
+
+- **Majors 1–6:** all fixed and checked in the code; the response's run numbers were checked against the logs.
+- **Gates:**
+  - `verify` (CI 47205213979, bc7d00bd): pass, 4,367 / 4,367.
+  - Local `verifySlow`: pass in 7 min 39 s.
+  - `perf.yml m8` (47196514618): pass, and the validator can now fail the job.
+  - Fresh local JMH: `VisionBench.moveAndRestamp` is 1.05× the baseline (it was 3.24×). The gate run was invalid because of foreign CPU load, so a quiet-machine `jmhCompare` runs at merge time.
+  - full-ci: the soak passes 20/20; the evidence step is red because of `main`'s `tools/ai_soak_reports.py`, which the maintainer fixes on `main`.
+- **No new blockers.** Minors:
+  - `BlockFell` has no test.
+  - `Placing.world` still answers for enemy buildings on explored ground. It is rated minor: hiding buildings from clients is FOW-06, out of M8's scope.
+  - `FogGate` allocates through `FogAudience.allows(String, …)` on every `broadcastToPlayer`.
+  - `BodyEvents` logs a stack trace on every failure.
+  - The fail-closed path and the `applied` guard have no tests.
+  - The projection cache has no direct test.
+  - `lastSeenTick` now means "last changed".
+  - `aiOmniscient` is keyed by faction, not by controller.
+  - `TeamVision` is still test-only.
+  - The PERF-15 counters are misnamed.
+  - Plus nits.
+- **Recommendation:** merge on the owner's word. The minors go back to the developer or into one follow-up claim, as the owner chooses.
