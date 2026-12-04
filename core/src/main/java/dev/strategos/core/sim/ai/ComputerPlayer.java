@@ -2,7 +2,11 @@ package dev.strategos.core.sim.ai;
 
 import dev.strategos.core.shared.Rng;
 import dev.strategos.core.sim.Streams;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.Waves;
+import dev.strategos.core.sim.ai.manager.Managers;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,6 +21,7 @@ public final class ComputerPlayer {
     private final StrategyScript strategy;
     private final AiMemory memory = new AiMemory();
     private @Nullable List<AiModule> modules;
+    private @Nullable Blackboard board;
     private int lastSpent;
 
     /** A scripted player of {@code faction}; a malformed {@code script} throws {@link IllegalArgumentException}. */
@@ -41,16 +46,9 @@ public final class ComputerPlayer {
                 memory.set(Slots.OPENING, strategy.pick(roll) + 1L);
             }
             StrategyScript s = strategy.opened((int) memory.get(Slots.OPENING) - 1);
-            m = List.of(
-                    new DefenceManager(memory, strategy.level().reaction()),
-                    new ScoutManager(memory),
-                    new EconomyManager(s, memory),
-                    new ProductionManager(s, memory),
-                    new BuildManager(s, memory),
-                    new TechManager(s, memory),
-                    new MilitaryManager(s, memory),
-                    new HealerManager(s),
-                    new RebuildManager(memory));
+            Blackboard b = new Blackboard(s, memory);
+            m = Managers.create(s, memory, strategy.level().reaction(), b);
+            board = b;
             modules = m;
         }
         return m;
@@ -150,7 +148,9 @@ public final class ComputerPlayer {
                 budget.exhaust(); // a level's commands per think: the rest wait for the next one
             }
         };
-        for (AiModule m : modules(view)) {
+        List<AiModule> all = modules(view);
+        Objects.requireNonNull(board).begin(view); // the board reads this think's view from here
+        for (AiModule m : all) {
             if (budget.exhausted()) {
                 break;
             }
@@ -182,7 +182,7 @@ public final class ComputerPlayer {
         if (wave != waves()) return 0;
         var attack = strategy.attack();
         long mustered = memory.get(Slots.MUSTER);
-        long at = mustered == 0 ? MilitaryManager.nominalMuster(attack, wave) : mustered - 1;
+        long at = mustered == 0 ? Waves.nominalMuster(attack, wave) : mustered - 1;
         return at + 20L * attack.announce();
     }
 

@@ -26,15 +26,15 @@ import org.jspecify.annotations.Nullable;
  * stand {@code behind} blocks behind the melee line's middle toward the base, and shoot at the target when it is in
  * their range (an archer's own stance shoots whatever else comes near).
  */
-final class Tactics {
+public final class Tactics {
     /** Blocks from the enemy centre inside which its arrows count as defenders. */
-    static final double ARROWS = 40;
+    public static final double ARROWS = 40;
 
     /** Farther than this from the target an archer holding the line does not take it up. */
     static final double SHOT = 18;
 
     /** Within this many blocks of its base a reserved spearman counts as home. */
-    static final double HOME_RESERVE = 30;
+    public static final double HOME_RESERVE = 30;
 
     private static final double SLACK = 1.5;
     private static final double SETTLED = 2.5;
@@ -42,7 +42,7 @@ final class Tactics {
     private Tactics() {}
 
     /** How near its base a soldier is not in a wave: it stands at home. */
-    static double home(StrategyScript.Attack attack) {
+    public static double home(StrategyScript.Attack attack) {
         return Math.min(12, attack.muster() / 2.0);
     }
 
@@ -52,7 +52,7 @@ final class Tactics {
      */
     private static final double ARROWS_FRONT = 16;
 
-    static boolean fight(
+    public static boolean fight(
             AiView view,
             AiBudget budget,
             CommandSink sink,
@@ -402,7 +402,7 @@ final class Tactics {
     }
 
     /** Where a wave attack-moves to: {@value #ARROWS_FRONT} blocks from the enemy centre, toward our own. */
-    static Vec2d front(Base base) {
+    public static Vec2d front(Base base) {
         double dx = base.x() - base.enemyX();
         double dz = base.z() - base.enemyZ();
         double d = Math.max(1, DetMath.length(dx, dz));

@@ -44,6 +44,7 @@ governs.
 
 | [0031](0031-coalition-terminal-results.md) | Ordered surviving coalition results, schema-6 migration and bounded terminal replication | Accepted (cloud gates passed) | 2026-11-18 | §5.8, §7, §12 |
 | [0032](0032-faction-presentation-persistence.md) | Durable public faction presentation, first-tick journal setup and schema-7 legacy migration | Accepted (functional; parent gates pending) | 2026-11-19 | §5.8, §12 |
+| [0033](0033-ai-planner-blackboard-and-treasury.md) | The AI planner: a blackboard, one treasury, jobs and think slices | Proposed (M11 T4) | 2026-12-04 | §14 |
 
 ## Pending measurements
 

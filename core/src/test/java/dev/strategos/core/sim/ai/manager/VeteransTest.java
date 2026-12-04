@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,6 +9,14 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.Tactics;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.Veterans;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -29,7 +37,7 @@ class VeteransTest {
                             .filter(x -> x.handle() == unit)
                             .findFirst()
                             .orElseThrow();
-                    out[0] = HealerManager.resting(v, u, script.depth().veterans());
+                    out[0] = Veterans.resting(v, u, script.depth().veterans());
                 },
                 ranks,
                 health);
@@ -75,7 +83,10 @@ class VeteransTest {
         Map<Integer, Integer> ranks = DepthScene.ranked(1, own[0]);
         Map<Integer, Double> health = DepthScene.healthy(0.2, own);
 
-        List<Command> sent = s.think((v, b, sink) -> new HealerManager(script).think(v, b, sink), ranks, health);
+        List<Command> sent = s.think(
+                (v, b, sink) -> new HealerManager(script, Blackboard.of(script, new AiMemory(), v)).think(v, b, sink),
+                ranks,
+                health);
 
         assertThat(orders(sent, own[0])).as("the veteran at 20% falls back").isTrue();
         assertThat(orders(sent, own[1])).as("the rank-0 soldier at 20% stays").isFalse();

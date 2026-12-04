@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T4 since 2026-12-04 (T2 and T3 wait for their quiet-machine runs).
-- **Last finished task:** T1 (2026-12-04).
-- **Next task:** the intermittent `constructiontests.field_is_built_and_equals_its_blueprint` (a bug, fixed next), then T2.
+- **In progress:** M11 T4 since 2026-12-04 (committed; `verifySoak` running at its commit).
+- **Last finished task:** T3 (2026-12-04).
+- **Next task:** T5 (the planner's state).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -30,7 +30,11 @@ Newest first; one entry per session in the worklog's shape.
 - **Fix · the intermittent field GameTest** — cause: a race in the test, not the game. The core's `COMPLETE` does not wait for the `BlockWriter`, whose queue (64 writes a tick) is shared by every match in the batch; the field's wheat, its last layer, could still be queued at the +20-tick check (reproduced about one full run in three with the writer's writes logged after the failure line; deterministic with the budget forced to 1). `builtEqualsBlueprint` and the three other COMPLETE-then-check sites (two houses, the tower) now wait for `writesLanded`. 15 isolated runs and a full `runGameTestServer` green; `verify` 3 min 3 s. Pitfall in docs/kb/minecraft-mod-gametest.md.
 - **M11 T2 · client splits** (code committed, not yet ticked) — `RtsHud` 885 → 706 (`HudSelectionPanel`, `HudCommandCard`), `RtsMode` 850 → 738 (`RtsPicks`, `RtsOutlines`), `CommandCard` 827 → 686 (`CardGate`, `CardBreakdown`); `walk_600` is paced (it never called `TickPacer.pace`, so 600 samples took about 0.4 s; paced they span 30 s, every bound unchanged). `verify` 1 min 41 s. Waits for `walk_600` alone and `runClientSmokeJar` on a quiet machine.
 - **M11 T3 · AI timers** (code committed, not yet ticked) — `AiTimers` (core.diag, the Clock port, never saved or hashed), `ModuleObserver` around each module, `:core:aiCostReport`; `AiTimersTest`, and a ticking clock changes no state hash. Smoke reading (2 seeds, no warm-up, not meaningful yet): the worst thinks are about 3 ms, nearly all `BuildManager`'s placements. The full 20-match report waits for a quiet machine.
-- **Next:** T4 (running), then the quiet-machine batch: `:core:aiCostReport`, `walk_600`, `runClientSmokeJar`.
+- **M11 T2 · done** — `walk_600` alone: the window 33.9 s with 59 load samples (was about 0.4 s); A p50 1.73 ms, p99 5.24 ms (bounds 5, 10), foreign load mean 5.0 % (gate 7.5 %), verdict pass. `runClientSmokeJar` green, 15 s.
+- **M11 T3 · done** — `:core:aiCostReport` on a quiet machine (spec §5.1): 73,855 thinks over 20 mirrors; per think p50 88 µs, p95 600 µs, max 3.18 ms. A placement probe costs about 13 µs against a list read's 120 ns but is charged one unit each, so the cap does not bound time. T7 charges probes at their measured ratio and makes site searches jobs.
+- **M11 T4 · the blackboard** (committed; `verifySoak` running) — the nine managers moved to `sim.ai.manager` and talk only through the per-player `Blackboard`. The static cross-calls became pure helpers in `sim.ai.board`, evaluated when read: `BuildOrder`, `TechOrder`, `Spending`, `Alerts`, `Veterans`, `Scouting`, `Crews`, `Waves`. `AllyAssist` is in `sim.ai`. ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD` (by the outermost manager, so nested parts count) and `MANAGERS_ARE_NOT_CALLED_BACK` (board and helpers never call a manager), each with fixtures: 7 tests. `verify verifySlow` green, 7 min 48 s. `:core:openingBalance` is identical to the pre-T4 baseline on all five pairings: rush 66/78, boom 72, hard 129, normal 176. The reviewer found no blocker and no behaviour difference; its should-fixes (the rule's nested classes, the reverse direction, `verifySoak`) and nits are applied. ADR-0033 is Proposed.
+- **Finding** — the baseline has moved since M10's close: Hard beats Normal 129 of 200 (M10: 155), only just above 124. That matters for T17 (risk R2).
+- **Next:** T5, with `verifySoak` at T4's commit in `../strategos-wt/soak-t4`.
 
 ### 2026-12-04 — M11 spec
 
@@ -56,6 +60,8 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
 - 2026-12-04 · `MatchRegistry` and `NetGateway` splits deferred past M12 (§1.5). Undo: add them to T1.
 - 2026-12-04 · The field-test race is fixed in the test (wait for the writer), with no dedicated regression test: reproducing it needs a starved write budget that breaks the whole batch. Undo: a solo batch with the budget lowered.
+- trial `reviewer` (T4): pass — no blocker; real gaps in the ArchUnit rule (nested parts, the reverse direction) and the missing soak gate.
+- trial `implementer` (T4, blackboard refactor): pass — openingBalance identical, gates run, the corrected baseline taken.
 - trial `implementer` (field-test diagnosis): pass — real cause with evidence, hypotheses ruled out by runs, temporary logging removed.
 - trial `implementer` (T2, T3): pass — clean moves, the pacing pattern reused, the clock kept out of `sim.ai`.
 - trial `implementer` (T1, move-only splits of four core classes): pass — clean moves, gates run, the flake reported honestly; `MatchState` only 4 lines under the limit.

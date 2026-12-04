@@ -15,7 +15,7 @@ import java.util.function.Predicate;
  * {@code march} the distance in blocks from which a wave marches in formation (0 for never) and {@code veterans} how
  * ranked soldiers are spared. {@code hold} is how many ticks the stock is kept for a building of the build order after its
  * research step (Town) before soldiers may spend it again; 0 keeps the build order's own minute
- * ({@link BuildManager#RESERVE_TICKS}). {@code techHold} is the same for a technology of the tree (0: five minutes), and {@code phaseHold} for a
+ * ({@link dev.strategos.core.sim.ai.board.BuildOrder#RESERVE_TICKS}). {@code techHold} is the same for a technology of the tree (0: five minutes), and {@code phaseHold} for a
  * phase (City), worth a longer wait than the tree's other technologies (0 takes {@code techHold}'s). {@code workers}
  * raises the opening's worker cap by the number named for each technology (a phase) the faction has researched: the
  * deeper game feeds a bigger army.

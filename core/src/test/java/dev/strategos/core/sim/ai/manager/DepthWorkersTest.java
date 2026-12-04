@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -7,6 +7,11 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.Train;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.Depth;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -60,7 +65,8 @@ class DepthWorkersTest {
             KernelAccess.state(scene.h.core()).progress().complete(0, new TechId(TOWN));
         }
         AiMemory memory = new AiMemory();
-        List<Command> sent = scene.think((v, b, sink) -> new ProductionManager(s, memory).think(v, b, sink));
+        List<Command> sent = scene.think(
+                (v, b, sink) -> new ProductionManager(s, memory, Blackboard.of(s, memory, v)).think(v, b, sink));
         return sent.stream().anyMatch(c -> c instanceof Train t && t.template().equals(DepthScene.WORKER));
     }
 

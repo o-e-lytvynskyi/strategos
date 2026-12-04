@@ -27,6 +27,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.board.Scouting;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.order.OrderKind;
@@ -199,7 +200,7 @@ class ObservedAiTest {
             assertPendingAttacksVisible(h);
             ComputerPlayer bot = Objects.requireNonNull(
                     KernelAccess.state(h.core()).aiSlots().get(0));
-            int scout = ScoutManager.scoutHandle(bot.memory());
+            int scout = Scouting.scoutHandle(bot.memory());
             if (scout != 0) {
                 UnitView unit = h.core().queries().unit(scout);
                 if (unit != null && unit.template().equals(TemplateSet.WORKER)) {

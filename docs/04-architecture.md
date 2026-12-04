@@ -2542,6 +2542,11 @@ stateDiagram-v2
 - **Growing into a planner (M11).** Every manager implements
   `AiModule.think(AiView, AiBudget, CommandSink)`. Planner modules (headquarters, bases, attack
   plans, defence armies) replace scripted ones one at a time, with no change to the core API.
+- **As built in M11 (T4, [ADR-0033](adr/0033-ai-planner-blackboard-and-treasury.md), Proposed).** The nine managers
+  sit in `sim.ai.manager` and never depend on one another (ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD` and
+  `MANAGERS_ARE_NOT_CALLED_BACK`). What one needs of another, it reads from the player's `Blackboard`. The board's
+  facts are pure helpers in `sim.ai.board`, evaluated when read, because `AiMemory` changes within a think.
+  `AiTimers` (`core.diag`, the Clock port) measure each module and think, for reports only.
 - **Tests.**
   - L1: decisions on synthetic states ("300 wood, population 9 of 10 → house"), and seeded
     AI-versus-AI matches with fakes, with bounds on workers at minutes 5 and 10, idle share, banked

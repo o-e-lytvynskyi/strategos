@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.protocol.Garrison;
 import dev.strategos.core.protocol.Move;
@@ -9,6 +9,16 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Depth;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.Tactics;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.Veterans;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.ArrayList;
@@ -22,64 +32,24 @@ import org.jspecify.annotations.Nullable;
  * The healers and the hurt (AI-09, M10 §2.9): the healers, whose {@code heal} autocasts on its own, follow the army a few
  * blocks behind its middle and go home with it; a veteran that fell under the script's {@code veterans.below} is
  * sheltered, in a temple or a civic centre within {@code near} blocks if one has room for it, else it falls back to the
- * healers' station, and stays out of the fight ({@link #resting}) until it is healed to {@code resume}; the garrisoned
+ * healers' station, and stays out of the fight ({@link Veterans#resting}) until it is healed to {@code resume}; the garrisoned
  * go out at the door once they are. (A temple's healers are trained by the production manager.)
  */
 final class HealerManager implements AiModule {
-    /** The role of the unit that heals, and of the building that trains it and heals the units inside. */
-    static final String HEALER = "healer";
-
     static final String TEMPLE = "temple";
 
     /** Blocks behind the army's middle, toward the base, where the healers stand. */
     static final double REAR = 10;
 
-    /** Blocks from the civic centre's middle to the healers' station at home: clear of its footprint. */
-    static final double HOME_BESIDE = 10;
-
     /** A healer this near its station, or on its way to it, is left alone. */
     private static final double SETTLED = 3;
 
     private final StrategyScript script;
+    private final Blackboard board;
 
-    HealerManager(StrategyScript script) {
+    HealerManager(StrategyScript script, Blackboard board) {
         this.script = script;
-    }
-
-    /**
-     * Whether veteran {@code u} is out of the fight to heal: it is of the rank, and its health is under {@code below}, or
-     * under {@code resume} while it stands idle or is on its way into a building. A garrisoned one is out of every list.
-     */
-    static boolean resting(AiView view, UnitView u, Depth.Veterans v) {
-        if (!v.veteran(view.rank(u)) || view.role(u) == AiView.ROLE_NONE) {
-            return false;
-        }
-        double health = view.health(u);
-        return health < v.below()
-                || (health < v.resume()
-                        && (u.state() == UnitState.IDLE || view.garrisoning(u) || walkingHome(view, u)));
-    }
-
-    /** Whether {@code u} is on a plain move that ends beside an own civic centre: a hurt unit on its way to heal. */
-    private static boolean walkingHome(AiView view, UnitView u) {
-        Vec2d t = u.target();
-        if (u.state() != UnitState.WALKING || t == null) {
-            return false;
-        }
-        for (BuildingView b : view.buildings()) {
-            if (view.isCentre(b)
-                    && DetMath.length(
-                                    t.x()
-                                            - (b.footprint().anchorX()
-                                                    + b.footprint().spanX() / 2.0),
-                                    t.z()
-                                            - (b.footprint().anchorZ()
-                                                    + b.footprint().spanZ() / 2.0))
-                            <= 2 * HOME_BESIDE) {
-                return true;
-            }
-        }
-        return false;
+        this.board = board;
     }
 
     @Override
@@ -92,7 +62,7 @@ final class HealerManager implements AiModule {
         if (depth.healers() <= 0 && !depth.veterans().on()) { // no depth block: inert
             return;
         }
-        @Nullable TemplateId healer = view.civRole(HEALER);
+        @Nullable TemplateId healer = view.civRole(Veterans.HEALER);
         List<UnitView> healers = new ArrayList<>();
         List<UnitView> soldiers = new ArrayList<>();
         for (UnitView u : view.units()) {
@@ -132,7 +102,7 @@ final class HealerManager implements AiModule {
             double ex = base.enemyX() - base.x();
             double ez = base.enemyZ() - base.z();
             double e = Math.max(1, DetMath.length(ex, ez));
-            return new Vec2d(base.x() + ex / e * HOME_BESIDE, base.z() + ez / e * HOME_BESIDE);
+            return new Vec2d(base.x() + ex / e * Veterans.HOME_BESIDE, base.z() + ez / e * Veterans.HOME_BESIDE);
         }
         cx /= out;
         cz /= out;
@@ -193,7 +163,7 @@ final class HealerManager implements AiModule {
      * Sends each resting veteran not yet on its way into the nearest site within the script's reach that has room for it,
      * else to the healers' station {@code rear} (null without healers: it keeps fighting then, nothing would heal it).
      */
-    private static void shelter(
+    private void shelter(
             AiView view,
             AiBudget budget,
             CommandSink sink,
@@ -205,7 +175,7 @@ final class HealerManager implements AiModule {
         Map<Integer, List<Integer>> into = new TreeMap<>();
         List<Integer> back = new ArrayList<>();
         for (UnitView u : soldiers) {
-            if (!resting(view, u, v) || view.garrisoning(u)) {
+            if (!board.resting(u, v) || view.garrisoning(u)) {
                 continue;
             }
             BuildingView site = nearest(view, sites, u, v.near());

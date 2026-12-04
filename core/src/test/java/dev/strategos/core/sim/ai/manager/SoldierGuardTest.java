@@ -1,7 +1,9 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.strategos.core.sim.ai.HeadlessMatch;
+import dev.strategos.core.sim.ai.StrategyScript;
 import org.junit.jupiter.api.Test;
 
 /** QA-12: the build order's reserve for Town does not hold a skirmish player's first soldiers back. */

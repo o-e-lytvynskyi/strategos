@@ -35,7 +35,7 @@ M10 §0.2 holds, with these changes:
   records the numbers.
 - **Windows.** Every L4 check of M11 runs in the consent batch (T19). No restriction stands today. The batch is
   still kept to one sitting.
-- **Long runs** go off the working copy (`tools/longrun.sh`), as in M9 and M10.
+- **Long runs** go off the working copy, in a worktree `../strategos-wt/soak-<name>` at the commit they judge.
 
 ### 0.3 Code conventions
 
@@ -385,6 +385,39 @@ scene. It reports:
 The results go to §10.2 and set three things: the slice split (§2.4), the cap and each job's step allowance. If one
 module dominates (likely `BuildManager`'s placements or `EconomyManager`'s node scans), T7 makes it a job first.
 
+### 5.1 Measured (T3, 2026-12-04)
+
+`:core:aiCostReport`, M4 Pro, a quiet machine, after a 10-minute warm-up match. It played 10 Normal and 10 Hard
+mirrors on `first_skirmish` (45 minutes each) and pooled 73,855 thinks, skipping each match's first two minutes. The
+code was T4's, which plays identically to T3's (its opening balance is identical).
+
+| Module | Units mean / max | ns p50 | ns p95 | ns max | ns per unit |
+|---|---|---|---|---|---|
+| DefenceManager | 95 / 195 | 12,333 | 18,250 | 2,535,375 | 132 |
+| EconomyManager | 332 / 434 | 36,916 | 44,750 | 2,658,292 | 118 |
+| ProductionManager | 0.5 / 30 | 7,916 | 17,583 | 2,386,667 | 20,341 |
+| BuildManager | 13 / 328 | 27,042 | 527,333 | 3,097,375 | 3,962 |
+| MilitaryManager | 10 / 214 | 2,542 | 18,250 | 1,881,042 | 482 |
+| Scout, Tech, Healer, Rebuild | ≈ 0 | ≤ 1,000 | ≤ 1,500 | ≤ 2,082,166 | — |
+
+Per think: p50 88 µs, p95 600 µs, max 3.18 ms; units p50 441, p95 656, max 895.
+
+- **The worst thinks are placement searches.** Four of the five most expensive thinks are `BuildManager`, at 2.7–3.1 ms
+  for about 240 units: about 13 µs a unit. A list read costs 118–132 ns a unit. A placement probe is charged 1 unit
+  but costs about 100 times a list entry, so the work cap does not bound time where it matters. At the cap (5,000
+  units of probes) a think could take about 65 ms.
+- **The other maxima** (about 1.3–2.7 ms in modules that usually take microseconds) come one per module. They fall
+  on unrelated ticks, and their p95 is low, so they are GC or JIT pauses inside the measured window, not work.
+- **What headless L1 shows against the server.** PERF-09's server run had the AI phase at p95 1.41 ms and max
+  16.2 ms. The server adds its own pauses. PERF-11's scene (T18) is the judge.
+- **Decisions for T7:**
+  1. A placement probe is charged at its measured cost ratio, rounded to 100 units, and so is a step of a
+     placement or site job.
+  2. `SiteFinder`'s searches become `SiteJob`s with a step allowance per think.
+  3. The two slices are (Defence, Scout, Economy, Production) and (Build with its jobs, Tech, Military, Healer,
+     Rebuild).
+  4. The cap is re-derived so that a think at the cap costs about 2 ms of list-read-priced work.
+
 ## 6. Risks and fallbacks
 
 | # | Risk | Fallback |
@@ -505,8 +538,8 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 ### 7.3 Progress
 
 - [x] T1 (2026-12-04)
-- [ ] T2
-- [ ] T3
+- [x] T2 (2026-12-04)
+- [x] T3 (2026-12-04)
 - [ ] T4
 - [ ] T5
 - [ ] T6

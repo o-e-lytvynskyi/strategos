@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.protocol.Move;
@@ -7,6 +7,15 @@ import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.board.Alerts;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -36,14 +45,11 @@ final class ScoutManager implements AiModule {
     private static final long EARLY_SCOUT_WINDOW = 6_000;
 
     private final AiMemory memory;
+    private final Blackboard board;
 
-    ScoutManager(AiMemory memory) {
+    ScoutManager(AiMemory memory, Blackboard board) {
         this.memory = memory;
-    }
-
-    /** Handle of the unit currently dedicated to start scouting, or 0 when all starts are scouted or none is out. */
-    static int scoutHandle(AiMemory memory) {
-        return (int) memory.get(Slots.SCOUT_UNIT);
+        this.board = board;
     }
 
     @Override
@@ -70,7 +76,7 @@ final class ScoutManager implements AiModule {
                 || memory.get(Slots.WAVE) > 0
                 || memory.get(Slots.MUSTER) != 0
                 || memory.get(Slots.FIGHT) != 0
-                || DefenceManager.defending(memory, view.tick())) {
+                || board.defending()) {
             recall(view, budget, sink);
             return;
         }
@@ -155,7 +161,7 @@ final class ScoutManager implements AiModule {
             if (u.handle() == handle
                     && u.state() != UnitState.GARRISONED
                     && !view.building(u)
-                    && view.health(u) >= DefenceManager.WOUNDED) {
+                    && view.health(u) >= Alerts.WOUNDED) {
                 return u;
             }
         }
@@ -172,7 +178,7 @@ final class ScoutManager implements AiModule {
         int soldiers = 0;
         int workers = 0;
         for (UnitView u : view.units()) {
-            if (u.state() == UnitState.GARRISONED || view.health(u) < DefenceManager.WOUNDED) continue;
+            if (u.state() == UnitState.GARRISONED || view.health(u) < Alerts.WOUNDED) continue;
             int role = view.role(u);
             if (role != AiView.ROLE_NONE) {
                 soldiers++;

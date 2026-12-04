@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -10,6 +10,14 @@ import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.March;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.Tactics;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -29,7 +37,8 @@ class MarchTest {
         AiMemory memory = new AiMemory();
         memory.set(Slots.MUSTER, 1);
         s.ticks(20 * script.attack().announce() + 5);
-        return s.think((v, b, sink) -> new MilitaryManager(script, memory).think(v, b, sink));
+        return s.think((v, b, sink) ->
+                new MilitaryManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     private static boolean formation(List<Command> sent) {

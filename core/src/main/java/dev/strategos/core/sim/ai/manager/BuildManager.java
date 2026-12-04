@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.CivRoles;
@@ -14,12 +14,23 @@ import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.SiteFinder;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.BuildOrder;
+import dev.strategos.core.sim.ai.board.BuildOrder.Due;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.nav.MaterialKind;
-import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -27,16 +38,13 @@ import org.jspecify.annotations.Nullable;
  * Builds the script's build order and houses (04 §14's BuildManager). A step starts once the population reaches its
  * number; its building is placed with the two workers nearest the site, at the next of the script's sites round the
  * civic centre (mirrored for the second start slot); a placement the server refused leaves no new building, so after
- * {@value #RETRY} ticks the next site is tried. The step is done once one more of its building stands, in any state.
+ * {@value BuildOrder#RETRY} ticks the next site is tried. The step is done once one more of its building stands, in any state.
  * A research step (AI-05) sends {@code Research} from an own building that holds the tech once the population is reached
  * and the stock covers its cost, and is done once the tech is researched or queued. Before that, a house goes up whenever the free population falls to the margin and none is being built: no room to
  * grow comes first. An own building left unfinished with nobody on it gets the nearest free worker back (M4 T2). Then,
  * before the build order, the script's {@code dropsite} goes up by a resource running out near its dropsites (AI-02).
  */
 final class BuildManager implements AiModule {
-    /** Ticks to wait before trying another site. */
-    static final long RETRY = 100;
-
     /** How far from an own dropsite a node is near it. */
     static final double FAR = 24;
 
@@ -50,10 +58,12 @@ final class BuildManager implements AiModule {
 
     private final StrategyScript script;
     private final AiMemory memory;
+    private final Blackboard board;
 
-    BuildManager(StrategyScript script, AiMemory memory) {
+    BuildManager(StrategyScript script, AiMemory memory, Blackboard board) {
         this.script = script;
         this.memory = memory;
+        this.board = board;
     }
 
     @Override
@@ -64,7 +74,7 @@ final class BuildManager implements AiModule {
         }
         staff(view, budget, sink);
         long tick = view.tick();
-        boolean waited = memory.get(Slots.PLACED) == 0 || tick - (memory.get(Slots.PLACED) - 1) >= RETRY;
+        boolean waited = memory.get(Slots.PLACED) == 0 || tick - (memory.get(Slots.PLACED) - 1) >= BuildOrder.RETRY;
         TemplateId house = view.civRole(CivRoles.HOUSE); // a civilisation with no house role builds none (CIV-05)
         if (waited
                 && house != null
@@ -132,9 +142,6 @@ final class BuildManager implements AiModule {
         }
     }
 
-    /** The steps whose skips {@link #skip} can record: a nibble each in {@link Slots#SKIPPED} (a longer order is refused at parse). */
-    static final int SKIPPABLE = 16;
-
     /** The skip record: the step's building count, plus one, when each skipped step was passed over (a nibble per step). */
     private long skips() {
         return memory.get(Slots.SKIPPED);
@@ -164,7 +171,7 @@ final class BuildManager implements AiModule {
      * step done is forgotten, so a building lost later is the rebuilder's.
      */
     private boolean catchUp(AiView view, AiBudget budget, CommandSink sink, Base base) {
-        for (int i = 0; i < SKIPPABLE && i < script.build().size(); i++) {
+        for (int i = 0; i < BuildOrder.SKIPPABLE && i < script.build().size(); i++) {
             long nibble = (skips() >>> (4 * i)) & 0xF;
             StrategyScript.Step s = script.build().get(i);
             if (nibble == 0 || s.researches()) {
@@ -199,11 +206,11 @@ final class BuildManager implements AiModule {
         if (!script.depth().late(view.tick()) || view.is(building, "Town")) {
             return true;
         }
-        Due saved = TechManager.due(view, script, memory);
+        Due saved = board.techDue();
         return saved == null
-                || !TechManager.savingPhase(saved)
+                || !board.savingPhase(saved)
                 || (resource != null && view.stock(resource) < saved.cost(view, resource))
-                || ProductionManager.spendable(view, building, saved, true);
+                || board.spendable(building, saved, true);
     }
 
     /**
@@ -243,7 +250,7 @@ final class BuildManager implements AiModule {
             return;
         }
         Footprint f = Footprint.of(bp, at[0], at[1], 0);
-        UnitSet crew = crew(view, f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
+        UnitSet crew = board.crew(f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
         if (crew == null) {
             return;
         }
@@ -251,76 +258,10 @@ final class BuildManager implements AiModule {
         sink.send(new PlaceBuilding(centre, at[0], at[1], 0, crew, QueueMode.REPLACE));
     }
 
-    /** How long the stock is kept for a due building before soldiers may have it again: a minute (AI-02). */
-    static final long RESERVE_TICKS = 1_200;
-
-    /** Whether a research step (Town) comes before step {@code step} of the build order: its building is a later one. */
-    private static boolean researchBefore(StrategyScript script, int step) {
-        for (int k = 0; k < step; k++) {
-            if (script.build().get(k).researches()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** As {@link #RESERVE_TICKS} for a due tech, whose cost is several buildings' (AI-05): five minutes. */
-    static final long RESEARCH_RESERVE_TICKS = 6_000;
-
-    /** What the stock is kept for: a building, or a tech; {@code tree}: one the priority list saves for (AI-09). */
-    record Due(TemplateId building, @Nullable TechDef tech, boolean tree) {
-        Due(TemplateId building, @Nullable TechDef tech) {
-            this(building, tech, false);
-        }
-
-        /** Its cost in {@code resource}, thousandths. */
-        long cost(AiView view, String resource) {
-            return tech == null ? view.cost(building, resource) : view.cost(tech, resource);
-        }
-    }
-
-    /**
-     * What the stock is kept for (AI-02's {@code reserve}; null without it or with nothing due): a dropsite by a far
-     * node the stock did not cover, until it is placed, or else the build order's next step ({@link #stepDue}), or else
-     * the technology the priority list saves for ({@link TechManager#due}).
-     */
-    static @Nullable Due due(AiView view, StrategyScript script, AiMemory memory) {
-        if (script.reserve() && memory.get(Slots.EXPAND_SINCE) != 0) {
-            return new Due(
-                    new TemplateId(script.dropsite()), null); // with its resource running out, nothing else pays more
-        }
-        Due step = stepDue(view, script, memory);
-        return step != null ? step : TechManager.due(view, script, memory); // AI-09: then the tree's first
-    }
-
-    /**
-     * The build order's part of {@link #due}: its next step, due and not yet done, a building for {@value
-     * #RESERVE_TICKS} ticks, a research for {@value #RESEARCH_RESERVE_TICKS}.
-     */
-    static @Nullable Due stepDue(AiView view, StrategyScript script, AiMemory memory) {
-        int step = (int) memory.get(Slots.STEP);
-        long since = memory.get(Slots.DUE_SINCE);
-        if (!script.reserve() || step >= script.build().size() || since == 0) {
-            return null;
-        }
-        StrategyScript.Step s = script.build().get(step);
-        if (s.researches()) {
-            TechDef tech = view.templates().tech(new TechId(s.research()));
-            return tech == null || view.tick() - (since - 1) > RESEARCH_RESERVE_TICKS
-                    ? null
-                    : new Due(s.building(), tech);
-        }
-        boolean late = view.tick() >= 20L * script.depth().techs().from(); // the late game's holds come with its minute
-        long hold = late && script.depth().hold() > 0 && researchBefore(script, step)
-                ? script.depth().hold()
-                : RESERVE_TICKS;
-        return view.tick() - (since - 1) > hold ? null : new Due(s.building(), null);
-    }
-
     /**
      * A research step (AI-05): done once the tech is researched or queued (or the set lacks it); due once the population
      * is reached, when {@code Research} goes out from a finished own building that holds it, as soon as the stock covers
-     * the cost, again after {@value #RETRY} ticks if the server refused it (a requirement not yet met).
+     * the cost, again after {@value BuildOrder#RETRY} ticks if the server refused it (a requirement not yet met).
      */
     private void research(
             AiView view, AiBudget budget, CommandSink sink, StrategyScript.Step s, int step, boolean waited) {
@@ -353,7 +294,7 @@ final class BuildManager implements AiModule {
     }
 
     /** Every own unfinished building with no worker on its site gets the nearest one not building elsewhere. */
-    private static void staff(AiView view, AiBudget budget, CommandSink sink) {
+    private void staff(AiView view, AiBudget budget, CommandSink sink) {
         if (!view.needs(AiHint.NEEDS_BUILDERS)) {
             return; // a foundation builds itself: nobody is sent to it
         }
@@ -370,7 +311,7 @@ final class BuildManager implements AiModule {
             }
             Footprint f = b.footprint();
             List<Integer> builders =
-                    nearestWorkers(view, f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 1);
+                    board.nearestWorkers(f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 1);
             if (!builders.isEmpty()) {
                 budget.spend(10);
                 sink.send(Build.replace(UnitSet.of(builders.get(0)), b.handle()));
@@ -382,7 +323,7 @@ final class BuildManager implements AiModule {
      * AI-02's dropsites near resources: once the script's {@code dropsite} stands finished, for the first resource of
      * the ratio it takes that is running out near the own dropsites of it (under {@value #RUNNING_OUT} thousandths in
      * the nodes within {@value #FAR} blocks of them), one by the nearest node beyond within the sites' reach; with no
-     * stock for it, the stock is kept for it ({@link #due}). One at a time. Whether it was placed or is waited for.
+     * stock for it, the stock is kept for it ({@link BuildOrder#due}). One at a time. Whether it was placed or is waited for.
      */
     private boolean expand(AiView view, AiBudget budget, CommandSink sink, Base base) {
         TemplateId template = new TemplateId(script.dropsite());
@@ -531,7 +472,7 @@ final class BuildManager implements AiModule {
                 return false; // nothing within reach now; the wait, then a look again
             }
             Footprint f = Footprint.of(bp, at[0], at[1], 0);
-            UnitSet crew = crew(view, f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
+            UnitSet crew = board.crew(f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
             if (crew == null) {
                 return false;
             }
@@ -547,7 +488,7 @@ final class BuildManager implements AiModule {
         double sz = base.z() + base.mirror() * offset.get(1);
         int x = (int) Math.floor(sx) - probe.spanX() / 2;
         int z = (int) Math.floor(sz) - probe.spanZ() / 2;
-        UnitSet crew = crew(view, sx, sz, 2);
+        UnitSet crew = board.crew(sx, sz, 2);
         if (crew == null) {
             return false;
         }
@@ -591,38 +532,6 @@ final class BuildManager implements AiModule {
                     out = new double[] {x, z};
                 }
             }
-        }
-        return out;
-    }
-
-    /**
-     * The builders a placement at ({@code x}, {@code z}) sends: the {@code n} nearest workers, none when the rules need
-     * none (the foundation is placed and left); null when builders are needed and no worker is free.
-     */
-    static @org.jspecify.annotations.Nullable UnitSet crew(AiView view, double x, double z, int n) {
-        if (!view.needs(AiHint.NEEDS_BUILDERS)) {
-            return UnitSet.of();
-        }
-        List<Integer> builders = nearestWorkers(view, x, z, n);
-        return builders.isEmpty()
-                ? null
-                : UnitSet.of(builders.stream().mapToInt(Integer::intValue).toArray());
-    }
-
-    static List<Integer> nearestWorkers(AiView view, double x, double z, int n) {
-        List<UnitView> workers = new ArrayList<>();
-        for (UnitView u : view.units()) {
-            if (view.is(u.template(), "Builder") && !view.building(u)) { // a REPLACE would abandon its site
-                workers.add(u);
-            }
-        }
-        workers.sort((a, b) -> {
-            int c = Double.compare(DetMath.length(a.x() - x, a.z() - z), DetMath.length(b.x() - x, b.z() - z));
-            return c != 0 ? c : Integer.compare(a.handle(), b.handle());
-        });
-        List<Integer> out = new ArrayList<>();
-        for (int k = 0; k < n && k < workers.size(); k++) {
-            out.add(workers.get(k).handle());
         }
         return out;
     }

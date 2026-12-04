@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,6 +8,14 @@ import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.Research;
 import dev.strategos.core.protocol.Train;
 import dev.strategos.core.protocol.UseAbility;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.Depth;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.Tactics;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -33,8 +41,8 @@ class NoDepthTest {
         AiMemory memory = new AiMemory();
 
         List<Command> sent = s.think((v, b, sink) -> {
-            new TechManager(script, memory).think(v, b, sink);
-            new ProductionManager(script, memory).think(v, b, sink);
+            new TechManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink);
+            new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink);
         });
 
         assertThat(sent).noneMatch(Research.class::isInstance);
@@ -72,7 +80,8 @@ class NoDepthTest {
         memory.set(Slots.MUSTER, 1);
         s.ticks(20 * script.attack().announce() + 5);
 
-        List<Command> sent = s.think((v, b, sink) -> new MilitaryManager(script, memory).think(v, b, sink));
+        List<Command> sent = s.think((v, b, sink) ->
+                new MilitaryManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
 
         assertThat(sent).noneMatch(FormationMove.class::isInstance);
         assertThat(sent).anyMatch(c -> c instanceof dev.strategos.core.protocol.AttackMove);
@@ -83,7 +92,8 @@ class NoDepthTest {
         int[] healers = s.spawn(DepthScene.HEALER, DepthScene.OWN, 60, 60, 2);
         s.spawn(DepthScene.INFANTRY, DepthScene.OWN, 90, 90, 4);
 
-        List<Command> sent = s.think((v, b, sink) -> new HealerManager(script).think(v, b, sink));
+        List<Command> sent = s.think(
+                (v, b, sink) -> new HealerManager(script, Blackboard.of(script, new AiMemory(), v)).think(v, b, sink));
 
         assertThat(sent).noneMatch(c -> c instanceof Move m && m.units().contains(healers[0]));
         assertThat(sent).isEmpty();

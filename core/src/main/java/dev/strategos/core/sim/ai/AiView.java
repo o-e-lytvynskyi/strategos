@@ -121,11 +121,11 @@ public final class AiView {
         return candidate >= 0 && candidate <= FactionSlot.MAX && (hostileFactions & (1 << candidate)) != 0;
     }
 
-    boolean hasAlliedFaction() {
+    public boolean hasAlliedFaction() {
         return Integer.bitCount(hostileFactions) < q.config().factions() - 1;
     }
 
-    long latestAlliedLaunch(long wave) {
+    public long latestAlliedLaunch(long wave) {
         long latest = 0;
         for (int ally = 0; ally < q.config().factions(); ally++) {
             if (ally != faction && !hostileFaction(ally)) {
@@ -302,7 +302,7 @@ public final class AiView {
     }
 
     /** A remembered enemy building coordinate, never a building handle to attack (AI-07). */
-    @Nullable Vec2d rememberedDestination(double x, double z) {
+    public @Nullable Vec2d rememberedDestination(double x, double z) {
         if (soughtRememberedDestination && rememberedFromX == x && rememberedFromZ == z) {
             return rememberedDestination;
         }
@@ -579,7 +579,7 @@ public final class AiView {
         return roleOf(u.templateIndex());
     }
 
-    int role(ScoutKnowledge.Target target) {
+    public int role(ScoutKnowledge.Target target) {
         return roleOf(templateIndex(target.template()));
     }
 
@@ -593,7 +593,7 @@ public final class AiView {
         return worth(u.template(), u.templateIndex());
     }
 
-    double worth(ScoutKnowledge.Target target) {
+    public double worth(ScoutKnowledge.Target target) {
         return worth(target.template(), templateIndex(target.template()));
     }
 
@@ -622,7 +622,7 @@ public final class AiView {
         return owns(u) ? currentHealth(u.handle()) : 1;
     }
 
-    double health(ScoutKnowledge.Target target) {
+    public double health(ScoutKnowledge.Target target) {
         return scoutKnowledge().observedAt() == tick() ? observedHealth.getOrDefault(target.handle(), 1) : 1;
     }
 

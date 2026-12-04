@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
@@ -8,6 +8,14 @@ import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.DefenceLog;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.BuildOrder;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.List;
 
@@ -23,12 +31,14 @@ final class RebuildManager implements AiModule {
     static final long CALM = 200;
 
     /** Ticks between two placements, as the build order's. */
-    static final long RETRY = BuildManager.RETRY;
+    static final long RETRY = BuildOrder.RETRY;
 
     private final AiMemory memory;
+    private final Blackboard board;
 
-    RebuildManager(AiMemory memory) {
+    RebuildManager(AiMemory memory, Blackboard board) {
         this.memory = memory;
+        this.board = board;
     }
 
     @Override
@@ -57,7 +67,7 @@ final class RebuildManager implements AiModule {
                 continue; // not yet, or the site is taken: the next loss may do
             }
             Footprint f = Footprint.of(bp, l.x(), l.z(), l.rotation());
-            UnitSet crew = BuildManager.crew(view, f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
+            UnitSet crew = board.crew(f.anchorX() + f.spanX() / 2.0, f.anchorZ() + f.spanZ() / 2.0, 2);
             if (crew == null || !budget.spend(20)) {
                 return;
             }

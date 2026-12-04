@@ -21,9 +21,9 @@ import org.jspecify.annotations.Nullable;
  * a block up or down at a time round the footprints. A pure function of the match in a think; its search is bounded,
  * each look at a site spending the budget.
  */
-final class SiteFinder {
+public final class SiteFinder {
     /** How far from the centre a site's middle may lie. */
-    static final int REACH = 40;
+    public static final int REACH = 40;
 
     /** The most sites looked at in one search. */
     static final int LOOKS = 48;
@@ -43,7 +43,7 @@ final class SiteFinder {
      * The corner of the best site for {@code building} near ({@code wantX}, {@code wantZ}), skipping corner
      * {@code skip} (a packed corner the server just refused, or -1), or null when none within reach passes.
      */
-    static int @Nullable [] find(
+    public static int @Nullable [] find(
             AiView view, AiBudget budget, Base base, TemplateId building, double wantX, double wantZ, long skip) {
         return find(view, budget, base, building, wantX, wantZ, skip, false);
     }
@@ -56,7 +56,7 @@ final class SiteFinder {
      * within {@value #REACH} of the centre, and the walk that the centre's ground must still reach is not asked of it
      * (a storehouse by the wood line walls nothing off).
      */
-    static int @Nullable [] find(
+    public static int @Nullable [] find(
             AiView view,
             AiBudget budget,
             Base base,
@@ -188,7 +188,7 @@ final class SiteFinder {
      * is on no one's territory, at least {@value #CENTRE_SPACING} blocks from the centre, that the ground's rules
      * take; null when none within {@value #CENTRE_REACH} blocks does. Looks at most {@value #CENTRE_LOOKS} places.
      */
-    static int @Nullable [] neutral(AiView view, AiBudget budget, Base base, TemplateId building) {
+    public static int @Nullable [] neutral(AiView view, AiBudget budget, Base base, TemplateId building) {
         UnitTemplate t = view.templates().byId(building);
         Blueprint bp = t == null ? null : view.templates().blueprint(t.netIndex());
         if (bp == null) {
@@ -250,7 +250,7 @@ final class SiteFinder {
         return false;
     }
 
-    static long pack(int x, int z) {
+    public static long pack(int x, int z) {
         return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 

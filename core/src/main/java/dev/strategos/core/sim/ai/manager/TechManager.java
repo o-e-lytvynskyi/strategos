@@ -1,9 +1,19 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.protocol.Research;
 import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.core.shared.TechId;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Depth;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.BuildOrder.Due;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.ArrayList;
@@ -14,28 +24,20 @@ import org.jspecify.annotations.Nullable;
  * Researches along the tree (AI-09, M10 §2.12): from the script's {@code depth.techs.from} the first technology of its
  * priority list that the rules would take now (its building stands and holds it in its effective list, the roster has
  * it, its requirements are met, it is not moot or its pair's) is researched once the stock pays for it, one at a time.
- * With the script's {@code reserve} on, the stock is kept for that first technology for {@value #RESERVE_TICKS} ticks
- * ({@link BuildManager#due}), as for a build order's step; after that a cheaper one behind it may go first. The build
+ * With the script's {@code reserve} on, the stock is kept for that first technology for {@value dev.strategos.core.sim.ai.board.TechOrder#RESERVE_TICKS} ticks
+ * ({@link dev.strategos.core.sim.ai.board.BuildOrder#due}), as for a build order's step; after that a cheaper one behind it may go first. The build
  * order's own due step comes before it.
  */
 final class TechManager implements AiModule {
-    /** How long the stock is kept for the list's first technology: five minutes, as a research step's. */
-    static final long RESERVE_TICKS = BuildManager.RESEARCH_RESERVE_TICKS;
-
-    private static long hold(StrategyScript script, TechDef tech) {
-        Depth d = script.depth();
-        if (d.phaseHold() > 0 && tech.classes().contains(TechDef.PHASE_CLASS)) {
-            return d.phaseHold();
-        }
-        return d.techHold() > 0 ? d.techHold() : RESERVE_TICKS;
-    }
 
     private final StrategyScript script;
     private final AiMemory memory;
+    private final Blackboard board;
 
-    TechManager(StrategyScript script, AiMemory memory) {
+    TechManager(StrategyScript script, AiMemory memory, Blackboard board) {
         this.script = script;
         this.memory = memory;
+        this.board = board;
     }
 
     /** A technology the rules would take, and the building that researches it. */
@@ -62,8 +64,8 @@ final class TechManager implements AiModule {
         if (due == 0 || (due & 0xFFFF) != head.netIndex() + 1L) {
             due = (view.tick() + 1) << 16 | (head.netIndex() + 1L);
         }
-        boolean keeping = view.tick() - ((due >> 16) - 1) <= hold(script, head);
-        BuildManager.Due step = BuildManager.stepDue(view, script, memory);
+        boolean keeping = view.tick() - ((due >> 16) - 1) <= board.techHold(head);
+        Due step = board.stepDue();
         for (Option o : options) {
             if (!o.tech().equals(head) && keeping) {
                 break; // the stock is kept for the first
@@ -71,15 +73,12 @@ final class TechManager implements AiModule {
             if (view.affords(o.tech())
                     && (step == null
                             || (script.depth().late(view.tick())
-                                    ? ProductionManager.spendable(view, r -> view.cost(o.tech(), r), step)
+                                    ? board.spendable(r -> view.cost(o.tech(), r), step)
                                     : affordsBoth(view, o.tech(), step)))
                     && (saved == null
                             || !script.depth().late(view.tick())
-                            || ProductionManager.spendable(
-                                    view,
-                                    r -> view.cost(o.tech(), r),
-                                    new BuildManager.Due(StrategyScript.Step.NONE, saved, true),
-                                    true))
+                            || board.spendable(
+                                    r -> view.cost(o.tech(), r), new Due(StrategyScript.Step.NONE, saved, true), true))
                     && budget.spend(10)) {
                 memory.set(Slots.TECH_DUE, 0);
                 sink.send(new Research(o.building().handle(), o.tech().id()));
@@ -119,24 +118,6 @@ final class TechManager implements AiModule {
         return null;
     }
 
-    /** Whether {@code due} is a phase the priority list saves for. */
-    static boolean savingPhase(BuildManager.@Nullable Due due) {
-        return due != null && due.tree() && due.tech() != null && due.tech().isPhase();
-    }
-
-    /** What the stock is kept for, once the build order's step is not due (see {@link BuildManager#due}); null for none. */
-    static BuildManager.@Nullable Due due(AiView view, StrategyScript script, AiMemory memory) {
-        long due = memory.get(Slots.TECH_DUE);
-        if (!script.reserve() || due == 0) {
-            return null;
-        }
-        TechDef tech = view.templates().techByIndex((int) (due & 0xFFFF) - 1);
-        if (tech != null && view.tick() - ((due >> 16) - 1) > hold(script, tech)) {
-            return null;
-        }
-        return tech == null ? null : new BuildManager.Due(StrategyScript.Step.NONE, tech, true);
-    }
-
     /** Whether a technology is in any own queue. */
     private static boolean researching(AiView view) {
         for (BuildingView b : view.buildings()) {
@@ -174,7 +155,7 @@ final class TechManager implements AiModule {
     }
 
     /** Whether the stock pays {@code tech} and {@code due} together, in every resource. */
-    private static boolean affordsBoth(AiView view, TechDef tech, BuildManager.Due due) {
+    private static boolean affordsBoth(AiView view, TechDef tech, Due due) {
         for (String r : view.resources()) {
             if (view.stock(r) < view.cost(tech, r) + due.cost(view, r)) {
                 return false;

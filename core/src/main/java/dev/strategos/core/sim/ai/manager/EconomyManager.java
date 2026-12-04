@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.content.CivRoles;
 import dev.strategos.core.content.Footprint;
@@ -11,6 +11,16 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.BuildOrder.Due;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.econ.NodeView;
@@ -35,7 +45,7 @@ final class EconomyManager implements AiModule {
     /**
      * Farther than this from its centre no node is gathered at: a load carried that far home is minutes of walking, and
      * the gatherer's slot at a near node stays claimed meanwhile (QA-12, a fourth stone worker sent 300 blocks across the
-     * map). It is the economy's reach: a remote dropsite goes up at most {@link BuildManager#REMOTE_REACH} from the
+     * map). It is the economy's reach: a remote dropsite goes up at most {@code BuildManager.REMOTE_REACH} from the
      * centre, and a node a few blocks beyond it.
      */
     static final double FAR_NODE = 128;
@@ -50,14 +60,16 @@ final class EconomyManager implements AiModule {
 
     private final StrategyScript script;
     private final AiMemory memory;
+    private final Blackboard board;
     private final Map<String, Long> stocks = new TreeMap<>(); // this think's, by resource
     private final java.util.Set<String> lacking =
             new java.util.TreeSet<>(); // this think's: short for what is saved for
     private double[] centres = new double[0]; // this think's finished own centres, (x, z) pairs
 
-    EconomyManager(StrategyScript script, AiMemory memory) {
+    EconomyManager(StrategyScript script, AiMemory memory, Blackboard board) {
         this.script = script;
         this.memory = memory;
+        this.board = board;
     }
 
     @Override
@@ -87,7 +99,7 @@ final class EconomyManager implements AiModule {
                 nodes.add(n);
             }
         }
-        int startScout = ScoutManager.scoutHandle(memory);
+        int startScout = board.scoutHandle();
         Map<Integer, Integer> free = new TreeMap<>(); // a node's free slots, less this think's sends
         for (UnitView u : view.units()) {
             if (budget.exhausted()) {
@@ -171,7 +183,7 @@ final class EconomyManager implements AiModule {
             }
             UnitView walker = null;
             double nearest = Double.POSITIVE_INFINITY;
-            int startScout = ScoutManager.scoutHandle(memory);
+            int startScout = board.scoutHandle();
             for (UnitView u : view.units()) {
                 if (u.handle() == startScout
                         || !view.is(u.template(), "Gatherer")
@@ -252,7 +264,7 @@ final class EconomyManager implements AiModule {
         String rich = resources.get(over);
         String poor = resources.get(under);
         int moved = 0;
-        int startScout = ScoutManager.scoutHandle(memory);
+        int startScout = board.scoutHandle();
         Map<Integer, Integer> free = new TreeMap<>();
         for (UnitView u : view.units()) {
             if (moved == MOVED || moved >= most || budget.exhausted()) {
@@ -293,9 +305,9 @@ final class EconomyManager implements AiModule {
         if (!script.depth().late(view.tick())) {
             return;
         }
-        BuildManager.Due due = BuildManager.due(view, script, memory);
-        BuildManager.Due phase = TechManager.due(view, script, memory); // the same source as the production's
-        boolean phaseSaved = TechManager.savingPhase(phase);
+        Due due = board.due();
+        Due phase = board.techDue(); // the same source as the production's
+        boolean phaseSaved = board.savingPhase(phase);
         TemplateId ram = view.civRole(CivRoles.SIEGE);
         boolean rams = false;
         if (ram != null && script.battle().rams() > 0 && !phaseSaved) {
@@ -336,11 +348,11 @@ final class EconomyManager implements AiModule {
 
     /**
      * AI-02's fields: a reseeder's auto-reseed (ECO-17) is off while the reserve keeps the stock for the build order's
-     * next building ({@link BuildManager#stepDue}, a minute at most), so the fields do not spend the wood meant for it,
+     * next building ({@link dev.strategos.core.sim.ai.board.BuildOrder#stepDue}, a minute at most), so the fields do not spend the wood meant for it,
      * and on otherwise: held longer, they would run out and send their gatherers off the ratio.
      */
     private void reseeding(AiView view, AiBudget budget, CommandSink sink) {
-        boolean keep = BuildManager.stepDue(view, script, memory) != null;
+        boolean keep = board.stepDue() != null;
         for (BuildingView b : view.buildings()) {
             if (budget.exhausted()) {
                 return;
@@ -405,7 +417,7 @@ final class EconomyManager implements AiModule {
             return;
         }
         int moved = 0;
-        int startScout = ScoutManager.scoutHandle(memory);
+        int startScout = board.scoutHandle();
         Map<Integer, Integer> free = new TreeMap<>();
         for (UnitView u : view.units()) {
             if (moved == MOVED || budget.exhausted()) {

@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,6 +16,13 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.FairAiTest;
+import dev.strategos.core.sim.ai.HeadlessMatch;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -79,8 +86,9 @@ class TeamAiDefenceTest {
         var budget = new AiBudget(AiBudget.CAP);
         var result = new ArrayList<Command>();
         var script = StrategyScript.parse(FairAiTest.waveScript());
-        new MilitaryManager(script, new AiMemory())
-                .think(new AiView(harness.core().queries(), 0, budget), budget, result::add);
+        var memory = new AiMemory();
+        var view = new AiView(harness.core().queries(), 0, budget);
+        new MilitaryManager(script, memory, Blackboard.of(script, memory, view)).think(view, budget, result::add);
         return result;
     }
 

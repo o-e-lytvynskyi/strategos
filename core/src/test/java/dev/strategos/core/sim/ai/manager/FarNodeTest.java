@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -7,6 +7,10 @@ import dev.strategos.core.protocol.Gather;
 import dev.strategos.core.protocol.SpawnDeposit;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +29,9 @@ class FarNodeTest {
                     + " \"sites\": [] }");
 
     private List<Command> economy() {
-        return s.think((v, b, sink) -> new EconomyManager(script, new AiMemory()).think(v, b, sink));
+        AiMemory memory = new AiMemory();
+        return s.think(
+                (v, b, sink) -> new EconomyManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     private void deposit(int x, int z) {

@@ -34,15 +34,15 @@ import org.junit.jupiter.api.Test;
  * AI-18 in L1: under fog the AI only commands visible targets, finds the enemy from the map's start slots, and
  * fogged bot matches still end within 45 game minutes (on the proving ground, explored; the real fog on MAP-02 is QA-12's, `:core:openingBalance`).
  */
-class FairAiTest {
-    static final TemplateId CENTRE = new TemplateId("strategos:building/civic_centre");
-    static final TemplateId SPEAR = new TemplateId("strategos:unit/infantry");
+public class FairAiTest {
+    public static final TemplateId CENTRE = new TemplateId("strategos:building/civic_centre");
+    public static final TemplateId SPEAR = new TemplateId("strategos:unit/infantry");
 
     /** 45 game minutes at 20 ticks a second (AI-18.3). */
     static final long FORTY_FIVE_MIN = 54_000;
 
     /** A battle-less wave script: one spearman at 1 s, muster 8 blocks out, 30 s of warning (script minimum). */
-    static String waveScript() {
+    public static String waveScript() {
         return """
                 {"maxWorkers":0,"ratio":{},"build":[],"housingMargin":0,"soldierQueue":0,\
                 "attack":{"first":1,"every":600,"min":1,"muster":8,"announce":30},"sites":[]}""";

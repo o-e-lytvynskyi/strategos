@@ -11,13 +11,13 @@ import org.jspecify.annotations.Nullable;
  * share ({@code line}, a quarter by default) always spearmen, the line the archers stand behind. A building then trains, among the units it
  * can train and the stock pays for, the one furthest below its wanted share.
  */
-final class Composition {
+public final class Composition {
     private static final int MASK = 0xFFFF;
 
     private Composition() {}
 
     /** Re-plans when {@code battle.replan()} ticks have passed since the last plan. */
-    static void replan(AiView view, StrategyScript.Battle battle, AiMemory memory) {
+    public static void replan(AiView view, StrategyScript.Battle battle, AiMemory memory) {
         long planned = memory.get(Slots.PLAN_AT);
         if (battle.replan() <= 0 || (planned != 0 && view.tick() - (planned - 1) < battle.replan())) {
             return;
@@ -59,7 +59,7 @@ final class Composition {
      * ({@code battle.spears()}) a spearman below the line's share is waited for when the stock cannot pay for him yet:
      * only spearmen burn buildings, and another kind bought meanwhile would keep the wood from him.
      */
-    static @Nullable TemplateId pick(
+    public static @Nullable TemplateId pick(
             AiView view, StrategyScript script, AiMemory memory, TemplateId building, int[] have) {
         // the foot soldier is the script's, else the civilisation's infantry; the others are its ranged and cavalry
         // roles

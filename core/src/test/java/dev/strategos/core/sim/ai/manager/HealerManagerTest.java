@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -7,6 +7,10 @@ import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.Train;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +24,8 @@ class HealerManagerTest {
     private final AiMemory memory = new AiMemory();
 
     private List<Command> train() {
-        return s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink));
+        return s.think((v, b, sink) ->
+                new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     private static boolean trainsHealer(List<Command> sent) {
@@ -46,7 +51,8 @@ class HealerManagerTest {
         s.spawn(DepthScene.INFANTRY, DepthScene.OWN, 80, 80, 6); // the army, far out
         Vec2d home = new Vec2d(20.5, 20.5);
 
-        List<Command> sent = s.think((v, b, sink) -> new HealerManager(script).think(v, b, sink));
+        List<Command> sent = s.think(
+                (v, b, sink) -> new HealerManager(script, Blackboard.of(script, new AiMemory(), v)).think(v, b, sink));
 
         Move move = (Move) sent.stream()
                 .filter(c -> c instanceof Move m && m.units().contains(healers[0]))

@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,6 +6,14 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.Train;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.Depth;
+import dev.strategos.core.sim.ai.DepthScene;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.BuildOrder;
+import dev.strategos.core.sim.ai.board.Spending;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +41,9 @@ class SpendingFollowsStockTest {
         s.building(ARSENAL, DepthScene.OWN, 70, 40);
         s.grant(100, 100, 0, 0); // a soldier is paid; a soldier and a ram (wood 150, iron 70) together are not
         s.spawn(DepthScene.INFANTRY, DepthScene.OWN, 60, 60, 3);
-        return s.think((v, b, sink) -> new ProductionManager(script, new AiMemory()).think(v, b, sink));
+        AiMemory memory = new AiMemory();
+        return s.think((v, b, sink) ->
+                new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     @Test
@@ -92,7 +102,8 @@ class SpendingFollowsStockTest {
         AiMemory memory = new AiMemory();
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
-        return s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink));
+        return s.think((v, b, sink) ->
+                new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     @Test
@@ -126,13 +137,13 @@ class SpendingFollowsStockTest {
     @Test
     void theRuleSpendsWhatTheReserveDoesNotLack() {
         long[] held = {600, 700, 350, 250};
-        assertThat(ProductionManager.spendable(new long[] {1_000, 1_000, 1_000, 50}, new long[] {0, 40, 0, 0}, held))
+        assertThat(Spending.spendable(new long[] {1_000, 1_000, 1_000, 50}, new long[] {0, 40, 0, 0}, held))
                 .as("no iron in the price")
                 .isTrue();
-        assertThat(ProductionManager.spendable(new long[] {1_000, 1_000, 1_000, 50}, new long[] {0, 40, 0, 20}, held))
+        assertThat(Spending.spendable(new long[] {1_000, 1_000, 1_000, 50}, new long[] {0, 40, 0, 20}, held))
                 .as("iron the reserve lacks")
                 .isFalse();
-        assertThat(ProductionManager.spendable(new long[] {1_000, 1_000, 1_000, 300}, new long[] {0, 40, 0, 20}, held))
+        assertThat(Spending.spendable(new long[] {1_000, 1_000, 1_000, 300}, new long[] {0, 40, 0, 20}, held))
                 .as("iron the reserve has: free")
                 .isTrue();
     }
@@ -160,7 +171,8 @@ class SpendingFollowsStockTest {
         AiMemory memory = new AiMemory();
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
-        return s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        return s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
     }
 
     @Test
@@ -189,20 +201,21 @@ class SpendingFollowsStockTest {
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
         memory.set(Slots.STEP, 0);
         memory.set(Slots.DUE_SINCE, s.h.tick() + 1); // the tower is due and unplaced: it is the active step
-        List<Command> sent = s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink));
+        List<Command> sent = s.think((v, b, sink) ->
+                new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(sent).as("a healer costs the iron City lacks").noneMatch(Train.class::isInstance);
     }
 
     @Test
     void aSpendMayNotTakeACoveredResourceOfThePhasesPriceBelowItAboveTheFloor() {
         long[] held = {600, 700, 350, 250};
-        assertThat(ProductionManager.keeps(new long[] {1_000, 750, 400, 100}, new long[] {0, 40, 0, 0}, held))
+        assertThat(Spending.keeps(new long[] {1_000, 750, 400, 100}, new long[] {0, 40, 0, 0}, held))
                 .as("wood 750 less 40 is 710, still above 700")
                 .isTrue();
-        assertThat(ProductionManager.keeps(new long[] {1_000, 720, 400, 100}, new long[] {0, 40, 0, 0}, held))
+        assertThat(Spending.keeps(new long[] {1_000, 720, 400, 100}, new long[] {0, 40, 0, 0}, held))
                 .as("wood 720 less 40 is 680: under the price")
                 .isFalse();
-        assertThat(ProductionManager.keeps(new long[] {1_000, 720, 400, 100}, new long[] {50, 0, 0, 0}, held))
+        assertThat(Spending.keeps(new long[] {1_000, 720, 400, 100}, new long[] {50, 0, 0, 0}, held))
                 .as("a resource outside the spend is not looked at")
                 .isTrue();
     }
@@ -219,14 +232,16 @@ class SpendingFollowsStockTest {
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
         StrategyScript script = script(DEPTH);
-        List<Command> below = s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink));
+        List<Command> below = s.think((v, b, sink) ->
+                new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(below)
                 .as("below the 24 floor: the covered wood is spent, only the lacking iron is kept")
                 .anyMatch(c -> c instanceof Train t && t.template().equals(DepthScene.INFANTRY));
         assertThat(below).noneMatch(c -> c instanceof Train t && !t.template().equals(DepthScene.INFANTRY));
 
         s.spawn(DepthScene.INFANTRY, DepthScene.OWN, 70, 60, 21);
-        List<Command> above = s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink));
+        List<Command> above = s.think((v, b, sink) ->
+                new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(above).as("at the floor: wood stays at the price").noneMatch(Train.class::isInstance);
     }
 
@@ -243,10 +258,12 @@ class SpendingFollowsStockTest {
         long saved = (s.h.tick() + 1) << 16 | (city.netIndex() + 1L);
         memory.set(Slots.TECH_DUE, saved);
 
-        List<Command> first = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> first = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(first).as("the barracks is held for City").noneMatch(c -> c instanceof PlaceBuilding);
         assertThat(memory.get(Slots.STEP)).as("the order moves on to the tower").isEqualTo(1);
-        List<Command> second = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> second = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(second)
                 .as("the Town building City asks for goes up")
                 .anyMatch(c -> c instanceof PlaceBuilding p && p.template().equals(TOWER));
@@ -254,12 +271,14 @@ class SpendingFollowsStockTest {
         s.building(TOWER, DepthScene.OWN, 90, 90);
         memory.set(Slots.STEP, 2); // the order is through
         memory.set(Slots.PLACED, 0);
-        List<Command> waiting = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> waiting = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(waiting)
                 .as("City is still saved: the skipped barracks waits")
                 .noneMatch(c -> c instanceof PlaceBuilding p && p.template().equals(DepthScene.BARRACKS));
         memory.set(Slots.TECH_DUE, 0); // City is researched
-        List<Command> back = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> back = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(back)
                 .as("the barracks is placed once nothing is saved")
                 .anyMatch(c -> c instanceof PlaceBuilding p && p.template().equals(DepthScene.BARRACKS));
@@ -284,7 +303,8 @@ class SpendingFollowsStockTest {
         AiMemory memory = new AiMemory();
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
-        List<Command> sent = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> sent = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(sent)
                 .as("the dropsite unlocks the iron the phase lacks")
                 .anyMatch(c -> c instanceof PlaceBuilding p && p.template().equals(DepthScene.STOREHOUSE));
@@ -301,11 +321,13 @@ class SpendingFollowsStockTest {
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
         StrategyScript script = script(DEPTH);
-        assertThat(s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink)))
+        assertThat(s.think((v, b, sink) ->
+                        new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink)))
                 .as("an army never sinks to nothing: the infantry passes the phase's wood")
                 .anyMatch(Train.class::isInstance);
         s.spawn(DepthScene.INFANTRY, DepthScene.OWN, 70, 60, 10); // 12 of 24: not under half
-        assertThat(s.think((v, b, sink) -> new ProductionManager(script, memory).think(v, b, sink)))
+        assertThat(s.think((v, b, sink) ->
+                        new ProductionManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink)))
                 .as("from half the wave on the rule holds")
                 .noneMatch(Train.class::isInstance);
     }
@@ -321,9 +343,11 @@ class SpendingFollowsStockTest {
         AiMemory memory = new AiMemory();
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
-        s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink)); // passed over
+        s.think((v, b, sink) ->
+                new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink)); // passed over
         memory.set(Slots.TECH_DUE, 0);
-        List<Command> sent = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> sent = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(sent)
                 .as("the kit's barracks does not satisfy the step it was skipped for")
                 .anyMatch(c -> c instanceof PlaceBuilding p && p.template().equals(DepthScene.BARRACKS));
@@ -343,16 +367,18 @@ class SpendingFollowsStockTest {
         var city = s.h.core().queries().templates().tech(new dev.strategos.core.shared.TechId("strategos:phase_city"));
         memory.set(Slots.TECH_DUE, (s.h.tick() + 1) << 16 | (city.netIndex() + 1L));
         memory.set(Slots.STEP, 11);
-        s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        s.think((v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(memory.get(Slots.STEP)).as("passed over to the tower").isEqualTo(12);
-        List<Command> tower = s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink));
+        List<Command> tower = s.think(
+                (v, b, sink) -> new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink));
         assertThat(tower)
                 .anyMatch(c -> c instanceof PlaceBuilding p && p.template().equals(TOWER));
         s.building(TOWER, DepthScene.OWN, 90, 90);
         memory.set(Slots.STEP, 13);
         memory.set(Slots.PLACED, 0);
         memory.set(Slots.TECH_DUE, 0);
-        assertThat(s.think((v, b, sink) -> new BuildManager(script, memory).think(v, b, sink)))
+        assertThat(s.think((v, b, sink) ->
+                        new BuildManager(script, memory, Blackboard.of(script, memory, v)).think(v, b, sink)))
                 .as("caught up once nothing is saved")
                 .anyMatch(c -> c instanceof PlaceBuilding p && p.template().equals(DepthScene.BARRACKS));
     }
@@ -360,12 +386,12 @@ class SpendingFollowsStockTest {
     @Test
     void aDepthScriptWithALongerOrderThanItCanSkipIsRefused() {
         String steps =
-                "{\"building\": \"strategos:building/house\", \"population\": 1},".repeat(BuildManager.SKIPPABLE + 1);
+                "{\"building\": \"strategos:building/house\", \"population\": 1},".repeat(BuildOrder.SKIPPABLE + 1);
         steps = steps.substring(0, steps.length() - 1);
         String long17 = steps;
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> DepthScene.script(DEPTH, long17))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("at most " + BuildManager.SKIPPABLE);
+                .hasMessageContaining("at most " + BuildOrder.SKIPPABLE);
         assertThat(DepthScene.script("", long17).build())
                 .as("no depth block: any length")
                 .hasSize(17);

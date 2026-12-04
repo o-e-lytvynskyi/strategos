@@ -24,7 +24,7 @@ import java.util.TreeMap;
  * go one to a building too. A pure function of the match in a think: no squad is remembered, a squad is whoever stands
  * idle. Without it the winner's army stood idle at the fallen centre for the rest of the match.
  */
-final class MopUp {
+public final class MopUp {
     /** Soldiers to a squad. */
     static final int SQUAD = 4;
 
@@ -39,7 +39,7 @@ final class MopUp {
     private MopUp() {}
 
     /** Thinks the mop-up; true when it gave orders (the think is done). */
-    static boolean run(AiView view, AiBudget budget, CommandSink sink, Base base, List<UnitView> soldiers) {
+    public static boolean run(AiView view, AiBudget budget, CommandSink sink, Base base, List<UnitView> soldiers) {
         List<BuildingView> buildings = new ArrayList<>();
         for (BuildingView b : view.enemyBuildings()) {
             if (!view.is(b.template(), "Field") && !view.is(b.template(), "Decoration")) {

@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai;
+package dev.strategos.core.sim.ai.manager;
 
 import dev.strategos.core.protocol.AllClear;
 import dev.strategos.core.protocol.Attack;
@@ -12,6 +12,16 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.DefenceLog;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.ai.AiBudget;
+import dev.strategos.core.sim.ai.AiMemory;
+import dev.strategos.core.sim.ai.AiModule;
+import dev.strategos.core.sim.ai.AiView;
+import dev.strategos.core.sim.ai.Base;
+import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.ScoutKnowledge;
+import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.board.Alerts;
+import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,21 +32,15 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The base's defence (AI-04, 04 §14): a computer player attacked (a blow on a unit or building of the last
- * {@value #ATTACK} ticks, or an enemy soldier within {@value #NEAR} blocks of its centre) commits every soldier within
+ * {@value Alerts#ATTACK} ticks, or an enemy soldier within {@value Alerts#NEAR} blocks of its centre) commits every soldier within
  * {@value #REACH} blocks of the centre that is not wounded: at the enemy army if any stands near, else at its workers,
- * else at its buildings (army, economy, civic centre). Soldiers under {@value #WOUNDED_PERCENT} per cent health
+ * else at its buildings (army, economy, civic centre). Soldiers under {@value Alerts#WOUNDED_PERCENT} per cent health
  * walk back to the centre instead. When two distinct workers are hit within {@value #BELL_WINDOW} ticks the bell is
- * rung at the civic centre (BLD-16); {@value #QUIET} ticks with no enemy within {@value #NEAR} blocks end it with the all
+ * rung at the civic centre (BLD-16); {@value #QUIET} ticks with no enemy within {@value Alerts#NEAR} blocks end it with the all
  * clear. The think after an attack runs at once ({@code AiSlots.wake}), so the commit follows within the cadence;
  * a level's {@code reaction} (AI-05) holds the commit back that many ticks from the fight's first sight.
  */
 final class DefenceManager implements AiModule {
-    /** Ticks a blow counts as an attack going on: 10 seconds, the budget AI-04.2 gives a defence. */
-    static final long ATTACK = 200;
-
-    /** Blocks from the centre inside which an enemy is at the door, and the all clear waits on. */
-    static final double NEAR = 32;
-
     /** Soldiers farther than this from the centre are out on a wave, not at home. */
     static final double REACH = 64;
 
@@ -46,27 +50,18 @@ final class DefenceManager implements AiModule {
     /** Ticks without an enemy near that end the bell: 20 seconds. */
     static final long QUIET = 400;
 
-    /** Health under this share of the most sends a soldier home. */
-    static final double WOUNDED = 0.30;
-
-    static final int WOUNDED_PERCENT = 30;
-
     /** A blow on one of its own at home: where, when, and whether on a worker. */
     private record Hit(int handle, long tick, double x, double z, boolean worker) {}
 
     private final AiMemory memory;
+    private final Blackboard board;
     private final int reaction;
 
     /** A defence that commits {@code reaction} ticks after it first sees the attack (a level's reaction, AI-05). */
-    DefenceManager(AiMemory memory, int reaction) {
+    DefenceManager(AiMemory memory, int reaction, Blackboard board) {
         this.memory = memory;
+        this.board = board;
         this.reaction = reaction;
-    }
-
-    /** Whether a defence is going on: a blow or an enemy soldier at home within {@value #ATTACK} ticks. */
-    static boolean defending(AiMemory memory, long tick) {
-        long threat = memory.get(Slots.THREAT);
-        return threat != 0 && tick - (threat - 1) <= ATTACK;
     }
 
     @Override
@@ -80,7 +75,7 @@ final class DefenceManager implements AiModule {
         List<ScoutKnowledge.Target> enemies = new ArrayList<>();
         boolean soldierNear = false;
         for (ScoutKnowledge.Target e : view.enemyUnits()) {
-            if (DetMath.length(e.x() - base.x(), e.z() - base.z()) <= NEAR) {
+            if (DetMath.length(e.x() - base.x(), e.z() - base.z()) <= Alerts.NEAR) {
                 enemies.add(e);
                 soldierNear |= view.role(e) != AiView.ROLE_NONE;
             }
@@ -90,10 +85,10 @@ final class DefenceManager implements AiModule {
         }
         boolean hit = false;
         for (Hit b : blows) {
-            hit |= tick - b.tick() <= ATTACK;
+            hit |= tick - b.tick() <= Alerts.ATTACK;
         }
         if (hit || soldierNear) {
-            if (!defending(memory, tick)) {
+            if (!board.defending()) {
                 memory.set(Slots.ALERT_SINCE, tick + 1); // a new fight: the reaction delay runs from here
             }
             memory.set(Slots.THREAT, tick + 1);
@@ -104,50 +99,6 @@ final class DefenceManager implements AiModule {
             bell(budget, sink, base, blows, tick);
         }
         allClear(budget, sink, base, enemies, tick);
-    }
-
-    /** Sends an idle army to a threat that its own faction observes near an allied civic centre. */
-    static boolean assistAlly(AiView view, AiBudget budget, CommandSink sink, Base home) {
-        return assistAlly(view, budget, sink, home, 0);
-    }
-
-    /** Sends an idle army (excluding any dedicated start scout) to an observed threat near an allied civic centre. */
-    static boolean assistAlly(AiView view, AiBudget budget, CommandSink sink, Base home, int scoutHandle) {
-        List<BuildingView> centres = view.alliedCentres();
-        if (centres.isEmpty()) return false;
-
-        List<Integer> soldiers = new ArrayList<>();
-        for (UnitView unit : view.units()) {
-            if (unit.handle() == scoutHandle
-                    || unit.state() == UnitState.GARRISONED
-                    || view.role(unit) == AiView.ROLE_NONE) continue;
-            if (!view.idle(unit)) return false;
-            if (view.health(unit) >= WOUNDED) soldiers.add(unit.handle());
-        }
-        if (soldiers.isEmpty()) return false;
-
-        ScoutKnowledge.Target threat = null;
-        double closest = Double.POSITIVE_INFINITY;
-        List<ScoutKnowledge.Target> enemies = view.enemyUnits();
-        for (BuildingView centre : centres) {
-            var footprint = centre.footprint();
-            double x = footprint.anchorX() + footprint.spanX() / 2.0;
-            double z = footprint.anchorZ() + footprint.spanZ() / 2.0;
-            for (ScoutKnowledge.Target enemy : enemies) {
-                if (!budget.spend(1)) return false;
-                if (view.role(enemy) == AiView.ROLE_NONE || DetMath.length(enemy.x() - x, enemy.z() - z) > NEAR)
-                    continue;
-                double distance = DetMath.length(enemy.x() - home.x(), enemy.z() - home.z());
-                if (distance < closest) {
-                    closest = distance;
-                    threat = enemy;
-                }
-            }
-        }
-        if (threat == null || !budget.spend(10)) return false;
-        var units = UnitSet.of(soldiers.stream().mapToInt(Integer::intValue).toArray());
-        sink.send(AttackMove.replace(units, new Vec2d(threat.x(), threat.z())));
-        return true;
     }
 
     /** Commits the soldiers and sends the wounded home. */
@@ -161,7 +112,7 @@ final class DefenceManager implements AiModule {
             Set<Integer> held) {
         Vec2d centre = new Vec2d(base.x(), base.z());
         Vec2d at = scene(base, blows);
-        int scout = ScoutManager.scoutHandle(memory);
+        int scout = board.scoutHandle();
         List<Integer> go = new ArrayList<>();
         List<Integer> home = new ArrayList<>();
         for (UnitView u : view.units()) {
@@ -172,7 +123,7 @@ final class DefenceManager implements AiModule {
                 continue;
             }
             Vec2d t = u.target();
-            if (view.health(u) < WOUNDED) {
+            if (view.health(u) < Alerts.WOUNDED) {
                 if (DetMath.length(u.x() - centre.x(), u.z() - centre.z()) > 6
                         && (t == null || DetMath.length(t.x() - centre.x(), t.z() - centre.z()) > 6)) {
                     home.add(u.handle()); // already walking home or there: left alone
@@ -206,7 +157,7 @@ final class DefenceManager implements AiModule {
         for (BuildingView b : view.enemyBuildings()) {
             double d = DetMath.length(
                     b.footprint().anchorX() - base.x(), b.footprint().anchorZ() - base.z());
-            if (d <= NEAR + 16 && (view.isCentre(b) ? d - 1_000 : d) < best) {
+            if (d <= Alerts.NEAR + 16 && (view.isCentre(b) ? d - 1_000 : d) < best) {
                 best = view.isCentre(b) ? d - 1_000 : d;
                 civic = b;
             }
@@ -222,20 +173,20 @@ final class DefenceManager implements AiModule {
     static final double GARRISON_REACH = 24;
 
     /**
-     * AI-08: an own tower or house of the base that took a blow within {@value #ATTACK} ticks and has room is garrisoned
+     * AI-08: an own tower or house of the base that took a blow within {@value Alerts#ATTACK} ticks and has room is garrisoned
      * by the units nearest it (within {@value #GARRISON_REACH} blocks) that it admits: infantry a tower, workers a house.
-     * Towers come first, then houses, the lower handle first; at most one building in {@value #ATTACK} ticks. Returns
+     * Towers come first, then houses, the lower handle first; at most one building in {@value Alerts#ATTACK} ticks. Returns
      * the units sent in, which the defence leaves alone this think.
      */
     private Set<Integer> garrison(AiView view, AiBudget budget, CommandSink sink, long tick) {
         Set<Integer> sent = new TreeSet<>();
         long last = memory.get(Slots.GARRISONED);
-        if (last != 0 && tick - (last - 1) < ATTACK) {
+        if (last != 0 && tick - (last - 1) < Alerts.ATTACK) {
             return sent;
         }
         List<BuildingView> attacked = new ArrayList<>();
         for (DefenceLog.Blow blow : view.blows()) {
-            if (tick - blow.tick() > ATTACK) {
+            if (tick - blow.tick() > Alerts.ATTACK) {
                 continue;
             }
             for (BuildingView b : view.buildings()) {
