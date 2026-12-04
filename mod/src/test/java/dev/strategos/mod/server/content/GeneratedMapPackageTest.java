@@ -30,7 +30,11 @@ final class GeneratedMapPackageTest {
     void frozenPreparationBuildsOnAWorkerWithoutReadingLiveServerTables() throws Exception {
         MapGenerationRequest request = new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 17, 2);
         var prepared = GeneratedMapPackage.prepare(
-                request, TemplateSet.builtin(), BlockClassTable.build(block -> null), materials(), EconomyRules.DEFAULTS);
+                request,
+                TemplateSet.builtin(),
+                BlockClassTable.build(block -> null),
+                materials(),
+                EconomyRules.DEFAULTS);
         MapPackage map = java.util.concurrent.CompletableFuture.supplyAsync(prepared::build)
                 .get(60, java.util.concurrent.TimeUnit.SECONDS);
         assertThat(map.manifest().generation()).contains(new MapGeneration("mainland", 17, request.version()));
@@ -44,7 +48,8 @@ final class GeneratedMapPackageTest {
                 new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 17, 2),
                 TemplateSet.builtin(),
                 classes,
-                materials(), EconomyRules.DEFAULTS);
+                materials(),
+                EconomyRules.DEFAULTS);
         MapPackage pkg = GeneratedMapPackage.create(generated);
         MapManifest manifest = pkg.manifest();
         assertThat(manifest).isEqualTo(generated.manifest());
@@ -91,10 +96,15 @@ final class GeneratedMapPackageTest {
         BlockClassTable hazardous = BlockClassTable.build(block -> block == Blocks.GRASS_BLOCK
                 ? new NavClassOverride(Optional.empty(), List.of("hazard"), List.of())
                 : null);
-        assertThatThrownBy(() -> GeneratedMapPackage.generate(request, TemplateSet.builtin(), hazardous, materials(), EconomyRules.DEFAULTS))
+        assertThatThrownBy(() -> GeneratedMapPackage.generate(
+                        request, TemplateSet.builtin(), hazardous, materials(), EconomyRules.DEFAULTS))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> GeneratedMapPackage.generate(
-                        request, TemplateSet.builtin(), BlockClassTable.build(block -> null), MaterialTable.none(), EconomyRules.DEFAULTS))
+                        request,
+                        TemplateSet.builtin(),
+                        BlockClassTable.build(block -> null),
+                        MaterialTable.none(),
+                        EconomyRules.DEFAULTS))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("yield");
     }

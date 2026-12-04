@@ -1,5 +1,6 @@
 package dev.strategos.mod;
 
+import dev.strategos.mod.server.match.Tutorials;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.Blueprint;
@@ -27,6 +28,7 @@ import dev.strategos.mod.server.match.MapImports;
 import dev.strategos.mod.server.match.MapDrafts;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.ReconnectService;
+import dev.strategos.mod.server.match.FullSkirmishes;
 import dev.strategos.mod.server.match.ServerLobby;
 import dev.strategos.mod.server.match.Skirmishes;
 import dev.strategos.mod.server.net.NetGateway;
@@ -85,6 +87,8 @@ public final class StrategosServer {
     private final TemplateSync templateSync = new TemplateSync();
     private final CommanderService commanders = new CommanderService();
     private final Skirmishes skirmishes = new Skirmishes();
+    private final FullSkirmishes fullSkirmishes = new FullSkirmishes();
+    private final Tutorials tutorials = new Tutorials();
     private final MatchSky sky = new MatchSky();
     private final ServerLobby lobby;
     private final NetGateway net;
@@ -188,6 +192,12 @@ public final class StrategosServer {
     /** The skirmishes waiting for their import to be set up (QA-11.5). */
     public Skirmishes skirmishes() {
         return skirmishes;
+    }
+
+    public Tutorials tutorials() { return tutorials; }
+
+    public FullSkirmishes fullSkirmishes() {
+        return fullSkirmishes;
     }
 
     /** The seated players' RTS bodies, jumps and re-pairs (CAM-03). */
@@ -481,7 +491,13 @@ public final class StrategosServer {
     public static void onStopping(ServerStoppingEvent event) {
         StrategosServer s = current;
         if (s != null) {
-            prepareStop(s.lobby::shutdown, s.matches::prepareSave);
+            prepareStop(() -> {
+                try {
+                    s.fullSkirmishes.shutdown(s);
+                } finally {
+                    try { s.tutorials.shutdown(s); } finally { s.lobby.shutdown(); }
+                }
+            }, s.matches::prepareSave);
         }
     }
 

@@ -1,5 +1,7 @@
 package dev.strategos.gametest.suites;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.MapPopulation;
 import dev.strategos.core.content.TemplateSet;
@@ -22,6 +24,9 @@ import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.BlockWriter;
 import dev.strategos.mod.server.world.MaterialTable;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
@@ -92,7 +97,7 @@ public final class MapAuthoringTests {
                 .markResource(MapPopulation.DEFAULT_IRON_MINE, origin.getX() + 25, origin.getY() + 1, origin.getZ() + 8)
                 .markTreasure(IRON_CACHE, origin.getX() + 16, origin.getY() + 1, origin.getZ() + 16);
 
-        ResourceLocation id = Ids.id("authoring_valid_" + Math.abs(origin.getX() % 10_000));
+        ResourceLocation id = Ids.id("authoring/valid_" + Math.abs(origin.getX() % 10_000));
         var state = new Object() {
             @Nullable MapManifest exported;
 
@@ -116,6 +121,8 @@ public final class MapAuthoringTests {
                         MapManifest exported =
                                 MapExporter.export(level, id, draft, templates, classes, materials, economy);
                         state.exported = exported;
+                        assertValidationReport(h, level, id, report);
+                        h.assertTrue(MapPackageLoader.list(level.getServer()).contains(id), "nested map missing from list");
 
                         MapPackage pkg = MapPackageLoader.load(level.getServer(), id);
                         MapManifest reloaded = pkg.manifest();
@@ -165,6 +172,23 @@ public final class MapAuthoringTests {
                     }
                 })
                 .thenSucceed();
+    }
+
+    @StrategosTest(batch = "map_authoring", solo = true)
+    public static void rejectsUnsafeExportIdentifiers(GameTestHelper h) {
+        var server = h.getLevel().getServer();
+        for (String path : new String[] {"", "/arena", "arena//nested", "arena/./nested", "arena/../nested", "arena/"}) {
+            ResourceLocation id = Ids.id(path);
+            try {
+                MapPackageLoader.manifest(server, id);
+            } catch (IllegalArgumentException e) {
+                h.assertTrue(String.valueOf(e.getMessage()).contains("unsafe map path"),
+                        "did not reject unsafe identifier " + id + ": " + e.getMessage());
+                continue;
+            }
+            h.fail("accepted unsafe map identifier " + id);
+        }
+        h.succeed();
     }
 
     /**
@@ -290,6 +314,23 @@ public final class MapAuthoringTests {
         h.assertTrue(refused, "expected MatchRefusedException when exporting invalid arena " + id);
         h.assertTrue(!Files.exists(manifestFile), "refused export created manifest " + manifestFile);
         h.assertTrue(!Files.exists(tilesDir), "refused export created tiles directory " + tilesDir);
+    }
+
+    private static void assertValidationReport(
+            GameTestHelper h, ServerLevel level, ResourceLocation id, MapChecker.Report report) {
+        Path file = MapPackageLoader.exports(level.getServer())
+                .resolve(id.getNamespace())
+                .resolve(id.getPath())
+                .resolve("@validation.json");
+        h.assertTrue(Files.isRegularFile(file), "authored export missing validation report");
+        try (Reader reader = Files.newBufferedReader(file)) {
+            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+            h.assertTrue(json.get("ok").getAsBoolean(), "exported validation report is invalid");
+            h.assertTrue(json.getAsJsonArray("problems").size() == 0, "valid export reports problems");
+            h.assertTrue(json.getAsJsonArray("measures").size() == report.measures().size(), "missing report measures");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static void forcePadded(ServerLevel level, Set<ChunkPos> tracked, BlockPos origin, int sizeX, int sizeZ) {

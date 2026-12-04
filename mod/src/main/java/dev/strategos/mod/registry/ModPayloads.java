@@ -1,5 +1,8 @@
 package dev.strategos.mod.registry;
 
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
+import dev.strategos.mod.server.net.payload.TutorialRequestPayload;
+import dev.strategos.mod.server.net.TutorialNetwork;
 import dev.strategos.mod.server.net.C2sHandlers;
 import dev.strategos.mod.server.net.PayloadSpec;
 import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
@@ -11,6 +14,7 @@ import dev.strategos.mod.server.net.payload.DebugSubscribePayload;
 import dev.strategos.mod.server.net.payload.DepositStatePayload;
 import dev.strategos.mod.server.net.payload.FactionStatePayload;
 import dev.strategos.mod.server.net.payload.FeedbackPayload;
+import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.FxPayload;
 import dev.strategos.mod.server.net.payload.GroupRestorePayload;
 import dev.strategos.mod.server.net.payload.LobbyActionPayload;
@@ -50,7 +54,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ModPayloads {
     /** The payload protocol's version: a client of another version cannot join. */
-    public static final String VERSION = "9";
+    public static final String VERSION = "10";
 
     private ModPayloads() {}
 
@@ -99,9 +103,13 @@ public final class ModPayloads {
         registrar.playToServer(
                 SkirmishPayload.TYPE, SkirmishPayload.STREAM_CODEC, C2sHandlers.timed(C2sHandlers::skirmish));
         registrar.playToServer(
+                FullSetupPayload.TYPE, FullSetupPayload.STREAM_CODEC, C2sHandlers.timed(C2sHandlers::fullSetup));
+        registrar.playToServer(
                 MatchControlPayload.TYPE,
                 MatchControlPayload.STREAM_CODEC,
                 C2sHandlers.timed(C2sHandlers::matchControl));
+        registrar.playToServer(TutorialRequestPayload.TYPE, TutorialRequestPayload.STREAM_CODEC, C2sHandlers.timed(TutorialNetwork::request));
+        registrar.playToClient(TutorialStartPayload.TYPE, TutorialStartPayload.STREAM_CODEC, PayloadArrived::post);
         // The dev payloads (PATH-10): a client or server without them still connects.
         PayloadRegistrar optional = registrar.optional();
         optional.playToServer(
@@ -141,6 +149,9 @@ public final class ModPayloads {
                 ModeSwitchPayload.SPEC,
                 MatchControlPayload.SPEC,
                 SkirmishPayload.SPEC,
+                FullSetupPayload.SPEC,
+                TutorialRequestPayload.SPEC,
+                TutorialStartPayload.SPEC,
                 LobbyActionPayload.SPEC,
                 LobbyStatePayload.SPEC,
                 LobbyReplyPayload.SPEC,

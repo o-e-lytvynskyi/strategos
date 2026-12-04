@@ -9,11 +9,13 @@ import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.port.MetricsSink;
+import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.PlayerAuthority;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.CorePorts;
+import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
@@ -31,6 +33,7 @@ import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
 import dev.strategos.mod.server.content.MapPackage;
 import dev.strategos.mod.server.content.MapPackageLoader;
+import dev.strategos.mod.server.match.MatchRuntime.InitialTerrain;
 import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.Quarantine;
@@ -134,7 +137,7 @@ public final class MatchRegistry {
         check(level, space);
         ResourceLocation mapId = options.map();
         MapPackage map = mapId == null ? null : loadMap(mapId, space);
-        return createWithPackage(level, space, options, map, mapId, templates.get(), economy.get());
+        return createWithPackage(level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
     }
 
     /**
@@ -150,7 +153,7 @@ public final class MatchRegistry {
         check(level, space);
         ResourceLocation mapId = resolveMapId(options, map.manifest());
         checkMapFits(mapId, map.manifest(), space);
-        return createWithPackage(level, space, options, map, mapId, templates.get(), economy.get());
+        return createWithPackage(level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
     }
 
     /**
@@ -160,7 +163,7 @@ public final class MatchRegistry {
      */
     public MatchRuntime createGenerated(
             ServerLevel level, MatchSpace space, MapGenerationRequest request, MatchOptions options) {
-        Objects.requireNonNull(request, "request");
+        checkGeneratedFactions(request, options);
         if (!space.level().equals(level.dimension())) {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
@@ -172,12 +175,13 @@ public final class MatchRegistry {
         }
         TemplateSet templateSet = templates.get();
         EconomyRules economyRules = economy.get();
-        MapPackage map = generateMap(request, templateSet, economyRules);
+        InitialTerrain terrain = captureInitialTerrain();
+        MapPackage map = generateMap(request, templateSet, economyRules, terrain);
         MapManifest m = map.manifest();
         ResourceLocation mapId = resolveMapId(options, m);
         checkMapFits(mapId, m, space);
         double floor = space.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
-        return createWithPackage(level, space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules);
+        return createWithPackage(level, space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules, terrain, null);
     }
 
     /**
@@ -185,13 +189,14 @@ public final class MatchRegistry {
      * next slot, validating population templates before allocating the slot or match state.
      */
     public MatchRuntime createGeneratedInArena(MapGenerationRequest request, MatchOptions options) {
-        Objects.requireNonNull(request, "request");
+        checkGeneratedFactions(request, options);
         if (!ArenaWorld.isArena(server)) {
             throw new MatchRefusedException("this world is not a Strategos arena");
         }
         TemplateSet templateSet = templates.get();
         EconomyRules economyRules = economy.get();
-        MapPackage map = generateMap(request, templateSet, economyRules);
+        InitialTerrain terrain = captureInitialTerrain();
+        MapPackage map = generateMap(request, templateSet, economyRules, terrain);
         MapManifest m = map.manifest();
         validatePopulation(m.population(), templateSet, economyRules);
         ResourceLocation mapId = resolveMapId(options, m);
@@ -201,7 +206,81 @@ public final class MatchRegistry {
         checkMapFits(mapId, m, space);
         double floor = m.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
         return createWithPackage(
-                server.overworld(), space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules);
+                server.overworld(), space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules, terrain, null);
+    }
+
+    /** Launches an already prepared map with the validated configuration for the arena's next slot. */
+    public MatchRuntime createConfiguredInArena(
+            MapPackage map, FullSetupPlan plan, List<Command> commands,
+            BlockClassTable pinnedClasses, MaterialTable pinnedMaterials) {
+        if (!ArenaWorld.isArena(server)) {
+            throw new MatchRefusedException("this world is not a Strategos arena");
+        }
+        RegistryData saved = usableRegistry();
+        MapManifest manifest = map.manifest();
+        MatchSpace space = ArenaPolicy.slotSpace(
+                saved.nextArenaSlot(), manifest.sizeX(), manifest.sizeZ(),
+                manifest.minY(), manifest.minY() + manifest.height() - 1);
+        return createConfigured(
+                server.overworld(), space, map, plan, commands, new InitialTerrain(pinnedClasses, pinnedMaterials),
+                saved::allocateArenaSlot);
+    }
+
+    /** The same configured launch in an explicit space. */
+    public MatchRuntime createConfigured(
+            ServerLevel level, MatchSpace space, MapPackage map, FullSetupPlan plan, List<Command> commands,
+            BlockClassTable pinnedClasses, MaterialTable pinnedMaterials) {
+        return createConfigured(
+                level, space, map, plan, commands, new InitialTerrain(pinnedClasses, pinnedMaterials), () -> {});
+    }
+
+    private MatchRuntime createConfigured(
+            ServerLevel level, MatchSpace space, MapPackage map, FullSetupPlan plan, List<Command> commands,
+            InitialTerrain terrain, Runnable allocateSlot) {
+        if (!space.level().equals(level.dimension())) {
+            throw new IllegalArgumentException("space in " + space.level().location() + ", level "
+                    + level.dimension().location());
+        }
+        check(level, space);
+        MapManifest manifest = map.manifest();
+        TemplateSet templateSet = templates.get();
+        if (!templateSet.version().equals(plan.templateSetHash())) {
+            throw new MatchRefusedException("template version changed after full setup validation");
+        }
+        if (manifest.startSlots().isEmpty()) {
+            throw new MatchRefusedException("map has no starting slots: " + manifest.id());
+        }
+        double floor = space.minY() + manifest.startSlots().getFirst().y();
+        MatchConfig checked;
+        try {
+            // Validate the plan and actual bounds before consuming either the slot or the match id.
+            checked = plan.config(new MatchId(1), space.toBounds(floor), manifest);
+        } catch (IllegalArgumentException failure) {
+            throw new MatchRefusedException(String.valueOf(failure.getMessage()));
+        }
+        MatchOptions options = new MatchOptions(
+                checked.seed(), checked.factions(), true, MatchSource.GENERATED, null,
+                MetricsSink.none(), floor, null, checked.rules().play(), checked.civs());
+        ResourceLocation mapId = resolveMapId(options, manifest);
+        validatePopulation(manifest.population(), templateSet, checked.rules().economy());
+        List<Command> acceptedCommands = List.copyOf(commands);
+        allocateSlot.run();
+        MatchRuntime rt = createWithPackage(
+                level, space, options, map, mapId, templateSet, checked.rules().economy(), terrain, checked);
+        try {
+            rt.initializeDiplomacy(plan.authority());
+            for (Command command : acceptedCommands) {
+                rt.submit(PlayerSlot.ADMIN, command);
+            }
+            return rt;
+        } catch (RuntimeException failure) {
+            try {
+                dispose(rt.id());
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     private MatchRuntime createWithPackage(
@@ -211,7 +290,9 @@ public final class MatchRegistry {
             @Nullable MapPackage map,
             @Nullable ResourceLocation mapId,
             TemplateSet templateSet,
-            EconomyRules economyRules) {
+            EconomyRules economyRules,
+            InitialTerrain terrain,
+            @Nullable MatchConfig configured) {
         if (map != null) {
             validatePopulation(map.manifest().population(), templateSet, economyRules);
         }
@@ -224,14 +305,23 @@ public final class MatchRegistry {
         RegistryData saved = options.persistent() ? usableRegistry() : null;
         MatchId id = allocateId();
         Long seed = options.seed();
-        MatchConfig config = new MatchConfig(
-                id,
-                seed != null ? seed : level.getRandom().nextLong(),
-                bounds,
-                options.factions(),
-                MatchRules.DEFAULTS.withEconomy(economyRules).withPlay(options.play()),
-                map == null ? List.of() : map.manifest().startSlots(), // AI-18: the computer knows the starts
-                options.civs());
+        MatchConfig config = configured == null
+                ? new MatchConfig(
+                        id,
+                        seed != null ? seed : level.getRandom().nextLong(),
+                        bounds,
+                        options.factions(),
+                        MatchRules.DEFAULTS.withEconomy(economyRules).withPlay(options.play()),
+                        map == null ? List.of() : map.manifest().startSlots(), // AI-18: the computer knows the starts
+                        options.civs())
+                : new MatchConfig(
+                        id,
+                        configured.seed(),
+                        configured.bounds(),
+                        configured.factions(),
+                        configured.rules(),
+                        configured.starts(),
+                        configured.civs());
         MatchCore core;
         try {
             core = MatchCore.create(config, templateSet, ports(options.metrics(), id));
@@ -276,18 +366,22 @@ public final class MatchRegistry {
         }
         register(rt);
         if (map != null) {
-            rt.importer(new MapImporter(level, map, space.origin(), id.value(), writer));
+            rt.importWith(new MapImporter(level, map, space.origin(), id.value(), writer), terrain);
             return rt;
         }
-        prewarm(level, rt);
+        prewarm(level, rt, terrain);
         rt.transition(MatchLifecycle.READY);
         rt.transition(MatchLifecycle.RUNNING);
         return rt;
     }
 
     /** Every page of the match captured now, built and published on its next tick (PATH-15: prewarm at prepare). */
-    private void prewarm(ServerLevel level, MatchRuntime rt) {
-        rt.pages().prewarm(level, rt.tick() + 1, blockClasses.get(), materials.get(), jobs);
+    private InitialTerrain captureInitialTerrain() {
+        return new InitialTerrain(blockClasses.get(), materials.get());
+    }
+
+    private void prewarm(ServerLevel level, MatchRuntime rt, InitialTerrain terrain) {
+        rt.pages().prewarm(level, rt.tick() + 1, terrain.classes(), terrain.materials(), jobs);
     }
 
     /** {@code /strategos nav rebuild}: every page captured again now and published on the match's next tick. */
@@ -296,63 +390,80 @@ public final class MatchRegistry {
         if (level == null) {
             throw new MatchRefusedException(rt.id() + "'s level is not loaded");
         }
-        prewarm(level, rt);
+        if (rt.lifecycle() == MatchLifecycle.PREPARING) {
+            throw new MatchRefusedException(rt.id() + " is still preparing its terrain");
+        }
+        prewarm(level, rt, captureInitialTerrain());
     }
 
-    /** The matches still importing their map. */
+    /** The matches still importing their map or processing launch inputs. */
     public List<MatchRuntime> preparing() {
         List<MatchRuntime> list = new ArrayList<>();
         for (MatchRuntime rt : matches.values()) {
-            if (rt.lifecycle() == MatchLifecycle.PREPARING && rt.importer() != null) {
+            if (rt.lifecycle() == MatchLifecycle.PREPARING) {
                 list.add(rt);
             }
         }
         return list;
     }
 
-    /**
-     * One tick of a preparing match's import. When it is done, the terrain hash of what stands in the level must be the
-     * manifest's: the match then starts RUNNING; otherwise it faults with both hashes.
-     */
+    /** Advance the import or process one budgeted startup step, then release the completed match. */
     public void stepPreparing(MatchRuntime rt) {
-        MapImporter importer = rt.importer();
-        if (rt.lifecycle() != MatchLifecycle.PREPARING || importer == null || !importer.step()) {
+        if (rt.lifecycle() != MatchLifecycle.PREPARING) {
             return;
         }
-        rt.imported(importer.hash(), importer.millis());
-        rt.importer(null);
-        String expected = importer.map().manifest().terrainHash();
-        if (!expected.equals(importer.hash())) {
-            rt.fault(
-                    new IllegalStateException("the imported terrain hashes to " + importer.hash() + ", the manifest of "
-                            + rt.map() + " says " + expected),
-                    "import");
-            return;
-        }
-        rt.log().info(rt.tick(), "map {} imported in {} ms", String.valueOf(rt.map()), importer.millis());
         ServerLevel level = server.getLevel(rt.space().level());
-        MapPopulation population = importer.map().manifest().population();
-        boolean hasPopulation = !population.nodes().isEmpty() || !population.treasures().isEmpty();
-        if (level != null) {
-            prewarm(level, rt);
-            if (hasPopulation) {
-                try {
-                    rt.populateBeforeRunning(level, population);
-                } catch (RuntimeException e) {
-                    rt.log().error(rt.tick(), "map " + rt.map() + " population failed", e);
-                    rt.fault(e, "populate");
-                    return;
-                }
+        if (level == null) {
+            throw new IllegalStateException(rt.id() + "'s level is not loaded for startup");
+        }
+        MapImporter importer = rt.importer();
+        if (importer != null) {
+            if (!importer.step()) {
+                return;
             }
-        } else if (hasPopulation) {
-            IllegalStateException missing =
-                    new IllegalStateException(rt.id() + "'s level is not loaded for map population");
-            rt.log().error(rt.tick(), "map " + rt.map() + " population failed", missing);
-            rt.fault(missing, "populate");
+            InitialTerrain terrain = rt.finishImport();
+            rt.imported(importer.hash(), importer.millis());
+            String expected = importer.map().manifest().terrainHash();
+            if (!expected.equals(importer.hash())) {
+                rt.fault(
+                        new IllegalStateException("the imported terrain hashes to " + importer.hash()
+                                + ", the manifest of " + rt.map() + " says " + expected),
+                        "import");
+                return;
+            }
+            rt.log().info(rt.tick(), "map {} imported in {} ms", String.valueOf(rt.map()), importer.millis());
+            prewarm(level, rt, terrain);
+            MapPopulation population = importer.map().manifest().population();
+            if (rt.needsStartupStep(population)) {
+                try {
+                    rt.beginStartup(level, population);
+                } catch (RuntimeException failure) {
+                    faultStartup(rt, failure);
+                }
+                return;
+            }
+        } else if (rt.hasPendingStartup()) {
+            try {
+                rt.continueStartup(level);
+            } catch (RuntimeException failure) {
+                faultStartup(rt, failure);
+            }
             return;
+        }
+
+        // Only release on a server tick that has not already stepped the core in PREPARING.
+        RegistryData saved = persisted;
+        if (rt.persistent() && saved != null) {
+            MatchRecord record = Objects.requireNonNull(saved.record(rt.id()));
+            saved.put(record.withMinimumSnapshotTick(rt.tick()));
         }
         rt.transition(MatchLifecycle.READY);
         rt.transition(MatchLifecycle.RUNNING);
+    }
+
+    private static void faultStartup(MatchRuntime rt, RuntimeException failure) {
+        rt.log().error(rt.tick(), "map " + rt.map() + " startup failed", failure);
+        rt.fault(failure, "startup");
     }
 
     /** An arena match, or one on a map, holds tickets over its whole space until it is disposed. */
@@ -372,11 +483,19 @@ public final class MatchRegistry {
         return map;
     }
 
+    private static void checkGeneratedFactions(MapGenerationRequest request, MatchOptions options) {
+        Objects.requireNonNull(request, "request");
+        if (request.players() != options.factions()) {
+            throw new MatchRefusedException("generated map players " + request.players()
+                    + " differ from match factions " + options.factions());
+        }
+    }
+
     private MapPackage generateMap(
-            MapGenerationRequest request, TemplateSet templateSet, EconomyRules economyRules) {
+            MapGenerationRequest request, TemplateSet templateSet, EconomyRules economyRules, InitialTerrain terrain) {
         try {
             GeneratedMap generated = GeneratedMapPackage.generate(
-                    request, templateSet, blockClasses.get(), materials.get(), economyRules);
+                    request, templateSet, terrain.classes(), terrain.materials(), economyRules);
             return GeneratedMapPackage.create(generated);
         } catch (IllegalArgumentException e) {
             throw new MatchRefusedException(String.valueOf(e.getMessage()));
@@ -569,7 +688,7 @@ public final class MatchRegistry {
         } else if (rt.lifecycle() == MatchLifecycle.PREPARING || rt.lifecycle() == MatchLifecycle.READY) {
             rt.fault(new IllegalStateException("disposed before it started"), "dispose"); // no direct way to DISPOSED
         }
-        rt.importer(null);
+        rt.clearImport();
         rt.transition(MatchLifecycle.DISPOSED);
         normalPace();
         drop(rt);
@@ -619,9 +738,12 @@ public final class MatchRegistry {
         } else if (record.lifecycle() == MatchLifecycle.FAULTED) {
             reason = record.faultMessage().orElse("it had faulted before the save");
         } else if (record.lifecycle() == MatchLifecycle.PREPARING) {
-            reason = "the server stopped while it was importing its map";
+            reason = "the server stopped while it was preparing its match";
         } else if (data.state() != MatchData.State.LOADED || snapshot == null) {
             reason = "its blob is " + data.state();
+        } else if (snapshot.tick() < record.minimumSnapshotTick()) {
+            reason = "its snapshot tick " + snapshot.tick() + " predates completed startup at tick "
+                    + record.minimumSnapshotTick();
         } else if (!rosterAvailable(record.id(), data.roster())) {
             reason = "its roster conflicts with a member of another match";
         } else {
@@ -666,7 +788,7 @@ public final class MatchRegistry {
                         reconciled.protectedBlocks());
             }
             rt.reconciled(reconciled);
-            prewarm(level, rt);
+            prewarm(level, rt, captureInitialTerrain());
             rt.transition(MatchLifecycle.READY);
             rt.transition(MatchLifecycle.RUNNING);
             rt.transition(

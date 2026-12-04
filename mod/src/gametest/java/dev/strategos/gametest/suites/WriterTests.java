@@ -240,7 +240,8 @@ public final class WriterTests {
         int tx = 16;
         int tz = 16;
         int y = rt.space().minY() + 1;
-        BlockPos markerPos = new BlockPos(rt.space().origin().getX() + tx, y, rt.space().origin().getZ() + tz);
+        BlockPos markerPos = new BlockPos(
+                rt.space().origin().getX() + tx, y, rt.space().origin().getZ() + tz);
         var state = new Object() {
             int iron;
             long expectedYield;
@@ -306,7 +307,11 @@ public final class WriterTests {
                     Units.check(q.spentTreasures().size() == 1, "spent treasures: " + q.spentTreasures());
                     Units.check(level.getBlockState(markerPos).isAir(), "marker block is not air after collection");
                     Units.check(
-                            StrategosServer.get().writer().protectedBlocks(level).owner(markerPos) == 0,
+                            StrategosServer.get()
+                                            .writer()
+                                            .protectedBlocks(level)
+                                            .owner(markerPos)
+                                    == 0,
                             "marker position is still protected after collection");
                     Units.move(rt, state.firstWorker, 8.5, 16.5);
                     rt.submit(

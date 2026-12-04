@@ -34,7 +34,10 @@ import dev.strategos.core.sim.PresentationSetup;
 import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.TickOutputs;
+import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.DeliveryMode;
+import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.body.AgentTracker;
 import dev.strategos.mod.server.body.BodyRegistry;
@@ -43,12 +46,17 @@ import dev.strategos.mod.server.content.Scenarios;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.tick.InputCollector;
 import dev.strategos.mod.server.tick.OutputAppliers;
+import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.GateDoorBlocks;
+import dev.strategos.mod.server.world.MaterialTable;
 import dev.strategos.mod.server.world.PageJobs;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -96,7 +104,11 @@ public final class MatchRuntime {
     private @Nullable String faultMessage;
     private int nextClientSeq = 1;
     private Runnable onLifecycleChange = () -> {};
+    record InitialTerrain(BlockClassTable classes, MaterialTable materials) {}
+
     private @Nullable MapImporter importer;
+    private @Nullable InitialTerrain initialTerrain;
+    private final Set<CommandEnvelope> pendingStartup = Collections.newSetFromMap(new IdentityHashMap<>());
     private @Nullable String importedHash;
     private long importMillis = -1;
     private long fxNanos;
@@ -149,8 +161,20 @@ public final class MatchRuntime {
         return importer;
     }
 
-    void importer(@Nullable MapImporter importer) {
+    void importWith(MapImporter importer, InitialTerrain terrain) {
         this.importer = importer;
+        this.initialTerrain = terrain;
+    }
+
+    InitialTerrain finishImport() {
+        InitialTerrain terrain = Objects.requireNonNull(initialTerrain);
+        clearImport();
+        return terrain;
+    }
+
+    void clearImport() {
+        importer = null;
+        initialTerrain = null;
     }
 
     /** The terrain hash the finished import read back, or null before (or without a map). */
@@ -343,53 +367,67 @@ public final class MatchRuntime {
         this.swap = swap;
     }
 
-    /**
-     * Steps tick 1 before {@code READY -> RUNNING} so map population (and any pre-queued first-tick setup) is
-     * journaled and present in durable snapshot state before the match enters {@link MatchLifecycle#RUNNING}.
-     */
-    void populateBeforeRunning(ServerLevel level, MapPopulation population) {
+    boolean needsStartupStep(MapPopulation population) {
+        return initializingDiplomacy() || !inbox.isEmpty()
+                || !population.nodes().isEmpty() || !population.treasures().isEmpty();
+    }
+
+    boolean hasPendingStartup() {
+        return !pendingStartup.isEmpty();
+    }
+
+    /** Validate all deposits against the captured terrain before queuing any startup command. */
+    void beginStartup(ServerLevel level, MapPopulation population) {
         MatchCore c = requireCore();
-        if (c.queries().tick() != 0) {
-            throw new IllegalStateException(
-                    "match " + id + " already stepped to tick " + c.queries().tick() + " before map population");
+        if (c.queries().tick() != 0 || hasPendingStartup()) {
+            throw new IllegalStateException("match " + id + " already started");
         }
+        List<TerrainPage> terrain = pages.due(1);
+        var bounds = c.queries().config().bounds();
         TemplateSet templates = c.queries().templates();
-        int minY = c.queries().config().bounds().minY();
+        Map<PageCoord, TerrainPage> captured = new HashMap<>();
+        Map<PageCoord, VoxelSlice> slices = new HashMap<>();
+        if (!population.nodes().isEmpty()) {
+            for (TerrainPage page : terrain) {
+                captured.put(page.coord(), page);
+            }
+        }
         List<CommandEnvelope> populationCommands =
                 new ArrayList<>(population.nodes().size() + population.treasures().size());
-        IdentityHashMap<CommandEnvelope, Boolean> pendingPopulation = new IdentityHashMap<>();
         for (MapObject node : population.nodes()) {
-            UnitTemplate template = templates.byId(node.template());
-            if (template == null) {
-                throw new IllegalStateException(
-                        "unknown deposit template " + node.template().value());
-            }
-            Blueprint blueprint = templates.blueprint(template.netIndex());
-            if (blueprint == null) {
-                throw new IllegalStateException(
-                        "deposit template " + node.template().value() + " has no blueprint");
-            }
+            UnitTemplate template = Objects.requireNonNull(templates.byId(node.template()));
+            Blueprint blueprint = Objects.requireNonNull(templates.blueprint(template.netIndex()));
             Footprint probe = Footprint.of(blueprint, 0, 0, 0);
-            CommandEnvelope envelope = new CommandEnvelope(
-                    PlayerSlot.ADMIN,
-                    nextClientSeq++,
-                    0,
-                    new SpawnDeposit(node.template(), node.x() - probe.spanX() / 2, node.z() - probe.spanZ() / 2));
-            populationCommands.add(envelope);
-            pendingPopulation.put(envelope, Boolean.TRUE);
+            int x = node.x() - probe.spanX() / 2;
+            int z = node.z() - probe.spanZ() / 2;
+            Footprint at = Footprint.of(blueprint, x, z, 0);
+            if (x < 0 || z < 0 || x + at.spanX() > bounds.sizeX() || z + at.spanZ() > bounds.sizeZ()) {
+                throw new IllegalStateException("map deposit footprint is outside the match: " + node);
+            }
+            for (int cell : at.columns(blueprint)) {
+                int xx = cell >>> 16;
+                int zz = cell & 0xFFFF;
+                PageCoord page = PageCoord.of(xx, zz);
+                VoxelSlice slice = slices.computeIfAbsent(
+                        page, key -> VoxelSlice.decode(Objects.requireNonNull(captured.get(key)).slice()));
+                if (!supportsDeposit(slice, xx & 15, node.y(), zz & 15, blueprint.sizeY())) {
+                    throw new IllegalStateException("map deposit has no exact support at declared height: " + node);
+                }
+            }
+            populationCommands.add(new CommandEnvelope(
+                    PlayerSlot.ADMIN, nextClientSeq++, 0, new SpawnDeposit(node.template(), x, z)));
         }
         for (MapObject treasure : population.treasures()) {
-            CommandEnvelope envelope = new CommandEnvelope(
-                    PlayerSlot.ADMIN,
-                    nextClientSeq++,
-                    0,
-                    new SpawnTreasure(treasure.template(), treasure.x(), minY + treasure.y(), treasure.z()));
-            populationCommands.add(envelope);
-            pendingPopulation.put(envelope, Boolean.TRUE);
+            populationCommands.add(new CommandEnvelope(
+                    PlayerSlot.ADMIN, nextClientSeq++, 0,
+                    new SpawnTreasure(treasure.template(), treasure.x(), bounds.minY() + treasure.y(), treasure.z())));
         }
-        long next = 1;
-        List<TerrainPage> duePages = pages.due(next);
-        List<InputEvent> events = new ArrayList<>(duePages.size() + populationCommands.size() + inbox.size() + 2);
+        List<CommandEnvelope> setupCommands = List.copyOf(inbox);
+        inbox.clear();
+        inbox.addAll(populationCommands);
+        inbox.addAll(setupCommands);
+        pendingStartup.addAll(inbox);
+        List<InputEvent> events = new ArrayList<>(terrain.size() + inbox.size() + 2);
         DiplomacySetup setup = diplomacySetup;
         if (setup != null) {
             events.add(setup);
@@ -400,25 +438,50 @@ public final class MatchRuntime {
             diplomacySetup = null;
             presentationSetup = null;
         }
-        events.addAll(duePages);
-        events.addAll(populationCommands);
+        events.addAll(terrain);
         events.addAll(inbox);
         inbox.clear();
-        TickOutputs out = c.step(new TickInputs(next, events));
+        stepStartup(level, new TickInputs(1, events));
+    }
+
+    private static boolean supportsDeposit(VoxelSlice slice, int x, int y, int z, int height) {
+        if (y <= 0 || y + height > slice.height()) {
+            return false;
+        }
+        short floor = slice.get(x, y - 1, z);
+        if (BlockClass.top(floor) != 16
+                || !BlockClass.is(floor, BlockClass.STANDABLE)
+                || BlockClass.is(floor, BlockClass.HAZARD | BlockClass.WATER | BlockClass.LAVA)) {
+            return false;
+        }
+        for (int above = y; above < slice.height(); above++) {
+            if (slice.get(x, above, z) != BlockClass.AIR) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Only the core's FIFO drains, at its normal per-tick command budget. */
+    void continueStartup(ServerLevel level) {
+        MatchCore c = requireCore();
+        long next = c.queries().tick() + 1;
+        JobDelivery delivery = delivery(c, next);
+        List<InputEvent> events = delivery == null ? List.of() : List.of(delivery);
+        stepStartup(level, new TickInputs(next, events));
+    }
+
+    private void stepStartup(ServerLevel level, TickInputs inputs) {
+        MatchCore c = requireCore();
+        TickOutputs out = c.step(inputs);
         for (OutputEvent event : out.events()) {
             if (event instanceof CommandResult result) {
                 CommandEnvelope source = result.source();
-                if (source != null
-                        && pendingPopulation.remove(source) != null
-                        && result.outcome() != CommandOutcome.ACCEPTED) {
-                    throw new IllegalStateException("map population command " + result.kind() + " refused: "
+                if (source != null && pendingStartup.remove(source) && result.outcome() != CommandOutcome.ACCEPTED) {
+                    throw new IllegalStateException("match startup command " + result.kind() + " refused: "
                             + result.outcome() + " (" + result.firstReason() + ")");
                 }
             }
-        }
-        if (!pendingPopulation.isEmpty()) {
-            throw new IllegalStateException(
-                    pendingPopulation.size() + " map population command(s) did not complete on tick 1");
         }
         long start = System.nanoTime();
         OutputAppliers.apply(this, level, out);

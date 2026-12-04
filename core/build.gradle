@@ -115,6 +115,23 @@ tasks.register('balanceMatrix', JavaExec) {
     outputs.upToDateWhen { false }
 }
 
+// [M12 T7] MAP-04: fixed seeded AI matches on each procedural map script.
+tasks.register('mapBiasMatrix', JavaExec) {
+    group = 'verification'
+    description = 'MAP-04: 200 seeded fogged AI matches per map script; neither start may win 121 matches.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.map.MapBiasMatrix'
+    workingDir = projectDir
+    maxHeapSize = '5g'
+    args(layout.buildDirectory.dir('reports/map-bias-matrix').get().asFile.absolutePath,
+            providers.gradleProperty('seeds').getOrElse('200'),
+            providers.gradleProperty('scripts').getOrElse(''),
+            providers.gradleProperty('threads').getOrElse(Runtime.runtime.availableProcessors().toString()),
+            providers.gradleProperty('limit').getOrElse('60'))
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
 // [T6b] long seeded determinism runs; part of verify and of verifySoak, not verifyFast.
 tasks.register('soak', Test) {
     group = 'verification'

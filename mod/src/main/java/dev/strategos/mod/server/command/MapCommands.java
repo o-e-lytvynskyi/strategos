@@ -38,8 +38,12 @@ final class MapCommands {
     /** {@code map list|import|export|bounds|mark|validate|clear}: map packages and creative authoring (MAP-02..05). */
     static LiteralArgumentBuilder<CommandSourceStack> map() {
         return Commands.literal("map")
-                .then(Commands.literal("list").executes(ctx -> listMaps(ctx.getSource())))
+                .requires(MapCommands::canAuthor)
+                .then(Commands.literal("list")
+                        .requires(StrategosCommands::isOperator)
+                        .executes(ctx -> listMaps(ctx.getSource())))
                 .then(Commands.literal("import")
+                        .requires(StrategosCommands::isOperator)
                         .then(Commands.argument("map", ResourceLocationArgument.id())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
                                         MapPackageLoader.list(ctx.getSource().getServer()), builder))
@@ -94,6 +98,7 @@ final class MapCommands {
                                 .executes(ctx -> exportDraft(
                                         ctx.getSource(), ResourceLocationArgument.getId(ctx, "map")))
                                 .then(Commands.argument("from", BlockPosArgument.blockPos())
+                                        .requires(StrategosCommands::isOperator)
                                         .then(Commands.argument("to", BlockPosArgument.blockPos())
                                                 .executes(ctx -> exportMap(
                                                         ctx.getSource(),
@@ -102,8 +107,8 @@ final class MapCommands {
                                                         BlockPosArgument.getLoadedBlockPos(ctx, "to")))))));
     }
 
-    private static boolean canAuthor(CommandSourceStack source) {
-        if (source.hasPermission(2)) {
+    static boolean canAuthor(CommandSourceStack source) {
+        if (StrategosCommands.isOperator(source)) {
             return true;
         }
         ServerPlayer player = source.getPlayer();
@@ -115,7 +120,7 @@ final class MapCommands {
         if (player == null) {
             throw new MatchRefusedException("map authoring commands require a player");
         }
-        if (!source.hasPermission(2) && player.gameMode.getGameModeForPlayer() != GameType.CREATIVE) {
+        if (!canAuthor(source)) {
             throw new MatchRefusedException("map authoring commands require operator permission or creative mode");
         }
         return player;

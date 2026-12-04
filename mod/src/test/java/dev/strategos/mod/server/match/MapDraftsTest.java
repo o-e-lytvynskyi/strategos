@@ -29,7 +29,8 @@ final class MapDraftsTest {
         assertThat(drafts.require(OWNER, WORLD).population().nodes()).hasSize(1);
         assertThat(drafts.require(OWNER, WORLD).population().treasures()).hasSize(1);
         assertThat(drafts.require(OWNER, "minecraft:the_nether").starts()).isEmpty();
-        assertThat(drafts.require(OWNER, "minecraft:the_nether").population().treasures()).isEmpty();
+        assertThat(drafts.require(OWNER, "minecraft:the_nether").population().treasures())
+                .isEmpty();
         assertThat(drafts.require(other, WORLD).starts()).isEmpty();
         assertThat(drafts.require(other, WORLD).population().treasures()).isEmpty();
         MapAuthoring before = drafts.require(OWNER, WORLD);

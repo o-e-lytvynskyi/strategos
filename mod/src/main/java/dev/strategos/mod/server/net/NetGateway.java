@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.net;
 
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.CanonicalJson;
@@ -870,6 +871,7 @@ public final class NetGateway {
                 yield out.size();
             }
             case BuildingMemoryStatePayload p -> WireCodec.encode(BuildingMemoryState.WIRE, p.state()).length;
+            case TutorialStartPayload p -> TutorialStartPayload.SPEC.cap();
             case TeamPingPayload p -> TeamPingPayload.SPEC.cap();
             case MatchPresentationPayload p -> WireCodec.encode(MatchPresentation.WIRE, p.presentation()).length;
             case GroupRestorePayload p -> WireCodec.encode(GroupRestoreFrame.WIRE, p.frame()).length;

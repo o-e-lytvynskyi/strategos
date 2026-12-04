@@ -1,7 +1,10 @@
 package dev.strategos.mod.server.match;
 
+import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.MapPopulation;
@@ -11,18 +14,22 @@ import dev.strategos.core.content.TerrainHash;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.map.MapAuthoring;
 import dev.strategos.core.sim.map.MapChecker;
-import dev.strategos.mod.server.content.MapPackageLoader;
+import dev.strategos.mod.server.content.MapExportPaths;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.MaterialTable;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
@@ -33,6 +40,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * Writes a region of a level as a map package into this world's exports (04 §3.3, {@code /strategos map export}): its
@@ -41,6 +49,10 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * block is air: an import fills nothing below.
  */
 public final class MapExporter {
+    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final int MAX_REPORT_LINES = 32;
+    private static final int MAX_REPORT_LINE_LENGTH = 256;
+
     private MapExporter() {}
 
     /** Exports the box from {@code from} to {@code to}, both corners included; returns the manifest. */
@@ -50,7 +62,7 @@ public final class MapExporter {
         int sizeX = Math.abs(to.getX() - from.getX()) + 1;
         int sizeZ = Math.abs(to.getZ() - from.getZ()) + 1;
         int height = Math.abs(to.getY() - from.getY()) + 1;
-        return writePackage(level, id, min, sizeX, sizeZ, height, List.of(), MapPopulation.EMPTY);
+        return writePackage(level, id, min, sizeX, sizeZ, height, List.of(), MapPopulation.EMPTY, Optional.empty());
     }
 
     /** Validates an authored draft against the level before writing any files; refuses invalid arenas cleanly. */
@@ -69,7 +81,15 @@ public final class MapExporter {
         MapAuthoring.Bounds bounds = draft.bounds();
         BlockPos min = new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ());
         return writePackage(
-                level, id, min, bounds.width(), bounds.depth(), bounds.height(), draft.starts(), draft.population());
+                level,
+                id,
+                min,
+                bounds.width(),
+                bounds.depth(),
+                bounds.height(),
+                draft.starts(),
+                draft.population(),
+                Optional.of(report));
     }
 
     private static MapManifest writePackage(
@@ -80,10 +100,9 @@ public final class MapExporter {
             int sizeZ,
             int height,
             List<StartSlot> starts,
-            MapPopulation population) {
+            MapPopulation population,
+            Optional<MapChecker.Report> report) {
         int tile = 32;
-        Path dir = MapPackageLoader.exports(level.getServer()).resolve(id.getNamespace());
-        Path tiles = dir.resolve(id.getPath());
         Map<BlockState, Integer> indices = new HashMap<>();
         List<String> palette = new ArrayList<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
@@ -115,29 +134,88 @@ public final class MapExporter {
                 population,
                 Optional.empty());
         try {
-            Files.createDirectories(tiles);
-            for (int j = 0; j < manifest.tilesZ(); j++) {
-                for (int i = 0; i < manifest.tilesX(); i++) {
-                    StructureTemplate template = new StructureTemplate();
-                    template.fillFromWorld(
-                            level,
-                            min.offset(i * tile, 0, j * tile),
-                            new Vec3i(Math.min(tile, sizeX - i * tile), height, Math.min(tile, sizeZ - j * tile)),
-                            false,
-                            null);
-                    NbtIo.writeCompressed(
-                            template.save(new CompoundTag()), tiles.resolve(MapManifest.tileName(i, j) + ".nbt"));
-                }
-            }
-            JsonElement json =
-                    MapManifest.CODEC.encodeStart(JsonOps.INSTANCE, manifest).getOrThrow();
-            Files.writeString(
-                    dir.resolve(id.getPath() + ".json"),
-                    new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n",
-                    StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot export map " + id, e);
+            writeFiles(level, id, min, manifest, report);
+        } catch (IllegalArgumentException | IOException e) {
+            throw new MatchRefusedException("cannot export map " + id + ": " + e.getMessage());
         }
         return manifest;
+    }
+
+    private static void writeFiles(
+            ServerLevel level, ResourceLocation id, BlockPos min, MapManifest manifest, Optional<MapChecker.Report> report)
+            throws IOException {
+        MapExportPaths paths = new MapExportPaths(level.getServer().getWorldPath(LevelResource.ROOT));
+        Path manifestFile = paths.manifest(id);
+        Path reportFile = paths.report(id);
+        List<Path> tileFiles = new ArrayList<>();
+        for (int j = 0; j < manifest.tilesZ(); j++) {
+            for (int i = 0; i < manifest.tilesX(); i++) {
+                tileFiles.add(paths.tile(id, i, j));
+            }
+        }
+        Files.createDirectories(Objects.requireNonNull(reportFile.getParent()));
+        int tile = manifest.tileSize();
+        for (int j = 0; j < manifest.tilesZ(); j++) {
+            for (int i = 0; i < manifest.tilesX(); i++) {
+                StructureTemplate template = new StructureTemplate();
+                template.fillFromWorld(
+                        level,
+                        min.offset(i * tile, 0, j * tile),
+                        new Vec3i(
+                                Math.min(tile, manifest.sizeX() - i * tile),
+                                manifest.height(),
+                                Math.min(tile, manifest.sizeZ() - j * tile)),
+                        false,
+                        null);
+                Path file = tileFiles.get(j * manifest.tilesX() + i);
+                try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(
+                        file,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.WRITE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.DSYNC,
+                        LinkOption.NOFOLLOW_LINKS))) {
+                    NbtIo.writeCompressed(template.save(new CompoundTag()), out);
+                }
+            }
+        }
+        if (report.isPresent()) {
+            writeJson(reportFile, validationReport(report.orElseThrow()));
+        } else {
+            Files.deleteIfExists(reportFile);
+        }
+        writeJson(manifestFile, MapManifest.CODEC.encodeStart(JsonOps.INSTANCE, manifest).getOrThrow());
+    }
+
+    private static void writeJson(Path file, JsonElement json) throws IOException {
+        Files.writeString(
+                file,
+                JSON.toJson(json) + "\n",
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+                LinkOption.NOFOLLOW_LINKS);
+    }
+
+    static JsonObject validationReport(MapChecker.Report report) {
+        JsonObject result = new JsonObject();
+        result.addProperty("ok", report.ok());
+        result.add("problems", boundedLines(report.problems()));
+        result.add("measures", boundedLines(report.measures()));
+        result.addProperty("problemCount", report.problems().size());
+        result.addProperty("measureCount", report.measures().size());
+        return result;
+    }
+
+    private static JsonArray boundedLines(List<String> lines) {
+        JsonArray result = new JsonArray();
+        for (int i = 0; i < Math.min(lines.size(), MAX_REPORT_LINES); i++) {
+            String line = lines.get(i);
+            result.add(line.length() <= MAX_REPORT_LINE_LENGTH
+                    ? line
+                    : line.substring(0, MAX_REPORT_LINE_LENGTH - 3) + "...");
+        }
+        return result;
     }
 }

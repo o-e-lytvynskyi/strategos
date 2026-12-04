@@ -14,6 +14,7 @@ unknown types. Adding a type requires an audit.
 
 | Payload | Declared audience | Sender/verified guard | Automated proof (positive + negative) |
 |---|---|---|---|
+| `strategos:tutorial_start` | PLAYER | `Tutorials`: current commander only; fixed match ID after join | `TutorialTests.tutorialLaunchSeatsOnlyAfterSetup` |
 | `strategos:match_join` | PLAYER | `NetGateway.joined`: connection's assigned match, slot, epoch and civ list | `NetTests.sameMatchPairedAndInformed`, `CoopReplicationTests`, `IngressIdentityTests` |
 | `strategos:group_restore` | PLAYER | `NetGateway.restoreGroups`: player's own saved control groups filtered by live visibility | `ReconnectRestoreTests`, `CoopAuthorityTransportTests` |
 | `strategos:player_authority` | PLAYER | `Replication.sendAuthorities`: primary faction, control/alliance masks and epoch; grants never widen sight | `CoopReplicationTests`, `CoopAuthorityTransportTests` |
@@ -38,7 +39,7 @@ unknown types. Adding a type requires an audit.
 | `strategos:debug_feed` | PLAYER | `DebugFeed`: operator-permission-gated diagnostic subscription only; revoked on permission/role change | `DebugTests` |
 
 Ten registered C2S payloads are not outbound channels: `commands`, `ui_query`,
-`template_ack`, `camera_jump`, `mode_switch`, `match_control`, `skirmish`,
+`tutorial_request`, `full_setup`, `template_ack`, `camera_jump`, `mode_switch`, `match_control`, `skirmish`,
 `lobby_action`, `ping` and `debug_subscribe`. Their connection identity, rate
 limits, epoch checks and target visibility validation remain independent gates.
 

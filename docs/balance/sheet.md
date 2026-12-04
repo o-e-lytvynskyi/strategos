@@ -1335,6 +1335,7 @@ A torch's fire times 0.9 to the building's fire resistance a blow; ten bearers s
 | strategos:unit/infantry | strategos:building/storehouse | 2.87 | 279 | 27.5 s (550 ticks) |
 | strategos:unit/infantry | strategos:building/temple | 2.87 | 419 | 41.5 s (830 ticks) |
 | strategos:unit/infantry | strategos:building/tower | 2.87 | 349 | 34.5 s (690 ticks) |
+| strategos:unit/infantry | strategos:treasure/iron_cache | 6 | 17 | 1.5 s (30 ticks) |
 
 ## Razing down
 
@@ -1357,6 +1358,7 @@ A log's crush times 0.9 to the building's crush resistance a blow; two rams stri
 | strategos:unit/ram | strategos:building/storehouse | 40 | 20 | 19.0 s (380 ticks) |
 | strategos:unit/ram | strategos:building/temple | 40 | 30 | 29.0 s (580 ticks) |
 | strategos:unit/ram | strategos:building/tower | 40 | 25 | 25.0 s (500 ticks) |
+| strategos:unit/ram | strategos:treasure/iron_cache | 40 | 3 | 3.0 s (60 ticks) |
 
 ## Abilities
 

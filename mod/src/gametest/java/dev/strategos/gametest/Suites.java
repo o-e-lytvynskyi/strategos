@@ -1,5 +1,7 @@
 package dev.strategos.gametest;
 
+import dev.strategos.gametest.suites.MapSeedSmokeTests;
+import dev.strategos.gametest.suites.TutorialTests;
 import dev.strategos.gametest.suites.AbilityTests;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.AiTests;
@@ -130,6 +132,8 @@ public final class Suites {
                         JournalTests.class,
                         MapAuthoringTests.class,
                         MapTests.class,
+                        MapSeedSmokeTests.class,
+                        TutorialTests.class,
                         NavTests.class,
                         NetTests.class,
                         MultiplayerKitTests.class,

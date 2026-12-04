@@ -121,7 +121,9 @@ public final class MapSeedSmokeTests {
                             matchCore.queries().config().starts().equals(manifest.startSlots()),
                             script.id() + " start slots differ from manifest");
                     List<NodeView> nodes = matchCore.queries().nodes();
-                    long deposits = nodes.stream().filter(node -> node.kind() == MaterialKind.DEPOSIT).count();
+                    long deposits = nodes.stream()
+                            .filter(node -> node.kind() == MaterialKind.DEPOSIT)
+                            .count();
                     int expectedDeposits = manifest.population().nodes().size();
                     check(
                             deposits == expectedDeposits,
@@ -169,10 +171,12 @@ public final class MapSeedSmokeTests {
                 label + ": unexpected size " + manifest.sizeX() + "x" + manifest.sizeZ());
         check(
                 manifest.startSlots().size() == PLAYERS,
-                label + ": expected " + PLAYERS + " starts, got " + manifest.startSlots().size());
+                label + ": expected " + PLAYERS + " starts, got "
+                        + manifest.startSlots().size());
         check(
                 manifest.population().nodes().size() == PLAYERS * 2,
-                label + ": expected " + (PLAYERS * 2) + " deposits, got " + manifest.population().nodes().size());
+                label + ": expected " + (PLAYERS * 2) + " deposits, got "
+                        + manifest.population().nodes().size());
 
         int[] restored = new int[manifest.sizeX() * manifest.sizeZ() * manifest.height()];
         int[] lowest = new int[manifest.sizeX() * manifest.sizeZ()];

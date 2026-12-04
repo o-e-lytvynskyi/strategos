@@ -22,14 +22,20 @@ public final class GeneratedMapPackage {
 
     /** Resolve the exact data-pack classes and yields used by this match before generation. */
     public static GeneratedMap generate(
-            MapGenerationRequest request, TemplateSet templates, BlockClassTable classes, MaterialTable materials,
+            MapGenerationRequest request,
+            TemplateSet templates,
+            BlockClassTable classes,
+            MaterialTable materials,
             EconomyRules economy) {
         return prepare(request, templates, classes, materials, economy).generate();
     }
 
     /** Captures palette states and immutable content on the server thread, before any background computation. */
     public static Preparation prepare(
-            MapGenerationRequest request, TemplateSet templates, BlockClassTable classes, MaterialTable materials,
+            MapGenerationRequest request,
+            TemplateSet templates,
+            BlockClassTable classes,
+            MaterialTable materials,
             EconomyRules economy) {
         Map<String, Short> navigation = new HashMap<>();
         Map<String, Material> yields = new HashMap<>();
@@ -55,13 +61,18 @@ public final class GeneratedMapPackage {
                 }
             }
         }
-        return new Preparation(request, templates, Map.copyOf(yields), Map.copyOf(navigation), economy, List.copyOf(palette));
+        return new Preparation(
+                request, templates, Map.copyOf(yields), Map.copyOf(navigation), economy, List.copyOf(palette));
     }
 
     /** No world, registry lookup or mutable server supplier is accessed while this captured job runs. */
     public record Preparation(
-            MapGenerationRequest request, TemplateSet templates, Map<String, Material> yields,
-            Map<String, Short> navigation, EconomyRules economy, List<BlockState> palette) {
+            MapGenerationRequest request,
+            TemplateSet templates,
+            Map<String, Material> yields,
+            Map<String, Short> navigation,
+            EconomyRules economy,
+            List<BlockState> palette) {
         public Preparation {
             yields = Map.copyOf(yields);
             navigation = Map.copyOf(navigation);

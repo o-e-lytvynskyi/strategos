@@ -113,10 +113,18 @@ final class MapBiasMatrixTest {
             Row repeat = MapBiasMatrix.play(script, 0L, SMOKE_TICKS, templates, normalScript, null);
             assertThat(first.failure()).as("%s failure", script.id()).isEmpty();
             assertThat(first.ticks()).as("%s ticks", script.id()).isEqualTo(SMOKE_TICKS);
-            assertThat(first.commands().get(0)).as("%s start 0 commands", script.id()).isPositive();
-            assertThat(first.commands().get(1)).as("%s start 1 commands", script.id()).isPositive();
-            assertThat(repeat.stateHash()).as("%s deterministic hash", script.id()).isEqualTo(first.stateHash());
-            assertThat(repeat.commands()).as("%s deterministic commands", script.id()).isEqualTo(first.commands());
+            assertThat(first.commands().get(0))
+                    .as("%s start 0 commands", script.id())
+                    .isPositive();
+            assertThat(first.commands().get(1))
+                    .as("%s start 1 commands", script.id())
+                    .isPositive();
+            assertThat(repeat.stateHash())
+                    .as("%s deterministic hash", script.id())
+                    .isEqualTo(first.stateHash());
+            assertThat(repeat.commands())
+                    .as("%s deterministic commands", script.id())
+                    .isEqualTo(first.commands());
         }
     }
 
@@ -133,8 +141,12 @@ final class MapBiasMatrixTest {
         assertThat(rows).hasSize(scripts.size() * seedsPerScript);
         assertThat(rows).allSatisfy(row -> {
             assertThat(row.failure()).as("%s seed %d", row.script(), row.seed()).isEmpty();
-            assertThat(row.commands().get(0)).as("%s seed %d start 0", row.script(), row.seed()).isPositive();
-            assertThat(row.commands().get(1)).as("%s seed %d start 1", row.script(), row.seed()).isPositive();
+            assertThat(row.commands().get(0))
+                    .as("%s seed %d start 0", row.script(), row.seed())
+                    .isPositive();
+            assertThat(row.commands().get(1))
+                    .as("%s seed %d start 1", row.script(), row.seed())
+                    .isPositive();
         });
         Summary summary = MapBiasMatrix.writeReports(dir, scripts, rows, seedsPerScript, SLOW_TICKS);
         assertThat(summary.failures()).isEmpty();

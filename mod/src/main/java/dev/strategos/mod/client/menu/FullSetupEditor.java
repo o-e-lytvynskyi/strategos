@@ -1,0 +1,150 @@
+package dev.strategos.mod.client.menu;
+
+import dev.strategos.core.client.setup.SetupPresets;
+import dev.strategos.core.protocol.FullSetup;
+import dev.strategos.core.protocol.SkirmishSetup;
+import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.MapGeneratorVersion;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** A setup draft. Raw input survives page changes; only a validated, immutable selection can launch or be saved. */
+final class FullSetupEditor {
+    String authoredMap = "";
+    String seed = "";
+    FullSetup.MapKind mapKind = FullSetup.DEFAULTS.mapKind();
+    FullSetup.Victory victory = FullSetup.DEFAULTS.victory();
+    SkirmishSetup.StartResources resources = SkirmishSetup.DEFAULTS.resources();
+    SkirmishSetup.Visibility visibility = SkirmishSetup.DEFAULTS.visibility();
+    int size;
+    int population;
+    boolean dayNight;
+    private String generatedBaseMap = "";
+    private int generatorVersion;
+    private List<CivId> civs = List.of();
+    private final List<Integer> teams = new ArrayList<>();
+    private final List<FullSetup.AiChoice> computers = new ArrayList<>();
+
+    FullSetupEditor() {
+        load(FullSetup.DEFAULTS);
+    }
+
+    void load(FullSetup selection) {
+        SkirmishSetup base = selection.base();
+        authoredMap = base.map();
+        generatedBaseMap = base.map();
+        seed = Long.toString(selection.seed());
+        mapKind = selection.mapKind();
+        generatorVersion = selection.generatorVersion();
+        victory = selection.victory();
+        size = selection.size();
+        resources = base.resources();
+        population = base.populationCap();
+        visibility = base.visibility();
+        dayNight = base.dayNight();
+        civs = base.civs();
+        teams.clear();
+        teams.addAll(selection.teams());
+        computers.clear();
+        computers.addAll(selection.ai());
+    }
+
+    int players() {
+        return teams.size();
+    }
+
+    void setPlayers(int count) {
+        if (count != 2 && count != 4) {
+            throw new IllegalArgumentException("a skirmish has two or four players");
+        }
+        if (count == players()) {
+            return;
+        }
+        if (civs.size() > 1) {
+            var resized = new ArrayList<>(civs.subList(0, Math.min(count, civs.size())));
+            while (resized.size() < count) {
+                resized.add(CivId.DEFAULT);
+            }
+            civs = List.copyOf(resized);
+        }
+        while (teams.size() > count) {
+            teams.removeLast();
+            computers.removeLast();
+        }
+        while (teams.size() < count) {
+            teams.add(teams.size());
+            computers.add(FullSetup.DEFAULTS.ai().getFirst());
+        }
+        for (int slot = 0; slot < count; slot++) {
+            if (teams.get(slot) >= count) {
+                teams.set(slot, slot);
+            }
+        }
+        authoredMap = resizedMap(authoredMap, count);
+        generatedBaseMap = resizedMap(generatedBaseMap, count);
+    }
+
+    private static String resizedMap(String map, int count) {
+        if (map.equals(SkirmishSetup.FIRST_SKIRMISH) || map.equals(SkirmishSetup.TEAM_SKIRMISH)) {
+            return count == 2 ? SkirmishSetup.FIRST_SKIRMISH : SkirmishSetup.TEAM_SKIRMISH;
+        }
+        return map;
+    }
+
+    CivId civ(int slot) {
+        return civs.isEmpty() ? CivId.DEFAULT : civs.get(civs.size() == 1 ? 0 : slot);
+    }
+
+    void setCiv(int slot, CivId civilisation) {
+        List<CivId> expanded = new ArrayList<>(players());
+        for (int i = 0; i < players(); i++) {
+            expanded.add(i == slot ? civilisation : civ(i));
+        }
+        civs = expanded.stream().allMatch(CivId.DEFAULT::equals) ? List.of() : List.copyOf(expanded);
+    }
+
+    int team(int slot) {
+        return teams.get(slot);
+    }
+
+    void setTeam(int slot, int team) {
+        teams.set(slot, team);
+    }
+
+    FullSetup.AiChoice ai(int slot) {
+        return computers.get(slot - 1);
+    }
+
+    void setAi(int slot, FullSetup.AiChoice choice) {
+        computers.set(slot - 1, choice);
+    }
+
+    boolean validSeed() {
+        try {
+            Long.parseLong(seed);
+            return true;
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+    }
+
+    FullSetup build() {
+        boolean authored = mapKind == FullSetup.MapKind.AUTHORED;
+        SkirmishSetup base = new SkirmishSetup(authored ? authoredMap : generatedBaseMap,
+                ai(1).level(), resources, population, visibility, civs, dayNight);
+        return new FullSetup(base, mapKind, size, Long.parseLong(seed),
+                authored ? generatorVersion : MapGeneratorVersion.CURRENT, players(), victory, teams, computers);
+    }
+
+    Map<String, FullSetup> presets(Path directory, UUID profile) throws IOException {
+        return SetupPresets.load(directory, profile);
+    }
+
+    void savePreset(Path directory, UUID profile, String name) throws IOException {
+        SetupPresets.save(directory, profile, name, build());
+    }
+}

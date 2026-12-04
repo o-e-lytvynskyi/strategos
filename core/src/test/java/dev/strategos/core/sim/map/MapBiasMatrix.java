@@ -222,7 +222,9 @@ public final class MapBiasMatrix {
                     .yBand(minY, maxY, floorY)
                     .seed(seed)
                     .factions(PLAYERS)
-                    .rules(MatchRules.DEFAULTS.withEconomy(EconomyRules.DEFAULTS).withPlay(FOGGED))
+                    .rules(MatchRules.DEFAULTS
+                            .withEconomy(EconomyRules.DEFAULTS)
+                            .withPlay(FOGGED))
                     .starts(manifest.startSlots())
                     .build();
             publishTerrain(harness, map);
@@ -247,8 +249,8 @@ public final class MapBiasMatrix {
                     throw new IllegalStateException("missing deposit blueprint " + node.template());
                 }
                 Footprint probe = Footprint.of(blueprint, 0, 0, 0);
-                setupCommands.add(new SpawnDeposit(
-                        node.template(), node.x() - probe.spanX() / 2, node.z() - probe.spanZ() / 2));
+                setupCommands.add(
+                        new SpawnDeposit(node.template(), node.x() - probe.spanX() / 2, node.z() - probe.spanZ() / 2));
             }
             for (Command command : setupCommands) {
                 harness.submit(PlayerSlot.ADMIN, command);
@@ -282,7 +284,8 @@ public final class MapBiasMatrix {
                 TickOutputs out = harness.step();
                 for (OutputEvent event : out.events()) {
                     switch (event) {
-                        case CommandResult result when !result.issuer().isAdmin() -> {
+                        case CommandResult result
+                        when !result.issuer().isAdmin() -> {
                             int issuer = result.issuer().value();
                             if (issuer >= 0 && issuer < PLAYERS) {
                                 commands[issuer]++;
@@ -552,7 +555,8 @@ public final class MapBiasMatrix {
     static Summary writeReports(Path dir, List<Script> scripts, List<Row> rows, int seedsPerScript, long limitTicks)
             throws IOException {
         Files.createDirectories(dir);
-        List<ScriptTally> tallies = scripts.stream().map(s -> tally(s, of(rows, s))).toList();
+        List<ScriptTally> tallies =
+                scripts.stream().map(s -> tally(s, of(rows, s))).toList();
         List<String> failures = judge(scripts, rows);
         Summary summary = new Summary(
                 seedsPerScript, SIZE, PLAYERS, limitTicks, BIAS_LIMIT_EXCLUSIVE - 1, tallies, failures, rows);
@@ -570,7 +574,9 @@ public final class MapBiasMatrix {
         Path dir = Path.of(args.length > 0 ? args[0] : "build/reports/map-bias-matrix");
         int seeds = args.length > 1 ? Integer.parseInt(args[1]) : SEEDS;
         List<Script> scripts = parseScripts(args.length > 2 ? args[2] : "");
-        int threads = args.length > 3 ? Integer.parseInt(args[3]) : Runtime.getRuntime().availableProcessors();
+        int threads = args.length > 3
+                ? Integer.parseInt(args[3])
+                : Runtime.getRuntime().availableProcessors();
         long limit = args.length > 4 ? Long.parseLong(args[4]) * 1_200L : LIMIT;
         TemplateSet templates = TemplateSet.builtin();
         String normalScript = normalSkirmishScript();

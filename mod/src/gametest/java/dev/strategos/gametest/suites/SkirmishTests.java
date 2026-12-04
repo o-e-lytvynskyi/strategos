@@ -4,6 +4,7 @@ import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
 import dev.strategos.core.content.MapManifest;
+import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.FactionSlot;
@@ -25,9 +26,11 @@ import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
 import dev.strategos.mod.server.match.Skirmishes;
+import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.SkirmishPayload;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -235,6 +238,108 @@ public final class SkirmishTests {
                             plain.capture().of(ClientboundSystemChatPacket.class).stream()
                                     .noneMatch(p -> p.content().getString().contains("skirmish")),
                             "the plain player was answered");
+                    check(server.matches().all().size() == before, "a match was made");
+                    check(!plain.disconnected() && !op.disconnected(), "a player was disconnected");
+                })
+                .thenSucceed();
+    }
+
+    /** M12 T12: the production full setup prepares the generated terrain and starts a configured four-player match. */
+    @StrategosTest(batch = "map_skirmish_setup", solo = true, timeoutTicks = 40_000)
+    public static void fullSetupStartsASeededTeamMatch(GameTestHelper h) {
+        int lane = SETUP_LANE + 1;
+        MockViewer player = viewer(h, "st-full-team", lane).operator(2);
+        StrategosServer server = StrategosServer.get();
+        var base = new SkirmishSetup(
+                SkirmishSetup.TEAM_SKIRMISH, SkirmishSetup.Level.HARD, SkirmishSetup.StartResources.HIGH,
+                POPULATION, SkirmishSetup.Visibility.EXPLORED, List.of(), true);
+        var setup = new FullSetup(
+                base, FullSetup.MapKind.MAINLAND, 256, 17L, 4, FullSetup.Victory.CIVIC_CENTRE,
+                List.of(0, 1, 0, 1), List.of(
+                        new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.empty()),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.EASY, Optional.empty()),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, Optional.empty())));
+        int before = server.matches().all().size();
+        Thread serverThread = Thread.currentThread();
+        server.fullSkirmishes().start(server, setup, player.player(), (map, plan, commands, classes, materials) -> {
+            check(Thread.currentThread() == serverThread, "full setup published off the server thread");
+            var manifest = map.manifest();
+            var generation = manifest.generation().orElseThrow();
+            check(generation.seed() == setup.seed() && generation.script().equals("mainland"), "wrong generation");
+            check(manifest.sizeX() == setup.size() && manifest.sizeZ() == setup.size(), "wrong arena dimensions");
+            BlockPos corner = h.absolutePos(BlockPos.ZERO);
+            BlockPos origin = new BlockPos(corner.getX() + lane * FAR, corner.getY(), corner.getZ());
+            MatchSpace space = new MatchSpace(
+                    h.getLevel().dimension(), origin, manifest.sizeX(), manifest.sizeZ(), origin.getY(),
+                    origin.getY() + manifest.height() - 1);
+            return server.matches().createConfigured(h.getLevel(), space, map, plan, commands, classes, materials);
+        });
+        check(server.matches().all().size() == before, "the request published a match before a server tick");
+        try {
+            server.fullSkirmishes().start(server, setup, player.player());
+            check(false, "duplicate full setup accepted");
+        } catch (MatchRefusedException expected) {
+            check(expected.getMessage().contains("already"), "unexpected refusal " + expected.getMessage());
+        }
+
+        h.startSequence()
+                .thenWaitUntil(() -> check(
+                        server.matches().seatOf(player.player().getUUID()) != null, "the sender is not seated yet"))
+                .thenExecute(() -> {
+                    var seat = server.matches().seatOf(player.player().getUUID());
+                    var rt = seat.match();
+                    var q = core(rt).queries();
+                    check(seat.slot().value() == 0, "the sender does not control slot zero");
+                    check(q.config().factions() == 4 && q.config().seed() == setup.seed(), "wrong factions or seed");
+                    check(q.config().rules().economy().populationMax() == POPULATION, "wrong population cap");
+                    var play = q.config().rules().play();
+                    check(play.explored() && !play.revealMap() && play.dayNight(), "wrong visibility or day and night");
+                    check(play.victory() == PlayRules.Victory.CIVIC_CENTRE, "wrong victory");
+                    check(q.diplomacy().teamsLocked(), "teams are not locked");
+                    var levels = new ArrayList<String>();
+                    for (TickInputs tick : core(rt).journal().nonEmptyTicks()) {
+                        for (InputEvent event : tick.events()) {
+                            if (event instanceof CommandEnvelope c && c.command() instanceof SetAi ai) {
+                                levels.add(StrategyScript.parse(ai.script()).level().name());
+                            }
+                        }
+                    }
+                    check(levels.equals(List.of("hard", "easy", "normal")), "wrong AI levels: " + levels);
+                    for (int slot = 0; slot < setup.players(); slot++) {
+                        FactionSlot faction = new FactionSlot(slot);
+                        check(q.diplomacy().teamOf(faction) == setup.teams().get(slot), "wrong team in slot " + slot);
+                        long stock = q.treasury(faction).stock().stream().mapToLong(Long::longValue).sum();
+                        check(stock == 1_000_000L, "wrong starting resources in slot " + slot + ": " + stock);
+                    }
+                    check(q.buildings().size() >= 4, "the generated match has no starter centres");
+                    server.matches().dispose(rt.id());
+                })
+                .thenSucceed();
+    }
+
+    @StrategosTest(batch = "skirmish_payload", timeoutTicks = 200)
+    public static void fullSetupPayloadNeedsTheHostOrAnOperator(GameTestHelper h) {
+        MockViewer plain = viewer(h, "st-full-plain", 0);
+        MockViewer op = viewer(h, "st-full-op", 0).operator(2);
+        StrategosServer server = StrategosServer.get();
+        int before = server.matches().all().size();
+        var payload = new FullSetupPayload(FullSetup.DEFAULTS);
+        plain.send(payload);
+        op.send(payload);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    op.poll();
+                    check(
+                            op.capture().of(ClientboundSystemChatPacket.class).stream()
+                                    .anyMatch(p -> p.content().getString().contains("skirmish refused")),
+                            "the authorized sender did not reach the arena check");
+                })
+                .thenExecute(() -> {
+                    plain.poll();
+                    check(
+                            plain.capture().of(ClientboundSystemChatPacket.class).stream()
+                                    .noneMatch(p -> p.content().getString().contains("skirmish refused")),
+                            "the ordinary player reached the arena check");
                     check(server.matches().all().size() == before, "a match was made");
                     check(!plain.disconnected() && !op.disconnected(), "a player was disconnected");
                 })

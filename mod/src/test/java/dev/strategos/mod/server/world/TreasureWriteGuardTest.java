@@ -102,6 +102,7 @@ class TreasureWriteGuardTest {
                   "Treasure": { "resource": "iron", "amount": 50, "block": "%s" }
                 }
                 """.formatted(block);
-        return new RawTemplate(new TemplateId(id), file, JsonParser.parseString(json).getAsJsonObject());
+        return new RawTemplate(
+                new TemplateId(id), file, JsonParser.parseString(json).getAsJsonObject());
     }
 }

@@ -73,9 +73,9 @@ public final class MapAuthoringValidator {
         int captureMaxX = bounds.minX() + pagesX * VoxelSlice.SIDE - 1;
         int captureMaxZ = bounds.minZ() + pagesZ * VoxelSlice.SIDE - 1;
         int minChunkX = (int) Math.floorDiv((long) bounds.minX() - 1L, 16L);
-        int maxChunkX = (int) Math.floorDiv(Math.max((long) bounds.maxX() + 1L, captureMaxX), 16L);
+        int maxChunkX = (int) Math.floorDiv(Math.max((long) bounds.maxX() + 1L, (long) captureMaxX + 1L), 16L);
         int minChunkZ = (int) Math.floorDiv((long) bounds.minZ() - 1L, 16L);
-        int maxChunkZ = (int) Math.floorDiv(Math.max((long) bounds.maxZ() + 1L, captureMaxZ), 16L);
+        int maxChunkZ = (int) Math.floorDiv(Math.max((long) bounds.maxZ() + 1L, (long) captureMaxZ + 1L), 16L);
         int unloaded = 0;
         for (int cx = minChunkX; cx <= maxChunkX; cx++) {
             for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
@@ -107,13 +107,7 @@ public final class MapAuthoringValidator {
         for (int px = 0; px < pagesX; px++) {
             for (int pz = 0; pz < pagesZ; pz++) {
                 TerrainPage page = inline.submit(SliceCapture.capture(
-                                level,
-                                space,
-                                new PageCoord(px, pz),
-                                classes,
-                                materials,
-                                Map.of(),
-                                TerrainPage.UNKNOWN))
+                                level, space, new PageCoord(px, pz), classes, materials, Map.of(), TerrainPage.UNKNOWN))
                         .join();
                 slices[px][pz] = clipSlice(VoxelSlice.decode(page.slice()), px, pz, bounds.width(), bounds.depth());
             }
@@ -192,14 +186,13 @@ public final class MapAuthoringValidator {
                             slices[px][pz],
                             overlay,
                             new PageCoord(px, pz),
-                            (x, z, floor, clearance) -> support(
-                                    bounds.width(), bounds.depth(), slices, overlay, x, z, floor, clearance)));
+                            (x, z, floor, clearance) ->
+                                    support(bounds.width(), bounds.depth(), slices, overlay, x, z, floor, clearance)));
                 }
             }
             grids.put(
                     mobility,
-                    SurfaceGrid.empty(bounds.width(), bounds.depth(), mobility)
-                            .publishAll(pages));
+                    SurfaceGrid.empty(bounds.width(), bounds.depth(), mobility).publishAll(pages));
         }
 
         MapChecker.Columns columns = new MapChecker.Columns() {

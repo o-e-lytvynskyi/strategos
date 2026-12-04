@@ -1,5 +1,14 @@
 package dev.strategos.gametest.suites;
 
+import dev.strategos.core.content.MapManifest;
+import dev.strategos.gametest.MatchFixture;
+import dev.strategos.gametest.net.MockViewer;
+import dev.strategos.mod.server.content.MapPackageLoader;
+import dev.strategos.mod.server.match.MatchRefusedException;
+import dev.strategos.mod.server.match.MatchSpace;
+import dev.strategos.mod.server.net.payload.MatchJoinPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
@@ -111,8 +120,10 @@ public final class TutorialTests {
                             fighters.add(handle);
                         }
                     }
-                    state.workerHandles = workers.stream().mapToInt(Integer::intValue).toArray();
-                    state.fighterHandles = fighters.stream().mapToInt(Integer::intValue).toArray();
+                    state.workerHandles =
+                            workers.stream().mapToInt(Integer::intValue).toArray();
+                    state.fighterHandles =
+                            fighters.stream().mapToInt(Integer::intValue).toArray();
                     state.enemyHandle = q.unitHandlesOf(FACTION_1)[0];
                     check(state.workerHandles.length == 3, "expected 3 workers, got " + state.workerHandles.length);
                     check(state.fighterHandles.length == 2, "expected 2 infantry, got " + state.fighterHandles.length);
@@ -138,7 +149,8 @@ public final class TutorialTests {
                 })
                 .thenWaitUntil(() -> {
                     check(state.rejected == null, "gather refused: " + state.rejected);
-                    long gathered = totalGathered(core(rt).queries().treasury(FACTION_0).gathered());
+                    long gathered =
+                            totalGathered(core(rt).queries().treasury(FACTION_0).gathered());
                     check(gathered > 0, "worker has not delivered gathered resources yet");
                 })
                 .thenExecute(() -> {
@@ -205,6 +217,7 @@ public final class TutorialTests {
         TutorialScenarios.applyToMatch(rt, h.getLevel().getServer(), arenaStarts());
         var state = new Object() {
             @Nullable TutorialProgress progress;
+
             long pausedTick;
             long pausedCounter;
         };
@@ -257,9 +270,73 @@ public final class TutorialTests {
                 .thenSucceed();
     }
 
+    /** The production transaction publishes the tutorial after the map and scenario are ready. */
+    @StrategosTest(batch = "map_tutorial_launch", solo = true, timeoutTicks = 40_000)
+    public static void tutorialLaunchSeatsOnlyAfterSetup(GameTestHelper h) {
+        BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(32_768, 0, 0);
+        MockViewer viewer = MockViewer.join(
+                h.getLevel(), "strategos-tutorial", origin.getX(), origin.getY() + 16, origin.getZ(), 2);
+        StrategosServer server = StrategosServer.get();
+        MatchRuntime rt = server.tutorials().start(server, viewer.player(), (map, options) -> {
+            MapManifest m = MapPackageLoader.manifest(server.server(), map);
+            MatchSpace space = new MatchSpace(
+                    h.getLevel().dimension(),
+                    origin,
+                    m.sizeX(),
+                    m.sizeZ(),
+                    origin.getY(),
+                    origin.getY() + m.height() - 1);
+            return MatchFixture.create(
+                    h,
+                    space,
+                    MatchFixture.options(42L, h)
+                            .withMap(map, origin.getY() + m.startSlots().getFirst().y())
+                            .withPlay(options.play()));
+        });
+        check(rt.lifecycle() == MatchLifecycle.PREPARING, "tutorial did not import a map");
+        check(server.matches().seatOf(viewer.player().getUUID()) == null, "seated before setup");
+        try {
+            server.tutorials().start(server, viewer.player(), (map, options) -> {
+                throw new AssertionError("duplicate tutorial allocated a second match");
+            });
+            throw new AssertionError("duplicate tutorial was allowed");
+        } catch (MatchRefusedException expected) {
+            check(server.tutorials().pending(viewer.player().getUUID()), "first tutorial lost its reservation");
+        }
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    var seat = server.matches().seatOf(viewer.player().getUUID());
+                    check(seat != null && seat.match() == rt && seat.slot().equals(PLAYER_0), "tutorial seat pending");
+                    check(rt.lifecycle() == MatchLifecycle.RUNNING, "tutorial is " + rt.lifecycle());
+                    MatchQueries q = core(rt).queries();
+                    check(hasCompletedBuilding(q, 0, CIVIC_CENTRE), "commander seated before civic centre");
+                    check(q.unitHandlesOf(FACTION_0).length == 5, "missing starting units");
+                    check(q.unitHandlesOf(FACTION_1).length == 1, "missing tutorial opponent");
+                    check(!q.computerControlled(FACTION_1), "tutorial opponent is running AI");
+                    check(!server.tutorials().pending(viewer.player().getUUID()), "launch still pending after seat");
+                    viewer.poll();
+                    boolean joined = false;
+                    for (var packet : viewer.capture().of(ClientboundCustomPayloadPacket.class)) {
+                        if (packet.payload() instanceof MatchJoinPayload join && join.join().matchId() == rt.id().value()) {
+                            joined = true;
+                        }
+                        if (packet.payload() instanceof TutorialStartPayload start && start.match().equals(rt.id())) {
+                            check(joined, "tutorial HUD announced before the match join");
+                            return;
+                        }
+                    }
+                    check(false, "tutorial HUD announcement pending");
+                })
+                .thenExecute(viewer::close)
+                .thenWaitUntil(() -> check(server.matches().get(rt.id()) == null, "disconnected tutorial not disposed"))
+                .thenSucceed();
+    }
+
     private static final class RunState {
         @Nullable TutorialProgress progress;
+
         @Nullable CommandResult rejected;
+
         long cameraActions;
         long ownSelections;
         long builtNotices;
@@ -273,7 +350,9 @@ public final class TutorialTests {
             MatchQueries q = core(rt).queries();
             long gathered = totalGathered(q.treasury(FACTION_0).gathered());
             MatchResults results = q.matchResults();
-            boolean won = q.factionDefeated(FACTION_1) && results != null && results.winners().contains(0);
+            boolean won = q.factionDefeated(FACTION_1)
+                    && results != null
+                    && results.winners().contains(0);
             long wins = won ? 1L : 0L;
             return new Observation(cameraActions, ownSelections, gathered, builtNotices, trainedNotices, wins);
         }

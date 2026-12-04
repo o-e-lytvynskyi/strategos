@@ -62,7 +62,11 @@ public final class Skirmishes {
 
     /** {@code player}'s skirmish in the arena's next slot. */
     public MatchRuntime start(StrategosServer server, SkirmishSetup setup, ServerPlayer player) {
+        if (server.fullSkirmishes().pending()) {
+            throw new MatchRefusedException("a skirmish is already being prepared");
+        }
         server.lobby().requireSoloStartAllowed();
+        if (server.tutorials().pending(player.getUUID())) throw new MatchRefusedException("a tutorial is preparing");
         return start(
                 server,
                 setup,
@@ -100,6 +104,7 @@ public final class Skirmishes {
     /** The first scenario made for {@code map}, in the data packs' order; null for none. */
     public static @Nullable ResourceLocation scenarioFor(StrategosServer server, ResourceLocation map) {
         for (ResourceLocation id : Scenarios.list(server.server())) {
+            if (id.equals(TutorialScenarios.SCENARIO_ID)) continue;
             if (Scenarios.load(server.server(), id).map().equals(map.toString())) {
                 return id;
             }

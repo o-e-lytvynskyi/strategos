@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.net;
 
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Feedback;
 import dev.strategos.core.protocol.MatchJoin;
@@ -51,6 +52,7 @@ public final class ClientPayloads {
 
     public static void onPayload(PayloadArrived event) {
         switch (event.payload()) {
+            case TutorialStartPayload p -> TutorialClient.begin(p);
             case MatchJoinPayload p -> StrategosClient.match(p.epoch(), p.join());
             case GroupRestorePayload p -> StrategosClient.rts().restoreGroups(p.frame());
             case TeamPingPayload p -> StrategosClient.teamPings().accept(p);

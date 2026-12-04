@@ -310,9 +310,12 @@ class FullSetupPlanTest {
         assertThat(queries.diplomacy().teamOf(new FactionSlot(1))).isEqualTo(0);
         assertThat(queries.diplomacy().teamOf(new FactionSlot(2))).isEqualTo(1);
         assertThat(queries.diplomacy().teamOf(new FactionSlot(3))).isEqualTo(1);
-        assertThat(queries.diplomacy().allied(new FactionSlot(0), new FactionSlot(1))).isTrue();
-        assertThat(queries.diplomacy().allied(new FactionSlot(2), new FactionSlot(3))).isTrue();
-        assertThat(queries.diplomacy().allied(new FactionSlot(0), new FactionSlot(2))).isFalse();
+        assertThat(queries.diplomacy().allied(new FactionSlot(0), new FactionSlot(1)))
+                .isTrue();
+        assertThat(queries.diplomacy().allied(new FactionSlot(2), new FactionSlot(3)))
+                .isTrue();
+        assertThat(queries.diplomacy().allied(new FactionSlot(0), new FactionSlot(2)))
+                .isFalse();
 
         assertThat(queries.treasury(new FactionSlot(0)).stock()).containsExactly(600_000L, 0L, 200_000L, 200_000L);
         assertThat(queries.treasury(new FactionSlot(1)).stock()).containsExactly(600_000L, 0L, 200_000L, 200_000L);
@@ -396,8 +399,8 @@ class FullSetupPlanTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> plan.commands(null, map, TEMPLATES, (faction, civ, choice) -> "{"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> plan.commands(
-                        null, map, TEMPLATES, FullSetupPlan.levelScripts(TEMPLATES, profile -> null)))
+        assertThatThrownBy(() ->
+                        plan.commands(null, map, TEMPLATES, FullSetupPlan.levelScripts(TEMPLATES, profile -> null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -408,8 +411,7 @@ class FullSetupPlanTest {
         MapManifest map = manifest(MAP, 384, STARTS, Optional.empty());
         FullSetupPlan.AiScripts scripts =
                 FullSetupPlan.levelScripts(TEMPLATES, Map.of(Levels.PROFILE, SKIRMISH_SCRIPT)::get);
-        for (Map<String, Long> resources : List.of(
-                Map.of("wood", Grant.MAX / 2 + 1), Map.of("unknown", 1L))) {
+        for (Map<String, Long> resources : List.of(Map.of("wood", Grant.MAX / 2 + 1), Map.of("unknown", 1L))) {
             Scenario.Slot slot = new Scenario.Slot("human", resources, List.of());
             Scenario scenario = new Scenario(MAP, "none", List.of(slot, slot));
             assertThatThrownBy(() -> plan.commands(scenario, map, TEMPLATES, scripts))

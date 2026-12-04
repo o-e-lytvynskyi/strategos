@@ -163,10 +163,10 @@ review tier B/high. The lead owns design, integration and each final verificatio
 
 - [x] T1 · Specify M12 and dependency plan (2026-12-04).
 - [x] T2 · Generation request, height field and player layouts (2026-12-04).
-- [ ] T3 · Mainland generator and package identity.
-- [ ] T4 · Fairness and reachability adapter.
+- [x] T3 · Mainland generator and package identity.
+- [x] T4 · Fairness and reachability adapter.
 - [ ] T5 · Generated package import and match launch.
-- [ ] T6 · River, Highlands and Forest scripts.
+- [x] T6 · River, Highlands and Forest scripts.
 - [ ] T7 · Seed matrix, AI bias and L3 smoke.
 - [ ] T8 · Authoring metadata and commands.
 - [ ] T9 · Authored validation and export/import parity.
@@ -206,4 +206,4 @@ review tier B/high. The lead owns design, integration and each final verificatio
 
 ## 5. Results
 
-Pending implementation and measured verification. No M12 card is Done yet.
+Generation T3/T4/T6 is verified at `455c7948`, cloud run 47375502160 (4397 tests, zero failures/errors/skips). Later integrated startup, authoring, setup and tutorial work is WIP with no combined green verdict. No M12 card is Done yet.
