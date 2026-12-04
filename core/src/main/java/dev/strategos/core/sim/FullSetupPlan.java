@@ -164,9 +164,7 @@ public final class FullSetupPlan {
             String actualLevel;
             try {
                 String raw = scriptsByProfile.apply(profile);
-                script = raw != null && Levels.PROFILE.equals(profile)
-                        ? Levels.resolve(raw, level)
-                        : raw;
+                script = raw != null && Levels.PROFILE.equals(profile) ? Levels.resolve(raw, level) : raw;
                 actualLevel = script == null ? "" : StrategyScript.parse(script).level().name();
             } catch (JsonParseException | IllegalArgumentException | IllegalStateException e) {
                 throw new IllegalArgumentException("invalid computer strategy for profile " + profile, e);
