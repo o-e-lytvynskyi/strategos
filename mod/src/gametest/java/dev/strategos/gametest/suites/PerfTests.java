@@ -259,7 +259,11 @@ public final class PerfTests {
         return json;
     }
 
-    /** Budget A (PERF-01.1, QA-07.2): one match's tick with 600 walking units, p50 <= 5 ms and p99 <= 10 ms. */
+    /**
+     * Budget A (PERF-01.1, QA-07.2): one match's tick with 600 walking units, p50 <= 5 ms and p99 <= 10 ms. Paced at
+     * 20 ticks a second: unpaced, the {@value #SAMPLES} samples took about 0.4 s, shorter than the foreign-load
+     * sampler's one-second interval (M10 follow-up 4); paced they span {@value #SAMPLES} x 50 ms = 30 s.
+     */
     @StrategosTest(batch = "perf_walk", arena = "arena_flat_48", timeoutTicks = 1_200)
     public static void walk600BudgetA(GameTestHelper h) {
         MatchRuntime rt = MatchFixture.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
@@ -274,6 +278,7 @@ public final class PerfTests {
             long[] total = new long[SAMPLES];
         };
         h.startSequence()
+                .thenExecute(() -> TickPacer.pace(true))
                 .thenWaitUntil(() -> check(
                         core(rt).queries().unitCount() == 600 && rt.bodies().count() == 600,
                         "the 600 units and bodies are not there yet"))
@@ -299,6 +304,7 @@ public final class PerfTests {
                     check(state.samples >= SAMPLES, "sampling: " + state.samples + " of " + SAMPLES);
                 })
                 .thenExecute(() -> {
+                    TickPacer.pace(false);
                     long[] mspt = Arrays.stream(h.getLevel().getServer().getTickTimesNanos())
                             .filter(n -> n > 0)
                             .toArray();

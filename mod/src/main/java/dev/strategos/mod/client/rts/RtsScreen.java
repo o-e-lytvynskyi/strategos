@@ -201,30 +201,31 @@ public final class RtsScreen extends Screen {
                         // click
                     } else if (!mode.placement().place(shift)) {
                         RtsMode.Pick pick = pickAt(e.x(), e.y());
-                        Seen unit = mode.seenAt(pick);
-                        BuildingState.Entry building = unit == null ? mode.buildingAt(pick) : null;
+                        Seen unit = RtsPicks.seenAt(pick);
+                        BuildingState.Entry building = unit == null ? RtsPicks.buildingAt(pick) : null;
                         DepositState.Entry deposit =
-                                unit == null && building == null && !shift ? mode.depositAt(pick) : null;
+                                unit == null && building == null && !shift ? RtsPicks.depositAt(pick) : null;
                         if (building != null) {
                             selection.clickBuilding(building.handle(), building.faction());
                         } else if (deposit != null) {
                             selection.clickDeposit(deposit.node());
                         } else if (unit != null && Modifiers.alt(e.modifiers())) {
-                            selection.clickFormation(onScreen(mode.seen()), unit, shift); // Alt: its whole formation
+                            selection.clickFormation(
+                                    onScreen(RtsPicks.seen(mode.view())), unit, shift); // Alt: its whole formation
                         } else {
                             selection.click(unit, shift);
                         }
                     }
                 }
                 case SELECT_ALL_OF_TYPE -> {
-                    Seen unit = mode.seenAt(pickAt(e.x(), e.y()));
+                    Seen unit = RtsPicks.seenAt(pickAt(e.x(), e.y()));
                     if (unit != null) {
-                        selection.allOfType(onScreen(mode.seen()), unit, shift);
+                        selection.allOfType(onScreen(RtsPicks.seen(mode.view())), unit, shift);
                     }
                 }
                 case BOX_SELECT -> {
                     if (!mode.placement().drag(pickAt(e.x(), e.y()), pickAt(e.toX(), e.toY()), shift)) {
-                        selection.box(mode.seen(), x(e.x()), y(e.y()), x(e.toX()), y(e.toY()), shift);
+                        selection.box(RtsPicks.seen(mode.view()), x(e.x()), y(e.y()), x(e.toX()), y(e.toY()), shift);
                     }
                 }
                 case ORDER_PREVIEW -> mode.preview(true);
