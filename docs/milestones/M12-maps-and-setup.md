@@ -162,7 +162,7 @@ review tier B/high. The lead owns design, integration and each final verificatio
 ### 2.1 Progress
 
 - [x] T1 · Specify M12 and dependency plan (2026-12-04).
-- [ ] T2 · Generation request, height field and player layouts.
+- [x] T2 · Generation request, height field and player layouts (2026-12-04).
 - [ ] T3 · Mainland generator and package identity.
 - [ ] T4 · Fairness and reachability adapter.
 - [ ] T5 · Generated package import and match launch.

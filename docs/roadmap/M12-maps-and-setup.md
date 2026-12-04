@@ -47,6 +47,9 @@ our own seeded generator in M12, which validates fairness and reachability befor
 Vanilla generation stays for a later "wild" map type and for open-world mode. **Needed by:** M12
 (MAP-03). **Affects:** MAP-01 to MAP-05.
 
+**Developer decision (2026-12-04).** Adopt the recommended own seeded generator for M12; this is
+recorded for review and does not change the pending owner decision status in ROADMAP.md.
+
 ---
 
 ## Cards
@@ -63,7 +66,7 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
      reachable (L1).
   3. A 384² map generates in under 60 s (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** MAP-01, D-06 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** in_progress
 
 #### MAP-04 · Map scripts
 - **Value:** Distinct map types that call for different strategies (P4).
@@ -76,7 +79,7 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
   3. 20-seed L3 samples per script run as smoke tests (L3).
 - **Tests:** L0, L1, L3 · **Fixtures:** map seed sets · **Depends on:** MAP-03 · **Size:** L ·
   **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### MAP-05 · Map authoring tools
 - **Value:** The owner and the community can build arenas in creative mode and share them.
@@ -87,7 +90,7 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
   1. A map built in creative exports and imports identically (L3).
   2. Validation reports unreachable starts and imbalance (L1).
 - **Tests:** L0, L1, L3 · **Depends on:** MAP-01 · **Size:** M · **Tier:** T1
-- **Status:** proposed
+- **Status:** specified
 
 #### ECO-11 · Treasures
 - **Value:** Rewards for scouting: resource piles to grab before the enemy does (P4).
@@ -98,7 +101,7 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
   2. A treasure is collected exactly once (L1).
   3. A worker picks one up in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-01, MAP-03 · **Size:** S · **Tier:** T1
-- **Status:** proposed
+- **Status:** specified
 
 #### MATCH-08 · Full setup screen
 - **Value:** Set up exactly the match you want.
@@ -112,7 +115,7 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
   4. Goldens (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** MATCH-02, CIV-01, MATCH-07 · **Size:** M ·
   **Tier:** T1
-- **Status:** proposed
+- **Status:** specified
 
 #### UI-18 · Guided tutorial
 - **Value:** A new player learns the game by playing it.
@@ -123,7 +126,7 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
   1. A scripted headless run completes every step (L3).
   2. A named friend playtester, new to the game, finishes it in under 20 minutes (L7, acceptance).
 - **Tests:** L0, L1, L3, L7 · **Depends on:** UI-14, MATCH-02, MAP-05 · **Size:** L · **Tier:** T1
-- **Status:** proposed
+- **Status:** specified
 
 #### PERF-12 · Large-map gate
 - **Value:** Bigger maps for four players, without lag.
@@ -135,4 +138,4 @@ Vanilla generation stays for a later "wild" map type and for open-world mode. **
   2. Prewarm finishes in under 60 s (L6).
   3. PERF-14's large-map scene holds budget F (L6 client, consent).
 - **Tests:** L6 · **Depends on:** MAP-04, PERF-10 · **Size:** S · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified

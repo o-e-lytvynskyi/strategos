@@ -232,6 +232,8 @@ singleplayer; no pause in multiplayer at first. **Owner:** as recommended (2026-
 | D-21 Public release and name | first public release | Friends from M6; public alpha after M8; keep "Strategos" after the checks | [M8](roadmap/M8-fog-of-war.md#d-21--public-release-and-name) | pending |
 | D-06 Map generation | M12 | Seeded packages now; our own generator in M12 | [M12](roadmap/M12-maps-and-setup.md#d-06--map-generation-approach) | pending |
 
+M12 developer decision (2026-12-04): adopt D-06's recommended own seeded generator for M12; recorded for review and not an owner acceptance.
+
 ## Features per milestone
 
 ### M0 · Foundation
@@ -563,13 +565,13 @@ Cards: [roadmap/M12-maps-and-setup.md](roadmap/M12-maps-and-setup.md#cards). 7 c
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| MAP-03 | Random map generator framework | L | MAP-01, D-06 | proposed |
-| MAP-04 | Map scripts | L | MAP-03 | proposed |
-| MAP-05 | Map authoring tools | M | MAP-01 | proposed |
-| ECO-11 | Treasures | S | ECO-01, MAP-03 | proposed |
-| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | proposed |
-| UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | proposed |
-| PERF-12 | Large-map gate | S | MAP-04, PERF-10 | proposed |
+| MAP-03 | Random map generator framework | L | MAP-01, D-06 | in_progress |
+| MAP-04 | Map scripts | L | MAP-03 | specified |
+| MAP-05 | Map authoring tools | M | MAP-01 | specified |
+| ECO-11 | Treasures | S | ECO-01, MAP-03 | specified |
+| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | specified |
+| UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | specified |
+| PERF-12 | Large-map gate | S | MAP-04, PERF-10 | specified |
 
 ### M13 · Open world
 
