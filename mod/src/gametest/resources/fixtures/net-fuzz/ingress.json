@@ -180,6 +180,42 @@
       "payload": "strategos:ping",
       "hex": "0000000000000001000000030000000400",
       "refused": true
+    },
+    {
+      "id": "full-setup-empty",
+      "payload": "strategos:full_setup",
+      "hex": "",
+      "refused": true
+    },
+    {
+      "id": "full-setup-unknown-version",
+      "payload": "strategos:full_setup",
+      "hex": "ff",
+      "refused": true
+    },
+    {
+      "id": "full-setup-truncated-header",
+      "payload": "strategos:full_setup",
+      "hex": "01",
+      "refused": true
+    },
+    {
+      "id": "tutorial-request-empty",
+      "payload": "strategos:tutorial_request",
+      "hex": "",
+      "refused": true
+    },
+    {
+      "id": "tutorial-request-unknown-opcode",
+      "payload": "strategos:tutorial_request",
+      "hex": "00",
+      "refused": true
+    },
+    {
+      "id": "tutorial-request-trailing-byte",
+      "payload": "strategos:tutorial_request",
+      "hex": "0100",
+      "refused": true
     }
   ]
 }
