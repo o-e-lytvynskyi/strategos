@@ -69,7 +69,7 @@ allocations) is in [rts-sim-perf.md](rts-sim-perf.md). The mod toolchain is in
   holds it within 1.0. Measure the distance to its own place (≤ 2.5). A random match seed in the
   smoke test gave about 1 failure in 40.
 - How to tell an old flake from a new regression: run the same scenario in the core on hundreds of
-  seeds, on the current code and on HEAD (`git worktree add --detach`). The same seeds with the
+  seeds, on the current code and on HEAD (`git worktree add --detach ../strategos-wt/base-<commit>`, removed after). The same seeds with the
   same coordinates mean the flake is old.
 
 ## A large formation (200): swapping places and passing points in a crowd
