@@ -69,7 +69,6 @@ jobs:
             build/m12-derived.patch
             docs/balance/sheet.md
             docs/balance/sheet.csv
-jobs:
   verify:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
