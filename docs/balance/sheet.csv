@@ -300,6 +300,7 @@ strategos:building/tower,TerritoryInfluence/weight,400,"set in strategos:buildin
 strategos:building/tower,Vision/light,24,"set in strategos:building/tower","Twenty-four, its whole day sight: a beacon on the platform, so a tower is the last thing a night takes from a town (MATCH-16)"
 strategos:building/tower,Vision/night,0.6,"set in strategos:template/building_base","A multiplier of 0.6 at night, as the units': every building's sight shrinks with the rest of the faction's (MATCH-16)"
 strategos:building/tower,Vision/range,24,"set in strategos:building/tower","Twenty-four: it sees about as far as it shoots, a little under an archer's thirty-two, so a tower on a ridge is a lookout too (BLD-17)"
+strategos:treasure/iron_cache,Treasure/amount,50,"set in strategos:treasure/iron_cache","Fifty iron per exploration reward, one twentieth of a small iron mine (ECO-11)."
 strategos:unit/archer,Attack/Ranged/pierce,16,"set in strategos:unit/archer","Sixteen pierce per arrow, tuned up from six (duel matrix, M5 UNIT-07): a spearman's resistance 5 lets only 59 % through, and archers of equal cost must break the spearmen before and after contact"
 strategos:unit/archer,Attack/Ranged/prepare,16,"set in strategos:unit/archer","Sixteen ticks to draw the first shot, making the wind-up readable (M5 UNIT-07)"
 strategos:unit/archer,Attack/Ranged/range,20,"set in strategos:unit/archer","Twenty blocks: the archer can engage well before melee contact (M5 UNIT-07)"

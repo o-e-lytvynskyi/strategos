@@ -78,6 +78,7 @@ public final class WorldClaims {
             }
         }
         out.addAll(WaveCamps.claims(s));
+        for (var p : s.play().treasures().piles()) out.add(p.marker());
         return out;
     }
 

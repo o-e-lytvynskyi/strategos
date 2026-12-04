@@ -1,10 +1,18 @@
 package dev.strategos.mod.server.match;
 
+import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.MapObject;
+import dev.strategos.core.content.MapPopulation;
+import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Resign;
 import dev.strategos.core.protocol.SetAi;
+import dev.strategos.core.protocol.SpawnDeposit;
+import dev.strategos.core.protocol.SpawnTreasure;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
@@ -21,7 +29,9 @@ import dev.strategos.core.sim.LeaderUpdate;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.OutputEvent;
 import dev.strategos.core.sim.PresentationSetup;
+import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.nav.DeliveryMode;
@@ -37,6 +47,7 @@ import dev.strategos.mod.server.world.GateDoorBlocks;
 import dev.strategos.mod.server.world.PageJobs;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -330,6 +341,95 @@ public final class MatchRuntime {
     /** A reload's new template set, which the next step swaps in (DATA-03); a later one replaces it. */
     public void queueSwap(ContentSwap swap) {
         this.swap = swap;
+    }
+
+    /**
+     * Steps tick 1 before {@code READY -> RUNNING} so map population (and any pre-queued first-tick setup) is
+     * journaled and present in durable snapshot state before the match enters {@link MatchLifecycle#RUNNING}.
+     */
+    void populateBeforeRunning(ServerLevel level, MapPopulation population) {
+        MatchCore c = requireCore();
+        if (c.queries().tick() != 0) {
+            throw new IllegalStateException(
+                    "match " + id + " already stepped to tick " + c.queries().tick() + " before map population");
+        }
+        TemplateSet templates = c.queries().templates();
+        int minY = c.queries().config().bounds().minY();
+        List<CommandEnvelope> populationCommands = new ArrayList<>(
+                population.nodes().size() + population.treasures().size());
+        IdentityHashMap<CommandEnvelope, Boolean> pendingPopulation = new IdentityHashMap<>();
+        for (MapObject node : population.nodes()) {
+            UnitTemplate template = templates.byId(node.template());
+            if (template == null) {
+                throw new IllegalStateException(
+                        "unknown deposit template " + node.template().value());
+            }
+            Blueprint blueprint = templates.blueprint(template.netIndex());
+            if (blueprint == null) {
+                throw new IllegalStateException(
+                        "deposit template " + node.template().value() + " has no blueprint");
+            }
+            Footprint probe = Footprint.of(blueprint, 0, 0, 0);
+            CommandEnvelope envelope = new CommandEnvelope(
+                    PlayerSlot.ADMIN,
+                    nextClientSeq++,
+                    0,
+                    new SpawnDeposit(node.template(), node.x() - probe.spanX() / 2, node.z() - probe.spanZ() / 2));
+            populationCommands.add(envelope);
+            pendingPopulation.put(envelope, Boolean.TRUE);
+        }
+        for (MapObject treasure : population.treasures()) {
+            CommandEnvelope envelope = new CommandEnvelope(
+                    PlayerSlot.ADMIN,
+                    nextClientSeq++,
+                    0,
+                    new SpawnTreasure(treasure.template(), treasure.x(), minY + treasure.y(), treasure.z()));
+            populationCommands.add(envelope);
+            pendingPopulation.put(envelope, Boolean.TRUE);
+        }
+        long next = 1;
+        List<TerrainPage> duePages = pages.due(next);
+        List<InputEvent> events = new ArrayList<>(duePages.size() + populationCommands.size() + inbox.size() + 2);
+        DiplomacySetup setup = diplomacySetup;
+        if (setup != null) {
+            events.add(setup);
+            PresentationSetup presentation = presentationSetup;
+            if (presentation != null) {
+                events.add(presentation);
+            }
+            diplomacySetup = null;
+            presentationSetup = null;
+        }
+        events.addAll(duePages);
+        events.addAll(populationCommands);
+        events.addAll(inbox);
+        inbox.clear();
+        TickOutputs out = c.step(new TickInputs(next, events));
+        for (OutputEvent event : out.events()) {
+            if (event instanceof CommandResult result) {
+                CommandEnvelope source = result.source();
+                if (source != null
+                        && pendingPopulation.remove(source) != null
+                        && result.outcome() != CommandOutcome.ACCEPTED) {
+                    throw new IllegalStateException("map population command " + result.kind() + " refused: "
+                            + result.outcome() + " (" + result.firstReason() + ")");
+                }
+            }
+        }
+        if (!pendingPopulation.isEmpty()) {
+            throw new IllegalStateException(
+                    pendingPopulation.size() + " map population command(s) did not complete on tick 1");
+        }
+        long start = System.nanoTime();
+        OutputAppliers.apply(this, level, out);
+        bodies.materialise(level, c.queries(), spawnBudget);
+        if (data != null) {
+            data.setDirty();
+        }
+        c.timers().recordAdapter(System.nanoTime() - start);
+        for (Consumer<TickOutputs> listener : listeners) {
+            listener.accept(out);
+        }
     }
 
     /** The tick driver's step: the inbox becomes the next tick's inputs; outputs and bodies are applied after it. */

@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.capture.CaptureStore;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.rank.ExperienceStore;
@@ -16,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class PlayState {
     private final MatchState owner;
+    private final TreasureStore treasures = new TreasureStore();
     private final CaptureStore capture;
     private final GateOverlay gates;
     private final BreachLog breaches = new BreachLog(); // saved and hashed (Play.breaches)
@@ -30,6 +32,10 @@ public final class PlayState {
         this.capture = new CaptureStore(config.factions());
         this.gates = new GateOverlay(
                 config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
+    }
+
+    public TreasureStore treasures() {
+        return treasures;
     }
 
     /** The abilities' cooldowns and timed modifiers (UNIT-10). */
