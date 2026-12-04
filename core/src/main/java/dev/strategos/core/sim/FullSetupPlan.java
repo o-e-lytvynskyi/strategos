@@ -144,7 +144,8 @@ public final class FullSetupPlan {
     }
 
     /**
-     * Resolves computer strategy scripts from profile JSONs, applying {@link Levels} to {@link Levels#PROFILE}.
+     * Resolves each selected level from profile JSON. The skirmish profile applies {@link Levels}; other profiles
+     * must declare the requested level in their script.
      *
      * <p>AFTER-M11: integrate AI-14 personalities and AI-15 levels when M11 merges.
      */
@@ -157,20 +158,24 @@ public final class FullSetupPlan {
                 throw new IllegalArgumentException("no civilisation " + civ.value());
             }
             String profile = definition.aiProfile();
-            String raw = scriptsByProfile.apply(profile);
-            if (raw == null) {
-                throw new IllegalArgumentException("missing computer strategy for profile " + profile);
-            }
             // AFTER-M11: integrate AI-14 personalities and AI-15 levels when M11 merges (choice.personalityId()).
             String level = choice.level().name().toLowerCase(Locale.ROOT);
-            if (Levels.PROFILE.equals(profile)) {
-                try {
-                    return Levels.resolve(raw, level);
-                } catch (JsonParseException | IllegalStateException e) {
-                    throw new IllegalArgumentException("invalid computer strategy for profile " + profile, e);
-                }
+            String script;
+            String actualLevel;
+            try {
+                String raw = scriptsByProfile.apply(profile);
+                script = raw != null && Levels.PROFILE.equals(profile) ? Levels.resolve(raw, level) : raw;
+                actualLevel = script == null ? "" : StrategyScript.parse(script).level().name();
+            } catch (JsonParseException | IllegalArgumentException | IllegalStateException e) {
+                throw new IllegalArgumentException("invalid computer strategy for profile " + profile, e);
             }
-            return raw;
+            if (script == null) {
+                throw new IllegalArgumentException("missing computer strategy for profile " + profile);
+            }
+            if (!actualLevel.equals(level)) {
+                throw new IllegalArgumentException("computer strategy does not support " + level + " in slot " + faction);
+            }
+            return script;
         };
     }
 

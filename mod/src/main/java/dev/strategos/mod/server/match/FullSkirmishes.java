@@ -9,26 +9,22 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchRules;
-import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
 import dev.strategos.mod.server.content.MapPackage;
 import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.content.Scenarios;
+import dev.strategos.mod.server.jobs.MapGenerationJobs;
 import dev.strategos.mod.server.net.IngressReason;
 import dev.strategos.mod.server.world.ArenaWorld;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.MaterialTable;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -64,12 +60,7 @@ public final class FullSkirmishes {
 
     private static final Logger LOG = LoggerFactory.getLogger(FullSkirmishes.class);
 
-    private final ThreadPoolExecutor generation =
-            new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), job -> {
-                Thread thread = new Thread(job, "strategos-map-generation");
-                thread.setDaemon(true);
-                return thread;
-            });
+    private final MapGenerationJobs generation = new MapGenerationJobs();
 
     private @Nullable Queued queued;
     private @Nullable Importing importing;
@@ -160,13 +151,7 @@ public final class FullSkirmishes {
                 FullSetupPlan.levelScripts(templates, profile -> Scenarios.script(server.server(), profile));
         List<String> scripts = new ArrayList<>(setup.ai().size());
         for (int slot = 1; slot < setup.players(); slot++) {
-            FullSetup.AiChoice choice = setup.ai().get(slot - 1);
-            String script = load.resolve(slot, plan.civs().get(slot), choice);
-            String level = choice.level().name().toLowerCase(Locale.ROOT);
-            if (!StrategyScript.parse(script).level().name().equals(level)) {
-                throw new IllegalArgumentException("computer strategy does not support " + level + " in slot " + slot);
-            }
-            scripts.add(script);
+            scripts.add(load.resolve(slot, plan.civs().get(slot), setup.ai().get(slot - 1)));
         }
         List<String> captured = List.copyOf(scripts);
         return (slot, civ, choice) -> captured.get(slot - 1);
@@ -324,7 +309,7 @@ public final class FullSkirmishes {
         if (request != null) {
             cancelQueued(request);
         }
-        generation.shutdownNow();
+        generation.close();
         Importing launch = importing;
         if (launch != null) {
             discard(server, launch);

@@ -89,8 +89,10 @@ class FullSetupPlanTest {
               }
             }
             """;
-    private static final String CUSTOM_SCRIPT =
-            "{\"ratio\":{\"food\":3,\"wood\":1},\"build\":[],\"attack\":{\"first\":480,\"every\":120,\"min\":8}}";
+    private static final String CUSTOM_SCRIPT = """
+            {"ratio":{"food":3,"wood":1},"build":[],"attack":{"first":480,"every":120,"min":8},
+             "level":{"name":"normal"}}
+            """;
 
     @Test
     void appliesSelectedRulesAndLockedTeamsToTheActualAuthoredMatch() {
@@ -252,6 +254,22 @@ class FullSetupPlanTest {
         assertThat(commands).contains(new Grant(new FactionSlot(0), "food", 600));
         SetAi expectedAi = new SetAi(new FactionSlot(1), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "easy"));
         assertThat(commands).filteredOn(SetAi.class::isInstance).containsExactly(expectedAi);
+    }
+
+    @Test
+    void refusesCustomComputerProfilesThatDoNotImplementTheSelectedLevel() {
+        CivId nomad = new CivId("test:nomad");
+        TemplateSet templates = withCustomCiv(nomad, "nomad");
+        var scripts = FullSetupPlan.levelScripts(templates, profile -> CUSTOM_SCRIPT);
+        assertThat(scripts.resolve(1, nomad, choice(Level.NORMAL))).isEqualTo(CUSTOM_SCRIPT);
+        assertThatThrownBy(() -> scripts.resolve(1, nomad, choice(Level.HARD)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("computer strategy does not support hard in slot 1");
+
+        var malformed = FullSetupPlan.levelScripts(templates, profile -> "[");
+        assertThatThrownBy(() -> malformed.resolve(1, nomad, choice(Level.NORMAL)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("invalid computer strategy for profile nomad");
     }
 
     @Test
