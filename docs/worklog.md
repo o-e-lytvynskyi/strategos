@@ -9,6 +9,150 @@ Append-only session log, newest first. Each entry says:
 The owner reads it to see what happened since the last visit; [STATE.md](STATE.md) shows where
 things stand now. Commits are named `Mx Tn: …`, so `git log --grep "M0 T3"` finds a task's work.
 
+## 2026-12-04 — maintainer: M8 re-review and merge records (#66, #61)
+
+- Re-reviewed PR #66's fixes (`2e3c20af..bc7d00bd`). Majors 1–6 of the 2026-12-03 review are fixed, and nothing new blocks. Minors A–J are listed in the PR review; one of them, `Placing.world` on explored ground, is rated minor because hiding buildings from clients is FOW-06.
+- Gates:
+  - CI `verify` 47205213979: 4,367 / 4,367.
+  - Local `verifySlow`: pass in 7 min 39 s.
+  - `perf.yml m8` 47196514618: pass; its validator can now fail the job.
+  - Fresh local JMH: `VisionBench.moveAndRestamp` 11.48 µs/op, 1.05× the baseline (it was 3.24×). The gate run was invalid because of foreign CPU load at 16–25 %.
+  - full-ci 47196520439: soak 20/20; the evidence step is red because of `main`'s `tools/ai_soak_reports.py`.
+- The owner merged PR #66 on 2026-12-04 (`ae4dd2a1`). PR #61 (T1–T6) is contained in it, and GitHub marked it merged.
+- Next:
+  - the owner's L7 playtest and GPU consent batch, before FOW-03 and PERF-15 close;
+  - a quiet-machine `jmhCompare` on `main`;
+  - the `ai_soak_reports.py` fix;
+  - M8's minors as a follow-up claim.
+
+## 2026-12-03 — M8: T12 · Maintainer review fixes (PR #66, `7da5fe10`) (dev/lev1pes/m8)
+- **Majors 1–6 resolved (`7da5fe10` + records):**
+  1. **Major 1 (`UseAbilityRule`):** Added unit-target visibility and gone-unit guard for `UNIT`/`AREA` abilities (`UNKNOWN_TARGET`), covered in `FogQueryAuthorityTest`.
+  2. **Major 2 (`Ownership` & Hard `aiVision`):** Enforced `!play.revealMap()` unconditionally in `Ownership.enforcesTargetVisibility` (removing the unlocked `explored=true` exemption) and restored explicit D-19 Hard-only `aiVision` validator exemption (`Ownership.aiOmniscient`), updating affected unit/GameTest harnesses and adding `FogQueryAuthorityTest` / `ObservedAiTest` coverage.
+  3. **Major 3 (`perf.yml`):** Configured `defaults.run.shell: bash` in `m8` job and replaced `| tee` with direct redirection (`python3 tools/m8_perf_reports.py ... > build/m8-measurement/summary.json`) so validator failures cannot be masked.
+  4. **Major 4 (Card statuses):** Set `FOW-03` and `PERF-15` back to `in_progress` in `docs/ROADMAP.md` and `docs/roadmap/M8-fog-of-war.md` until owner GPU consent batch (`m8_goldens` promotion and real-GPU budget F: frame p50 <= 16.7 ms, client-tick <= 1 ms, "ours <= 3 ms") and L7 acceptance complete.
+  5. **Major 5 (Fresh `7da5fe10` perf & honest `full-ci`):** Re-ran `perf.yml(m8=true)` (`47196514618` @ `7da5fe10`) and `nightly.yml` (`47196520439` @ `7da5fe10`), and worded `full-ci` accurately ("soak 20/20 pass; the evidence step is red, inherited from `main`").
+  6. **Major 6 (`BuildingMemories` / `VisionSystem` / `VisionGrid` perf):** Filtered `BuildingMemories.observe` to enemy buildings only (plus early empty-store return), added per-source version gating (`needsGridProjection`) in `VisionSystem`, and optimized `VisionGrid` restamping — cutting `VisionBench.moveAndRestamp` by **-61.3%** from 52.063 us/op (`ee0566b7`) to **20.156 +/- 0.063 us/op** (**1.138x** vs M4 Pro baseline `10.911 us/op` normalized by the **1.623x** host speed ratio across 30 benchmarks).
+- **Minors 7–16 & Nits 17 resolved:**
+  - **Minor 7 (`BlockFell`):** Routed `BlockFell` in `OutputAppliers` through `FxKind.BLOCK_BREAK` / `Audience.SeesCell` -> `NetGateway.toVisibleEvents` (closing the unfiltered `levelEvent` broadcast) and documented it in `docs/design/m8-outbound-channels.md`.
+  - **Minor 8 (`BodyEvents` / `TrackerRefresher`):** Wrapped `BodyEvents.canSee` fail-closed (`try/catch` returning `false`) routed through `FogGate.canSee` -> `FogAudience.allows` (`FogGateTest`), and updated `TrackerRefresher` to commit `priorViews` only after pairing applies.
+  - **Minor 9 (`TrackerRefresher` idle-server path):** Skipped projection/allocation when `context.match() == null && before == null && denied.isEmpty()`.
+  - **Minor 10 (`TrackerRefresher` identity):** Replaced `sameInstance` (`Objects.equals`) with typed `==` helpers (`samePlayer`, `sameConnection`, `sameLevel`, `sameMatch` with narrow `@SuppressWarnings("ReferenceEquality")` matching `RecipientContext`).
+  - **Minor 11 (`fogTerritory` explored-tile policy):** Documented decision that `Replication.fogTerritory` streams live owners on explored-but-unseen tiles (within `FOW-05`'s "unexplored" scope; unexplored enemy tiles remain masked to `NEUTRAL`).
+  - **Minor 12 (`PlaceBuildingRule` / `Placing.world`):** Masked unexplored enemy buildings with `maskedFloor` so unexplored ground returns `NOT_EXPLORED` (`FogQueryAuthorityTest`), documented in `docs/design/m8-outbound-channels.md`.
+  - **Minor 13 (Cold-contract & `AFTER` cleanup):** Replaced obsolete cold-contract/historical `AFTER-M7` notes in `TeamVision`, `FogAudience`, and `ScoutKnowledge`, and resolved `M10-civilisations-and-depth.md` §10.4 item 6 (`NightFactor` `AFTER-M8`).
+  - **Minor 14 (Test coverage):** Added/restored coverage across `BuildingMemoriesTest`, `ObservedAiTest`, `FogQueryAuthorityTest`, `FogGateTest`, `FogTests`, and `CoopReplicationTests`.
+  - **Minor 15 (`tools/m8_perf_reports.py` & perf scene):** Asserted `fogEdge == true`, `teamsLocked == true`, non-vacuous vision/re-tracking/pairing thresholds (`m8_fog`: >= 4,000 active refreshes, >= 500 pairs, combat hits > 0, unit replacements > 0; `m8_fog_stress`: >= 1,000 refreshes, >= 50 pairs), and updated `MultiplayerScene`/`CrowdSoak`/`PerfVerdicts`.
+  - **Minor 16 & Nits 17:** Updated `ROADMAP.md`, `roadmap/M8-fog-of-war.md`, `milestones/M8-fog-of-war.md`, `design/m8-outbound-channels.md` (`FogChannelInventoryTest`), `kb/fog-contracts.md`, `milestones/M10-civilisations-and-depth.md`, and `branches/lev1pes-m8.md` (including Nit 17d moving `Developer's self-review, 2026-12-03` from `## Review` into `## Log`).
+- **Fresh cloud verification at `7da5fe10`:**
+  - `verify.yml` (`47196526812`): **PASS** in 9m 32s — **4,367/4,367** tests passed (0 skipped, 0 failed), L3 wall time **149.766 s** (<= 180 s budget).
+  - `perf.yml(m8=true)` (`47196514618`, `shell: bash`, strict `m8_perf_reports.py`, `ciFactor=1`, unchanged A–E, AMD EPYC 7763): **PASS** — `m8_fog` (24,000 samples, 1,361 replacements, 188 buildings, 14,982 cross-boundary hits, 1,406 deaths, save time 16.2 ms, foreign CPU 2.22%): A p50 **0.95 ms** / p99 **3.19 ms** (`aGrowth` **0.32x**), B p95 **2.58 ms**, C p95 **5.30 ms**, D p99 **0.121 ms** (`path_budget_d` **0.640 ms**, foreign CPU 2.37%, order latency p95 3 ticks), E **[9,508 / 9,004 / 6,977 / 7,489] B/s**; vision p50 **91.0 us** / p95 **127.9 us** / mean **92.9 us/tick**, re-tracking mean **49.1 us/tick** (active p95 **388.0 us**, **4,828** active refreshes), **26,766** targeted pairs (**5.54/active refresh**, max **118/tick**); `m8_fog_stress` (1,124 units, 6,000 samples, 1,200 hits, 29 deaths): C p95 **7.57 ms**, vision mean **106.8 us/tick** (p50 99.6 / p95 148.0 us), re-tracking mean **53.1 us/tick** (active p95 627.3 us, 1,200 active refreshes), **3,368** pairs (max 38/tick); JMH **1.623x** (30 benchmarks), `VisionBench.moveAndRestamp` **20.156 +/- 0.063 us/op**.
+  - `nightly.yml` (`47196520439`): `validate-harness` PASS; `nightly` PASS (**290/290** in 13m 35s, L3 wall time 345.6 s); completed `ai-soak` shards passed step 7 and failed step 8 on the inherited `main` `tools/ai_soak_reports.py` test-name mismatch.
+
+## 2026-12-03 — M8: Developer's self-review (moved from `## Review`, Nit 17d) (dev/lev1pes/m8)
+Independent read-only milestone review completed on 2026-12-03 over the initial M8 runtime diff (`786caf8f..93ffa636`).
+
+- **Findings raised (all resolved before PR #66 hand-in):**
+  - P1 #1 (`StandingRules.GuardRule`, `GarrisonRules.GarrisonRule`): command-validation fog oracles returning `INVALID_ARGUMENT`/`NOT_OWNER` before checking target visibility -> fixed to return `UNKNOWN_TARGET` under fog with positive/negative controls in `FogQueryAuthorityTest`.
+  - P1 #2 (`Ownership.building`, `AttackRule`, `AttackSpreadRule`, `CaptureRule`): visibility guards bypassed when `!teamsLocked()` in solo fogged matches -> fixed via `Ownership.enforcesTargetVisibility` with unlocked fogged tests in `FogQueryAuthorityTest` and `ResearchTest`.
+  - P1 #3 (`Replication.fogTerritory`): fail-open `if (grid.pristine()) return raw;` -> fixed to fail closed on pristine fogged grids (passing raw only when `play.explored()` or `play.revealMap()`).
+  - P2 #4 (`TrackerRefresher.sameInstance`): per-call `WeakReference` allocation on server tick hot path -> replaced with zero-allocation comparison (subsequently refined to typed `==` helpers in `7da5fe10`).
+  - P2 #5 (`Replication.sendTerritory`, `TerritoryFeed`): per-tick eager `TerritoryGrid` allocation and raw global `territoryVersion` side channel -> switched to lazy `Supplier<TerritoryGrid>` and viewer-local monotonic `sentVersion`, verified in `TerritoryFeedTest`.
+  - P2 #6 (`AiView.territoryOwner`): unmasked enemy territory on unexplored tiles -> masked to `-1` for non-omniscient AI (`FogQueryAuthorityTest`); also cached origin coordinates in `AiView.rememberedDestination`.
+  - P2 #7 (`M8GoldensScenario`): counted total `buildingMemory` entries instead of enemy entries -> filtered by `b.owner() == ENEMY.value()`.
+  - P3 #8 (`CommanderGuard`, `docs/design/m8-outbound-channels.md`): aligned stale M7 comment and doc wording for NET-09 spectator isolation vs team-vision first-person bodies.
+- **Post-review gate:** Cloud `verify.yml` `47003525904` (`cbb07a3b`) PASS — 4,358/4,358 tests, 0 skipped, 0 failed, L3 wall time 132.661 s (budget 180 s).
+
+## 2026-12-03 — M8: T10, T11, T12 and independent review complete (dev/lev1pes/m8)
+- **M8 T10 · Fog-fair observed AI scouting and balance (`AI-07` done)** — Added `MatchQueries.visibleCell`, `ScoutKnowledge.Target` accessors, `ComputerPlayer.topDifficulty()` (D-19 Hard-only `aiVision`), `AiMemory.SIZE = 39` (`STARTS_SCOUTED`, `SCOUT_UNIT`, `SCOUT_TARGET`), `ScoutManager`, building-memory destination aim (`Base.of` / `AiView.rememberedDestination`), and `ObservedAiTest`. Post-review cloud `:core:openingBalance` (`47001195931`, 1,000 fogged matches) PASS: `normal-easy` **176/200** (initial `46989555745`: 179/200), `hard-normal` **129/200**, openings `66 / 78 / 72`, starts `443 / 383`, 82.6% conquest, median 35:09, 0 failures.
+- **M8 T11 · Multiplayer fog performance (`PERF-15` done)** — Added `VisionSystem` timing in `SystemTimes`, fog-edge oscillating combat squads in `MultiplayerScene` (`fogEdge`), 2v2 locked-team `CrowdSoak` + `SoakCosts.Fog` + `PerfVerdicts` fog JSON, `PerfTests.m8Fog` / `m8FogStress`, `tools/m8_perf_reports.py`, and `.github/workflows/perf.yml` `m8` job. Cloud `perf.yml(m8)` run `46995079543` (`ee0566b7`, AMD EPYC 7763, `ciFactor=1`, foreign CPU 2.65%) PASS on unchanged budgets A–E: A p50 1.14 ms / p99 4.17 ms (`aGrowth` 0.42x), B p95 3.51 ms, C p95 6.42 ms (2x stress 9.18 ms <= 50 ms), D p99 0.134 ms (`path_budget_d` 0.587 ms), E 6.8–8.5 KB/s; vision mean 76.9 us/tick (p50 73.0 / p95 112.9 us), re-tracking mean 41.4 us/tick (active p95 534.8 us, 4,821 refreshes), 12,140 targeted pairs (2.52/active refresh, max 72/tick); JMH speed ratio 2.084x across 30 benchmarks.
+- **M8 T12 · Compatibility, L4 goldens, PERF-14 fog scene, demo chapter and full-ci (`FOW-02` done; `FOW-03` `in_progress` pending GPU consent/L7)** — Added `M8GoldensScenario`, `TeamFogChapter` (`team_fog`), and `exclusiveContent` for `maven.modrinth` in `mod/build.gradle` (fixing Maven Central HTTP 429 on `-Pcompat`). Cloud server compat (Lithium + ModernFix + FerriteCore, `46995115200`) PASS (4,355/4,355, 8m 18s). L4 `m8_goldens` Vanilla (`46995089140`) and Sodium + Iris (`46996611983`) PASS (`sharedVisibleCells: 82`, `ghostCount: 2`, `trailExploredCells: 141`), all 8 PNGs inspected. L4 `rts_frame_shroud` Vanilla (`46993239968`) and Sodium + Iris (`46996622499`) completed all 5 windows cleanly on `llvmpipe` (`frameP50 55.2 / 72.3 ms`, `clientTickP50 1.77 / 1.50 ms`). Cloud `full-ci` (`47002322694` @ `f6e9b249`): `nightly` PASS (290/290 in 13m 3s); soak 20/20 pass step 7 with deterministic hash replay (1,080,000 ticks), while the evidence step (`tools/ai_soak_reports.py`) is red, inherited from `main`'s M10 rename (`twenty_seeds_of_the_mirrors_across_the_levels`; see `For the owner` item #5).
+- **Independent review and fixes** — Independent read-only review of `786caf8f..93ffa636` found 3 P1 and 4 P2 issues; all resolved in `3a9de31e`, `f6e9b249`, `cbb07a3b` alongside resolving M10's `NightFactor` `AFTER-M8` marker. Post-review cloud `verify.yml` (`47003525904`) PASS: **4,358/4,358** tests, 0 skipped, 0 failed, L3 wall time **132.661 s** (<= 180 s budget) in 7m 34s. Merged `origin/main` (`718ed2e1`, zero conflicts).
+- **Next:** Final cloud `verify.yml` on docs/merge HEAD, deferred formal claim PR and hand-in PR for owner review and L7 playtest acceptance.
+
+## 2026-12-03 — M8: T9 complete (`FOW-05` done) (dev/lev1pes/m8)
+- **M8 T9 · All-channel guards, backstops, audit and mock-player controls** — `FOW-05` done. Added `BodyEvents.onUnitSound` (`PlayLevelSoundEvent.AtEntity` backstop cancelling server `UnitEntity` sound broadcasts), restricted `InspectCommands.showPath` particles to the invoking operator `ServerPlayer`, fixed `HudMemory` to revoke cached HP entries when units leave sight (`HudMemoryFogTest`), added fog visibility guard to M9 `CaptureRule`, resolved M9 `AFTER-M8` item #9 by masking unexplored enemy tiles in `Replication.fogTerritory` to `TerritoryGrid.NEUTRAL` (with `TerritoryFeed.offer(..., checkDiff)` streaming newly explored tiles), completed the 22-S2C + 17-vanilla audit in `docs/design/m8-outbound-channels.md`, and added three mock-player positive/negative L3 GameTests in `FogTests`.
+- Cloud `verify.yml` run `46919976010` (`75dbac20`, `ubuntu-24.04`) PASS in 7m 34s: 4,350/4,350 tests passed (0 skipped, 0 failed), including Spotless, ArchUnit, L2 `PayloadAudienceTest`/`FogChannelInventoryTest`, all 354 L3 GameTests, and all L5 server smoke/restart/arena/jar gates.
+- **Next:** T10 fog-fair observed AI scouting, persisted start tracking and 200-seed Normal-vs-Easy balance gate (`AI-07`).
+
+## 2026-12-02 — M8: T7, T8 complete and merged with M9/M10 (dev/lev1pes/m8)
+- **M8 T7, T8 · Team vision, targeted re-tracking, building memory and persistence** — FOW-02, FOW-03 automated L0–L3/L5 gates green. Fixed `BuildingMemories` ordered clears (`TreeSet`), zero-boxing per-faction primitive digest for `@HotPath` `StateHasher`, pre-cap fog filtering in `ReplicationService` and `Replication`, `engine-surface.json` / `docs/04-architecture.md` payload inventory and `updatePlayer`-hook absence check.
+- Merged `origin/main` @ `7cd8bcd9` (M9 territory/capture/garrison, M10 civilisations/PlayState/depth, `core-test-budget`). Added L3 GameTests in `FogTests` and updated pre-M8 tests for authoritative team vision and fail-closed `FogGate`.
+- Full unfiltered `./gradlew verify` PASS in 7m 2s (3,203 core tests, all `:mod:test` and `:mod:archTest`, 351/351 L3 GameTests, all L5 server smoke/restart/arena/jar/harness gates green).
+
+## 2026-12-01 — M8: Full M8 authorized after M7 delivery (dev/lev1pes/m8)
+- Fetched main c138b66e and verified it is the merge of PR #34. Created a separate runtime branch from the tested foundations; merged main at 5bdad5c9. Resolved only the KB index conflict by retaining both sets of entries.
+- The operator waived a preliminary claim and requested all M8 work.
+
+## 2026-12-01 — M8: Resume and verify the foundation contracts on delivered M6 (dev/lev1pes/m8-foundations)
+- Continued the assigned T1–T6 work after M7's reviewed corrections were verified and handed back. Merged main e18bcddb as 96f5a597 without conflicts or rewriting published history; M6 is delivered, while M7 runtime integration remains a future claim.
+- Independent review found mutable read-time scouting evidence, same-tick resurrection of cleared building memory, overbroad enemy DETAIL access, and a stale M6 payload inventory. The local red regression run failed those exact three behavioral/audit cases (12 core tests, two failures; one inventory test, one failure), before production corrections.
+- Captured scouting starts by value, preserved same-watermark clear handles through the standalone codec, kept DETAIL owner/explicit-observer-only, and updated the exact inventory to 14 S2C and eight C2S registrations. No runtime sender, tracker, live save schema or state hash was changed. Cross-review of both slices found no remaining defects.
+- Targeted green verification: 23 core and one mod test, zero failures/errors/skips. Unfiltered verifyFast passes in 3m18s with 1,921 core cases plus architecture/jar/fixture gates; no new warnings. Full unfiltered verify then passes in 5m50s, with 2,194 core and 405 mod canonical cases, all zero failures/errors/skips. Expected negative guard fixtures fail only inside their dedicated successful harness selftests; all main guards and smoke/restart/arena/jar markers pass.
+- One bounded local L4 smoke passes in 37s, ok=true, 1280x720, focused window, all five units visible. Personally inspected smoke-20/40/60 raw PNGs and all three 640x360 candidates. No approved Windows/NVIDIA goldens exist; preserve the [three inspected candidates and result](../media/m8/foundations-2026-12-01/) without promoting them. No second client run, timeout change or visual feature change was needed.
+- T5/T6 are complete and the bounded claim is ready for independent review. Roadmap: 245 cards, zero problems. Claims: one inherited main M6 delivery-status error; no M8 claim error. The four runtime cards stay in_progress and PERF-15 stays specified. No live fog/AI/save integration, multiplayer performance or full-card acceptance is inferred.
+- Opened completed hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61) after local gates passed. Automatic Verify [46602925798](https://github.com/o-e-lytvynskyi/strategos/actions/runs/46602925798) on `6699c80b` passes 2,599 cases with zero failures/errors/skips; dependency review passes. The following record-only commit adds the PR/CI links without changing the verified runtime/test/build source.
+- Automatic approval review declined pre-hand-in manual CI under the project's local-until-hand-in policy. The safe authorized path is local verification, followed by the finished hand-in. No unauthorized dispatch or helper copy ran.
+
+## 2026-10-30 — M8: synchronize with current main (dev/lev1pes/m8-foundations)
+- Merged origin/main at 8111c0a without conflicts; upstream save/reload and performance-validity changes are included. No additional M8 implementation task is claimed or completed by this synchronization.
+- Claims check: 14 claims, zero problems. Roadmap check: 245 cards, zero problems. verifyFast passed in 4m 28s; log: build/branch-refresh-verifyFast.log. Full verify and runtime/performance gates were not rerun for this branch synchronization; T5/T6 remain unfinished.
+
+## 2026-10-29 — M8: Rebase onto current main (dev/lev1pes/m8-foundations)
+- Rebased onto 134271f after main-save-reload, independently on main. Preserved fog foundations and all current main updates; resolved the KB index conflict by retaining its current performance entry and both fog/Windows entries.
+- Main already replaces the old ProtectedBlockIndex timing comparison with structural coverage; the earlier failed run remains historical evidence. Fresh verifyFast plus FogChannelInventoryTest and ProtectedBlockIndexTest pass in 2m28s: 1645 core tests and 3 targeted mod tests, zero failures/errors/skips. Claims: 13/0; roadmap: 245/0. Runtime/test/build trees equal the independently calculated main-plus-original-branch merge result. No full verify, slow/soak, JMH or client acceptance was rerun; T5/T6 completion is unchanged.
+
+## 2026-10-28 — M8: owner-requested M8 dependency assessment and claim (dev/lev1pes/m8-foundations)
+- No active M8 assignment or competing claim PR exists in the freshly fetched registry/open PRs. Main is bb800d0; open PRs #29/#30 remain separate work.
+- M8's five cards are FOW-02, FOW-03, FOW-05, AI-07 and PERF-15. All currently say proposed and no M8 specification exists. The owner's session instruction authorizes the independent phase; it does not erase prerequisites or final acceptance.
+- Existing usable seams: core sim.replicate.Visibility, ReplicationService and the single NetGateway/Audience sender. M6 specifies sim.vision.VisionGrid and VisibilityIndex, so this phase uses contracts rather than a competing solo-fog implementation.
+- Claim changes only docs/claims.md and this branch file. No production, test, workflow, owner record or roadmap status edits before assignment merge.
+
+## 2026-10-28 — M8: implementation session (dev/lev1pes/m8-foundations)
+- Claim PR #31 merged; fast-forwarded the dedicated worktree to main 3c1f430. New specification preserves every card criterion and separates assigned T1–T6 from future T7–T12 integration. No runtime wiring or prerequisite implementation is claimed.
+- Initial sandboxed Gradle startup could not open the global wrapper lock; rerun with the required cache access. This was environment setup, not a failed test.
+- T1 complete: all five cards specified; full T1–T12 plan and acceptance/dependency matrix; only T1–T6 assigned. No production or test source changes. Owner requested stopping after T1 and resuming with T2 the next day; no hand-in PR for unfinished foundations.
+- Verification: verifyFast 2m 49s; roadmap 245/0 problems; claims 7/0; full serial verify 6m 8s, 1,310 core + 95 mod + 212 GameTests, zero failures/errors/skips. Smoke, restart and both arena markers ok. git diff --check clean.
+- Initial default parallel verify failed in 3m 12s at existing ProtectedBlockIndexTest.aLookupCostsTheSameAtAnySize: 269.1ns versus 54.1ns, ratio 4.977 against <3. Saved the original XML as build/m8-t1-first-protected-block.xml. One isolated diagnostic passed in 18s; full verify --max-workers=1 then passed. Preserve both outcomes: variability is established, its cause is not. No test, threshold or baseline changed.
+- Local logs: build/m8-baseline.log, build/m8-t1-verify.log, build/m8-t1-protected-confirm.log and build/m8-t1-serial-verify.log. These are ignored evidence, not repository artifacts.
+
+## 2026-10-28 — M8: resumed T2 (dev/lev1pes/m8-foundations)
+- Owner resumed assigned T2–T6. Fresh main remains 3c1f430; registry still assigns this phase to lev1pes, no competing M8 PR. Latest main workflow list includes the historical perf failure 40176248614 already repaired by merged #21; no new failure is inferred.
+- Baseline verifyFast passes in 31s. New TeamVisionTest first failed all four behavior tests against the deliberately denying implementation (14s); implementation unions direct authorized views and the existing ReplicationService now exercises the contract in L1.
+- AFTER-M6 in TeamVision: adapt VisibilityIndex/cell queries. AFTER-M7: frozen diplomacy, persistent received exploration and materialized O(1) tracking views. The runtime is unchanged; FOW-02 is in_progress, not complete.
+
+- T2 final gates: verifyFast 2m 5s; full serial verify 7m 37s; 1,314 core + 95 mod + 212 GameTests, zero failures/errors/skips. No new compiler findings. Existing threshold/baseline files unchanged.
+
+## 2026-10-28 — M8: T3 building memory (dev/lev1pes/m8-foundations)
+- Six L1 tests, initially three expected failures against the incomplete empty-site implementation (14s). Immutable snapshots hold stable TemplateId, full generation-bearing building handle, observed owner/placement/health and time; absent hidden buildings do not update memory.
+- Source inspection found valid negative signed handles (Handle uses 20 index + 12 generation bits). Correct the specification's sign restriction: validate generation and building index instead. Pin a generation-2048 round trip and independent reused-generation identity.
+- Persist a monotonic event watermark, including removal and unknown empty-site events, so old queued observations cannot resurrect a cleared mirage after save/load. No MatchSnapshot/schema change or live persistence integration.
+- AFTER-M6/M7 in BuildingMemory: match/viewer-scoped save/hash adapters, recipient authorization and positive remembered-footprint emptiness. Full FOW-03 remains in_progress.
+
+- T3 final gates: verifyFast 2m 26s; full serial verify 8m 58s; 1,320 core + 95 mod + 212 GameTests, zero failures/errors/skips. No new compiler findings or existing codec/threshold/baseline changes.
+
+## 2026-10-28 — M8: T4 channel decisions and audit (dev/lev1pes/m8-foundations)
+- Five L1 tests, initially four expected failures against the denying stub (18s). Outside-match recipients and unknown/null channels deny; observers/owners have explicit controls; enemy commanders stay hidden; allied bodies use direct sharing; destination sight permits only projectile FX and memory permits only mirages. Scoreboard membership is always forbidden. Exhaustive switch has no default permission for future channels.
+- Audited 13 registered S2C payloads, all seven C2S exclusions and vanilla/semantic routes. Current SeesCell broadcasts, live building/deposit frames, page-batched FX and operator debug particles need real guards after M6/M7. Public WAVE telegraph is intentional under merged M6 spec §1.6 row 17.
+- New L2 FogChannelInventoryTest compares real ModPayloads with unique documented rows; existing PayloadAudienceTest still checks unknown-type refusal and declared audiences. Add the audit file as a test input so documentation edits invalidate the Gradle test result. No sender, transport or runtime guard changes.
+- AFTER-M5/M6/M7 remain in FogAudience and the audit. Full FOW-05 is in_progress; packet controls wait for integration.
+
+- T4 verifyFast + targeted L2 audience/inventory tests pass in 3m 8s (five new L1 cases, four targeted L2 tests). Existing L4 smoke passes in 49s with ok=true; inspected smoke-20/40/60 PNGs: normal scene and all five units. No Windows/NVIDIA goldens exist, so comparison produced candidates only; no golden changed. Initial invocation failed before opening a window because PowerShell split the unquoted dotted -P argument; corrected by quoting it, preserving both logs.
+
+- T4 final serial verify passes in 7m 1s: 1,325 core + 96 mod + 212 GameTests, zero failures/errors/skips. Supporting test metadata adds only the audit input file; no task, threshold, timeout or sender is weakened.
+
+## 2026-10-28 — M8: T5 observed AI/scouting input (dev/lev1pes/m8-foundations)
+- Four L1 tests, initially two expected failures against an unfiltered/non-expiring capture (14s). Filter own/allied/hidden candidates using explicit enemy and visibility queries; retain only public Target fields, never UnitView.target/private orders. Targets expire outside their captured tick.
+- Keep immutable building memory separate from current unit targets and public starts in map order. Defensive copies, duplicate-handle and nonfinite-start checks, future-memory rejection and private-order noninterference are pinned. This is knowledge preparation, not a new controller or evidence of five-minute scouting/200-match balance acceptance.
+- AFTER-M6/M7 in ScoutKnowledge: authoritative AI-18 observations, ordinary validated commands, diplomacy and viewer-scoped building memories. AI-07 remains in_progress until T10 integration.
+
+## 2026-10-28 — M8: T5 verification blocker and T6 preparation (dev/lev1pes/m8-foundations)
+- T5 verifyFast passes in 1m 47s; all 19 new L1 tests are green, as is the new L2 audit. Full serial verify failed in 7m 21s: ProtectedBlockIndexTest.aLookupCostsTheSameAtAnySize measured 88.6ns/27.5ns = 3.219218 against unchanged <3. Other 1,329 core, 95 remaining mod and 212 GameTests pass. Original XML retained as build/m8-t5-protected-failure.xml; full log build/m8-t5-verify.log.
+- The protected-index production and test sources are byte-for-byte unchanged from main (git diff is empty). One unchanged isolated diagnostic passes in 19s; this confirms variability, not a repair. CPU context collected over that later 20.05s window: six logical CPUs, system busy 0.7196, Java CPU fractions total about 0.4497; remaining work includes the profiler and other processes. This is not the missing original failure window and does not retroactively invalidate it. Preserve build/m8-t5-protected-confirm.log and build/m8-t5-protected-context.json.
+- Read-only fastutil 8.5.12 probe audit: stride-4 probes cover z modulo 4 == 0 only. That subset averages 1.26855 key probes versus 1.29028 across all keys, so this asymmetry does not explain the high large/small timing ratio. Diagnostic source stays in ignored build/IndexProbeAudit.java. No gate or fixture was changed.
+- Prepared T6 API/KB notes, reviewed all four production classes (87/134/70/91 lines; no new Minecraft imports, TODOs, suppressions or mutable static collections). Runtime fog/AI, MatchSnapshot, hashes, tracking and network senders remain untouched. Fresh origin/main is still 3c1f430. All AFTER dependencies remain explicit.
+- T5/T6 are not marked done and no hand-in PR is opened while the full gate is red. This is a WIP checkpoint; investigate/fix the pre-existing test only after the owner clarifies assignment scope, keeping the limit and workload intact.
+
 ## 2026-12-02 — maintainer: M9, M10 and core-test-budget merge records (#58, #60, #64)
 
 - M9 Territory, capture and defence, [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58): 21 tasks, all ten cards done; T21 (2026-12-01) took M7: real teams for `Allies`, M7's authority in M9's rules, wire ids 33–35; `verify` and `verifySlow` green, the AI soak's seeds 1–16 on M9 and 1–20 on M10's merge, every journal replaying to its hash;
