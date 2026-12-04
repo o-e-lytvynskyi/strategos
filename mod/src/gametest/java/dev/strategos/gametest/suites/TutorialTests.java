@@ -31,6 +31,7 @@ import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.gametest.net.MockViewer;
@@ -289,7 +290,7 @@ public final class TutorialTests {
             return MatchFixture.create(
                     h,
                     space,
-                    MatchFixture.options(42L, h)
+                    MatchFixture.options(SimHarness.DEFAULT_SEED, h)
                             .withMap(
                                     map,
                                     origin.getY() + m.startSlots().getFirst().y())

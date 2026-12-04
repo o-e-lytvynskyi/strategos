@@ -342,7 +342,7 @@ public final class MapTests {
         for (int i = 0; i < MapPopulation.MAX_OBJECTS; i++) {
             piles.add(new MapObject(ironCache, i / 32, 1, i % 32));
         }
-        MatchOptions options = MatchOptions.gameTest(17L, space.minY() + 1);
+        MatchOptions options = MatchOptions.gameTest(SimHarness.DEFAULT_SEED, space.minY() + 1);
         MatchRuntime rt =
                 registry.create(level, space, options, flatStartupMap(33, new MapPopulation(List.of(), piles)));
         rt.initializeDiplomacy(
@@ -384,7 +384,7 @@ public final class MapTests {
         var registry = StrategosServer.get().matches();
         MatchSpace space = startupSpace(h, 29, 16);
         MapObject pile = new MapObject(new TemplateId("strategos:treasure/iron_cache"), 8, 1, 8);
-        MatchOptions options = MatchOptions.gameTest(17L, space.minY() + 1).withPersistent(true);
+        MatchOptions options = MatchOptions.gameTest(SimHarness.DEFAULT_SEED, space.minY() + 1).withPersistent(true);
         MatchRuntime rt =
                 registry.create(level, space, options, flatStartupMap(16, new MapPopulation(List.of(), List.of(pile))));
         MatchData data = Objects.requireNonNull(rt.data());
@@ -426,7 +426,7 @@ public final class MapTests {
         MapPackage map = flatStartupMap(16, new MapPopulation(List.of(node), List.of()));
         MatchRuntime rt = StrategosServer.get()
                 .matches()
-                .create(h.getLevel(), space, MatchOptions.gameTest(17L, space.minY() + 1), map);
+                .create(h.getLevel(), space, MatchOptions.gameTest(SimHarness.DEFAULT_SEED, space.minY() + 1), map);
         h.startSequence()
                 .thenWaitUntil(() -> h.assertTrue(rt.lifecycle() != MatchLifecycle.PREPARING, "preparing"))
                 .thenExecute(() -> {
@@ -443,7 +443,8 @@ public final class MapTests {
         var registry = StrategosServer.get().matches();
         int matches = registry.all().size();
         try {
-            registry.createGenerated(h.getLevel(), space, request, MatchOptions.gameTest(17L, space.minY() + 1));
+            registry.createGenerated(
+                    h.getLevel(), space, request, MatchOptions.gameTest(SimHarness.DEFAULT_SEED, space.minY() + 1));
             h.assertTrue(false, "four generated starts were accepted for two factions");
         } catch (MatchRefusedException expected) {
             h.assertTrue(String.valueOf(expected.getMessage()).contains("faction"), "wrong refusal: " + expected);

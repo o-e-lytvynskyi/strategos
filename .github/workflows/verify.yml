@@ -118,6 +118,7 @@ jobs:
           --output build/reports/paired-review/evidence.json
       # Two workers: the runner has 2 cores and 7 GB, and every GameTest or smoke run is a server JVM.
       - name: Validate optional official Central endpoint
+        id: central_endpoint
         if: github.event_name == 'workflow_dispatch' && inputs.central_alternate
         run: |
           mkdir -p build/reports/central-endpoint
@@ -144,6 +145,12 @@ jobs:
             *) echo 'Unknown compatibility profile' >&2; exit 1 ;;
           esac
           ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:test :mod:test verify
+      - name: Startup regression diagnostics
+        if: always() && steps.central_endpoint.outcome == 'success'
+        run: >-
+          ./gradlew --console=plain --max-workers=2 --init-script tools/maven-central-alternate.init.gradle
+          :mod:runGameTestSlow
+          -Pgametest.filter='(full_population_and_setup_complete_before_running|running_registry_rejects_pre_launch_blob|deposit_rejects_mismatched_declared_height|generated_match_rejects_mismatched_faction_count)'
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''
         run: |
