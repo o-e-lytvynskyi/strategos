@@ -146,11 +146,17 @@ jobs:
           esac
           ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:test :mod:test verify
       - name: Startup regression diagnostics
-        if: always() && steps.central_endpoint.outcome == 'success'
-        run: >-
-          ./gradlew --console=plain --max-workers=2 --init-script tools/maven-central-alternate.init.gradle
-          :mod:runGameTestSlow
-          -Pgametest.filter='(full_population_and_setup_complete_before_running|running_registry_rejects_pre_launch_blob|deposit_rejects_mismatched_declared_height|generated_match_rejects_mismatched_faction_count)'
+        if: always() && (steps.central_endpoint.outcome == 'success' || steps.central_endpoint.outcome == 'skipped')
+        env:
+          CENTRAL_ALTERNATE: ${{ inputs.central_alternate }}
+        run: |
+          if [[ "$CENTRAL_ALTERNATE" == "true" ]]; then
+            init_args=(--init-script tools/maven-central-alternate.init.gradle)
+          else
+            init_args=()
+          fi
+          ./gradlew --console=plain --max-workers=2 "${init_args[@]}" :mod:runGameTestSlow \
+            -Pgametest.filter='(full_population_and_setup_complete_before_running|running_registry_rejects_pre_launch_blob|deposit_rejects_mismatched_declared_height|generated_match_rejects_mismatched_faction_count)'
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''
         run: |
