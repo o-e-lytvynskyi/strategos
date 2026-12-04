@@ -23,12 +23,19 @@ import org.jspecify.annotations.Nullable;
 public final class Blackboard {
     private final StrategyScript script;
     private final AiMemory memory;
+    private final AiState state;
     private @Nullable Perception perception;
 
     /** The board of a player playing {@code script}, over its {@code memory}. */
     public Blackboard(StrategyScript script, AiMemory memory) {
+        this(script, memory, new AiState());
+    }
+
+    /** The board of a player playing {@code script}, over its {@code memory} and planner {@code state}. */
+    public Blackboard(StrategyScript script, AiMemory memory, AiState state) {
         this.script = script;
         this.memory = memory;
+        this.state = state;
     }
 
     /** A board already given {@code view}: what a test of one manager needs. */
@@ -36,6 +43,11 @@ public final class Blackboard {
         Blackboard board = new Blackboard(script, memory);
         board.begin(view);
         return board;
+    }
+
+    /** The records the planner keeps between thinks. */
+    public AiState state() {
+        return state;
     }
 
     /** Starts a think: the facts read from now on are read through {@code view}. */

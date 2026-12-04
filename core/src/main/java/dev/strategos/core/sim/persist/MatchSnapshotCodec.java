@@ -26,6 +26,7 @@ import dev.strategos.core.sim.PageRef;
 import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.UnitRecord;
 import dev.strategos.core.sim.ability.AbilityStore;
+import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
@@ -416,7 +417,10 @@ public final class MatchSnapshotCodec {
                     Codec.INT.fieldOf("faction").forGetter(AiSlots.Saved::faction),
                     Codec.STRING.fieldOf("profile").forGetter(AiSlots.Saved::profile),
                     Codec.STRING.fieldOf("script").forGetter(AiSlots.Saved::script),
-                    Codec.LONG.listOf().fieldOf("memory").forGetter(AiSlots.Saved::memory))
+                    Codec.LONG.listOf().fieldOf("memory").forGetter(AiSlots.Saved::memory),
+                    AiStateCodec.SAVED
+                            .optionalFieldOf("plans", AiState.Saved.EMPTY)
+                            .forGetter(AiSlots.Saved::plans))
             .apply(i, AiSlots.Saved::new));
 
     private static final Codec<Damage.Bonus> SHOT_BONUS = RecordCodecBuilder.create(i -> i.group(

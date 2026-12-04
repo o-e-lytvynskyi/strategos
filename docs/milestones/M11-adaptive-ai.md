@@ -426,7 +426,7 @@ Per think: p50 88 µs, p95 600 µs, max 3.18 ms; units p50 441, p95 656, max 895
 | R2 | An honest `hard` cannot beat `normal` in 124 of 200 | Penalties at Normal and below are allowed at every level (D-19). Widen the reaction and counter gap first, then add an open Normal penalty, recorded in "Decisions taken". Never a hidden bonus. |
 | R3 | The depth block keeps late games undecided (QA-12.1 red) | §2.9: three attempts, then keep it off and report. |
 | R4 | The treasury changes the economy's pace too much, and the openings' balance (60–140) breaks | The priorities are data. Tune them, and run `:core:openingBalance` per change (§0.2). |
-| R5 | `AiState` grows the snapshot and the hash cost | The records are bounded: 8 bases, 2 plans, 4 armies, 32 requests, 4 job cursors. `MatchSnapshotCodec` caps them, and `WireCodecSizeTest` pins them. |
+| R5 | `AiState` grows the snapshot and the hash cost | The records are bounded: 8 bases, 2 plans, 4 armies, 32 requests, 4 job cursors. `AiStateCodec` caps them on decode (an oversized list fails, never truncates), and `AiStateTest` pins the caps. |
 | R6 | M12 changes the setup screen while T16 adds the disclosure list | The list lives in one widget fed by `AiDisclosure`. M12 is told in its branch file's dependency row, which already exists. |
 
 ## 7. Task breakdown
@@ -464,8 +464,9 @@ ADR-0033 Proposed. Verify: `verify verifySlow verifySoak`, every hash and `:core
 Size: 1,200.
 
 #### T5 · AI-10 · The state
-`AiState` and its bounded records, the `plans` field in `AiSlots.Saved` and the codec, and the hash guard. Bases are
-moved into it with base 0 as home. Verify: `verify verifySlow`, a restore mid-match on every seeded AI scene equals
+`AiState` and its bounded records, the `plans` field in `AiSlots.Saved` and the codec, and the hash guard. The records
+are empty in play until the task that uses them writes them (bases from T9, plans from T10, armies from T12, requests
+from T6, job cursors from T7), so T5 changes no hash. Verify: `verify verifySlow`, a restore mid-match on every seeded AI scene equals
 the uninterrupted run, hashes unchanged. Size: 700.
 
 #### T6 · AI-10 · The treasury
@@ -541,7 +542,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T2 (2026-12-04)
 - [x] T3 (2026-12-04)
 - [ ] T4
-- [ ] T5
+- [x] T5 (2026-12-04)
 - [ ] T6
 - [ ] T7
 - [ ] T8

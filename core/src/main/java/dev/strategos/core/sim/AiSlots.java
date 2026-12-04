@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.ai.ComputerPlayer;
+import dev.strategos.core.sim.ai.board.AiState;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -11,10 +12,15 @@ import org.jspecify.annotations.Nullable;
  * early in the next tick (attacked, or a building lost). Hashed and saved once any is set.
  */
 public final class AiSlots {
-    /** One player as saved: its faction, profile, script and memory. */
-    public record Saved(int faction, String profile, String script, List<Long> memory) {
+    /** One player as saved: its faction, profile, script, memory and planner state ({@code plans}, written when non-empty). */
+    public record Saved(int faction, String profile, String script, List<Long> memory, AiState.Saved plans) {
         public Saved {
             memory = List.copyOf(memory);
+        }
+
+        /** A player with no planner state. */
+        public Saved(int faction, String profile, String script, List<Long> memory) {
+            this(faction, profile, script, memory, AiState.Saved.EMPTY);
         }
     }
 
@@ -60,7 +66,11 @@ public final class AiSlots {
         for (ComputerPlayer p : players) {
             if (p != null) {
                 out.add(new Saved(
-                        p.faction(), p.profile(), p.script(), p.memory().save()));
+                        p.faction(),
+                        p.profile(),
+                        p.script(),
+                        p.memory().save(),
+                        p.state().save()));
             }
         }
         return out;
@@ -70,6 +80,7 @@ public final class AiSlots {
         for (Saved s : saved) {
             ComputerPlayer p = new ComputerPlayer(s.faction(), s.profile(), s.script());
             p.memory().restore(s.memory());
+            p.state().restore(s.plans());
             players[s.faction()] = p;
         }
         wake = wakeMask;
@@ -88,6 +99,9 @@ public final class AiSlots {
             h = Hasher.mix(h, p.script().hashCode());
             for (long v : p.memory().copy()) {
                 h = Hasher.mix(h, v);
+            }
+            if (!p.state().isEmpty()) {
+                h = p.state().mix(h);
             }
         }
         return Hasher.mix(h, wake);

@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T4 since 2026-12-04 (committed; `verifySoak` running at its commit).
-- **Last finished task:** T3 (2026-12-04).
-- **Next task:** T5 (the planner's state).
+- **In progress:** M11 T6 since 2026-12-04 (T4 waits for its `verifySoak`).
+- **Last finished task:** T5 (2026-12-04).
+- **Next task:** T6 (the treasury).
 - **Merged from main last:** 171e6114 (2026-12-04).
 
 ## Depends on unfinished work
@@ -34,7 +34,8 @@ Newest first; one entry per session in the worklog's shape.
 - **M11 T3 · done** — `:core:aiCostReport` on a quiet machine (spec §5.1): 73,855 thinks over 20 mirrors; per think p50 88 µs, p95 600 µs, max 3.18 ms. A placement probe costs about 13 µs against a list read's 120 ns but is charged one unit each, so the cap does not bound time. T7 charges probes at their measured ratio and makes site searches jobs.
 - **M11 T4 · the blackboard** (committed; `verifySoak` running) — the nine managers moved to `sim.ai.manager` and talk only through the per-player `Blackboard`. The static cross-calls became pure helpers in `sim.ai.board`, evaluated when read: `BuildOrder`, `TechOrder`, `Spending`, `Alerts`, `Veterans`, `Scouting`, `Crews`, `Waves`. `AllyAssist` is in `sim.ai`. ArchUnit `MANAGERS_TALK_THROUGH_THE_BOARD` (by the outermost manager, so nested parts count) and `MANAGERS_ARE_NOT_CALLED_BACK` (board and helpers never call a manager), each with fixtures: 7 tests. `verify verifySlow` green, 7 min 48 s. `:core:openingBalance` is identical to the pre-T4 baseline on all five pairings: rush 66/78, boom 72, hard 129, normal 176. The reviewer found no blocker and no behaviour difference; its should-fixes (the rule's nested classes, the reverse direction, `verifySoak`) and nits are applied. ADR-0033 is Proposed.
 - **Finding** — the baseline has moved since M10's close: Hard beats Normal 129 of 200 (M10: 155), only just above 124. That matters for T17 (risk R2).
-- **Next:** T5, with `verifySoak` at T4's commit in `../strategos-wt/soak-t4`.
+- **M11 T5 · the planner's state** — `AiState` (`sim.ai.board`), five bounded tables: bases 8, plans 2, armies 4, requests 32 (an ordered queue), jobs 4; members at most 300, item ids at most 64 characters. Saved as the AI slot's optional `plans` field (`AiStateCodec`): written only when non-empty, decoded with the caps enforced (oversized or out-of-order fails with a message), and hashed only when non-empty. Nothing writes it in play yet, so no hash moved. `AiStateTest` 7, `AiStatePersistenceTest` 4 (empty writes nothing, a 9-base snapshot is refused, the empty fold equals the old hash, an injected state saved mid-match resumes to the same hash for 200 ticks). `verify verifySlow` green, 7 min 55 s, 3,578 core tests.
+- **Next:** T6 (the treasury); `verifySoak` at T4's commit is still running in `../strategos-wt/soak-t4`.
 
 ### 2026-12-04 — M11 spec
 
@@ -60,6 +61,7 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-04 · AI-11's "documented time": a second centre by 20:00 on `first_skirmish` from Normal up, 9 of 10 seeds (row 7). Undo: a refinement with the measured bound.
 - 2026-12-04 · `MatchRegistry` and `NetGateway` splits deferred past M12 (§1.5). Undo: add them to T1.
 - 2026-12-04 · The field-test race is fixed in the test (wait for the writer), with no dedicated regression test: reproducing it needs a starved write budget that breaks the whole batch. Undo: a solo batch with the budget lowered.
+- trial `implementer` (T5, the planner's state): pass — caps on decode, hash-neutral, spec gaps decided and reported.
 - trial `reviewer` (T4): pass — no blocker; real gaps in the ArchUnit rule (nested parts, the reverse direction) and the missing soak gate.
 - trial `implementer` (T4, blackboard refactor): pass — openingBalance identical, gates run, the corrected baseline taken.
 - trial `implementer` (field-test diagnosis): pass — real cause with evidence, hypotheses ruled out by runs, temporary logging removed.

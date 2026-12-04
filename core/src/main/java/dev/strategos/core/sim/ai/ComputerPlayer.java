@@ -2,6 +2,7 @@ package dev.strategos.core.sim.ai;
 
 import dev.strategos.core.shared.Rng;
 import dev.strategos.core.sim.Streams;
+import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.Waves;
 import dev.strategos.core.sim.ai.manager.Managers;
@@ -20,6 +21,7 @@ public final class ComputerPlayer {
     private final String script;
     private final StrategyScript strategy;
     private final AiMemory memory = new AiMemory();
+    private final AiState state = new AiState();
     private @Nullable List<AiModule> modules;
     private @Nullable Blackboard board;
     private int lastSpent;
@@ -46,7 +48,7 @@ public final class ComputerPlayer {
                 memory.set(Slots.OPENING, strategy.pick(roll) + 1L);
             }
             StrategyScript s = strategy.opened((int) memory.get(Slots.OPENING) - 1);
-            Blackboard b = new Blackboard(s, memory);
+            Blackboard b = new Blackboard(s, memory, state);
             m = Managers.create(s, memory, strategy.level().reaction(), b);
             board = b;
             modules = m;
@@ -119,6 +121,11 @@ public final class ComputerPlayer {
 
     public AiMemory memory() {
         return memory;
+    }
+
+    /** The planner's records between thinks (empty until a manager writes them). */
+    public AiState state() {
+        return state;
     }
 
     /** Only the labelled top level may opt into match AI vision (AI-07, D-19). */
