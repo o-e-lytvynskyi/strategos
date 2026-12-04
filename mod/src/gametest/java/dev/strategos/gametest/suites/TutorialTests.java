@@ -61,6 +61,7 @@ public final class TutorialTests {
     private static final FactionSlot FACTION_0 = new FactionSlot(0);
     private static final FactionSlot FACTION_1 = new FactionSlot(1);
     private static final PlayerSlot PLAYER_0 = new PlayerSlot(0);
+    private static final PlayRules TUTORIAL_PLAY = new PlayRules(PlayRules.Victory.NONE, true, false, false);
 
     private TutorialTests() {}
 
@@ -77,7 +78,8 @@ public final class TutorialTests {
         BlockPos bush = new BlockPos(18, 2, 21);
         h.setBlock(bush.below(), Blocks.DIRT);
         h.setBlock(bush, Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3));
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.create(
+                h, MatchFixture.options(SimHarness.DEFAULT_SEED, h).withPlay(TUTORIAL_PLAY));
         TutorialScenarios.applyToMatch(rt, h.getLevel().getServer(), arenaStarts());
         int bushY = h.absolutePos(bush).getY();
         RunState state = new RunState();
@@ -186,7 +188,9 @@ public final class TutorialTests {
                     TutorialProgress next = requireProgress(state.progress).observe(state.sample(rt), false);
                     state.progress = next;
                     check(next.step() == Step.FIGHT, "expected FIGHT, got " + next.step());
-                    check(core(rt).queries().isAlive(state.enemyHandle), "hostile force fell before FIGHT step");
+                    MatchQueries q = core(rt).queries();
+                    check(q.isAlive(state.enemyHandle), "hostile force fell before FIGHT step");
+                    check(q.visibleUnit(FACTION_0.value(), state.enemyHandle), "hostile force hidden in tutorial");
 
                     // Step 6 (FIGHT): order both infantry to defeat the opposing unit
                     Command attack = Attack.replace(UnitSet.of(state.fighterHandles), state.enemyHandle);
@@ -279,6 +283,7 @@ public final class TutorialTests {
                 h.getLevel(), "strategos-tutorial", origin.getX(), origin.getY() + 16, origin.getZ(), 2);
         StrategosServer server = StrategosServer.get();
         MatchRuntime rt = server.tutorials().start(server, viewer.player(), (map, options) -> {
+            check(TUTORIAL_PLAY.equals(options.play()), "headless tutorial rules differ from production");
             MapManifest m = MapPackageLoader.manifest(server.server(), map);
             MatchSpace space = new MatchSpace(
                     h.getLevel().dimension(),

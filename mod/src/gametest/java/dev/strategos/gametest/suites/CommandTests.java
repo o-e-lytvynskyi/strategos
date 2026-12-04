@@ -60,7 +60,10 @@ public final class CommandTests {
     public static void creativeNonOperatorsCanOnlyUseMapDraftCommands(GameTestHelper h) {
         BlockPos at = h.absolutePos(BlockPos.ZERO);
         try (MockViewer viewer = MockViewer.join(h.getLevel(), "MapAuthor", at.getX(), at.getY(), at.getZ(), 2)) {
-            check(viewer.player().setGameMode(GameType.CREATIVE), "creative mode was not applied");
+            viewer.player().setGameMode(GameType.CREATIVE);
+            check(
+                    viewer.player().gameMode.getGameModeForPlayer() == GameType.CREATIVE,
+                    "creative mode was not applied");
             CommandSourceStack source =
                     viewer.player().createCommandSourceStack().withPermission(0);
             for (boolean debugFirst : List.of(false, true)) {

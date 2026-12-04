@@ -104,10 +104,15 @@ public final class IngressCorpusTests {
                             "invalid_template_ack",
                             "invalid_ui_query",
                             "invalid_debug_subscribe")) {
+                        // Tutorial requests share unreadable with commands; full setup shares invalid_skirmish.
+                        int expected = switch (reason) {
+                            case "unreadable", "invalid_skirmish" -> 6;
+                            default -> 3;
+                        };
+                        var count = reasons.get(owner + " " + reason);
                         check(
-                                reasons.has(owner + " " + reason)
-                                        && reasons.get(owner + " " + reason).getAsInt() == 3,
-                                "permanent corpus has no exact stable refusal count for " + reason);
+                                count != null && count.getAsInt() == expected,
+                                "permanent corpus expected " + expected + " refusals for " + reason + ", got " + count);
                     }
                     check(
                             !kit.viewer(0).disconnected() && !kit.viewer(1).disconnected(),
