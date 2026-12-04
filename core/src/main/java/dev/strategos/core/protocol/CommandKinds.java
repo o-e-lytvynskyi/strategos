@@ -93,6 +93,9 @@ public final class CommandKinds {
     public static final CommandKind<DeleteUnits> DELETE_UNITS = new CommandKind<>(
             "strategos:delete_units", 40, DeleteUnits.class, DeleteUnits.CODEC, DeleteUnits.WIRE, false);
 
+    public static final CommandKind<SpawnTreasure> SPAWN_TREASURE = new CommandKind<>(
+            "strategos:spawn_treasure", 41, SpawnTreasure.class, SpawnTreasure.CODEC, SpawnTreasure.WIRE, true);
+
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
             STOP,
@@ -133,7 +136,8 @@ public final class CommandKinds {
             PATROL,
             GUARD,
             FORMATION_MOVE,
-            DELETE_UNITS));
+            DELETE_UNITS,
+            SPAWN_TREASURE));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

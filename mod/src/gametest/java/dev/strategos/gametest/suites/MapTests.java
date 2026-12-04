@@ -7,9 +7,15 @@ import static dev.strategos.gametest.suites.Units.onlyUnit;
 import static dev.strategos.gametest.suites.Units.spawn;
 import static dev.strategos.gametest.suites.Units.unit;
 
+import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.MapManifest;
+import dev.strategos.core.content.MapObject;
+import dev.strategos.core.content.MapPopulation;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
@@ -17,14 +23,22 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
+import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MotionStore;
+import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.econ.Amount;
+import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.sim.journal.ReplayResult;
+import dev.strategos.core.sim.map.GeneratedMap;
+import dev.strategos.core.sim.map.MapGenerationRequest;
 import dev.strategos.core.sim.nav.GridAStar;
+import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.nav.PathStatus;
 import dev.strategos.core.sim.nav.Surface;
@@ -38,6 +52,7 @@ import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.entity.UnitEntity;
 import dev.strategos.mod.platform.Ids;
+import dev.strategos.mod.server.content.GeneratedMapPackage;
 import dev.strategos.mod.server.content.MapPackage;
 import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.match.MapExporter;
@@ -57,11 +72,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.phys.AABB;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -92,6 +111,8 @@ public final class MapTests {
     private static final int SKIRMISH_LANE = 9;
     private static final int BATTLE_LANE = 11;
     private static final int FIRST_SKIRMISH_LANE = 12;
+    private static final int GENERATED_LANE = 24;
+    private static final int GENERATED_STANDALONE_LANE = 25;
 
     private MapTests() {}
 
@@ -146,6 +167,184 @@ public final class MapTests {
                     LOG.info("MAP-02.5: the first skirmish map imported in {} ms", rt.importMillis());
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * M12 T5: a generated 256x256 2-player Mainland arena imports via the budgeted importer, populates its 4 deposits
+     * durably on tick 1 before {@code RUNNING}, restores cleanly from its snapshot with zero respawn, and a standalone
+     * {@link MapImporter} over another lane imports terrain only and spawns 0 entities.
+     */
+    @StrategosTest(batch = "map_generated", solo = true, timeoutTicks = 40_000)
+    public static void generatedArenaImportsAndPopulatesDurably(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        StrategosServer server = StrategosServer.get();
+        MapGenerationRequest request = new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 17L, 2);
+        GeneratedMap generated = GeneratedMapPackage.generate(
+                request, server.templates().set(), server.blockClasses(), server.materials(), server.economy());
+        MapManifest manifest = generated.manifest();
+        MapPackage standalonePkg = GeneratedMapPackage.create(generated);
+        BlockPos corner = h.absolutePos(BlockPos.ZERO);
+        BlockPos origin = new BlockPos(corner.getX() + GENERATED_LANE * FAR, corner.getY(), corner.getZ());
+        MatchSpace space = new MatchSpace(
+                level.dimension(),
+                origin,
+                manifest.sizeX(),
+                manifest.sizeZ(),
+                origin.getY(),
+                origin.getY() + manifest.height() - 1);
+        MatchRuntime rt = server.matches()
+                .createGenerated(level, space, request, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        var state = new Object() {
+            long populatedTick = -1;
+            @Nullable MatchLifecycle populatedLifecycle;
+            @Nullable MatchSnapshot populatedSnapshot;
+            List<NodeView> populatedDeposits = List.of();
+            @Nullable MapImporter standalone;
+            final List<ChunkPos> standaloneChunks = new ArrayList<>();
+            @Nullable BlockPos standaloneOrigin;
+        };
+        rt.addListener(out -> {
+            if (state.populatedTick < 0) {
+                state.populatedTick = rt.tick();
+                state.populatedLifecycle = rt.lifecycle();
+                MatchCore core = core(rt);
+                state.populatedSnapshot = core.snapshot();
+                state.populatedDeposits = depositNodes(core);
+            }
+        });
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(rt.lifecycle() != MatchLifecycle.PREPARING, "importing"))
+                .thenExecute(() -> {
+                    h.assertTrue(
+                            rt.lifecycle() == MatchLifecycle.RUNNING,
+                            "the match is " + rt.lifecycle() + ": " + rt.faultMessage());
+                    h.assertTrue(
+                            manifest.terrainHash().equals(rt.importedHash()),
+                            "terrain " + rt.importedHash() + ", the manifest " + manifest.terrainHash());
+                    h.assertTrue(
+                            state.populatedTick == 1,
+                            "population ran at tick " + state.populatedTick + ", expected 1");
+                    h.assertTrue(
+                            state.populatedLifecycle == MatchLifecycle.PREPARING,
+                            "population lifecycle was " + state.populatedLifecycle + ", expected PREPARING");
+                    h.assertTrue(rt.tick() >= 1, "running match tick is " + rt.tick());
+                    MatchCore core = core(rt);
+                    TemplateSet templates = core.queries().templates();
+                    verifyGeneratedDeposits(h, manifest, templates, state.populatedDeposits);
+                    verifyGeneratedDeposits(h, manifest, templates, depositNodes(core));
+
+                    MatchSnapshot snapshot = Objects.requireNonNull(state.populatedSnapshot);
+                    h.assertTrue(snapshot.tick() == 1, "snapshot tick was " + snapshot.tick());
+                    MatchCore restored = MatchCore.restore(snapshot, templates, CorePorts.of(System::nanoTime));
+                    h.assertTrue(
+                            restored.queries().tick() == 1,
+                            "restored tick was " + restored.queries().tick());
+                    List<NodeView> restoredDeposits = depositNodes(restored);
+                    h.assertTrue(
+                            restoredDeposits.equals(state.populatedDeposits),
+                            "restored deposits differ: " + restoredDeposits);
+                    restored.step(new TickInputs(2, List.of()));
+                    h.assertTrue(
+                            depositNodes(restored).equals(state.populatedDeposits),
+                            "restored step changed deposits: " + depositNodes(restored));
+
+                    server.matches().dispose(rt.id());
+
+                    BlockPos standaloneOrigin = new BlockPos(
+                            corner.getX() + GENERATED_STANDALONE_LANE * FAR, corner.getY(), corner.getZ());
+                    state.standaloneOrigin = standaloneOrigin;
+                    for (int x = standaloneOrigin.getX() >> 4;
+                            x <= (standaloneOrigin.getX() + manifest.sizeX() - 1) >> 4;
+                            x++) {
+                        for (int z = standaloneOrigin.getZ() >> 4;
+                                z <= (standaloneOrigin.getZ() + manifest.sizeZ() - 1) >> 4;
+                                z++) {
+                            ChunkPos chunk = new ChunkPos(x, z);
+                            state.standaloneChunks.add(chunk);
+                            GameTestTickets.force(level, chunk);
+                        }
+                    }
+                    state.standalone = server.mapImports()
+                            .start(new MapImporter(level, standalonePkg, standaloneOrigin, 0, server.writer()));
+                })
+                .thenWaitUntil(() -> h.assertTrue(
+                        state.standalone != null && state.standalone.hash() != null, "standalone importing"))
+                .thenExecute(() -> {
+                    state.standaloneChunks.forEach(c -> GameTestTickets.release(level, c));
+                    MapImporter standalone = Objects.requireNonNull(state.standalone);
+                    BlockPos standaloneOrigin = Objects.requireNonNull(state.standaloneOrigin);
+                    h.assertTrue(
+                            manifest.terrainHash().equals(standalone.hash()),
+                            "standalone terrain " + standalone.hash() + ", the manifest " + manifest.terrainHash());
+                    AABB standaloneBox = new AABB(
+                            standaloneOrigin.getX(),
+                            standaloneOrigin.getY(),
+                            standaloneOrigin.getZ(),
+                            standaloneOrigin.getX() + manifest.sizeX(),
+                            standaloneOrigin.getY() + manifest.height(),
+                            standaloneOrigin.getZ() + manifest.sizeZ());
+                    h.assertTrue(
+                            level.getEntities((Entity) null, standaloneBox, e -> true)
+                                    .isEmpty(),
+                            "standalone MapImporter spawned entities in the imported region");
+                    h.assertTrue(
+                            level.getEntities(EntityTypeTest.forClass(UnitEntity.class), e -> true)
+                                    .isEmpty(),
+                            "standalone MapImporter spawned unit entities");
+                    for (MapObject node : manifest.population().nodes()) {
+                        BlockPos pos = standaloneOrigin.offset(node.x(), node.y(), node.z());
+                        h.assertTrue(
+                                level.getBlockState(pos).isAir(),
+                                "standalone MapImporter placed a deposit block at " + pos);
+                    }
+                })
+                .thenSucceed();
+    }
+
+    private static List<NodeView> depositNodes(MatchCore core) {
+        return core.queries().nodes().stream()
+                .filter(n -> n.kind() == MaterialKind.DEPOSIT)
+                .toList();
+    }
+
+    private static void verifyGeneratedDeposits(
+            GameTestHelper h, MapManifest manifest, TemplateSet templates, List<NodeView> deposits) {
+        List<MapObject> expectedNodes = manifest.population().nodes();
+        h.assertTrue(expectedNodes.size() == 4, "expected 4 deposit nodes in manifest, got " + expectedNodes.size());
+        h.assertTrue(deposits.size() == 4, "expected 4 deposit nodes in core, got " + deposits.size());
+        ValuePath amountPath = Objects.requireNonNull(templates.valuePaths().byPath("Deposit/amount"));
+        ValuePath resourcePath = Objects.requireNonNull(templates.tokenPaths().byPath("Deposit/resource"));
+        int quarries = 0;
+        int mines = 0;
+        for (MapObject node : expectedNodes) {
+            if (MapPopulation.DEFAULT_QUARRY.equals(node.template())) {
+                quarries++;
+            } else if (MapPopulation.DEFAULT_IRON_MINE.equals(node.template())) {
+                mines++;
+            }
+            UnitTemplate template = Objects.requireNonNull(templates.byId(node.template()));
+            Blueprint blueprint = Objects.requireNonNull(templates.blueprint(template.netIndex()));
+            Footprint probe = Footprint.of(blueprint, 0, 0, 0);
+            double expectedX = (node.x() - probe.spanX() / 2) + probe.spanX() / 2.0;
+            double expectedZ = (node.z() - probe.spanZ() / 2) + probe.spanZ() / 2.0;
+            long expectedAmount = Amount.of(templates.value(template.netIndex(), amountPath.id()));
+            String expectedResource = Objects.requireNonNull(templates.text(template.netIndex(), resourcePath.id()));
+            boolean found = deposits.stream()
+                    .anyMatch(d -> d.template() == template.netIndex()
+                            && d.resource().equals(expectedResource)
+                            && d.amount() == expectedAmount
+                            && d.most() == expectedAmount
+                            && d.blocks() == blueprint.count()
+                            && d.gone() == 0
+                            && Math.abs(d.anchorX() - expectedX) < 1e-9
+                            && Math.abs(d.anchorZ() - expectedZ) < 1e-9);
+            h.assertTrue(
+                    found,
+                    "missing deposit " + node.template().value() + " at (" + expectedX + ", " + expectedZ + ") with "
+                            + expectedResource + "=" + expectedAmount + " in " + deposits);
+        }
+        h.assertTrue(
+                quarries == 2 && mines == 2, "expected 2 quarries and 2 iron mines, got " + quarries + "/" + mines);
     }
 
     /**

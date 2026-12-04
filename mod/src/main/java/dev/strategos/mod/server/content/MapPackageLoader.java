@@ -130,6 +130,10 @@ public final class MapPackageLoader {
     }
 
     private static BlockState parse(ResourceLocation id, String state) {
+        return parse(id.toString(), state);
+    }
+
+    static BlockState parse(String id, String state) {
         try {
             return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), state, false)
                     .blockState();

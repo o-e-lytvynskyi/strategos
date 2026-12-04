@@ -16,6 +16,7 @@ import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.econ.FactionTreasury;
 import dev.strategos.core.sim.econ.NodeView;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
@@ -45,6 +46,21 @@ public interface MatchQueries {
 
     /** The match's standing buildings, by slot (BLD-01). */
     List<BuildingView> buildings();
+
+    /** The live marker at this column, or zero; checked when a delayed marker write executes. */
+    default int activeTreasureId(int x, int z) {
+        return 0;
+    }
+
+    /** Active map rewards, ordered by stable ID. */
+    default List<TreasureStore.Pile> treasures() {
+        return List.of();
+    }
+
+    /** Collected marker positions for conditional reconciliation after a crash. */
+    default List<TreasureStore.Pile> spentTreasures() {
+        return List.of();
+    }
 
     /** The match's resource nodes, by id (ECO-02); empty before discovery. */
     List<NodeView> nodes();

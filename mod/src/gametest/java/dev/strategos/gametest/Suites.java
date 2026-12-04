@@ -42,6 +42,7 @@ import dev.strategos.gametest.suites.LobbyAdmissionTests;
 import dev.strategos.gametest.suites.LobbyNetworkTests;
 import dev.strategos.gametest.suites.LobbyPreparationTests;
 import dev.strategos.gametest.suites.LootTests;
+import dev.strategos.gametest.suites.MapAuthoringTests;
 import dev.strategos.gametest.suites.MapTests;
 import dev.strategos.gametest.suites.MatchEpochTests;
 import dev.strategos.gametest.suites.MatchTests;
@@ -127,6 +128,7 @@ public final class Suites {
                         FogTests.class,
                         FidelityTests.class,
                         JournalTests.class,
+                        MapAuthoringTests.class,
                         MapTests.class,
                         NavTests.class,
                         NetTests.class,

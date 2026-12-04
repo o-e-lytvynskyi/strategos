@@ -24,6 +24,7 @@ import dev.strategos.mod.server.fog.InterestSets;
 import dev.strategos.mod.server.fog.TrackerRefresher;
 import dev.strategos.mod.server.jobs.PathThreads;
 import dev.strategos.mod.server.match.MapImports;
+import dev.strategos.mod.server.match.MapDrafts;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.ReconnectService;
 import dev.strategos.mod.server.match.ServerLobby;
@@ -78,6 +79,7 @@ public final class StrategosServer {
     private final MatchRegistry matches;
     private final BlockWriter writer;
     private final MapImports mapImports = new MapImports();
+    private final MapDrafts mapDrafts = new MapDrafts();
     private final JobExecutor jobs;
     private final ServerTemplates templates = new ServerTemplates();
     private final TemplateSync templateSync = new TemplateSync();
@@ -316,6 +318,10 @@ public final class StrategosServer {
     /** Map imports that belong to no match. */
     public MapImports mapImports() {
         return mapImports;
+    }
+
+    public MapDrafts mapDrafts() {
+        return mapDrafts;
     }
 
     /** Every block Strategos writes goes through it (rule B7). */
