@@ -384,7 +384,8 @@ public final class MapTests {
         var registry = StrategosServer.get().matches();
         MatchSpace space = startupSpace(h, 29, 16);
         MapObject pile = new MapObject(new TemplateId("strategos:treasure/iron_cache"), 8, 1, 8);
-        MatchOptions options = MatchOptions.gameTest(SimHarness.DEFAULT_SEED, space.minY() + 1).withPersistent(true);
+        MatchOptions options =
+                MatchOptions.gameTest(SimHarness.DEFAULT_SEED, space.minY() + 1).withPersistent(true);
         MatchRuntime rt =
                 registry.create(level, space, options, flatStartupMap(16, new MapPopulation(List.of(), List.of(pile))));
         MatchData data = Objects.requireNonNull(rt.data());
