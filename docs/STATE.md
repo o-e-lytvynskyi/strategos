@@ -499,3 +499,21 @@ Details are in [worklog.md](worklog.md).
   changing the reach.
 - ECO-03's leaf rule amended ADR-0021 through ADR-0024 (M3 T8); the line above about it is kept for history.
 - M7 re-review 2026-12-01 (minor): no test makes a C2S handler throw (C2sHandlers.java:58); MatchRuntime.damage()'s refusal is ignored by BodyEvents.java:85 and Protection.java:139 (log once per runtime); tools/t7_perf_completion.py and its test are run by no workflow (delete, or add to verify); the stale-epoch bucket tolerates 40 stale packets a second indefinitely; no test of the group-restore drop-then-reset path. QA-14 (M7 T24, the floating-platform gate) proceeds on its own claim, due at the formal MVP exit or 2027-Q2.
+- M8 re-review 2026-12-04 (minor; the full text is in [PR #66's review](https://github.com/o-e-lytvynskyi/strategos/pull/66)); proposed as one `fix-m8-followups` claim (For the owner 37):
+  - A. The `BlockFell` → `FxKind.BLOCK_BREAK` / `Audience.SeesCell` route has no test (`OutputAppliers.java:99-115`, `:255-265`). The audit row (`design/m8-outbound-channels.md:59`) cites a test that does not drive it. An L3 case is needed: one viewer who sees the cell, one who does not.
+  - B. `Placing.world` answers BLOCKED / TOO_CLOSE / NOT_ON_LAND for enemy buildings on explored-but-unseen ground, and on every cell when `explored=true` (`Placing.java:49-54`). This belongs to FOW-06 (M15), and its card should name `Placing.world`.
+  - C. `FogGate.canSee` → `FogAudience.allows(String, …)` copies `Channel.values()` and allocates an `Evidence` on every `broadcastToPlayer` (`FogGate.java:76-78`). Expose `allows(Channel, Evidence)`.
+  - D. `BodyEvents.canSee` logs a full stack trace on every failed call (`BodyEvents.java:140-147`). Log the first, then rate-limit.
+  - E. No test covers the fail-closed path of `BodyEvents.canSee` or the `applied` guard of `TrackerRefresher` (`:232-259`): an exception in `updatePlayer`, or a context change between plan and apply.
+  - F. No direct test of `VisionSystem`'s team-projection cache: an ally moves, a team is locked or unlocked, a save is restored, then the result is compared with a fresh reprojection.
+  - G. `Seen.tick` and `BuildingMemoryState.Entry.lastSeenTick` now mean "last changed", not "last observed". Rename the field or document it before a "seen N ago" display uses it.
+  - H. The `aiOmniscient` exemption is keyed by faction, not by controller (`Ownership.java:35-39`), so a human slot in a Hard + `aiVision` faction is exempt too.
+  - I. `TeamVision` is referenced only by its test, yet `kb/fog-contracts.md:3-7` lists it as integrated. Delete it, or test it against `VisionSystem.projectTeams`.
+  - J. PERF-15: `crossBoundaryHits/Deaths` count every hit and death in the window (`CrowdSoak.java:300-306`), and `fogEdge` is asserted from the scene config (`PerfVerdicts.java:210`).
+  - Nits:
+    - `AiView.units()` (`:248-264`) no longer bounds the scan by `budget.spend`.
+    - `perf.yml` prints `VisionBench.moveAndRestamp` without a limit.
+    - `StrategosServer.java:423` calls `trackerRefresher.tick()` without a catch.
+    - `FogTests.java:222-248`: the tick-alignment wait and the check run on different steps.
+    - `GuardTest.anEnemyChargeAnUnknownOneAndOneselfAreRefused` and `BuildCommandTest`'s NOT_OWNER case now run only under reveal.
+    - The `AFTER-M8` mentions at `milestones/M10-civilisations-and-depth.md` lines 22, 170, 395 and 564 are stale.
