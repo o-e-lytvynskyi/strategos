@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 0 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T8 since 2026-12-04 (T7 waits for `jmhCompare` and its `verifySoak`).
+- **In progress:** M11 T8 since 2026-12-04 (T7 waits for its `verifySoak`).
 - **Last finished task:** T6 (2026-12-04); T4 ticked after its soak.
 - **Next task:** T8 (headquarters and expansion).
 - **Merged from main last:** 171e6114 (2026-12-04).
@@ -37,7 +37,7 @@ Newest first; one entry per session in the worklog's shape.
 - **M11 T5 · the planner's state** — `AiState` (`sim.ai.board`), five bounded tables: bases 8, plans 2, armies 4, requests 32 (an ordered queue), jobs 4; members at most 300, item ids at most 64 characters. Saved as the AI slot's optional `plans` field (`AiStateCodec`): written only when non-empty, decoded with the caps enforced (oversized or out-of-order fails with a message), and hashed only when non-empty. Nothing writes it in play yet, so no hash moved. `AiStateTest` 7, `AiStatePersistenceTest` 4 (empty writes nothing, a 9-base snapshot is refused, the empty fold equals the old hash, an injected state saved mid-match resumes to the same hash for 200 ticks). `verify verifySlow` green, 7 min 55 s, 3,578 core tests.
 - **M11 T6 · the treasury (T6a)** — the first build had new semantics (per-resource reservations, patience, new precedence, a bounded ram hold) and broke QA-12 at once: Normal beat Easy 83 of 200, Hard beat Normal 90, 561 of 1,000 matches by conquest, median 41:51. Split (spec §1.6 row 11). T6a makes the `Treasury` the single money gate for all ten spending sites with M10's rules exactly: one due item at its whole price, each site's old check, the old holds. It adds only the in-think ledger and a saved request queue keyed by requester, category and item (2-think expiry, keepAlive for modules the budget skipped). `Spending` and `TechOrder` are gone; `TreasuryTerms`, `TreasuryMode` and `TreasuryMarket` split out (Treasury 415 lines). The reviewer found no blocker and four real deviations from M10 (a granted step dropped one think early, a step due in a think unseen by Tech, the tech head's clock not restarted, soldier pickers reading gross stock), all fixed with tests, plus the invariant test made real. `TreasuryTest`; `TreasuryInvariantTest` (200 seeded 20-minute matches): no AI command refused for resources, grants within the match's own stock, no stale request; the ledger refused 593 distinct spends in 457,165 thinks. `verify verifySlow` green, 9 min 36 s. `:core:openingBalance` every criterion holds: rush 76 and 82, boom 81, hard 135, normal 174 (baseline 66, 78, 72, 129, 176). No hash re-pinned.
 - **M11 T4 · done** — `verifySoak` green at 26c93d87 (3 h 39 min).
-- **M11 T7 · jobs and the work cap** (committed; `jmhCompare` and `verifySoak` running):
+- **M11 T7 · jobs and the work cap** (committed; `jmh jmhCompare` green in 9 min 30 s, `AiThinkBench` 87.6 µs/op; `verifySoak` running):
   - Site searches are resumable `SiteJob`s (`AiJob.drive`), one cursor slot per caller (house, step, catch-up,
     remote, centre; `AiState` jobs 5 → 8). Each advances at most 5,000 units a think, and `AiJob.expire` drops a
     cursor older than 600 ticks.
@@ -67,6 +67,9 @@ Newest first; one entry per session in the worklog's shape.
 1. ~~Merge the claim pull request~~ — merged as #70, 2026-12-04.
 2. ~~Approve M11's seven cards~~ — approved by the owner in the developer session, 2026-12-04 (the recommended option); `specified`.
 3. **Known follow-up for after M12:** split `MatchRegistry` (829 lines) and `NetGateway` (885); M11 leaves them alone so as not to collide with M12's lobby and setup work (spec §1.5).
+4. **Approve the new JMH row.** M11 T7 adds `AiThinkBench.think`, one think of a computer on a minute-15 match, at
+   87.6 µs/op on the M4 Pro. It is in `perf/baseline-m4pro.proposed.json`, beside M10 T27's pending row. `jmhCompare`
+   guards it only once the row is in the approved `perf/baseline-m4pro.json`.
 
 ## Decisions taken
 
