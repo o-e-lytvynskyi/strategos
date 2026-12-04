@@ -1,0 +1,24 @@
+{
+  "map": "strategos:proving_ground",
+  "victory": "conquest",
+  "slots": [
+    {
+      "player": "human",
+      "resources": { "food": 400, "wood": 400, "stone": 200, "iron": 100 },
+      "entities": [
+        { "template": "strategos:building/civic_centre" },
+        { "template": "strategos:unit/worker", "dz": 8, "count": 3, "spread": 1.5 },
+        { "template": "strategos:unit/infantry", "dx": 8, "dz": 2, "count": 2, "spread": 1.5 },
+        { "template": "strategos:building/quarry", "dx": -8, "dz": 0 },
+        { "template": "strategos:unit/sheep", "dx": 8, "dz": -8, "count": 3, "spread": 1.5 }
+      ]
+    },
+    {
+      "player": "passive",
+      "resources": {},
+      "entities": [
+        { "template": "strategos:unit/infantry", "dx": 0, "dz": 0, "count": 1, "spread": 1.5 }
+      ]
+    }
+  ]
+}

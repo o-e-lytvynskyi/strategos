@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.sim.world.WritePriority;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A block the core wants placed or removed (04 §11.7, BLD-15): at match-local {@code x}, {@code z} and absolute {@code
@@ -12,9 +13,24 @@ import dev.strategos.core.sim.world.WritePriority;
  * It lives beside {@link OutputEvent}, since a sealed type outside a named module permits only its own package.
  */
 @CoreApi
-public record WorldEffect(int site, WritePriority priority, int x, int y, int z, String state, int owner)
-        implements OutputEvent {
+public record WorldEffect(
+        int site,
+        WritePriority priority,
+        int x,
+        int y,
+        int z,
+        String state,
+        int owner,
+        @Nullable Marker marker) implements OutputEvent {
     public static final String AIR = "minecraft:air";
+
+    /** A conditional neutral-marker write; retained through the writer's queue until execution. */
+    @CoreApi
+    public record Marker(int id, String block) {}
+
+    public WorldEffect(int site, WritePriority priority, int x, int y, int z, String state, int owner) {
+        this(site, priority, x, y, z, state, owner, null);
+    }
 
     public WorldEffect {
         if (state.isEmpty()) {

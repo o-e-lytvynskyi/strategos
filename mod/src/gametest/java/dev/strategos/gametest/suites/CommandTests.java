@@ -16,7 +16,9 @@ import dev.strategos.core.sim.OutputEvent;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.gametest.StrategosTest;
+import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.command.DebugCommands;
 import dev.strategos.mod.server.command.StrategosCommands;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.persist.MatchData;
@@ -31,6 +33,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
@@ -51,6 +54,45 @@ public final class CommandTests {
         check(!root.canUse(source.withPermission(1)), "permission 1 may use /strategos");
         check(root.canUse(source.withPermission(2)), "permission 2 may not use /strategos");
         h.succeed();
+    }
+
+    @StrategosTest
+    public static void creativeNonOperatorsCanOnlyUseMapDraftCommands(GameTestHelper h) {
+        BlockPos at = h.absolutePos(BlockPos.ZERO);
+        try (MockViewer viewer = MockViewer.join(h.getLevel(), "MapAuthor", at.getX(), at.getY(), at.getZ(), 2)) {
+            check(viewer.player().setGameMode(GameType.CREATIVE), "creative mode was not applied");
+            CommandSourceStack source = viewer.player().createCommandSourceStack().withPermission(0);
+            for (boolean debugFirst : List.of(false, true)) {
+                CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+                if (debugFirst) {
+                    DebugCommands.register(dispatcher);
+                }
+                StrategosCommands.register(dispatcher);
+                if (!debugFirst) {
+                    DebugCommands.register(dispatcher);
+                }
+                check(canRun(dispatcher, source, "strategos map bounds ~ ~ ~ ~1 ~1 ~1"), "draft bounds denied");
+                check(canRun(dispatcher, source, "strategos map validate"), "draft validation denied");
+                check(canRun(dispatcher, source, "strategos map export strategos:test"), "draft export denied");
+                check(!canRun(dispatcher, source, "strategos map list"), "map list exposed");
+                check(!canRun(dispatcher, source, "strategos map import strategos:test ~ ~ ~"), "map import exposed");
+                check(!canRun(dispatcher, source, "strategos map export strategos:test ~ ~ ~ ~1 ~1 ~1"),
+                        "legacy export exposed");
+                CommandNode<CommandSourceStack> root = dispatcher.getRoot().getChild("strategos");
+                for (CommandNode<CommandSourceStack> child : root.getChildren()) {
+                    if (!child.getName().equals("map")) {
+                        check(!child.canUse(source), "admin subtree exposed: " + child.getName());
+                    }
+                }
+            }
+        }
+        h.succeed();
+    }
+
+    private static boolean canRun(
+            CommandDispatcher<CommandSourceStack> dispatcher, CommandSourceStack source, String command) {
+        var parsed = dispatcher.parse(command, source);
+        return !parsed.getReader().canRead() && parsed.getContext().getCommand() != null;
     }
 
     /** CORE-03.6: debug spawn and debug move reach the core as commands and reply with their results. */

@@ -44,7 +44,7 @@ final class SpawnDepositRule implements CommandRule<SpawnDeposit> {
             if (spawn.x() < 0 || spawn.z() < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.OUT_OF_BOUNDS);
             }
-            if (state.footprintAt(x, z)) {
+            if (state.footprintAt(x, z) || state.play().treasures().occupied(x, z)) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.BLOCKED);
             }
         }

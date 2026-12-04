@@ -34,6 +34,9 @@ public final class NodeStore {
     private long[][] blocks = new long[16][];
     private int[] gone = new int[16];
     private long blockChanges; // not saved or hashed: moves when a node is added or loses a block
+    private final it.unimi.dsi.fastutil.ints.IntOpenHashSet standingColumns =
+            new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+    private long indexedChanges;
     private int[][] slots = new int[16][];
     private int[][] claims = new int[16][];
     private long[] most = new long[16];
@@ -455,6 +458,21 @@ public final class NodeStore {
      */
     public long blockChanges() {
         return blockChanges;
+    }
+
+    /** A point query of the standing resource columns, rebuilt once after any nodes changed. */
+    public boolean occupiesColumn(int x, int z) {
+        if (indexedChanges != blockChanges) {
+            standingColumns.clear();
+            for (int k = 0; k < count; k++) {
+                for (int i = gone[k]; i < blocks[k].length; i++) {
+                    long pos = blocks[k][i];
+                    standingColumns.add(cell(x(pos), z(pos)));
+                }
+            }
+            indexedChanges = blockChanges;
+        }
+        return standingColumns.contains(cell(x, z));
     }
 
     public long mix(long h) {

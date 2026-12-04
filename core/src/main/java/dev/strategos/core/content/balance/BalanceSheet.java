@@ -168,7 +168,8 @@ public final class BalanceSheet {
             }
             sheet.loads(t.id(), flat);
             for (String path : CorePaths.all()) {
-                if (t.isBuilding() || paths.contains(path)) { // the core's unit defaults mean nothing to a building
+                if (t.isBuilding() || t.classes().contains("Treasure") || paths.contains(path)) {
+                    // The core's unit defaults mean nothing to a building or a static treasure pile.
                     continue;
                 }
                 ValuePath vp = Objects.requireNonNull(result.set().valuePaths().byPath(path));

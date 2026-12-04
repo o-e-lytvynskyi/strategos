@@ -535,6 +535,21 @@ public final class StrategosGameTests {
         afterBatch(level, "map_skirmish");
     }
 
+    @AfterBatch(batch = "map_generated")
+    public static void afterMapGenerated(ServerLevel level) {
+        afterBatch(level, "map_generated");
+    }
+
+    @AfterBatch(batch = "map_authoring")
+    public static void afterMapAuthoring(ServerLevel level) {
+        afterBatch(level, "map_authoring");
+    }
+
+    @AfterBatch(batch = "map_authoring_invalid")
+    public static void afterMapAuthoringInvalid(ServerLevel level) {
+        afterBatch(level, "map_authoring_invalid");
+    }
+
     @AfterBatch(batch = "pacing")
     public static void afterPacing(ServerLevel level) {
         afterBatch(level, "pacing");
@@ -568,6 +583,11 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "writer_capture")
     public static void afterWriterCapture(ServerLevel level) {
         afterBatch(level, "writer_capture");
+    }
+
+    @AfterBatch(batch = "writer_treasures")
+    public static void afterWriterTreasures(ServerLevel level) {
+        afterBatch(level, "writer_treasures");
     }
 
     /** The batches of {@code runGameTestSlow}: {@code slow} and the map batches ({@code map_…}), which only it runs. */

@@ -64,9 +64,16 @@ public final class BlockClassTable {
             if (override != null) {
                 c = override.apply(c);
             }
-            classes[Block.BLOCK_STATE_REGISTRY.getId(state)] = c;
+            classes[Block.BLOCK_STATE_REGISTRY.getId(state)] = placementClass(state, c);
         }
         return new BlockClassTable(classes);
+    }
+
+    /** Physical replaceability is retained after navigation overrides, independently of collision. */
+    private static short placementClass(BlockState state, short c) {
+        return BlockClass.forSlice(c) == BlockClass.AIR && !state.canBeReplaced()
+                ? (short) (c | BlockClass.NO_REPLACEMENT)
+                : c;
     }
 
     public short classOf(BlockState state) {
@@ -93,7 +100,7 @@ public final class BlockClassTable {
         }
         VoxelShape shape = state.getCollisionShape(level, pos);
         int top = shape.isEmpty() ? 0 : Math.min(24, (int) Math.round(shape.max(Direction.Axis.Y) * 16));
-        int flags = c & ~(BlockClass.TOP_MASK | BlockClass.PASSABLE | BlockClass.STANDABLE);
+        int flags = Short.toUnsignedInt(c) & ~(BlockClass.TOP_MASK | BlockClass.PASSABLE | BlockClass.STANDABLE);
         if (shape.isEmpty()) {
             flags |= BlockClass.PASSABLE;
         }
@@ -101,7 +108,7 @@ public final class BlockClassTable {
         if (!obstacleOnly && top > 0 && topFaceArea(shape) >= 0.5) {
             flags |= BlockClass.STANDABLE;
         }
-        return BlockClass.of(top, flags);
+        return placementClass(state, BlockClass.of(top, flags));
     }
 
     public int size() {

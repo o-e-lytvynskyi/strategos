@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.content;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.RawCiv;
@@ -21,7 +22,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -100,6 +105,7 @@ public final class ServerTemplates {
         List<TemplateProblem> found = new ArrayList<>(readProblems);
         found.addAll(result.problems());
         found.addAll(TemplateLint.check(result.set(), registries, t -> fileOf(raws, t), t -> techFileOf(techs, t)));
+        found.addAll(treasureBlocks(result.set(), raws));
         for (CivDef civ : result.set().civs()) { // an unknown rule id or bad parameters never load (CIV-05)
             found.addAll(RuleCatalogue.DEFAULT.problems(civ, civFileOf(civs, civ)));
         }
@@ -170,6 +176,39 @@ public final class ServerTemplates {
         return rt.lifecycle() != MatchLifecycle.ENDED
                 && rt.lifecycle() != MatchLifecycle.FAULTED
                 && rt.lifecycle() != MatchLifecycle.DISPOSED;
+    }
+
+    /** Validates each treasure template's {@code Treasure/block} against {@link BuiltInRegistries#BLOCK}. */
+    private static List<TemplateProblem> treasureBlocks(TemplateSet compiled, List<RawTemplate> raws) {
+        var blockPath = compiled.tokenPaths().byPath("Treasure/block");
+        if (blockPath == null) {
+            return List.of();
+        }
+        List<TemplateProblem> found = new ArrayList<>();
+        for (UnitTemplate t : compiled.all()) {
+            String block = compiled.text(t.netIndex(), blockPath.id());
+            if (block == null) {
+                continue;
+            }
+            String file = fileOf(raws, t);
+            ResourceLocation key = ResourceLocation.tryParse(block);
+            if (key == null || !BuiltInRegistries.BLOCK.containsKey(key)) {
+                found.add(TemplateProblem.error(file, "/Treasure/block", "unknown block '" + block + "'"));
+                continue;
+            }
+            BlockState state;
+            try {
+                state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), block, false)
+                        .blockState();
+            } catch (CommandSyntaxException e) {
+                found.add(TemplateProblem.error(file, "/Treasure/block", "not a block state: " + block));
+                continue;
+            }
+            if (state.isAir()) {
+                found.add(TemplateProblem.error(file, "/Treasure/block", "treasure marker block cannot be air"));
+            }
+        }
+        return found;
     }
 
     private static String fileOf(List<RawTemplate> raws, UnitTemplate t) {
