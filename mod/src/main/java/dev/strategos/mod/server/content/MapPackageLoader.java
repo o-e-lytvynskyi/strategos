@@ -20,6 +20,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -67,7 +68,7 @@ public final class MapPackageLoader {
         return new ArrayList<>(ids);
     }
 
-    private static void listExports(Path root, TreeSet<ResourceLocation> ids) throws IOException {
+    private static void listExports(Path root, Set<ResourceLocation> ids) throws IOException {
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attributes) throws IOException {
