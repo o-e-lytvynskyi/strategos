@@ -15,11 +15,11 @@ import dev.strategos.core.sim.map.MapGenerationRequest.Script;
 import dev.strategos.core.sim.nav.Material;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 /** Pure seeded terrain scripts. No map is returned until it passes the production map checker. */
 @CoreApi
@@ -34,19 +34,7 @@ public final class SeededMaps {
     private static final int LOG = 4;
     private static final int LEAVES = 5;
     private static final int BERRIES = 6;
-    private static final List<String> PALETTE = List.of(
-            "minecraft:air",
-            "minecraft:stone",
-            "minecraft:dirt",
-            "minecraft:grass_block",
-            "minecraft:oak_log",
-            "minecraft:oak_leaves[persistent=true]",
-            "minecraft:sweet_berry_bush[age=3]");
     private static final int WATER = 7;
-    private static final List<String> RIVER_PALETTE =
-            Stream.concat(PALETTE.stream(), Stream.of("minecraft:water")).toList();
-    private static final TemplateId QUARRY = new TemplateId("strategos:building/quarry");
-    private static final TemplateId IRON_MINE = new TemplateId("strategos:building/iron_mine");
     private static final int DEPOSIT_PAD = 4;
 
     private SeededMaps() {}
@@ -54,9 +42,32 @@ public final class SeededMaps {
     /** The script's ordered palette, used to resolve its navigation classes and resource yields. */
     public static List<String> palette(MapGenerationRequest.Script script) {
         return switch (script) {
-            case MAINLAND, HIGHLANDS, FOREST -> PALETTE;
-            case RIVER -> RIVER_PALETTE;
+            case MAINLAND, HIGHLANDS, FOREST -> basePalette();
+            case RIVER -> riverPalette();
         };
+    }
+
+    private static List<String> basePalette() {
+        return List.of(
+                "minecraft:air",
+                "minecraft:stone",
+                "minecraft:dirt",
+                "minecraft:grass_block",
+                "minecraft:oak_log",
+                "minecraft:oak_leaves[persistent=true]",
+                "minecraft:sweet_berry_bush[age=3]");
+    }
+
+    private static List<String> riverPalette() {
+        return List.of(
+                "minecraft:air",
+                "minecraft:stone",
+                "minecraft:dirt",
+                "minecraft:grass_block",
+                "minecraft:oak_log",
+                "minecraft:oak_leaves[persistent=true]",
+                "minecraft:sweet_berry_bush[age=3]",
+                "minecraft:water");
     }
 
     /** Generate and validate using the match's pinned templates, resource yields and navigation classes. */
@@ -125,8 +136,8 @@ public final class SeededMaps {
         List<MapObject> nodes = new ArrayList<>();
         for (Site site : sites) {
             populate(site, size, field, voxels);
-            nodes.add(object(QUARRY, site.quarry(), field));
-            nodes.add(object(IRON_MINE, site.mine(), field));
+            nodes.add(object(MapPopulation.DEFAULT_QUARRY, site.quarry(), field));
+            nodes.add(object(MapPopulation.DEFAULT_IRON_MINE, site.mine(), field));
         }
         for (StartSlot start : starts) {
             int radius = PlayerLayouts.CLEARANCE_RADIUS;
@@ -148,7 +159,7 @@ public final class SeededMaps {
                 TILE_SIZE,
                 palette,
                 starts,
-                Map.of(),
+                Collections.emptyMap(),
                 1,
                 terrainHash,
                 jobs,

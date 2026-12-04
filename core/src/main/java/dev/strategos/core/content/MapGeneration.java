@@ -9,13 +9,11 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.MapGeneratorVersion;
 import java.math.BigDecimal;
-import java.util.Set;
 
 /** Reproduction metadata for a seeded map. The remaining request fields come from the manifest dimensions and starts. */
 @CoreApi
 public record MapGeneration(String script, long seed, int version) {
     public static final int CURRENT_VERSION = MapGeneratorVersion.CURRENT;
-    private static final Set<String> SCRIPTS = Set.of("mainland", "river", "highlands", "forest");
     private static final Codec<Long> EXACT_LONG = Codec.PASSTHROUGH.comapFlatMap(
             value -> value.asNumber().flatMap(MapGeneration::readLong),
             value -> new Dynamic<>(JsonOps.INSTANCE, new JsonPrimitive(value)));
@@ -28,12 +26,19 @@ public record MapGeneration(String script, long seed, int version) {
                     .apply(i, MapGeneration::new)));
 
     public MapGeneration {
-        if (!SCRIPTS.contains(script)) {
+        if (!isSupportedScript(script)) {
             throw new IllegalArgumentException("unknown map generation script: " + script);
         }
         if (version != CURRENT_VERSION) {
             throw new IllegalArgumentException("unsupported map generator version: " + version);
         }
+    }
+
+    private static boolean isSupportedScript(String script) {
+        return switch (script) {
+            case "mainland", "river", "highlands", "forest" -> true;
+            default -> false;
+        };
     }
 
     static Codec<Integer> integer(int min, int max) {

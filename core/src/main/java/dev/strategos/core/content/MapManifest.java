@@ -8,8 +8,8 @@ import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CoreApi;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,7 +90,7 @@ public record MapManifest(
                 || (long) minY + height - 1 > Integer.MAX_VALUE) {
             throw new IllegalArgumentException(id + ": terrain band outside package bounds");
         }
-        Set<MapPopulation.Position> occupied = new HashSet<>();
+        Set<MapPopulation.Position> occupied = new LinkedHashSet<>();
         for (StartSlot s : startSlots) {
             if (!inside(s.x(), s.y(), s.z(), sizeX, height, sizeZ) || !Float.isFinite(s.yaw())) {
                 throw new IllegalArgumentException(id + ": invalid start slot " + s);

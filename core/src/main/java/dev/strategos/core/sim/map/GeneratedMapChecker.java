@@ -26,7 +26,7 @@ import dev.strategos.core.sim.nav.VoxelSlice;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -100,7 +100,7 @@ public final class GeneratedMapChecker {
 
         List<MapChecker.Site> sites = new ArrayList<>();
         NavOverlay.Builder obstacles = NavOverlay.builder();
-        Set<Integer> occupied = new HashSet<>();
+        Set<Integer> occupied = new LinkedHashSet<>();
         for (MapObject node : manifest.population().nodes()) {
             UnitTemplate unit = templates.byId(node.template());
             if (unit == null || !Deposits.isDeposit(templates, unit.netIndex())) {

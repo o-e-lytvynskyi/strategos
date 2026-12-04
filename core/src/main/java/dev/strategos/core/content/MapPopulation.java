@@ -3,7 +3,8 @@ package dev.strategos.core.content;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CoreApi;
-import java.util.HashSet;
+import dev.strategos.core.shared.TemplateId;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -13,6 +14,8 @@ import java.util.stream.Stream;
 public record MapPopulation(List<MapObject> nodes, List<MapObject> treasures) {
     public static final int MAX_OBJECTS = 1_024;
     public static final MapPopulation EMPTY = new MapPopulation(List.of(), List.of());
+    public static final TemplateId DEFAULT_QUARRY = new TemplateId("strategos:building/quarry");
+    public static final TemplateId DEFAULT_IRON_MINE = new TemplateId("strategos:building/iron_mine");
 
     public static final Codec<MapPopulation> CODEC =
             MapManifest.Decoding.checked(RecordCodecBuilder.create(i -> i.group(
@@ -32,7 +35,7 @@ public record MapPopulation(List<MapObject> nodes, List<MapObject> treasures) {
         }
         nodes = List.copyOf(nodes);
         treasures = List.copyOf(treasures);
-        Set<Position> occupied = new HashSet<>();
+        Set<Position> occupied = new LinkedHashSet<>();
         Stream.concat(nodes.stream(), treasures.stream()).forEach(object -> {
             if (!occupied.add(new Position(object.x(), object.y(), object.z()))) {
                 throw new IllegalArgumentException("duplicate map object position: " + object);
