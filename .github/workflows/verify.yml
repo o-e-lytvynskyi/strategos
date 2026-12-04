@@ -39,6 +39,51 @@ permissions:
   actions: read
 
 jobs:
+  derived-artifacts:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          cache-read-only: false
+      - name: Generate balance sheet and format sources
+        run: ./gradlew --console=plain --max-workers=2 :core:balanceSheet :core:spotlessApply :mod:spotlessApply
+      - name: Compile and test diagnostics
+        if: always()
+        run: |
+          set +e
+          ./gradlew --console=plain --max-workers=2 :core:compileJava :core:compileTestJava :mod:compileJava :mod:compileTestJava :mod:compileGametestJava > build/m12-compile-diagnostics.log 2>&1
+          compile_status=$?
+          echo "Compile Gradle exit: $compile_status" >> build/m12-compile-diagnostics.log
+          if [ "$compile_status" -eq 0 ]; then
+            ./gradlew --console=plain --max-workers=2 :core:test :mod:test > build/m12-test-diagnostics.log 2>&1
+            echo "Test Gradle exit: $?" >> build/m12-test-diagnostics.log
+          fi
+          tail -n 100 build/m12-compile-diagnostics.log
+          if [ -f build/m12-test-diagnostics.log ]; then tail -n 100 build/m12-test-diagnostics.log; fi
+      - name: Capture derived changes
+        if: always()
+        run: git diff --binary > build/m12-derived.patch
+      - name: Upload derived artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m12-derived-artifacts
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            build/m12-derived.patch
+            build/m12-compile-diagnostics.log
+            build/m12-test-diagnostics.log
+            docs/balance/sheet.md
+            docs/balance/sheet.csv
   verify:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
