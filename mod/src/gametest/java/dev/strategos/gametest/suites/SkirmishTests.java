@@ -251,11 +251,22 @@ public final class SkirmishTests {
         MockViewer player = viewer(h, "st-full-team", lane).operator(2);
         StrategosServer server = StrategosServer.get();
         var base = new SkirmishSetup(
-                SkirmishSetup.TEAM_SKIRMISH, SkirmishSetup.Level.HARD, SkirmishSetup.StartResources.HIGH,
-                POPULATION, SkirmishSetup.Visibility.EXPLORED, List.of(), true);
+                SkirmishSetup.TEAM_SKIRMISH,
+                SkirmishSetup.Level.HARD,
+                SkirmishSetup.StartResources.HIGH,
+                POPULATION,
+                SkirmishSetup.Visibility.EXPLORED,
+                List.of(),
+                true);
         var setup = new FullSetup(
-                base, FullSetup.MapKind.MAINLAND, 256, 17L, 4, FullSetup.Victory.CIVIC_CENTRE,
-                List.of(0, 1, 0, 1), List.of(
+                base,
+                FullSetup.MapKind.MAINLAND,
+                256,
+                17L,
+                4,
+                FullSetup.Victory.CIVIC_CENTRE,
+                List.of(0, 1, 0, 1),
+                List.of(
                         new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.empty()),
                         new FullSetup.AiChoice(SkirmishSetup.Level.EASY, Optional.empty()),
                         new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, Optional.empty())));
@@ -270,7 +281,11 @@ public final class SkirmishTests {
             BlockPos corner = h.absolutePos(BlockPos.ZERO);
             BlockPos origin = new BlockPos(corner.getX() + lane * FAR, corner.getY(), corner.getZ());
             MatchSpace space = new MatchSpace(
-                    h.getLevel().dimension(), origin, manifest.sizeX(), manifest.sizeZ(), origin.getY(),
+                    h.getLevel().dimension(),
+                    origin,
+                    manifest.sizeX(),
+                    manifest.sizeZ(),
+                    origin.getY(),
                     origin.getY() + manifest.height() - 1);
             return server.matches().createConfigured(h.getLevel(), space, map, plan, commands, classes, materials);
         });
@@ -300,7 +315,9 @@ public final class SkirmishTests {
                     for (TickInputs tick : core(rt).journal().nonEmptyTicks()) {
                         for (InputEvent event : tick.events()) {
                             if (event instanceof CommandEnvelope c && c.command() instanceof SetAi ai) {
-                                levels.add(StrategyScript.parse(ai.script()).level().name());
+                                levels.add(StrategyScript.parse(ai.script())
+                                        .level()
+                                        .name());
                             }
                         }
                     }
@@ -308,7 +325,9 @@ public final class SkirmishTests {
                     for (int slot = 0; slot < setup.players(); slot++) {
                         FactionSlot faction = new FactionSlot(slot);
                         check(q.diplomacy().teamOf(faction) == setup.teams().get(slot), "wrong team in slot " + slot);
-                        long stock = q.treasury(faction).stock().stream().mapToLong(Long::longValue).sum();
+                        long stock = q.treasury(faction).stock().stream()
+                                .mapToLong(Long::longValue)
+                                .sum();
                         check(stock == 1_000_000L, "wrong starting resources in slot " + slot + ": " + stock);
                     }
                     check(q.buildings().size() >= 4, "the generated match has no starter centres");

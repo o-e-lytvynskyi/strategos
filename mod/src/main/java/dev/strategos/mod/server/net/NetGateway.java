@@ -1,6 +1,5 @@
 package dev.strategos.mod.server.net;
 
-import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.CanonicalJson;
@@ -80,6 +79,7 @@ import dev.strategos.mod.server.net.payload.MatchStatePayload;
 import dev.strategos.mod.server.net.payload.PingPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
 import dev.strategos.mod.server.tick.FaultBarrier;
 import dev.strategos.mod.server.world.MatchSky;

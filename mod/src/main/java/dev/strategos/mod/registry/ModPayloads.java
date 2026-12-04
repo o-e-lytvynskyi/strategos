@@ -1,10 +1,8 @@
 package dev.strategos.mod.registry;
 
-import dev.strategos.mod.server.net.payload.TutorialStartPayload;
-import dev.strategos.mod.server.net.payload.TutorialRequestPayload;
-import dev.strategos.mod.server.net.TutorialNetwork;
 import dev.strategos.mod.server.net.C2sHandlers;
 import dev.strategos.mod.server.net.PayloadSpec;
+import dev.strategos.mod.server.net.TutorialNetwork;
 import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
 import dev.strategos.mod.server.net.payload.CameraJumpPayload;
@@ -34,6 +32,8 @@ import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TemplateAckPayload;
 import dev.strategos.mod.server.net.payload.TemplateSetPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
+import dev.strategos.mod.server.net.payload.TutorialRequestPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UiQueryPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
@@ -108,7 +108,10 @@ public final class ModPayloads {
                 MatchControlPayload.TYPE,
                 MatchControlPayload.STREAM_CODEC,
                 C2sHandlers.timed(C2sHandlers::matchControl));
-        registrar.playToServer(TutorialRequestPayload.TYPE, TutorialRequestPayload.STREAM_CODEC, C2sHandlers.timed(TutorialNetwork::request));
+        registrar.playToServer(
+                TutorialRequestPayload.TYPE,
+                TutorialRequestPayload.STREAM_CODEC,
+                C2sHandlers.timed(TutorialNetwork::request));
         registrar.playToClient(TutorialStartPayload.TYPE, TutorialStartPayload.STREAM_CODEC, PayloadArrived::post);
         // The dev payloads (PATH-10): a client or server without them still connects.
         PayloadRegistrar optional = registrar.optional();

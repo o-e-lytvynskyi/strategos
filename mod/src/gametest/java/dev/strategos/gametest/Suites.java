@@ -1,7 +1,5 @@
 package dev.strategos.gametest;
 
-import dev.strategos.gametest.suites.MapSeedSmokeTests;
-import dev.strategos.gametest.suites.TutorialTests;
 import dev.strategos.gametest.suites.AbilityTests;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.AiTests;
@@ -45,6 +43,7 @@ import dev.strategos.gametest.suites.LobbyNetworkTests;
 import dev.strategos.gametest.suites.LobbyPreparationTests;
 import dev.strategos.gametest.suites.LootTests;
 import dev.strategos.gametest.suites.MapAuthoringTests;
+import dev.strategos.gametest.suites.MapSeedSmokeTests;
 import dev.strategos.gametest.suites.MapTests;
 import dev.strategos.gametest.suites.MatchEpochTests;
 import dev.strategos.gametest.suites.MatchTests;
@@ -76,6 +75,7 @@ import dev.strategos.gametest.suites.TechTests;
 import dev.strategos.gametest.suites.TerritoryTests;
 import dev.strategos.gametest.suites.TicketLeakSelfTest;
 import dev.strategos.gametest.suites.TowerTests;
+import dev.strategos.gametest.suites.TutorialTests;
 import dev.strategos.gametest.suites.WallTests;
 import dev.strategos.gametest.suites.WriterTests;
 import java.util.List;

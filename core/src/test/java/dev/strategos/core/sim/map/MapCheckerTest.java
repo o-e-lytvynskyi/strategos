@@ -109,8 +109,7 @@ final class MapCheckerTest {
         VoxelWorld w = world(12, 17);
         w.fill(7, FLOOR + 2, 15, 9, FLOOR + 2, 17, VoxelFixtures.SOLID);
 
-        assertThat(MapChecker.check(input(w, List.of(), List.of(), List.of()))
-                        .problems())
+        assertThat(MapChecker.check(input(w, List.of(), List.of(), List.of())).problems())
                 .anyMatch(problem -> problem.contains("start 0 stands on no surface"));
     }
 

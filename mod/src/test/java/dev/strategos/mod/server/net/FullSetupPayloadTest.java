@@ -21,11 +21,22 @@ class FullSetupPayloadTest {
     @Test
     void boundedFullSetupUsesItsOwnRegisteredClientIntent() {
         var base = new SkirmishSetup(
-                SkirmishSetup.TEAM_SKIRMISH, SkirmishSetup.Level.HARD, SkirmishSetup.StartResources.HIGH,
-                125, SkirmishSetup.Visibility.EXPLORED, List.of(CivId.DEFAULT), false);
+                SkirmishSetup.TEAM_SKIRMISH,
+                SkirmishSetup.Level.HARD,
+                SkirmishSetup.StartResources.HIGH,
+                125,
+                SkirmishSetup.Visibility.EXPLORED,
+                List.of(CivId.DEFAULT),
+                false);
         var setup = new FullSetup(
-                base, FullSetup.MapKind.HIGHLANDS, 512, Long.MIN_VALUE, 4, FullSetup.Victory.CIVIC_CENTRE,
-                List.of(1, 0, 1, 0), List.of(
+                base,
+                FullSetup.MapKind.HIGHLANDS,
+                512,
+                Long.MIN_VALUE,
+                4,
+                FullSetup.Victory.CIVIC_CENTRE,
+                List.of(1, 0, 1, 0),
+                List.of(
                         new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.of("aggressive")),
                         new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, Optional.of("defensive")),
                         new FullSetup.AiChoice(SkirmishSetup.Level.EASY, Optional.empty())));

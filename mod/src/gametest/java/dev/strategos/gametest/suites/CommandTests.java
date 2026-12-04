@@ -61,7 +61,8 @@ public final class CommandTests {
         BlockPos at = h.absolutePos(BlockPos.ZERO);
         try (MockViewer viewer = MockViewer.join(h.getLevel(), "MapAuthor", at.getX(), at.getY(), at.getZ(), 2)) {
             check(viewer.player().setGameMode(GameType.CREATIVE), "creative mode was not applied");
-            CommandSourceStack source = viewer.player().createCommandSourceStack().withPermission(0);
+            CommandSourceStack source =
+                    viewer.player().createCommandSourceStack().withPermission(0);
             for (boolean debugFirst : List.of(false, true)) {
                 CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
                 if (debugFirst) {
@@ -76,7 +77,8 @@ public final class CommandTests {
                 check(canRun(dispatcher, source, "strategos map export strategos:test"), "draft export denied");
                 check(!canRun(dispatcher, source, "strategos map list"), "map list exposed");
                 check(!canRun(dispatcher, source, "strategos map import strategos:test ~ ~ ~"), "map import exposed");
-                check(!canRun(dispatcher, source, "strategos map export strategos:test ~ ~ ~ ~1 ~1 ~1"),
+                check(
+                        !canRun(dispatcher, source, "strategos map export strategos:test ~ ~ ~ ~1 ~1 ~1"),
                         "legacy export exposed");
                 CommandNode<CommandSourceStack> root = dispatcher.getRoot().getChild("strategos");
                 for (CommandNode<CommandSourceStack> child : root.getChildren()) {

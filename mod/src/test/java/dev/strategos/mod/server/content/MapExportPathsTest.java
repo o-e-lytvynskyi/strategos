@@ -54,9 +54,15 @@ final class MapExportPathsTest {
         Files.createSymbolicLink(tile, outsideFile);
         Files.createSymbolicLink(paths.report(id), outside.resolve("missing"));
 
-        assertThatThrownBy(() -> paths.manifest(id)).isInstanceOf(IOException.class).hasMessageContaining("alias");
-        assertThatThrownBy(() -> paths.tile(id, 0, 0)).isInstanceOf(IOException.class).hasMessageContaining("alias");
-        assertThatThrownBy(() -> paths.report(id)).isInstanceOf(IOException.class).hasMessageContaining("alias");
+        assertThatThrownBy(() -> paths.manifest(id))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("alias");
+        assertThatThrownBy(() -> paths.tile(id, 0, 0))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("alias");
+        assertThatThrownBy(() -> paths.report(id))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("alias");
 
         ResourceLocation aliased = ResourceLocation.fromNamespaceAndPath("test", "linked/arena");
         Files.createSymbolicLink(paths.root().resolve(Path.of("test", "linked")), outside);

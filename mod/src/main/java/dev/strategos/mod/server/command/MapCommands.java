@@ -65,9 +65,7 @@ final class MapCommands {
                         .then(Commands.literal("start")
                                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                         .executes(ctx -> markStart(
-                                                ctx.getSource(),
-                                                BlockPosArgument.getLoadedBlockPos(ctx, "pos"),
-                                                0f))
+                                                ctx.getSource(), BlockPosArgument.getLoadedBlockPos(ctx, "pos"), 0f))
                                         .then(Commands.argument("yaw", FloatArgumentType.floatArg())
                                                 .executes(ctx -> markStart(
                                                         ctx.getSource(),
@@ -95,8 +93,8 @@ final class MapCommands {
                         .executes(ctx -> clearDraft(ctx.getSource())))
                 .then(Commands.literal("export")
                         .then(Commands.argument("map", ResourceLocationArgument.id())
-                                .executes(ctx -> exportDraft(
-                                        ctx.getSource(), ResourceLocationArgument.getId(ctx, "map")))
+                                .executes(
+                                        ctx -> exportDraft(ctx.getSource(), ResourceLocationArgument.getId(ctx, "map")))
                                 .then(Commands.argument("from", BlockPosArgument.blockPos())
                                         .requires(StrategosCommands::isOperator)
                                         .then(Commands.argument("to", BlockPosArgument.blockPos())
@@ -190,7 +188,11 @@ final class MapCommands {
             } catch (IllegalArgumentException e) {
                 throw new MatchRefusedException(String.valueOf(e.getMessage()));
             }
-            int count = StrategosServer.get().mapDrafts().require(player.getUUID(), dim).starts().size();
+            int count = StrategosServer.get()
+                    .mapDrafts()
+                    .require(player.getUUID(), dim)
+                    .starts()
+                    .size();
             return "marked start " + count + " at " + pos.toShortString() + " (yaw " + yaw + ")";
         });
     }

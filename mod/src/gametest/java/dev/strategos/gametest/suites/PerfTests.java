@@ -977,6 +977,11 @@ public final class PerfTests {
         PerfSoaks.m8Fog(h, true);
     }
 
+    @StrategosTest(batch = "perf_m12_startup", arena = "arena_flat_48", timeoutTicks = 40_000)
+    public static void m12Startup(GameTestHelper h) {
+        M12MapStartupPerf.run(h);
+    }
+
     @StrategosTest(batch = "perf_s11_battle", arena = "arena_flat_48", timeoutTicks = 8_000)
     public static void s11Battle(GameTestHelper h) {
         S11Bandwidth.start(h, S11Bandwidth.Scene.BATTLE);

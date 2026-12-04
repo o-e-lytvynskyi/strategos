@@ -134,10 +134,24 @@ final class FullSetupEditor {
 
     FullSetup build() {
         boolean authored = mapKind == FullSetup.MapKind.AUTHORED;
-        SkirmishSetup base = new SkirmishSetup(authored ? authoredMap : generatedBaseMap,
-                ai(1).level(), resources, population, visibility, civs, dayNight);
-        return new FullSetup(base, mapKind, size, Long.parseLong(seed),
-                authored ? generatorVersion : MapGeneratorVersion.CURRENT, players(), victory, teams, computers);
+        SkirmishSetup base = new SkirmishSetup(
+                authored ? authoredMap : generatedBaseMap,
+                ai(1).level(),
+                resources,
+                population,
+                visibility,
+                civs,
+                dayNight);
+        return new FullSetup(
+                base,
+                mapKind,
+                size,
+                Long.parseLong(seed),
+                authored ? generatorVersion : MapGeneratorVersion.CURRENT,
+                players(),
+                victory,
+                teams,
+                computers);
     }
 
     Map<String, FullSetup> presets(Path directory, UUID profile) throws IOException {

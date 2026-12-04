@@ -9,7 +9,9 @@ public final class TutorialClient {
 
     public static void begin(TutorialStartPayload payload) {
         var match = StrategosClient.match();
-        if (match != null && match.matchId() == payload.match().value() && match.slot().value() == 0) {
+        if (match != null
+                && match.matchId() == payload.match().value()
+                && match.slot().value() == 0) {
             StrategosClient.hud().beginTutorial(payload.match(), true);
         }
     }

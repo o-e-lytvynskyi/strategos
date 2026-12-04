@@ -64,8 +64,8 @@ public final class FullSkirmishes {
 
     private static final Logger LOG = LoggerFactory.getLogger(FullSkirmishes.class);
 
-    private final ThreadPoolExecutor generation = new ThreadPoolExecutor(
-            1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), job -> {
+    private final ThreadPoolExecutor generation =
+            new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(1), job -> {
                 Thread thread = new Thread(job, "strategos-map-generation");
                 thread.setDaemon(true);
                 return thread;
@@ -123,7 +123,8 @@ public final class FullSkirmishes {
             if (plan.generation().isPresent()) {
                 var request = plan.generation().orElseThrow();
                 if (scenario != null) {
-                    scenario = generatedScenario(scenario, "strategos:generated/" + request.script().id(), setup);
+                    scenario = generatedScenario(
+                            scenario, "strategos:generated/" + request.script().id(), setup);
                 }
                 var preparation = GeneratedMapPackage.prepare(
                         request, templates, classes, materials, plan.rules().economy());
@@ -205,14 +206,17 @@ public final class FullSkirmishes {
                 throw new MatchRefusedException("templates changed while the map was being prepared");
             }
             if (request.map().state() == Future.State.FAILED) {
-                LOG.warn("Map generation failed for {}", request.sender(), request.map().exceptionNow());
+                LOG.warn(
+                        "Map generation failed for {}",
+                        request.sender(),
+                        request.map().exceptionNow());
                 throw new MatchRefusedException("the generated map failed its checks");
             }
             MapPackage map = request.map().resultNow();
             List<Command> commands =
                     request.plan().commands(request.scenario(), map.manifest(), request.templates(), request.scripts());
-            MatchRuntime match = request.placer().place(
-                    map, request.plan(), commands, request.classes(), request.materials());
+            MatchRuntime match =
+                    request.placer().place(map, request.plan(), commands, request.classes(), request.materials());
             Importing launch = new Importing(request.sender(), match);
             importing = launch;
             try {
@@ -308,9 +312,10 @@ public final class FullSkirmishes {
         }
     }
 
-    public static void refuse(StrategosServer server, ServerPlayer player, String reason) {
+    public static void refuse(StrategosServer server, ServerPlayer player, @Nullable String reason) {
         server.net().rejected(player, IngressReason.SKIRMISH_REFUSED);
-        player.sendSystemMessage(Component.literal("[Strategos] skirmish refused: " + reason));
+        String message = reason == null ? "the configured match could not start" : reason;
+        player.sendSystemMessage(Component.literal("[Strategos] skirmish refused: " + message));
     }
 
     /** Sealed before match persistence so the worker cannot outlive its opportunity to publish. */

@@ -137,7 +137,8 @@ public final class MatchRegistry {
         check(level, space);
         ResourceLocation mapId = options.map();
         MapPackage map = mapId == null ? null : loadMap(mapId, space);
-        return createWithPackage(level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
+        return createWithPackage(
+                level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
     }
 
     /**
@@ -153,7 +154,8 @@ public final class MatchRegistry {
         check(level, space);
         ResourceLocation mapId = resolveMapId(options, map.manifest());
         checkMapFits(mapId, map.manifest(), space);
-        return createWithPackage(level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
+        return createWithPackage(
+                level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
     }
 
     /**
@@ -180,8 +182,10 @@ public final class MatchRegistry {
         MapManifest m = map.manifest();
         ResourceLocation mapId = resolveMapId(options, m);
         checkMapFits(mapId, m, space);
-        double floor = space.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
-        return createWithPackage(level, space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules, terrain, null);
+        double floor = space.minY()
+                + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
+        return createWithPackage(
+                level, space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules, terrain, null);
     }
 
     /**
@@ -204,39 +208,69 @@ public final class MatchRegistry {
         MatchSpace space = ArenaPolicy.slotSpace(slot, m.sizeX(), m.sizeZ(), m.minY(), m.minY() + m.height() - 1);
         check(server.overworld(), space);
         checkMapFits(mapId, m, space);
-        double floor = m.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
+        double floor =
+                m.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
         return createWithPackage(
-                server.overworld(), space, options.withMap(mapId, floor), map, mapId, templateSet, economyRules, terrain, null);
+                server.overworld(),
+                space,
+                options.withMap(mapId, floor),
+                map,
+                mapId,
+                templateSet,
+                economyRules,
+                terrain,
+                null);
     }
 
     /** Launches an already prepared map with the validated configuration for the arena's next slot. */
     public MatchRuntime createConfiguredInArena(
-            MapPackage map, FullSetupPlan plan, List<Command> commands,
-            BlockClassTable pinnedClasses, MaterialTable pinnedMaterials) {
+            MapPackage map,
+            FullSetupPlan plan,
+            List<Command> commands,
+            BlockClassTable pinnedClasses,
+            MaterialTable pinnedMaterials) {
         if (!ArenaWorld.isArena(server)) {
             throw new MatchRefusedException("this world is not a Strategos arena");
         }
         RegistryData saved = usableRegistry();
         MapManifest manifest = map.manifest();
         MatchSpace space = ArenaPolicy.slotSpace(
-                saved.nextArenaSlot(), manifest.sizeX(), manifest.sizeZ(),
-                manifest.minY(), manifest.minY() + manifest.height() - 1);
+                saved.nextArenaSlot(),
+                manifest.sizeX(),
+                manifest.sizeZ(),
+                manifest.minY(),
+                manifest.minY() + manifest.height() - 1);
         return createConfigured(
-                server.overworld(), space, map, plan, commands, new InitialTerrain(pinnedClasses, pinnedMaterials),
+                server.overworld(),
+                space,
+                map,
+                plan,
+                commands,
+                new InitialTerrain(pinnedClasses, pinnedMaterials),
                 saved::allocateArenaSlot);
     }
 
     /** The same configured launch in an explicit space. */
     public MatchRuntime createConfigured(
-            ServerLevel level, MatchSpace space, MapPackage map, FullSetupPlan plan, List<Command> commands,
-            BlockClassTable pinnedClasses, MaterialTable pinnedMaterials) {
+            ServerLevel level,
+            MatchSpace space,
+            MapPackage map,
+            FullSetupPlan plan,
+            List<Command> commands,
+            BlockClassTable pinnedClasses,
+            MaterialTable pinnedMaterials) {
         return createConfigured(
                 level, space, map, plan, commands, new InitialTerrain(pinnedClasses, pinnedMaterials), () -> {});
     }
 
     private MatchRuntime createConfigured(
-            ServerLevel level, MatchSpace space, MapPackage map, FullSetupPlan plan, List<Command> commands,
-            InitialTerrain terrain, Runnable allocateSlot) {
+            ServerLevel level,
+            MatchSpace space,
+            MapPackage map,
+            FullSetupPlan plan,
+            List<Command> commands,
+            InitialTerrain terrain,
+            Runnable allocateSlot) {
         if (!space.level().equals(level.dimension())) {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
@@ -259,8 +293,16 @@ public final class MatchRegistry {
             throw new MatchRefusedException(String.valueOf(failure.getMessage()));
         }
         MatchOptions options = new MatchOptions(
-                checked.seed(), checked.factions(), true, MatchSource.GENERATED, null,
-                MetricsSink.none(), floor, null, checked.rules().play(), checked.civs());
+                checked.seed(),
+                checked.factions(),
+                true,
+                MatchSource.GENERATED,
+                null,
+                MetricsSink.none(),
+                floor,
+                null,
+                checked.rules().play(),
+                checked.civs());
         ResourceLocation mapId = resolveMapId(options, manifest);
         validatePopulation(manifest.population(), templateSet, checked.rules().economy());
         List<Command> acceptedCommands = List.copyOf(commands);
@@ -486,8 +528,8 @@ public final class MatchRegistry {
     private static void checkGeneratedFactions(MapGenerationRequest request, MatchOptions options) {
         Objects.requireNonNull(request, "request");
         if (request.players() != options.factions()) {
-            throw new MatchRefusedException("generated map players " + request.players()
-                    + " differ from match factions " + options.factions());
+            throw new MatchRefusedException(
+                    "generated map players " + request.players() + " differ from match factions " + options.factions());
         }
     }
 

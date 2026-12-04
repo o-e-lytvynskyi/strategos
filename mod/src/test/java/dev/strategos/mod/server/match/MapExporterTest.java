@@ -21,7 +21,9 @@ final class MapExporterTest {
         assertThat(json.get("measureCount").getAsInt()).isEqualTo(48);
         for (String field : new String[] {"problems", "measures"}) {
             assertThat(json.getAsJsonArray(field)).hasSize(32);
-            assertThat(json.getAsJsonArray(field).get(0).getAsString()).hasSize(256).endsWith("...");
+            assertThat(json.getAsJsonArray(field).get(0).getAsString())
+                    .hasSize(256)
+                    .endsWith("...");
         }
     }
 }

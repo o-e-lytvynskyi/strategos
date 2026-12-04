@@ -1,20 +1,12 @@
 package dev.strategos.gametest.suites;
 
-import dev.strategos.core.content.MapManifest;
-import dev.strategos.gametest.MatchFixture;
-import dev.strategos.gametest.net.MockViewer;
-import dev.strategos.mod.server.content.MapPackageLoader;
-import dev.strategos.mod.server.match.MatchRefusedException;
-import dev.strategos.mod.server.match.MatchSpace;
-import dev.strategos.mod.server.net.payload.MatchJoinPayload;
-import dev.strategos.mod.server.net.payload.TutorialStartPayload;
-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
 import dev.strategos.core.client.tutorial.TutorialProgress;
 import dev.strategos.core.client.tutorial.TutorialProgress.Observation;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
+import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Attack;
@@ -39,16 +31,24 @@ import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
+import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.content.MapPackageLoader;
+import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchRuntime;
+import dev.strategos.mod.server.match.MatchSpace;
 import dev.strategos.mod.server.match.TutorialScenarios;
+import dev.strategos.mod.server.net.payload.MatchJoinPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import org.jspecify.annotations.Nullable;
@@ -290,7 +290,9 @@ public final class TutorialTests {
                     h,
                     space,
                     MatchFixture.options(42L, h)
-                            .withMap(map, origin.getY() + m.startSlots().getFirst().y())
+                            .withMap(
+                                    map,
+                                    origin.getY() + m.startSlots().getFirst().y())
                             .withPlay(options.play()));
         });
         check(rt.lifecycle() == MatchLifecycle.PREPARING, "tutorial did not import a map");
@@ -317,10 +319,12 @@ public final class TutorialTests {
                     viewer.poll();
                     boolean joined = false;
                     for (var packet : viewer.capture().of(ClientboundCustomPayloadPacket.class)) {
-                        if (packet.payload() instanceof MatchJoinPayload join && join.join().matchId() == rt.id().value()) {
+                        if (packet.payload() instanceof MatchJoinPayload join
+                                && join.join().matchId() == rt.id().value()) {
                             joined = true;
                         }
-                        if (packet.payload() instanceof TutorialStartPayload start && start.match().equals(rt.id())) {
+                        if (packet.payload() instanceof TutorialStartPayload start
+                                && start.match().equals(rt.id())) {
                             check(joined, "tutorial HUD announced before the match join");
                             return;
                         }

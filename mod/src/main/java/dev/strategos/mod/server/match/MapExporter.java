@@ -142,7 +142,11 @@ public final class MapExporter {
     }
 
     private static void writeFiles(
-            ServerLevel level, ResourceLocation id, BlockPos min, MapManifest manifest, Optional<MapChecker.Report> report)
+            ServerLevel level,
+            ResourceLocation id,
+            BlockPos min,
+            MapManifest manifest,
+            Optional<MapChecker.Report> report)
             throws IOException {
         MapExportPaths paths = new MapExportPaths(level.getServer().getWorldPath(LevelResource.ROOT));
         Path manifestFile = paths.manifest(id);
@@ -184,7 +188,9 @@ public final class MapExporter {
         } else {
             Files.deleteIfExists(reportFile);
         }
-        writeJson(manifestFile, MapManifest.CODEC.encodeStart(JsonOps.INSTANCE, manifest).getOrThrow());
+        writeJson(
+                manifestFile,
+                MapManifest.CODEC.encodeStart(JsonOps.INSTANCE, manifest).getOrThrow());
     }
 
     private static void writeJson(Path file, JsonElement json) throws IOException {
@@ -212,9 +218,10 @@ public final class MapExporter {
         JsonArray result = new JsonArray();
         for (int i = 0; i < Math.min(lines.size(), MAX_REPORT_LINES); i++) {
             String line = lines.get(i);
-            result.add(line.length() <= MAX_REPORT_LINE_LENGTH
-                    ? line
-                    : line.substring(0, MAX_REPORT_LINE_LENGTH - 3) + "...");
+            result.add(
+                    line.length() <= MAX_REPORT_LINE_LENGTH
+                            ? line
+                            : line.substring(0, MAX_REPORT_LINE_LENGTH - 3) + "...");
         }
         return result;
     }

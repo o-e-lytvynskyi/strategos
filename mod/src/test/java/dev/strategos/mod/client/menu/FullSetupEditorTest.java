@@ -49,7 +49,8 @@ class FullSetupEditorTest {
         FullSetup result = edit.build();
         assertThat(result.base().map()).isEqualTo(SkirmishSetup.FIRST_SKIRMISH);
         assertThat(result.base().civs()).containsExactly(CivId.DEFAULT, civ);
-        assertThat(result.ai()).containsExactly(new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.of("defensive")));
+        assertThat(result.ai())
+                .containsExactly(new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.of("defensive")));
         assertThat(result.teams()).containsExactly(0, 1);
         assertThat(result.base().level()).isEqualTo(SkirmishSetup.Level.HARD);
     }

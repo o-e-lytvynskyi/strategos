@@ -44,9 +44,10 @@ public final class TutorialScenarios {
         if (core == null || scenario.slots().size() != 2 || !scenario.victory().equals("conquest")) {
             throw new MatchRefusedException("the tutorial requires two slots and conquest rules");
         }
-        List<Command> commands =
-                ScenarioSetup.commands(scenario, List.of(opening, practice), core.queries().templates());
-        rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(2).lockTeams().snapshot()));
+        List<Command> commands = ScenarioSetup.commands(
+                scenario, List.of(opening, practice), core.queries().templates());
+        rt.initializeDiplomacy(
+                new DiplomacySetup(DiplomacyState.identity(2).lockTeams().snapshot()));
         for (Command command : commands) {
             rt.submit(PlayerSlot.ADMIN, command);
         }

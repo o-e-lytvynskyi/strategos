@@ -24,8 +24,7 @@ import org.slf4j.LoggerFactory;
 public final class Tutorials {
     private static final Logger LOG = LoggerFactory.getLogger(Tutorials.class);
     private static final PlayerSlot COMMANDER = new PlayerSlot(0);
-    private static final PlayRules TUTORIAL_PLAY =
-            new PlayRules(PlayRules.Victory.NONE, true, false, false);
+    private static final PlayRules TUTORIAL_PLAY = new PlayRules(PlayRules.Victory.NONE, true, false, false);
 
     private static final class Launch {
         final MatchRuntime match;

@@ -1,6 +1,5 @@
 package dev.strategos.mod.client.net;
 
-import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Feedback;
 import dev.strategos.core.protocol.MatchJoin;
@@ -30,6 +29,7 @@ import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TemplateAckPayload;
 import dev.strategos.mod.server.net.payload.TemplateSetPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;

@@ -1,13 +1,12 @@
 package dev.strategos.gametest.net;
 
-import dev.strategos.mod.server.net.payload.TutorialRequestPayload;
 import dev.strategos.core.protocol.CameraJump;
 import dev.strategos.core.protocol.CommandBatch;
 import dev.strategos.core.protocol.DebugSubscribe;
+import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.MatchControl;
 import dev.strategos.core.protocol.ModeSwitch;
 import dev.strategos.core.protocol.Move;
-import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.TemplateAck;
 import dev.strategos.core.protocol.UiQuery;
@@ -19,13 +18,14 @@ import dev.strategos.mod.server.net.PayloadSpec;
 import dev.strategos.mod.server.net.payload.CameraJumpPayload;
 import dev.strategos.mod.server.net.payload.CommandsPayload;
 import dev.strategos.mod.server.net.payload.DebugSubscribePayload;
+import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.LobbyActionPayload;
 import dev.strategos.mod.server.net.payload.MatchControlPayload;
 import dev.strategos.mod.server.net.payload.ModeSwitchPayload;
 import dev.strategos.mod.server.net.payload.PingPayload;
-import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.SkirmishPayload;
 import dev.strategos.mod.server.net.payload.TemplateAckPayload;
+import dev.strategos.mod.server.net.payload.TutorialRequestPayload;
 import dev.strategos.mod.server.net.payload.UiQueryPayload;
 import java.util.List;
 import java.util.function.Predicate;
@@ -79,7 +79,11 @@ public final class ServerboundCases {
                         MatchControlPayload.STREAM_CODEC,
                         new MatchControlPayload(MatchControl.PAUSE_NOW),
                         p -> p.control() == null),
-                new Input<>(TutorialRequestPayload.SPEC, TutorialRequestPayload.STREAM_CODEC, TutorialRequestPayload.START, p -> !p.decoded()),
+                new Input<>(
+                        TutorialRequestPayload.SPEC,
+                        TutorialRequestPayload.STREAM_CODEC,
+                        TutorialRequestPayload.START,
+                        p -> !p.decoded()),
                 new Input<>(
                         FullSetupPayload.SPEC,
                         FullSetupPayload.STREAM_CODEC,

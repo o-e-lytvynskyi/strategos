@@ -80,7 +80,9 @@ public final class MapPackageLoader {
                 String name = file.getFileName().toString();
                 Path relative = root.relativize(file);
                 int segments = relative.getNameCount();
-                if (segments >= 2 && attributes.isRegularFile() && name.endsWith(".json")
+                if (segments >= 2
+                        && attributes.isRegularFile()
+                        && name.endsWith(".json")
                         && file.toRealPath().equals(file)) {
                     String path = relative.subpath(1, segments).toString().replace(File.separatorChar, '/');
                     ResourceLocation id = ResourceLocation.tryBuild(
@@ -182,8 +184,8 @@ public final class MapPackageLoader {
     }
 
     private static JsonElement read(Path file) throws IOException {
-        try (Reader reader = new InputStreamReader(
-                Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), StandardCharsets.UTF_8)) {
+        try (Reader reader =
+                new InputStreamReader(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader);
         }
     }

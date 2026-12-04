@@ -1,6 +1,5 @@
 package dev.strategos.mod;
 
-import dev.strategos.mod.server.match.Tutorials;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.Blueprint;
@@ -24,13 +23,14 @@ import dev.strategos.mod.server.debug.PerfDump;
 import dev.strategos.mod.server.fog.InterestSets;
 import dev.strategos.mod.server.fog.TrackerRefresher;
 import dev.strategos.mod.server.jobs.PathThreads;
-import dev.strategos.mod.server.match.MapImports;
+import dev.strategos.mod.server.match.FullSkirmishes;
 import dev.strategos.mod.server.match.MapDrafts;
+import dev.strategos.mod.server.match.MapImports;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.ReconnectService;
-import dev.strategos.mod.server.match.FullSkirmishes;
 import dev.strategos.mod.server.match.ServerLobby;
 import dev.strategos.mod.server.match.Skirmishes;
+import dev.strategos.mod.server.match.Tutorials;
 import dev.strategos.mod.server.net.NetGateway;
 import dev.strategos.mod.server.net.Replication;
 import dev.strategos.mod.server.tick.BetweenTicks;
@@ -194,7 +194,9 @@ public final class StrategosServer {
         return skirmishes;
     }
 
-    public Tutorials tutorials() { return tutorials; }
+    public Tutorials tutorials() {
+        return tutorials;
+    }
 
     public FullSkirmishes fullSkirmishes() {
         return fullSkirmishes;
@@ -491,13 +493,19 @@ public final class StrategosServer {
     public static void onStopping(ServerStoppingEvent event) {
         StrategosServer s = current;
         if (s != null) {
-            prepareStop(() -> {
-                try {
-                    s.fullSkirmishes.shutdown(s);
-                } finally {
-                    try { s.tutorials.shutdown(s); } finally { s.lobby.shutdown(); }
-                }
-            }, s.matches::prepareSave);
+            prepareStop(
+                    () -> {
+                        try {
+                            s.fullSkirmishes.shutdown(s);
+                        } finally {
+                            try {
+                                s.tutorials.shutdown(s);
+                            } finally {
+                                s.lobby.shutdown();
+                            }
+                        }
+                    },
+                    s.matches::prepareSave);
         }
     }
 

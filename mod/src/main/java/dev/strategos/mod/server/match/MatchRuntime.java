@@ -104,6 +104,7 @@ public final class MatchRuntime {
     private @Nullable String faultMessage;
     private int nextClientSeq = 1;
     private Runnable onLifecycleChange = () -> {};
+
     record InitialTerrain(BlockClassTable classes, MaterialTable materials) {}
 
     private @Nullable MapImporter importer;
@@ -368,8 +369,10 @@ public final class MatchRuntime {
     }
 
     boolean needsStartupStep(MapPopulation population) {
-        return initializingDiplomacy() || !inbox.isEmpty()
-                || !population.nodes().isEmpty() || !population.treasures().isEmpty();
+        return initializingDiplomacy()
+                || !inbox.isEmpty()
+                || !population.nodes().isEmpty()
+                || !population.treasures().isEmpty();
     }
 
     boolean hasPendingStartup() {
@@ -392,8 +395,8 @@ public final class MatchRuntime {
                 captured.put(page.coord(), page);
             }
         }
-        List<CommandEnvelope> populationCommands =
-                new ArrayList<>(population.nodes().size() + population.treasures().size());
+        List<CommandEnvelope> populationCommands = new ArrayList<>(
+                population.nodes().size() + population.treasures().size());
         for (MapObject node : population.nodes()) {
             UnitTemplate template = Objects.requireNonNull(templates.byId(node.template()));
             Blueprint blueprint = Objects.requireNonNull(templates.blueprint(template.netIndex()));
@@ -409,17 +412,21 @@ public final class MatchRuntime {
                 int zz = cell & 0xFFFF;
                 PageCoord page = PageCoord.of(xx, zz);
                 VoxelSlice slice = slices.computeIfAbsent(
-                        page, key -> VoxelSlice.decode(Objects.requireNonNull(captured.get(key)).slice()));
+                        page,
+                        key -> VoxelSlice.decode(
+                                Objects.requireNonNull(captured.get(key)).slice()));
                 if (!supportsDeposit(slice, xx & 15, node.y(), zz & 15, blueprint.sizeY())) {
                     throw new IllegalStateException("map deposit has no exact support at declared height: " + node);
                 }
             }
-            populationCommands.add(new CommandEnvelope(
-                    PlayerSlot.ADMIN, nextClientSeq++, 0, new SpawnDeposit(node.template(), x, z)));
+            populationCommands.add(
+                    new CommandEnvelope(PlayerSlot.ADMIN, nextClientSeq++, 0, new SpawnDeposit(node.template(), x, z)));
         }
         for (MapObject treasure : population.treasures()) {
             populationCommands.add(new CommandEnvelope(
-                    PlayerSlot.ADMIN, nextClientSeq++, 0,
+                    PlayerSlot.ADMIN,
+                    nextClientSeq++,
+                    0,
                     new SpawnTreasure(treasure.template(), treasure.x(), bounds.minY() + treasure.y(), treasure.z())));
         }
         List<CommandEnvelope> setupCommands = List.copyOf(inbox);

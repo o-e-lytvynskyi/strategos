@@ -31,8 +31,9 @@ public final class SkirmishEntry {
                         event,
                         button,
                         "strategos.tutorial.button",
-                        () -> StrategosClient.arena().launchWhenReady(
-                                mc, title, () -> ClientPayloads.toServer(TutorialRequestPayload.START)));
+                        () -> StrategosClient.arena()
+                                .launchWhenReady(
+                                        mc, title, () -> ClientPayloads.toServer(TutorialRequestPayload.START)));
             }
         }
     }
