@@ -137,8 +137,10 @@ class CounterCompositionTest {
         StrategyScript easy = StrategyScript.parse(Levels.resolve(skirmish, "easy"));
         assertThat(easy.plans().counter()).as("below Normal: none").isZero();
         assertThat(easy.battle().replan())
-                .as("and no re-plan of what it trains")
-                .isZero();
+                .as("T17: Easy plays Normal's fight to finish, so it re-plans what it trains as Normal does (was 0)")
+                .isEqualTo(StrategyScript.parse(Levels.resolve(skirmish, "normal"))
+                        .battle()
+                        .replan());
         assertThat(StrategyScript.parse(Levels.resolve(skirmish, "normal"))
                         .plans()
                         .counter())

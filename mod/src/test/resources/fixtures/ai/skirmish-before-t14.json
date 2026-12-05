@@ -166,7 +166,14 @@
       "reaction": 160,
       "commands": 6,
       "wave": 0.5,
-      "tactics": false,
+      "tactics": true,
+      "battle": {
+        "focus": "off",
+        "reach": 10,
+        "defence": 0,
+        "retreat": 0.0,
+        "line": 760
+      },
       "sorties": false,
       "allIn": false,
       "expansion": false,
@@ -181,7 +188,14 @@
       "reaction": 100,
       "commands": 8,
       "wave": 0.6,
-      "tactics": false,
+      "tactics": true,
+      "battle": {
+        "focus": "off",
+        "reach": 14,
+        "defence": 0,
+        "retreat": 0.3,
+        "line": 620
+      },
       "sorties": false,
       "expand": 1.5,
       "warn": 30,
@@ -197,6 +211,12 @@
       "wave": 1.0,
       "tactics": true,
       "counter": 0.5,
+      "battle": {
+        "focus": "off",
+        "reach": 14,
+        "retreat": 0.3,
+        "line": 525
+      },
       "warn": 30
     },
     "hard": {

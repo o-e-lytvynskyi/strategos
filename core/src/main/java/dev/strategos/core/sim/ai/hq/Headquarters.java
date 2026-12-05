@@ -209,7 +209,7 @@ public final class Headquarters implements AiModule {
     /**
      * The decision (§2.5): all of these hold. The centre limit allows another (Town raises it, TERR-02) and none
      * stands unfinished; the expansion time ({@code expandFrom}, game minutes) has passed; and the bases are saturated
-     * or depleting ({@link #strained}).
+     * or depleting ({@link #strained}), or {@link #OVERDUE_MINUTES} have passed since the expansion time.
      */
     boolean wantsAnother(AiView view, TemplateId centre) {
         return wantsAnother(view, centre, false);
@@ -224,11 +224,23 @@ public final class Headquarters implements AiModule {
         return Placement.count(view, centre) < view.buildingLimit(centre)
                 && !Placement.building(view, centre)
                 && view.tick() >= EXPAND_TICKS_PER_MINUTE * script.expandFrom()
-                && (standing || strained(view));
+                && (standing || strained(view) || overdue(view));
     }
 
     /** Ticks in a game minute. */
     static final long EXPAND_TICKS_PER_MINUTE = 1_200;
+
+    /** Minutes past {@code expandFrom} after which a centre is wanted though no base is strained (§2.8). */
+    static final int OVERDUE_MINUTES = 6;
+
+    /**
+     * A seat whose workers never fill the nodes in reach (a small economy under attack) is never {@link #strained}
+     * and would never found a second centre: past {@code expandFrom} by {@link #OVERDUE_MINUTES} the decision holds
+     * anyway, and the request's patience and cooldown bound its cost as for any other.
+     */
+    private boolean overdue(AiView view) {
+        return view.tick() >= EXPAND_TICKS_PER_MINUTE * (script.expandFrom() + (long) OVERDUE_MINUTES);
+    }
 
     /**
      * Whether the existing bases are saturated or depleting. Over the live nodes of the script's ratio (never a crop

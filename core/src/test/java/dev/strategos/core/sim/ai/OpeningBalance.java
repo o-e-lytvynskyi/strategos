@@ -68,8 +68,10 @@ public final class OpeningBalance {
                 Pairing.openings("rush", "boom"),
                 Pairing.openings("rush", "balanced"),
                 Pairing.openings("boom", "balanced"),
+                Pairing.levels("easy", "very_easy"),
+                Pairing.levels("normal", "easy"),
                 Pairing.levels("hard", "normal"),
-                Pairing.levels("normal", "easy"));
+                Pairing.levels("very_hard", "hard"));
     }
 
     /** One match's record. {@code aSlot} is the start A played; winner -1 when the match did not end by conquest. */

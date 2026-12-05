@@ -121,6 +121,23 @@ final class HeadquartersTest {
     }
 
     @Test
+    void aSeatThatIsNeverStrainedWantsAnotherCentreSixMinutesAfterTheExpansionTime() {
+        DepthScene s = town();
+        s.h.submit(PlayerSlot.ADMIN, new SpawnDeposit(QUARRY, 40, 40));
+        s.h.step();
+        Headquarters hq = hq(script(0), new AiState());
+        assertThat(hq.strained(view(s))).isFalse();
+        assertThat(hq.wantsAnother(view(s), DepthScene.CENTRE))
+                .as("not strained, not overdue")
+                .isFalse();
+        while (s.h.core().queries().tick() < 1_200L * Headquarters.OVERDUE_MINUTES) {
+            s.h.step();
+        }
+        assertThat(hq.strained(view(s))).isFalse();
+        assertThat(hq.wantsAnother(view(s), DepthScene.CENTRE)).as("overdue").isTrue();
+    }
+
+    @Test
     void anUnfinishedCentreHoldsTheDecisionBack() {
         DepthScene s = town();
         s.spawn(DepthScene.WORKER, DepthScene.OWN, 24, 24, 3);

@@ -127,7 +127,7 @@ class LobbyWireTest {
                     .as(level.id())
                     .isEqualTo(disclosure);
         }
-        assertThat(AiDisclosures.of(SkirmishSetup.Level.NORMAL)).isEmpty();
+        assertThat(AiDisclosures.of(SkirmishSetup.Level.HARD)).isEmpty();
         assertThat(AiDisclosures.of(SkirmishSetup.Level.VERY_HARD))
                 .extracting(AiDisclosure.Entry::kind)
                 .containsOnly(AiDisclosure.Kind.BONUS);

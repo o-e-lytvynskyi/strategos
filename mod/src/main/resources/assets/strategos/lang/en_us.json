@@ -170,6 +170,7 @@
   "strategos.skirmish.disclosure.what.late_expansion": "expands x%s later",
   "strategos.skirmish.disclosure.what.no_counter": "does not counter",
   "strategos.skirmish.disclosure.what.no_all_in": "attacks only",
+  "strategos.skirmish.disclosure.what.weaker_battle": "fights less well",
   "strategos.skirmish.disclosure.what.gather": "gathers at x%s",
   "strategos.skirmish.disclosure.what.train": "trains in x%s the time",
   "strategos.skirmish.resources": "Starting resources",

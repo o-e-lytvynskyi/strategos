@@ -41,13 +41,28 @@ class LadderDisclosureTest {
     void eachLevelListsExactlyItsHandicapsAndBonuses() {
         assertThat(keys(of("very_easy", FOG_RULES), Kind.HANDICAP))
                 .containsExactlyInAnyOrder(
-                        "think", "reaction", "commands", "no_expansion", "no_counter", "no_all_in", "gather", "train");
+                        "think",
+                        "reaction",
+                        "commands",
+                        "no_expansion",
+                        "weaker_battle",
+                        "no_counter",
+                        "no_all_in",
+                        "gather",
+                        "train");
         assertThat(keys(of("easy", FOG_RULES), Kind.HANDICAP))
                 .containsExactlyInAnyOrder(
-                        "think", "reaction", "commands", "late_expansion", "no_counter", "gather", "train");
+                        "think",
+                        "reaction",
+                        "commands",
+                        "late_expansion",
+                        "weaker_battle",
+                        "no_counter",
+                        "gather",
+                        "train");
         assertThat(of("normal", FOG_RULES))
-                .as("Normal is the template: nothing to disclose")
-                .isEmpty();
+                .as("Normal's open grading of the fight is its one line")
+                .containsExactly(new Entry(Kind.HANDICAP, "weaker_battle", 0));
         assertThat(of("hard", FOG_RULES))
                 .as("Hard has no handicap and no bonus")
                 .isEmpty();
@@ -102,7 +117,9 @@ class LadderDisclosureTest {
     @Test
     void thePersonalityIsNamed() {
         List<Entry> list = AiDisclosure.of("normal", Levels.knobs(SKIRMISH, "normal"), "turtle", FOG_RULES);
-        assertThat(list).containsExactly(new Entry(Kind.PERSONALITY, "turtle", 0));
+        assertThat(list)
+                .containsExactly(
+                        new Entry(Kind.HANDICAP, "weaker_battle", 0), new Entry(Kind.PERSONALITY, "turtle", 0));
     }
 
     @Test

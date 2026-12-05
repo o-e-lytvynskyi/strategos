@@ -44,15 +44,22 @@ class LevelsTest {
         assertThat(easy.level())
                 .isEqualTo(new StrategyScript.Level("easy", 40, 100, 8, new StrategyScript.Handicap(0.85, 1.15)));
         assertThat(easy.battle().enabled())
-                .as("Easy has no counters, focus or retreat")
-                .isFalse();
+                .as("T17: Easy keeps the fight's tactics, or the easy mirror stalls (4 of 40 ended)")
+                .isTrue();
         StrategyScript normal = resolved("normal");
         assertThat(normal.level())
                 .isEqualTo(new StrategyScript.Level("normal", 20, 60, 16, StrategyScript.Handicap.NONE));
         assertThat(normal.battle().enabled()).isTrue();
+        assertThat(normal.battle())
+                .as("T17: Normal fights without focus, over a shorter reach, retreating earlier"
+                        + " and keeping more spearmen: the open grading Hard is tuned against")
+                .isEqualTo(new StrategyScript.Battle(
+                        StrategyScript.Battle.OFF, 4, 0.3, 1200, 14, 600, 0.6, 6, 525, 3, true));
         StrategyScript hard = resolved("hard");
         assertThat(hard.level()).isEqualTo(new StrategyScript.Level("hard", 20, 20, 32, StrategyScript.Handicap.NONE));
-        assertThat(hard.battle()).as("Hard's tactics are Normal's").isEqualTo(normal.battle());
+        assertThat(hard.battle())
+                .as("Hard fights as the template does")
+                .isEqualTo(StrategyScript.parse(SKIRMISH).battle());
         StrategyScript top = resolved("very_hard");
         assertThat(top.level())
                 .isEqualTo(new StrategyScript.Level("very_hard", 20, 10, 48, new StrategyScript.Handicap(3.0, 0.35)));
@@ -73,8 +80,10 @@ class LevelsTest {
         assertThat(veryEasy.expandFrom())
                 .as("no expansion: the latest minute there is")
                 .isEqualTo(240);
-        assertThat(veryEasy.battle().enabled()).as("no tactics").isFalse();
-        assertThat(veryEasy.battle().finish()).as("but it finishes a won match").isTrue();
+        assertThat(veryEasy.battle().enabled())
+                .as("T17: tactics on, so that it finishes")
+                .isTrue();
+        assertThat(veryEasy.battle().finish()).as("and it finishes a won match").isTrue();
         StrategyScript easy = resolved("easy");
         assertThat(easy.plans().allIn().ahead()).as("Easy keeps the all-in").isPositive();
         assertThat(easy.plans().raids()).isFalse();
@@ -354,5 +363,55 @@ class LevelsTest {
                 false);
         assertThat(r.summary().failure()).isEmpty();
         assertThat(r.summary().commands()).allMatch(c -> c > 0);
+    }
+
+    @Test
+    void aLevelsBattleBlockOverridesTheScriptsFieldsAndOnlyWithTactics() {
+        StrategyScript base = StrategyScript.parse(SKIRMISH);
+        StrategyScript veryEasy = resolved("very_easy");
+        assertThat(veryEasy.battle().focus()).isEqualTo(StrategyScript.Battle.OFF);
+        assertThat(veryEasy.battle().line())
+                .as("more spearmen than the template's")
+                .isGreaterThan(base.battle().line());
+        assertThat(veryEasy.battle().rams())
+                .as("a field the level does not name stays the script's")
+                .isEqualTo(base.battle().rams());
+        assertThat(veryEasy.battle().finish()).isTrue();
+        JsonObject off = JsonParser.parseString(SKIRMISH).getAsJsonObject();
+        off.getAsJsonObject("levels").getAsJsonObject("very_easy").addProperty("tactics", false);
+        assertThat(StrategyScript.parse(Levels.resolve(off.toString(), "very_easy"))
+                        .battle())
+                .as("with tactics off the override is dropped with the rest of the block, the finish excepted")
+                .isEqualTo(new StrategyScript.Battle(StrategyScript.Battle.OFF, 0, 0, 0, 28, 0, 0, 0, 250, 0, true));
+        JsonObject bad = JsonParser.parseString(SKIRMISH).getAsJsonObject();
+        bad.getAsJsonObject("levels").getAsJsonObject("normal").addProperty("battle", 3);
+        assertThatThrownBy(() -> Levels.knobs(bad.toString(), "normal")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** D-19: the grading only ever takes from a level below the top: no field is better than the script's. */
+    @Test
+    void aBattleOverrideIsAPenaltyOnEveryLevelBelowTheTop() {
+        StrategyScript.Battle base = StrategyScript.parse(SKIRMISH).battle();
+        for (String level : Levels.names()) {
+            if (level.equals(Levels.TOP)) {
+                continue;
+            }
+            StrategyScript.Battle b = resolved(level).battle();
+            String as = level + " is not better than the template in ";
+            assertThat(b.focus().equals(base.focus()) || b.focus().equals(StrategyScript.Battle.OFF))
+                    .as(as + "focus")
+                    .isTrue();
+            assertThat(b.behind()).as(as + "behind").isLessThanOrEqualTo(base.behind());
+            assertThat(b.retreat()).as(as + "retreat").isLessThanOrEqualTo(base.retreat());
+            assertThat(b.replan()).as(as + "replan").isLessThanOrEqualTo(base.replan());
+            assertThat(b.reach()).as(as + "reach").isLessThanOrEqualTo(base.reach());
+            assertThat(b.defence()).as(as + "defence").isLessThanOrEqualTo(base.defence());
+            assertThat(b.launch()).as(as + "launch").isGreaterThanOrEqualTo(base.launch());
+            assertThat(b.line())
+                    .as(as + "line: a share of spearmen over the template's is the graded way")
+                    .isGreaterThanOrEqualTo(base.line());
+            assertThat(b.spears()).as(as + "spears").isLessThanOrEqualTo(base.spears());
+            assertThat(b.rams()).as(as + "rams").isLessThanOrEqualTo(base.rams());
+        }
     }
 }

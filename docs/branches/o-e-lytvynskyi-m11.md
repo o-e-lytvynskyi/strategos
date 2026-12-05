@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 16 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **Milestone:** M11 Adaptive AI, 17 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
-- **Last finished task:** T16 (2026-12-05).
-- **Next task:** T17 (the ladder tuned; `openingBalance` red on hard–normal until it lands).
+- **Last finished task:** T17 (2026-12-05).
+- **Next task:** T18 (the AI CPU gate).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,19 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12–T16
+### 2026-12-05 — M11 T11 review, T12–T17
 
+- **M11 T17 · The ladder tuned** — AI-15 in progress (its setup golden waits for the consent batch). The ladder
+  pairings replace hard–normal and normal–easy in `:core:openingBalance`, and `:core:balanceMatrix` covers the five
+  mirrors. A level `battle` block grades the fight (spec row 26). The T16 regression is fixed: a seat that is never
+  strained wants its second centre 6 minutes after `expandFrom` (`HeadquartersTest`). Round 1: easy–very_easy 95 and
+  hard–normal 84 with every economy and planning knob tried; round 2, three full runs: hard–normal 97, then
+  rush–balanced 59, then every criterion: rush–boom 62, rush–balanced 69, boom–balanced 63, easy–very_easy 138,
+  normal–easy 156, hard–normal 127, very_hard–hard 158. `balanceMatrix` green: unfinished 16 / 6 / 7 / 8 / 15 of 200
+  (very_easy to very_hard). Re-pins: `LevelsTest`, `LadderDisclosureTest`, `LobbyWireTest` (the empty disclosure is
+  Hard's now), `OpeningBalanceTest`, `BalanceMatrixTest`, `CounterCompositionTest`, `StrategyScriptPlansTest`, the
+  pre-T14 fixture's levels. `verify verifySlow` green, 16:49. About a quarter of all matches end unfinished: the winner
+  cannot find the loser's last building under fog.
 - **M11 T16 · Five levels and the disclosure** — AI-15 in progress. very_easy and very_hard join (spec row 25); level
   knobs `allIn`, `expansion`, `expand`, `defenceRatio`; `AiDisclosure` records per level and personality, on
   `LobbyState` and the setup screen's level row. Hard gives its bonus to very_hard (D-19), and `openingBalance` turns
@@ -32,6 +43,8 @@ Newest first; one entry per session in the worklog's shape.
   boom–balanced 68, normal–easy 171; 768 of 1,000 by conquest, median 37:46. Re-pins: `CounterCompositionTest`
   (Normal's counter 1.0 → 0.5, §2.8), `SkirmishSetupTest` (codes), `LevelsTest`/`DifficultyTest` (the bonus moved to
   very_hard), `skirmish-before-t14.json`'s `levels`. `verify :mod:test` green, 1:22.
+  **Missed gate:** T16 was committed without `verifySlow`, and `ExpansionTimingTest` is red at 0b6a227b (the
+  expansion decision fires for 19 of 20 Normal computers; green at c379c312). T17 fixes it first.
 - **M11 T15 · Personalities in play** — AI-14 done. The draw (`Streams.PERSONALITY`, memory slot 42), the opening by
   the personality's weights, the scales (spec row 24); the seat's log line names both. `PersonalityTimingTest`, 40
   seeds a personality, Normal mirror: median first attack 12:36 / 15:08 / 18:37 / 21:16 (aggressive, balanced,
@@ -200,8 +213,23 @@ Newest first; one entry per session in the worklog's shape.
    leave it off until T15 and T17. Personalities can give the deeper game to boom and balanced only, and the ladder can
    save for City at the population cap. Alternatively, widen QA-12's bounds for a deeper game; that is your call.
 
+8. **The personalities are not balanced against each other** (spec row 26). At Normal, 100 seeds a pair: economic >
+   defensive > balanced > aggressive; aggressive against economic 17–60 with the rest unfinished, five of six pairs
+   outside 60–140 of 200. AI-14.1 asks them to differ by 2 minutes in their first attack, and those early, small
+   attacks are what lose. Recommended: accept it for M11 (each personality is disclosed in setup) and add a card for
+   M12+ that balances them, with the 2-minute rule kept. The alternative is to flatten their timings, which reopens
+   AI-14.1.
+9. **Normal and the levels below it carry the open penalty `weaker_battle`** (spec row 26, D-19), so Hard can beat
+   Normal without a bonus. Normal against a person is therefore a little softer than before M11; setup lists the
+   penalty. Veto: give Hard a bonus instead, which D-19 forbids below the top.
+
 ## Decisions taken
 
+- **T17, expansion when overdue** (a rule beyond §2.5's strain): 6 minutes past `expandFrom` a seat wants its second
+  centre anyway. Undo: `Headquarters.OVERDUE_MINUTES` and its condition.
+- **T17, the ladder through a weaker fight** below Hard (open, disclosed; owner item 9).
+- trial `implementer` (T17): pass in two rounds — round 1 mapped which knobs move nothing; round 2 added the battle
+  block and fixed my T16 regression.
 - **T16, Hard carries no bonus** (§2.8 and D-19 over the brief's "keep Hard's numbers"): very_hard takes 3.0/0.35 and
   the fog-free sight. T16 is committed with QA-12.3 red (hard–normal 84 of 200) because T17 is the ladder's tuning by
   design; T17 does not close while it is red.

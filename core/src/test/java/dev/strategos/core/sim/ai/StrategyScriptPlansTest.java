@@ -63,7 +63,10 @@ class StrategyScriptPlansTest {
 
     @Test
     void everyLevelFinishesAndOnlyEasyLosesTheRushAndTheRaid() {
-        StrategyScript easy = StrategyScript.parse(Levels.resolve(SKIRMISH, "easy"));
+        com.google.gson.JsonObject file =
+                com.google.gson.JsonParser.parseString(SKIRMISH).getAsJsonObject();
+        file.getAsJsonObject("levels").getAsJsonObject("easy").addProperty("tactics", false); // T17 turned it on
+        StrategyScript easy = StrategyScript.parse(Levels.resolve(file.toString(), "easy"));
         assertThat(easy.battle().finish())
                 .as("row 8: tactics off still mops up")
                 .isTrue();

@@ -84,6 +84,9 @@ public final class AiDisclosure {
         } else if (k.expand() > 1) {
             out.add(new Entry(Kind.HANDICAP, "late_expansion", k.expand()));
         }
+        if (k.tactics() && !k.battle().isEmpty()) {
+            out.add(new Entry(Kind.HANDICAP, "weaker_battle", 0)); // the fight graded below the template's
+        }
         if (k.counter() <= 0) {
             out.add(new Entry(Kind.HANDICAP, "no_counter", 0));
         }

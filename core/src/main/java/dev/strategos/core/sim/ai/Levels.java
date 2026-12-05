@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CoreApi;
@@ -18,7 +20,7 @@ import java.util.List;
  * attack's {@code min}, and the tactics (counters, focus, retreat: the {@code battle} block, and the {@code depth} block of the late game) are dropped when the level
  * has them off, the battle block's {@code finish} excepted (every level mops up). A level's {@code counter} weight goes into the
  * {@code plans} block, a level with no {@code sorties} loses its rush and raid, with no {@code allIn} its all-in, and its
- * {@code warn} is the fewest seconds of telegraph any plan gives. {@code expand} scales the minute of the second centre
+ * {@code warn} is the fewest seconds of telegraph any plan gives. A level's {@code battle} block (only with {@code tactics}) overrides any of the script's {@code battle} fields, a grading of the fight a lower level is listed for (AiDisclosure). {@code expand} scales the minute of the second centre
  * ({@code expansion} false: never), {@code defenceRatio} the soldiers kept against what is seen (M11 §2.8). Only the top level, {@link #TOP}, may carry a bonus (R6), shown in setup (AiDisclosure); the lower ones only a handicap.
  */
 @CoreApi
@@ -48,7 +50,14 @@ public final class Levels {
             boolean allIn,
             boolean expansion,
             double expand,
-            double defenceRatio) {
+            double defenceRatio,
+            JsonObject battle) {
+        private static final Codec<JsonObject> BATTLE = Codec.PASSTHROUGH.flatXmap(
+                d -> d.convert(JsonOps.INSTANCE).getValue() instanceof JsonObject o
+                        ? DataResult.success(o)
+                        : DataResult.error(() -> "battle must be an object"),
+                o -> DataResult.success(new Dynamic<>(JsonOps.INSTANCE, o)));
+
         static final Codec<Knobs> CODEC = RecordCodecBuilder.create(i -> i.group(
                         Codec.intRange(1, 1_200).fieldOf("think").forGetter(Knobs::think),
                         Codec.intRange(0, 1_200).fieldOf("reaction").forGetter(Knobs::reaction),
@@ -68,7 +77,8 @@ public final class Levels {
                                 .forGetter(Knobs::expand),
                         Codec.doubleRange(0.25, 4)
                                 .optionalFieldOf("defenceRatio", 1.0)
-                                .forGetter(Knobs::defenceRatio))
+                                .forGetter(Knobs::defenceRatio),
+                        BATTLE.optionalFieldOf("battle", new JsonObject()).forGetter(Knobs::battle))
                 .apply(i, Knobs::new));
     }
 
@@ -136,6 +146,11 @@ public final class Levels {
                 finish.add("finish", b.get("finish"));
                 script.add("battle", finish);
             }
+        }
+        if (k.tactics() && !k.battle().isEmpty()) {
+            JsonObject battle = script.has("battle") ? script.getAsJsonObject("battle") : new JsonObject();
+            k.battle().asMap().forEach(battle::add); // the level's grading of the fight, over the script's
+            script.add("battle", battle);
         }
         plans(script, k);
         pace(script, k);
