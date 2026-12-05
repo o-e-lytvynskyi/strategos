@@ -580,8 +580,14 @@ of 200. `:core:balanceMatrix` over the five mirrors. Tune within D-19 (R2). Veri
 Size: 400 (mostly data).
 
 #### T18 · PERF-11 · The AI CPU gate
-`perftests.m_11_ai`, the report's AI fields, and the batch split (§2.10). Verify: the scene, both perf batches.
-Size: 500.
+Split at T18 (procedure §3.7): the first 90 s of the scene already showed the gate red, so R1 is a task of its own.
+
+- **T18.1** — `perftests.m_11_ai`, the report's AI fields (`AiGate`, `PerfVerdicts.aiGate`), and the batch split
+  (§2.10): `perf` and `perfLong` (`runGameTestPerf`, `runGameTestPerfLong`), the watchdog unchanged. Verify: the scene
+  runs, `verify`, `:mod:test`. Size: 500.
+- **T18.2** — R1: slice the think over ticks, then a lower cap and a longer period at the top levels, until the scene's
+  AI p95 ≤ 1 ms and slice max ≤ 5 ms; else "For the owner" with the measured split. Verify: the scene, both perf
+  batches, `verifySlow`, `:core:openingBalance` (slices move AI hashes and command timing). Size: 600.
 
 #### T19 · The consent batch
 The setup golden, the client-tick profile (M10 follow-up 2) and the demo chapters (§1.7, the procedure's §7a). Verify:
@@ -610,7 +616,8 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T15 (2026-12-05)
 - [x] T16 (2026-12-05; hard–normal 84 of 200 until T17, row 25)
 - [x] T17 (2026-12-05; row 26)
-- [ ] T18
+- [x] T18.1 (2026-12-05)
+- [ ] T18.2
 - [ ] T19
 - [ ] T20
 

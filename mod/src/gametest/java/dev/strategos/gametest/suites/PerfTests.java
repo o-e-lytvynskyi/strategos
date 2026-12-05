@@ -1095,6 +1095,18 @@ public final class PerfTests {
     }
 
     /**
+     * PERF-11 (M11 spec §2.10): three computers at {@code very_hard} on the team skirmish map, each at the population
+     * cap (200), the fourth seat idle, for 18,000 ticks, 15 game minutes paced at 20 a second, two viewers seated. Budgets
+     * A-C and E gate as in the territory soak (D and G are reported), and so do the AI phase's p95 at most 1 ms and the
+     * longest think at most 5 ms. The report adds {@code ai}: the phase's p50, p95, p99 and largest, the think's time
+     * (the slice) and the work units a think spends. Writes {@code m_11_ai.json}.
+     */
+    @StrategosTest(batch = "perf_m11_ai", arena = "arena_flat_48", timeoutTicks = 60_000)
+    public static void m11Ai(GameTestHelper h) {
+        PerfSoaks.m11Ai(h);
+    }
+
+    /**
      * MATCH-05.4: the first loop played at 1.5 times its speed, 30 ticks a second, for 6,000
      * ticks: budget C's p95 at most 15.3 ms, so a tick still fits a 20-a-second budget's share, gates under {@code c};
      * the rest is reported. Writes {@code first_loop_fast.json}.

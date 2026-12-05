@@ -9,7 +9,7 @@
 - **Milestone:** M11 Adaptive AI, 17 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
 - **Last finished task:** T17 (2026-12-05).
-- **Next task:** T18 (the AI CPU gate).
+- **Next task:** T18.2 (R1: the think sliced over ticks).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,16 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12–T17
+### 2026-12-05 — M11 T11 review, T12–T18.1
 
+- **M11 T18.1 · The AI CPU gate, the scene** — PERF-11 in progress. T18 split in two (spec §7.2). `perftests.m_11_ai`:
+  `team_skirmish`, seat 0 idle, three `very_hard` computers topped up to the 200 cap, 18,000 ticks, no victory. The
+  report's `ai` block (AI phase per tick, think as the slice, work units per think) and the gate (`AiGate`, 7 L1
+  tests). The perf batch splits into `perf` (~110 min estimated) and `perfLong` (`mvp_*`, `territory_*`, `m_10_*`,
+  `m_11_*`, ~100 min), the 210-minute watchdog unchanged; CI's perf workflow runs both. A functional run of 1,800
+  ticks (informational): AI phase p50 4.8 µs, p95 3.19 ms, p99 5.6 ms, max 13.2 ms; a think p50 2.5 ms, p95 6.4 ms,
+  max 13.2 ms; Budget A p99 10.5 ms. The gate is red at 3× and 2.6× its bounds: T18.2 is R1. Population falls from
+  600 to 453 in 90 s as the computers fight. `verify :mod:test` green, 1:24.
 - **M11 T17 · The ladder tuned** — AI-15 in progress (its setup golden waits for the consent batch). The ladder
   pairings replace hard–normal and normal–easy in `:core:openingBalance`, and `:core:balanceMatrix` covers the five
   mirrors. A level `battle` block grades the fight (spec row 26). The T16 regression is fixed: a seat that is never
@@ -228,6 +236,7 @@ Newest first; one entry per session in the worklog's shape.
 - **T17, expansion when overdue** (a rule beyond §2.5's strain): 6 minutes past `expandFrom` a seat wants its second
   centre anyway. Undo: `Headquarters.OVERDUE_MINUTES` and its condition.
 - **T17, the ladder through a weaker fight** below Hard (open, disclosed; owner item 9).
+- trial `implementer` (T18.1): pass — the scene, the report and the split; it flagged the red gate early.
 - trial `implementer` (T17): pass in two rounds — round 1 mapped which knobs move nothing; round 2 added the battle
   block and fixed my T16 regression.
 - **T16, Hard carries no bonus** (§2.8 and D-19 over the brief's "keep Hard's numbers"): very_hard takes 3.0/0.35 and
