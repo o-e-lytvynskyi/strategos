@@ -1,0 +1,14 @@
+{
+  "name": "rush",
+  "weight": 2,
+  "maxWorkers": 24,
+  "soldierQueue": 3,
+  "attack": {
+    "first": 480,
+    "every": 120,
+    "min": 10,
+    "muster": 40,
+    "announce": 30
+  },
+  "early": 1
+}

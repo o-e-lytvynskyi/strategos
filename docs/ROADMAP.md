@@ -548,7 +548,7 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 | AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | in_progress |
 | AI-12 | Attack planning | L | AI-10, AI-07 | in_progress |
 | AI-13 | Defence manager | M | AI-10, BLD-10 | in_progress |
-| AI-14 | Personalities and openings | M | AI-11, AI-12 | specified |
+| AI-14 | Personalities and openings | M | AI-11, AI-12 | in_progress |
 | AI-15 | Difficulty ladder | M | AI-14, QA-16 | specified |
 | PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
 

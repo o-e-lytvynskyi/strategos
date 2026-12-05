@@ -128,38 +128,17 @@
     }
   },
   "openings": [
-    {
-      "name": "rush",
-      "weight": 2,
-      "maxWorkers": 24,
-      "soldierQueue": 3,
-      "attack": {
-        "first": 480,
-        "every": 120,
-        "min": 10,
-        "muster": 40,
-        "announce": 30
-      },
-      "early": 1
-    },
-    {
-      "name": "boom",
-      "weight": 2,
-      "maxWorkers": 24,
-      "soldierQueue": 2,
-      "attack": {
-        "first": 660,
-        "every": 180,
-        "min": 16,
-        "muster": 40,
-        "announce": 45
-      }
-    },
-    {
-      "name": "balanced",
-      "weight": 3
-    }
+    "rush",
+    "boom",
+    "balanced"
   ],
+  "personalities": [
+    "balanced",
+    "aggressive",
+    "defensive",
+    "economic"
+  ],
+  "defaultPersonality": "balanced",
   "levels": {
     "easy": {
       "think": 40,

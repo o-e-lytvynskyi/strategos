@@ -602,7 +602,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T11 (2026-12-04; review fixes 2026-12-05)
 - [x] T12 (2026-12-05)
 - [x] T13 (2026-12-05; the depth block stays off after three attempts and the easy mirror moves to T17, row 23)
-- [ ] T14
+- [x] T14 (2026-12-05)
 - [ ] T15
 - [ ] T16
 - [ ] T17

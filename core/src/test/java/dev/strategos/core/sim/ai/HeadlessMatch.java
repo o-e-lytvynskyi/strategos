@@ -29,6 +29,7 @@ import dev.strategos.core.sim.WaveAnnounced;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.sim.journal.JournalExport;
+import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.FirstSkirmish;
 import dev.strategos.core.testkit.FixedClock;
 import dev.strategos.core.testkit.ProvingGround;
@@ -102,6 +103,10 @@ public final class HeadlessMatch {
     private HeadlessMatch() {}
 
     public static String read(String file) {
+        if (file.equals("ai/skirmish.json")) {
+            return AiProfileFiles.script(
+                    DATA, "skirmish"); // openings and personalities composed in, as a match plays it
+        }
         try {
             return Files.readString(DATA.resolve(file));
         } catch (IOException e) {

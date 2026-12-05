@@ -1,0 +1,43 @@
+{
+  "name": "balanced",
+  "openings": {
+    "rush": 2,
+    "boom": 2,
+    "balanced": 3
+  },
+  "plans": {
+    "rush": {
+      "weight": 1.0,
+      "time": 1.0
+    },
+    "raid": {
+      "weight": 1.0,
+      "time": 1.0
+    },
+    "attack": {
+      "weight": 1.0,
+      "time": 1.0
+    },
+    "allIn": {
+      "weight": 1.0,
+      "time": 1.0
+    }
+  },
+  "expand": {
+    "time": 1.0,
+    "share": 1.0
+  },
+  "defence": {
+    "ratio": 1.0,
+    "allyRatio": 1.0,
+    "counter": 1.0
+  },
+  "priorities": {
+    "worker": 1.0,
+    "soldier": 1.0,
+    "tech": 1.0,
+    "centre": 1.0,
+    "ram": 1.0
+  },
+  "counter": 1.0
+}

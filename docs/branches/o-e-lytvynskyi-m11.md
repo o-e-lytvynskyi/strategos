@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 13 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** none; `jmhCompare`, then `verifySoak` at T13's commit (covers T11–T13).
-- **Last finished task:** T13 (2026-12-05).
-- **Next task:** T14 (openings and personalities as data).
+- **Milestone:** M11 Adaptive AI, 14 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** none; `verifySoak` at de65c671 (T13, covers T11–T13) running.
+- **Last finished task:** T14 (2026-12-05).
+- **Next task:** T15 (personalities in play).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,17 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12, T13
+### 2026-12-05 — M11 T11 review, T12–T14
 
+- **M11 T14 · Openings and personalities as data** — AI-14 in progress. `ai/openings/{rush,boom,balanced}.json` (moved
+  unchanged) and `ai/personalities/{balanced,aggressive,defensive,economic}.json`; the profile names them by id. Core
+  `AiData` validates (file and field named: unknown ids, numbers out of range, unknown buildings and technologies,
+  empty weights) and composes one compact script; mod `AiProfiles` reads the data pack and is now behind
+  `Scenarios.script`. `balanced` is neutral: its composed script equals the pre-T14 one apart from the carried
+  `personality` block, which the core ignores until T15, so no hash pin moved. `SetAi.SCRIPT_BYTES` 3,000 → 12,000
+  (row 10): `WireCodecSizeTest` pins it, and its batch check now covers every kind but the admin-only `SetAi`, which
+  `AiRules` refuses from anyone else. `AiDataTest` (L1), `AiDataLoadTest` (L2, invalid fixtures in a temporary pack).
+  `verify` and `:mod:test` green; a 2-seed opening balance runs on the composed script.
 - **M11 T13 · The depth block** — stopped after three attempts (procedure §8, spec §2.9): QA-12 stays red with the
   block, so the shipped script keeps it off (spec §1.6 row 23, For the owner 7). Attempt 1, the whole block: 788 of
   1,000 unfinished at 45:00. A one-part-at-a-time screen found the cause: City research holds the stock (the tree's
@@ -34,6 +43,9 @@ Newest first; one entry per session in the worklog's shape.
   and 57 of 200 against 60. The easy mirror, brought back to `:core:balanceMatrix`, left 183 of 200 unfinished at
   90:00 (Easy's waves are 0.6 of the size, with no sorties and so no all-in): it moves to T17's ladder tuning.
   T13's commit changes docs only.
+- **`jmhCompare` at de65c671** (covers T12's codec): the first run was red on `MatchBusBench.publish1000`, 12.54 →
+  14.53 µs/op ± 1.30 (+16 %). M11 did not touch the bus, so I ran it once more: 13.72 ± 0.33 (+9.5 %), green.
+  `AiThinkBench.think` 64.8 µs/op (87.6 at T7).
 - **`verifySoak` at aa197bcb (T11) timed out** at its 4-hour limit in `runGameTestSoak`. Earlier soaks took
   3 h 26 min to 3 h 55 min; this one ran beside the opening balances and `verifySlow` on every core. No test failed.
   Treated as load, not a defect. The next soak runs at T13's commit with the machine otherwise idle.
@@ -167,6 +179,10 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T14, the personality schema**: `plans.<type>.{weight, time}`, `expand.{time, share}`, `defence.{ratio, allyRatio,
+  counter}`, `priorities` by treasury category, `counter` 0–1; every scale 1.0 is neutral. A file's `name` must equal
+  its id, and unknown fields are errors. T15 gives the numbers meaning and may change it.
+- trial `implementer` (T14): pass — scoped to the data, hash-neutral, the one structural pin explained.
 - **T13, the depth block stays off** (spec §2.9's stop rule, row 23); `AiCityTest` keeps it in its resource.
 - **T13, the easy mirror moves to T17**: with Easy's 0.6 waves and no all-in, two Easy players do not end a match
   (183 of 200 at 90:00); Easy's knobs are the ladder's (T16, T17).

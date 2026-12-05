@@ -93,7 +93,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Each personality produces measurably different timings across seeds (L1).
   2. Openings load from data, and invalid ones fail with clear errors (L2).
 - **Tests:** L0, L1, L2 · **Depends on:** AI-11, AI-12 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### AI-15 · Difficulty ladder
 - **Value:** A level for every player, from first-timer to veteran, all honest below the top (P5).

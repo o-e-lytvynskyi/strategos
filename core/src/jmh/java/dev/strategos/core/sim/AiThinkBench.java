@@ -94,6 +94,9 @@ public class AiThinkBench {
     }
 
     private static String read(String file) {
+        if (file.equals("ai/skirmish.json")) {
+            return dev.strategos.core.testkit.AiProfileFiles.script(DATA, "skirmish");
+        }
         try {
             return Files.readString(DATA.resolve(file));
         } catch (IOException e) {
