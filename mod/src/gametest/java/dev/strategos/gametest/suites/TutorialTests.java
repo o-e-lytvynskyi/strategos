@@ -296,7 +296,7 @@ public final class TutorialTests {
             return MatchFixture.create(
                     h,
                     space,
-                    MatchFixture.options(SimHarness.DEFAULT_SEED, h)
+                    MatchFixture.options(Objects.requireNonNull(options.seed()), h)
                             .withMap(
                                     map,
                                     origin.getY() + m.startSlots().getFirst().y())
@@ -318,6 +318,7 @@ public final class TutorialTests {
                     check(seat != null && seat.match() == rt && seat.slot().equals(PLAYER_0), "tutorial seat pending");
                     check(rt.lifecycle() == MatchLifecycle.RUNNING, "tutorial is " + rt.lifecycle());
                     MatchQueries q = core(rt).queries();
+                    check(q.config().seed() == 42L, "authored tutorial seed was not installed");
                     check(hasCompletedBuilding(q, 0, CIVIC_CENTRE), "commander seated before civic centre");
                     check(q.unitHandlesOf(FACTION_0).length == 5, "missing starting units");
                     check(q.unitHandlesOf(FACTION_1).length == 1, "missing tutorial opponent");

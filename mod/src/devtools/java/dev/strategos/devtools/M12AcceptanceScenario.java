@@ -52,6 +52,7 @@ final class M12AcceptanceScenario implements Scenario {
 
     private static final int TERRAIN_SETTLE_TICKS = 10;
     private static final int ZOOM_SETTLE_TICKS = 32;
+    private static final long EXPECTED_TUTORIAL_SEED = 42L;
     private static final long TUTORIAL_FIRST_TICK = 80;
     private static final int TUTORIAL_PROBE_TICKS = 10;
     private static final long TUTORIAL_RESUMED_TICK = TUTORIAL_FIRST_TICK + TUTORIAL_PROBE_TICKS;
@@ -94,6 +95,9 @@ final class M12AcceptanceScenario implements Scenario {
     private volatile long tutorialFrozenTick = -1;
     private volatile boolean tutorialPauseChecked;
     private volatile long tutorialResumedTick = -1;
+    private long tutorialSeed;
+    private long tutorialFrozenHash;
+    private long tutorialResumedHash;
     private int tutorialPauseSteps = -1;
     private boolean tutorialResumeStarted;
     private int tutorialTrackingTicks;
@@ -413,6 +417,10 @@ final class M12AcceptanceScenario implements Scenario {
             return;
         }
         var match = seat.match();
+        var core = match.core();
+        if (core == null) {
+            return;
+        }
         var rate = server.tickRateManager();
         long tick = match.tick();
         try {
@@ -422,6 +430,9 @@ final class M12AcceptanceScenario implements Scenario {
                     require(
                             match.lifecycle() == MatchLifecycle.RUNNING,
                             "tutorial was not running at the first capture tick");
+                    tutorialSeed = core.queries().config().seed();
+                    require(tutorialSeed == EXPECTED_TUTORIAL_SEED, "the tutorial used seed " + tutorialSeed);
+                    tutorialFrozenHash = core.stateHash();
                     rate.setFrozen(true);
                     tutorialFrozenTick = tick;
                 }
@@ -443,6 +454,7 @@ final class M12AcceptanceScenario implements Scenario {
                     tutorialResumeStarted = true;
                 } else if (tick == TUTORIAL_RESUMED_TICK) {
                     require(rate.isFrozen(), "the engine did not remain frozen after the resume probe");
+                    tutorialResumedHash = core.stateHash();
                     tutorialResumedTick = tick;
                 } else {
                     require(rate.runsNormally(), "the resume probe stopped at match tick " + tick);
@@ -545,6 +557,9 @@ final class M12AcceptanceScenario implements Scenario {
                 ctx.result.addProperty("frozenAtMatchTick", tutorialFrozenTick);
                 ctx.result.addProperty("pausedMatchTickStayedFixed", tutorialPauseChecked);
                 ctx.result.addProperty("resumedAtMatchTick", tutorialResumedTick);
+                ctx.result.addProperty("tutorialSeed", tutorialSeed);
+                ctx.result.addProperty("frozenStateHash", Long.toUnsignedString(tutorialFrozenHash, 16));
+                ctx.result.addProperty("resumedStateHash", Long.toUnsignedString(tutorialResumedHash, 16));
                 return true;
             }
         }

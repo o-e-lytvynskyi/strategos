@@ -24,6 +24,9 @@ import org.slf4j.LoggerFactory;
 public final class Tutorials {
     private static final Logger LOG = LoggerFactory.getLogger(Tutorials.class);
     private static final PlayerSlot COMMANDER = new PlayerSlot(0);
+    /** Keeps the authored lesson's starting positions repeatable for players learning the controls. */
+    private static final long TUTORIAL_SEED = 42L;
+
     private static final PlayRules TUTORIAL_PLAY = new PlayRules(PlayRules.Victory.NONE, true, false, false);
 
     private static final class Launch {
@@ -74,6 +77,7 @@ public final class Tutorials {
         // The authored terrain has two very distant skirmish starts. Keep the tutorial's fight near the opening.
         StartSlot practice = new StartSlot(opening.x() + 24, opening.y(), opening.z() + 16, 90f);
         MatchOptions options = MatchOptions.generated(ArenaPolicy.FLOOR_Y)
+                .withSeed(TUTORIAL_SEED)
                 .withPersistent(false)
                 .withPlay(TUTORIAL_PLAY);
 
