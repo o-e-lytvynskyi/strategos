@@ -92,8 +92,8 @@ final class HudBanners {
         int x = (RtsHud.layout().guiWidth() - width) / 2;
         int y = layout.bottom() + 14;
         String title = bar.marching()
-                ? Component.translatable("strategos.raid.marching").getString()
-                : Component.translatable("strategos.raid.countdown", bar.seconds()).getString();
+                ? HudCardPresentation.tr("strategos.raid.marching")
+                : HudCardPresentation.tr("strategos.raid.countdown", bar.seconds());
         g.drawCenteredString(font, title, x + width / 2, y - 11, 0xFFFF4040);
         g.fill(x - 1, y - 1, x + width + 1, y + 6, 0xFF000000);
         g.fill(x, y, x + width, y + 5, 0xFF3A1010);
@@ -119,8 +119,8 @@ final class HudBanners {
         MatchJoin joined = StrategosClient.match();
         long matchTick = StrategosClient.model().tick();
         if (wave != null && joined != null && !joined.alliedFaction(wave.faction()) && wave.ticks() > matchTick) {
-            String text = Component.translatable("strategos.notices.wave_coming", (wave.ticks() - matchTick + 19) / 20)
-                    .getString(); // AI-17's countdown
+            long sec = (wave.ticks() - matchTick + 19) / 20; // AI-17's countdown
+            String text = HudCardPresentation.tr("strategos.notices.wave_coming", sec);
             int w = font.width(text) + 2 * theme.padding();
             x -= w;
             paint.panel(g, new HudRect(x, r.y(), w, r.height()));
@@ -128,7 +128,7 @@ final class HudBanners {
             x -= 2;
         }
         if (alerted) { // UI-12: the newest alert first, in red
-            String text = Component.translatable("strategos.notices.under_attack").getString();
+            String text = HudCardPresentation.tr("strategos.notices.under_attack");
             int w = font.width(text) + 2 * theme.padding();
             x -= w;
             paint.panel(g, new HudRect(x, r.y(), w, r.height()));
@@ -137,16 +137,13 @@ final class HudBanners {
         }
         for (EconomyNotices.Shown s : shown) {
             String text = switch (s.cause()) {
-                case NOT_ENOUGH_RESOURCES ->
-                    Component.translatable("strategos.notices.not_enough", s.detail()).getString();
-                case POPULATION_CAPPED ->
-                    Component.translatable("strategos.notices.population_capped").getString();
-                case POPULATION_LIMIT ->
-                    Component.translatable("strategos.notices.population_limit").getString();
+                case NOT_ENOUGH_RESOURCES -> HudCardPresentation.tr("strategos.notices.not_enough", s.detail());
+                case POPULATION_CAPPED -> HudCardPresentation.tr("strategos.notices.population_capped");
+                case POPULATION_LIMIT -> HudCardPresentation.tr("strategos.notices.population_limit");
                 case DEPOSIT_EXHAUSTED ->
                     s.count() > 1
-                            ? Component.translatable("strategos.notices.workers_idle", s.count()).getString()
-                            : Component.translatable("strategos.notices.worker_idle").getString();
+                            ? HudCardPresentation.tr("strategos.notices.workers_idle", s.count())
+                            : HudCardPresentation.tr("strategos.notices.worker_idle");
             };
             int w = font.width(text) + 2 * theme.padding();
             if (x - w < r.x()) {
@@ -182,25 +179,24 @@ final class HudBanners {
         Font font = mc.font;
         int own = join.primaryFaction();
         boolean won = end.winners().contains(own);
-        String titleKey = won
-                ? "strategos.end.victory"
-                : end.winners().isEmpty() ? "strategos.end.over" : "strategos.end.defeat";
-        String title = Component.translatable(titleKey).getString();
+        String titleKey =
+                won ? "strategos.end.victory" : end.winners().isEmpty() ? "strategos.end.over" : "strategos.end.defeat";
+        String title = HudCardPresentation.tr(titleKey);
         int titleColor = won ? theme.accent() : theme.text();
-        String winner = end.winners().isEmpty()
-                ? Component.translatable("strategos.end.nobody_won").getString()
-                : end.winners().size() == 1
-                        ? Component.translatable("strategos.end.faction_wins", end.faction() + 1).getString()
-                        : Component.translatable(
-                                        "strategos.end.factions_win",
-                                        end.winners().stream()
-                                                .map(f -> Integer.toString(f + 1))
-                                                .collect(java.util.stream.Collectors.joining(", ")))
-                                .getString();
+        String winner;
+        if (end.winners().isEmpty()) {
+            winner = HudCardPresentation.tr("strategos.end.nobody_won");
+        } else if (end.winners().size() == 1) {
+            winner = HudCardPresentation.tr("strategos.end.faction_wins", end.faction() + 1);
+        } else {
+            String list = end.winners().stream()
+                    .map(f -> Integer.toString(f + 1))
+                    .collect(java.util.stream.Collectors.joining(", "));
+            winner = HudCardPresentation.tr("strategos.end.factions_win", list);
+        }
         long seconds = end.ticks() / 20;
-        String time = Component.translatable(
-                        "strategos.end.after_time", seconds / 60, String.format(Locale.ROOT, "%02d", seconds % 60))
-                .getString();
+        String secText = String.format(Locale.ROOT, "%02d", seconds % 60);
+        String time = HudCardPresentation.tr("strategos.end.after_time", seconds / 60, secText);
 
         MatchStateMsg state = StrategosClient.state();
         MatchResults results = state != null ? state.results() : null;
@@ -243,7 +239,7 @@ final class HudBanners {
             int tableY = py + headerH;
             String[] headers = new String[factions];
             for (int f = 0; f < factions; f++) {
-                headers[f] = Component.translatable("strategos.end.faction_header", f + 1).getString();
+                headers[f] = HudCardPresentation.tr("strategos.end.faction_header", f + 1);
             }
             int hdrY = tableY;
             g.drawString(font, "", tableX, hdrY, theme.dimText(), false);
@@ -253,10 +249,10 @@ final class HudBanners {
                 g.drawString(font, headers[f], cx + 5, hdrY, theme.text(), false);
             }
             String[] labels = {
-                Component.translatable("strategos.end.stat.units_trained").getString(),
-                Component.translatable("strategos.end.stat.units_lost").getString(),
-                Component.translatable("strategos.end.stat.buildings_built").getString(),
-                Component.translatable("strategos.end.stat.buildings_lost").getString()
+                HudCardPresentation.tr("strategos.end.stat.units_trained"),
+                HudCardPresentation.tr("strategos.end.stat.units_lost"),
+                HudCardPresentation.tr("strategos.end.stat.buildings_built"),
+                HudCardPresentation.tr("strategos.end.stat.buildings_lost")
             };
             for (int row = 0; row < 4; row++) {
                 int ry = hdrY + (row + 1) * (font.lineHeight + 2);
@@ -275,13 +271,8 @@ final class HudBanners {
                 }
             }
             int phaseY = hdrY + 5 * (font.lineHeight + 2);
-            g.drawString(
-                    font,
-                    Component.translatable("strategos.end.phase_timeline").getString(),
-                    tableX,
-                    phaseY,
-                    theme.dimText(),
-                    false);
+            String timeline = HudCardPresentation.tr("strategos.end.phase_timeline");
+            g.drawString(font, timeline, tableX, phaseY, theme.dimText(), false);
             for (int f = 0; f < factions; f++) {
                 MatchResults.FactionStats fs = results.factions().get(f);
                 StringBuilder sb = new StringBuilder();
@@ -302,7 +293,7 @@ final class HudBanners {
         }
 
         int btnY = py + ph - buttonH - 4;
-        String btnTitle = Component.translatable("strategos.end.title_screen").getString();
+        String btnTitle = HudCardPresentation.tr("strategos.end.title_screen");
         int btnW = font.width(btnTitle) + 12;
         int btnX = px + (pw - btnW) / 2;
         paint.panel(g, new HudRect(btnX, btnY, btnW, font.lineHeight + 8));
@@ -315,7 +306,7 @@ final class HudBanners {
         MatchStateMsg state = StrategosClient.state();
         int w = mc.getWindow().getGuiScaledWidth();
         if (state != null && state.lifecycle() == MatchStateMsg.Lifecycle.PAUSED) {
-            String text = Component.translatable("strategos.pace.paused").getString();
+            String text = HudCardPresentation.tr("strategos.pace.paused");
             int tw = font.width(text) * 2;
             int y = RtsHud.layout().resourceBar().bottom() + 8;
             paint.panel(g, new HudRect((w - tw) / 2 - 6, y - 4, tw + 12, font.lineHeight * 2 + 6));
@@ -330,7 +321,7 @@ final class HudBanners {
             String speed = rate / 20 == MatchControl.SLOW
                     ? "0.5"
                     : rate / 20 == MatchControl.FAST ? "1.5" : String.valueOf(rate / 20);
-            String text = Component.translatable("strategos.pace.speed", speed).getString();
+            String text = HudCardPresentation.tr("strategos.pace.speed", speed);
             HudRect r = RtsHud.layout().notices();
             int tw = font.width(text) + 2 * theme.padding();
             paint.panel(g, new HudRect(r.right() - tw, r.bottom() + 2, tw, r.height()));

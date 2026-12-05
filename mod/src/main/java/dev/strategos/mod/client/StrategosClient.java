@@ -269,9 +269,7 @@ public final class StrategosClient {
 
     /** HUD scale factor from {@link StrategosClientConfig}, defaulting to {@code 1.0} before config loads. */
     public static double hudScale() {
-        return StrategosClientConfig.SPEC.isLoaded()
-                ? StrategosClientConfig.INSTANCE.hudScale.get()
-                : 1.0;
+        return StrategosClientConfig.SPEC.isLoaded() ? StrategosClientConfig.INSTANCE.hudScale.get() : 1.0;
     }
 
     public static int colour(int faction) {

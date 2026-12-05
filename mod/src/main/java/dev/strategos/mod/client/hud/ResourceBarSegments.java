@@ -6,7 +6,6 @@ import dev.strategos.core.client.hud.ResourceBar;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /** The resource bar's parts (UI-07), laid out from the model. Split out of {@link RtsHud} in M4 T1. */
@@ -28,30 +27,25 @@ final class ResourceBarSegments {
                 String text =
                         incomes && e.perMinute() > 0 ? e.stock() + " +" + e.perMinute() : String.valueOf(e.stock());
                 int w = 10 + font.width(text);
+                String tip = HudCardPresentation.tr(
+                        "strategos.bar.resource.tooltip", e.id(), e.stock(), e.perMinute(), e.workers());
                 out.add(new Segment(
                         new HudRect(x, bar.y(), w, bar.height()),
                         resourceIcon(e.id()),
                         text,
                         HudTheme.DEFAULT.text(),
-                        Component.translatable(
-                                        "strategos.bar.resource.tooltip",
-                                        e.id(),
-                                        e.stock(),
-                                        e.perMinute(),
-                                        e.workers())
-                                .getString()));
+                        tip));
                 x += w + 6;
             }
             String pop = b.populationUsed() + "/" + b.populationCap();
             int pw = 10 + font.width(pop);
+            String popKey = b.capped() ? "strategos.bar.population.capped" : "strategos.bar.population";
             out.add(new Segment(
                     new HudRect(x, bar.y(), pw, bar.height()),
                     "minecraft:player_head",
                     pop,
                     b.capped() ? 0xFFFF6060 : HudTheme.DEFAULT.text(),
-                    Component.translatable(
-                                    b.capped() ? "strategos.bar.population.capped" : "strategos.bar.population", pop)
-                            .getString()));
+                    HudCardPresentation.tr(popKey, pop)));
             x += pw + 6;
             String idle = String.valueOf(b.idleWorkers());
             int iw = 10 + font.width(idle);
@@ -60,8 +54,7 @@ final class ResourceBarSegments {
                     "minecraft:wooden_axe",
                     idle,
                     b.idleWorkers() > 0 ? HudTheme.DEFAULT.accent() : HudTheme.DEFAULT.dimText(),
-                    Component.translatable("strategos.bar.idle_workers", b.idleWorkers())
-                            .getString()));
+                    HudCardPresentation.tr("strategos.bar.idle_workers", b.idleWorkers())));
             x += iw;
             if (x <= bar.right() || !incomes) {
                 return out;

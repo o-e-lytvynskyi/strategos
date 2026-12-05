@@ -12,7 +12,6 @@ import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.mod.client.StrategosClient;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,14 +38,14 @@ final class HudBuildingCard {
         paint.text(
                 g, font, r, 0, HudCardPresentation.name(templates, b.template()), StrategosClient.colour(b.faction()));
         String state = switch (b.state()) {
-            case 0 -> Component.translatable("strategos.building.foundation").getString();
-            case 1 -> Component.translatable("strategos.building.building", b.progress() / 10).getString();
-            default -> Component.translatable("strategos.building.hp", Math.round(100.0 * b.health() / UnitHud.WHOLE))
-                    .getString();
+            case 0 -> HudCardPresentation.tr("strategos.building.foundation");
+            case 1 -> HudCardPresentation.tr("strategos.building.building", b.progress() / 10);
+            default -> {
+                long hp = Math.round(100.0 * b.health() / UnitHud.WHOLE);
+                yield HudCardPresentation.tr("strategos.building.hp", hp);
+            }
         };
-        String stateLine = b.rally()
-                ? Component.translatable("strategos.building.rally_set", state).getString()
-                : state;
+        String stateLine = b.rally() ? HudCardPresentation.tr("strategos.building.rally_set", state) : state;
         paint.text(g, font, r, 1, stateLine, theme.text());
         if (!b.captureShares().isEmpty()) { // CMB-10: each faction's share of the capture points
             HudRect bar = SelectionPanel.captureBar(r, pad);
@@ -56,13 +55,14 @@ final class HudBuildingCard {
             }
         }
         if (b.fieldLeft() >= 0) {
-            String crop = b.fieldRipening() > 0
-                    ? Component.translatable("strategos.building.crop_ripening", (b.fieldRipening() + 19) / 20)
-                            .getString()
-                    : b.fieldLeft() > 0
-                            ? Component.translatable("strategos.building.crop_left", b.fieldLeft() / 1000)
-                                    .getString()
-                            : Component.translatable("strategos.building.crop_empty").getString();
+            String crop;
+            if (b.fieldRipening() > 0) {
+                crop = HudCardPresentation.tr("strategos.building.crop_ripening", (b.fieldRipening() + 19) / 20);
+            } else if (b.fieldLeft() > 0) {
+                crop = HudCardPresentation.tr("strategos.building.crop_left", b.fieldLeft() / 1000);
+            } else {
+                crop = HudCardPresentation.tr("strategos.building.crop_empty");
+            }
             paint.text(g, font, r, 2, crop, theme.dimText());
             return;
         }
@@ -95,9 +95,9 @@ final class HudBuildingCard {
         int x = r.x() + theme.padding();
         int y = r.y() + theme.padding();
         String headerKey = p.rows().isEmpty() ? "strategos.building.phase_ready" : "strategos.building.phase_needs";
-        String phaseName = Component.translatable(p.title(StrategosClient.viewerCiv())).getString();
-        g.drawString(font, Component.translatable(headerKey, phaseName).getString(), x, y, 0xFFFFD040, false);
-        String tree = Component.translatable("strategos.techtree.button").getString();
+        String phaseName = HudCardPresentation.tr(p.title(StrategosClient.viewerCiv()));
+        g.drawString(font, HudCardPresentation.tr(headerKey, phaseName), x, y, 0xFFFFD040, false);
+        String tree = HudCardPresentation.tr("strategos.techtree.button");
         int w = font.width(tree) + 8;
         treeButton = new HudRect(r.right() - w - theme.padding(), r.y() + 2, w, font.lineHeight + 2);
         g.fill(treeButton.x(), treeButton.y(), treeButton.right(), treeButton.bottom(), theme.border());

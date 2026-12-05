@@ -56,7 +56,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.IEventBus;
@@ -566,19 +565,17 @@ public final class RtsHud {
                     known = u;
                 }
             }
-            detail = known == null
-                    ? "…"
-                    : Component.translatable(
-                                    "strategos.hud.inspect.own",
-                                    Math.round(known.health()),
-                                    Math.round(known.maxHealth()),
-                                    UnitState.ofCode(known.state()).id())
-                            .getString();
+            if (known == null) {
+                detail = "…";
+            } else {
+                String state = UnitState.ofCode(known.state()).id();
+                detail = HudCardPresentation.tr(
+                        "strategos.hud.inspect.own", Math.round(known.health()), Math.round(known.maxHealth()), state);
+            }
         } else {
             int health = StrategosClient.model().health(Handle.index(data.handle()));
-            detail = Component.translatable(
-                            "strategos.hud.inspect.other", Math.round(100.0 * health / UnitHud.WHOLE))
-                    .getString();
+            long pct = Math.round(100.0 * health / UnitHud.WHOLE);
+            detail = HudCardPresentation.tr("strategos.hud.inspect.other", pct);
         }
         return new Inspect(
                 HudCardPresentation.name(StrategosClient.templates(), data.templateIndex()),
@@ -667,22 +664,12 @@ public final class RtsHud {
                         0,
                         HudCardPresentation.name(templates, u.template()),
                         StrategosClient.colour(u.faction()));
-                paint.text(
-                        g,
-                        font,
-                        r,
-                        1,
-                        u.own()
-                                ? Component.translatable(
-                                                "strategos.hud.unit.hp_own",
-                                                Math.round(u.health()),
-                                                Math.round(u.maxHealth()))
-                                        .getString()
-                                : Component.translatable(
-                                                "strategos.hud.unit.hp_other",
-                                                Math.round(100.0 * u.health() / u.maxHealth()))
-                                        .getString(),
-                        theme.text());
+                String hp = u.own()
+                        ? HudCardPresentation.tr(
+                                "strategos.hud.unit.hp_own", Math.round(u.health()), Math.round(u.maxHealth()))
+                        : HudCardPresentation.tr(
+                                "strategos.hud.unit.hp_other", Math.round(100.0 * u.health() / u.maxHealth()));
+                paint.text(g, font, r, 1, hp, theme.text());
                 if (u.own()) {
                     String state = UnitState.ofCode(u.state()).id();
                     List<String> resources = StrategosClient.resources();
@@ -699,14 +686,8 @@ public final class RtsHud {
                 buildingCard.building(g, font, templates, r, pad, selected);
                 MatchJoin joined = StrategosClient.match();
                 if (!selected.own() && joined != null && joined.controlsFaction(selected.faction())) {
-                    paint.text(
-                            g,
-                            font,
-                            r,
-                            3,
-                            Component.translatable("strategos.hud.allied_resources")
-                                    .getString(),
-                            theme.dimText());
+                    String note = HudCardPresentation.tr("strategos.hud.allied_resources");
+                    paint.text(g, font, r, 3, note, theme.dimText());
                 }
             }
             case DEPOSIT -> {

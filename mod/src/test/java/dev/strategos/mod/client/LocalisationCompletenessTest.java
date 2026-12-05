@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /** UI-19: verifies en_us.json completeness, no duplicate keys, and zero literal Component prose in mod client UI. */
@@ -37,52 +38,50 @@ class LocalisationCompletenessTest {
             reader.beginObject();
             while (reader.hasNext()) {
                 String key = reader.nextName();
-                assertThat(seen.add(key))
-                        .as("Duplicate translation key %s in en_us.json", key)
-                        .isTrue();
-                assertThat(reader.nextString())
-                        .as("Blank translation value for %s", key)
-                        .isNotBlank();
+                if (!seen.add(key)) {
+                    Assertions.fail("Duplicate translation key " + key + " in en_us.json");
+                }
+                assertThat(reader.nextString()).isNotBlank();
             }
             reader.endObject();
         }
         return JsonParser.parseString(raw).getAsJsonObject();
     }
 
+    private static List<Path> javaFiles(Path root) throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
+            return files.filter(p -> p.toString().endsWith(".java")).sorted().toList();
+        }
+    }
+
     @Test
     void everyPaletteModeHasEnUsEntry() throws IOException {
         JsonObject lang = loadLang();
         for (PaletteMode mode : PaletteMode.values()) {
-            assertThat(lang.has(mode.langKey()))
-                    .as("Missing lang key %s", mode.langKey())
-                    .isTrue();
+            if (!lang.has(mode.langKey())) {
+                Assertions.fail("Missing lang key " + mode.langKey());
+            }
         }
     }
 
     @Test
     void clientUiUsesNoHardcodedComponentLiteralsAndEveryCompleteKeyExists() throws IOException {
         JsonObject lang = loadLang();
-        List<String> dirs = List.of("hud", "menu", "rts");
-        for (String dir : dirs) {
+        for (String dir : List.of("hud", "menu", "rts")) {
             Path root = repoRoot().resolve("mod/src/main/java/dev/strategos/mod/client/" + dir);
-            try (Stream<Path> files = Files.walk(root)) {
-                List<Path> javaFiles =
-                        files.filter(p -> p.toString().endsWith(".java")).sorted().toList();
-                assertThat(javaFiles).isNotEmpty();
-                for (Path file : javaFiles) {
-                    String src = Files.readString(file);
-                    String rel = repoRoot().relativize(file).toString().replace('\\', '/');
-                    assertThat(LITERAL_PROSE.matcher(src).find())
-                            .as("Unexpected Component.literal(...) in %s", rel)
-                            .isFalse();
-                    Matcher m = LANG_KEY.matcher(src);
-                    while (m.find()) {
-                        String key = m.group(1);
-                        if (!key.endsWith(".")) {
-                            assertThat(lang.has(key))
-                                    .as("Missing en_us.json key %s referenced in %s", key, rel)
-                                    .isTrue();
-                        }
+            List<Path> files = javaFiles(root);
+            assertThat(files).isNotEmpty();
+            for (Path file : files) {
+                String src = Files.readString(file);
+                String rel = repoRoot().relativize(file).toString().replace('\\', '/');
+                if (LITERAL_PROSE.matcher(src).find()) {
+                    Assertions.fail("Unexpected Component.literal(...) in " + rel);
+                }
+                Matcher m = LANG_KEY.matcher(src);
+                while (m.find()) {
+                    String key = m.group(1);
+                    if (!key.endsWith(".") && !lang.has(key)) {
+                        Assertions.fail("Missing en_us.json key " + key + " referenced in " + rel);
                     }
                 }
             }
