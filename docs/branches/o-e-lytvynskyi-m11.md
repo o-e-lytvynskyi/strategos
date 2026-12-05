@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 12 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** none; `verifySoak` at aa197bcb (T11) running, then one at T12's commit.
-- **Last finished task:** T12 (2026-12-05).
-- **Next task:** T13 (the depth block shipped).
+- **Milestone:** M11 Adaptive AI, 13 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** none; `jmhCompare`, then `verifySoak` at T13's commit (covers T11–T13).
+- **Last finished task:** T13 (2026-12-05).
+- **Next task:** T14 (openings and personalities as data).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,20 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12
+### 2026-12-05 — M11 T11 review, T12, T13
 
+- **M11 T13 · The depth block** — stopped after three attempts (procedure §8, spec §2.9): QA-12 stays red with the
+  block, so the shipped script keeps it off (spec §1.6 row 23, For the owner 7). Attempt 1, the whole block: 788 of
+  1,000 unfinished at 45:00. A one-part-at-a-time screen found the cause: City research holds the stock (the tree's
+  head is due), and the formation march with the charge lengthens matches. Attempt 2 (the tree not due, no holds,
+  march or charge): 68.4 %. Attempt 3 (economy techs, healers, workers): 81 % with the tree not due, but `AiCityTest`
+  then reached City in no seed and `TreasuryInvariantTest` failed; on M10's rule 79.3 %, with the rush opening at 58
+  and 57 of 200 against 60. The easy mirror, brought back to `:core:balanceMatrix`, left 183 of 200 unfinished at
+  90:00 (Easy's waves are 0.6 of the size, with no sorties and so no all-in): it moves to T17's ladder tuning.
+  T13's commit changes docs only.
+- **`verifySoak` at aa197bcb (T11) timed out** at its 4-hour limit in `runGameTestSoak`. Earlier soaks took
+  3 h 26 min to 3 h 55 min; this one ran beside the opening balances and `verifySlow` on every core. No test failed.
+  Treated as load, not a defect. The next soak runs at T13's commit with the machine otherwise idle.
 - **M11 T12 · Defence armies** — AI-13 in progress (done once its `verifySoak` is green). `sim.ai.defence`: `ThreatJob`
   (fog-fair clusters every think); the home base's defence unchanged since M3; `DefenceArmy`, ratio armies (2.0 at
   another own centre's door, 1.4 in an ally's land) for threats away from home; the raid bell at non-home centres; the
@@ -146,9 +158,19 @@ Newest first; one entry per session in the worklog's shape.
 6. **AI-13 at home is M3's defence.** The ratio commit and the raid bell apply away from the home base; at home every
    soldier near still answers, because both ratio-first versions broke the seeded matches (spec §1.6 row 22). If you
    want the ratio at home too, it belongs with T17's ladder tuning.
+7. **The depth block (City, the tree, march, charge, veterans) stays off in the shipped script.** Three attempts could
+   not keep QA-12 green with it (spec §1.6 row 23). The cause is that City must be saved for, and saving for it starves
+   the armies: the matches stall at 45:00. A tree soldiers don't wait for passes QA-12 but never reaches City, and a
+   tree of economy techs alone tips the openings toward boom (rush 58 and 57 of 200, bound 60). My recommendation:
+   leave it off until T15 and T17. Personalities can give the deeper game to boom and balanced only, and the ladder can
+   save for City at the population cap. Alternatively, widen QA-12's bounds for a deeper game; that is your call.
 
 ## Decisions taken
 
+- **T13, the depth block stays off** (spec §2.9's stop rule, row 23); `AiCityTest` keeps it in its resource.
+- **T13, the easy mirror moves to T17**: with Easy's 0.6 waves and no all-in, two Easy players do not end a match
+  (183 of 200 at 90:00); Easy's knobs are the ladder's (T16, T17).
+- **The T11 soak's timeout is load, not a defect**: no test failed; the next soak runs with the machine idle.
 - **T12, the home base's defence stays as since M3; ratio armies answer only threats away from home** (spec §1.6
   row 22). Two ratio-first versions failed: bots stalling (`HeadlessMatchesTest`), then five slow tests and QA-12
   rush-boom 59. Undo: let `DefenceArmy` take threats within 64 of home, and re-run `verifySlow` and QA-12.
