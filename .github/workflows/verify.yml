@@ -1,7 +1,7 @@
 # The hand-in gate on Linux (M0 T18, QA-08). Since 2026-10-25 CI runs on pull requests to main only, never on
 # pushes: tests during a milestone are local, and a hand-in pull request (not a draft) is where CI checks the work, so
 # no contributor's branch pushes spend the runner minutes. Actions are pinned to the commit of the tag in the comment.
-name: M12 complete test dependency producer
+name: verify
 
 on:
   pull_request:
@@ -131,13 +131,13 @@ jobs:
       - name: Validate dependency producer
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPENDENCY_RUN: '47531179637'
+          DEPENDENCY_RUN: '47555963370'
         run: python3 tools/ci_formatter_cache.py validate --run "$DEPENDENCY_RUN" --repository "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cloud-gradle-modules
           path: build/cloud-dependency-cache
-          run-id: '47531179637'
+          run-id: '47555963370'
           github-token: ${{ github.token }}
       - name: Restore bounded Maven modules without credentials or project outputs
         run: python3 tools/ci_dependency_cache.py restore --archive build/cloud-dependency-cache/cloud-gradle-modules.tar.gz --caches "$HOME/.gradle/caches"
@@ -158,25 +158,33 @@ jobs:
             *) echo 'Unknown compatibility profile' >&2; exit 1 ;;
           esac
           python3 -m unittest discover -s tools/tests -p test_map_bias_reports.py -v
-          ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:testClasses :mod:testClasses :mod:prepareScenarioRun :mod:devtoolsClasses :mod:gametestClasses :core:jmhClasses
+          ./gradlew --offline --console=plain --max-workers=2 "${options[@]}" :core:test
+          ./gradlew --offline --console=plain --max-workers=2 "${options[@]}" :mod:test verify :mod:compileDevtoolsJava
+          ./gradlew --offline --console=plain --max-workers=2 "${options[@]}" :mod:runGameTestSlow '-Pgametest.filter=^skirmishtests[.]full_setup_starts_a_seeded_team_match$'
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''
         run: |
-          ./gradlew --console=plain --max-workers=2 :core:jmhCompare \
+          ./gradlew --offline --console=plain --max-workers=2 :core:jmhCompare \
             -Pjmh.result=build/paired-review/candidate/core/build/reports/jmh/result.json \
             -Pjmh.baseline=build/paired-review/control/core/build/reports/jmh/result.json \
             | tee build/reports/paired-review/comparison.log
-      - name: Pack complete resolved test and client Maven modules only
-        run: |
-          mkdir -p build
-          tar --hard-dereference -C "$HOME/.gradle/caches" -czf build/cloud-gradle-modules.tar.gz modules-2
-          python3 tools/ci_dependency_cache.py restore --archive build/cloud-gradle-modules.tar.gz --caches "$RUNNER_TEMP/m12-test-cache-validation"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Test results (L1, L2, L3, L5)
+        if: always()
+        # A fork's token cannot write checks; the artifact below still carries the reports.
+        continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
+        uses: mikepenz/action-junit-report@6ef3fdcfcd5f0b5d14df3e659ef19b8c6820f93d # v6.6.1
         with:
-          name: cloud-gradle-modules
-          retention-days: 1
+          report_paths: '**/build/test-results/**/TEST-*.xml'
+          check_name: 'verify: test results'
+          require_tests: true
+      - name: Archive the verified playtest jar
+        if: success() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: strategos-playtest
+          retention-days: 7
           if-no-files-found: error
-          path: build/cloud-gradle-modules.tar.gz
+          path: mod/build/libs/strategos-*.jar
       - name: Reports and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

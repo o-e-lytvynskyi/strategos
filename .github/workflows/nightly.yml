@@ -67,7 +67,7 @@ jobs:
           START: ${{ matrix.seedStart }}
         run: |
           mkdir -p build/reports/map-bias-logs
-          ./gradlew --console=plain --max-workers=2 :core:mapBiasMatrix \
+          ./gradlew --offline --console=plain --max-workers=2 :core:mapBiasMatrix \
             -Pscripts="$SCRIPT" -PseedStart="$START" -PseedCount=50 -Pthreads=2 -PsourceSha="$GITHUB_SHA" \
             2>&1 | tee build/reports/map-bias-logs/gradle.log
       - name: Upload shard evidence
@@ -120,7 +120,7 @@ jobs:
       - name: Import and run seeds 0 through 19 in a dedicated server
         env:
           SCRIPT: ${{ matrix.script }}
-        run: ./gradlew --console=plain --max-workers=2 :mod:runGameTestSlow "-Pgametest.filter=^mapseedsmoketests[.]${SCRIPT}_twenty_seed_smoke$"
+        run: ./gradlew --offline --console=plain --max-workers=2 :mod:runGameTestSlow "-Pgametest.filter=^mapseedsmoketests[.]${SCRIPT}_twenty_seed_smoke$"
       - name: Upload physical seed verdicts and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
