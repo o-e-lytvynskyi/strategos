@@ -402,7 +402,9 @@ public final class ContentTests {
                 .thenWaitUntil(() -> check(handles(rt).length == 1, "no external unit yet"))
                 .thenExecute(() -> {
                     int handle = handles(rt)[0];
-                    var loaded = core(rt).queries().templates().byIndex(unit(rt, handle).templateIndex());
+                    var loaded = core(rt).queries()
+                            .templates()
+                            .byIndex(unit(rt, handle).templateIndex());
                     check(loaded.id().equals(customId), "expected " + customId + ", got " + loaded.id());
                     stat(rt, handle, CorePaths.HEALTH, 120);
                     move(rt, handle, 28.5, 16.5);

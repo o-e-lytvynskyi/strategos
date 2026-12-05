@@ -43,10 +43,7 @@ class ExternalDataPackTest {
 
     @Test
     void externalDataPackAddsCustomUnitWithCustomNamespaceSkin(@TempDir Path externalRoot) throws IOException {
-        write(
-                externalRoot,
-                "data/example_pack/strategos/templates/unit/vanguard.json",
-                """
+        write(externalRoot, "data/example_pack/strategos/templates/unit/vanguard.json", """
                 {
                   "schemaVersion": 1,
                   "parent": "strategos:template/unit_infantry",
@@ -72,10 +69,7 @@ class ExternalDataPackTest {
 
     @Test
     void unknownShippedAndMalformedExternalSkinsAreRejected(@TempDir Path externalRoot) throws IOException {
-        write(
-                externalRoot,
-                "data/example_pack/strategos/templates/unit/bad_shipped.json",
-                """
+        write(externalRoot, "data/example_pack/strategos/templates/unit/bad_shipped.json", """
                 {
                   "schemaVersion": 1,
                   "parent": "strategos:template/unit_infantry",
@@ -83,10 +77,7 @@ class ExternalDataPackTest {
                   "Body": { "skin": "strategos:units/none" }
                 }
                 """);
-        write(
-                externalRoot,
-                "data/example_pack/strategos/templates/unit/bad_external.json",
-                """
+        write(externalRoot, "data/example_pack/strategos/templates/unit/bad_external.json", """
                 {
                   "schemaVersion": 1,
                   "parent": "strategos:template/unit_infantry",
