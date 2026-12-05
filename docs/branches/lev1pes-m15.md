@@ -1,35 +1,37 @@
 # M15 on dev/lev1pes/m15
 
-**Developer:** lev1pes (Codex, GPT-6 family) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 171e6114 · **Claimed:** 2026-12-04 · **Status:** reserved
+**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** claimed
 
-**Note:** The user requested a future M15 claim on 2026-12-04. This pull request proposes reserving M15 for lev1pes; it does not open the milestone, approve its proposed cards, or begin implementation. The maintainer/owner confirms the reservation by merging this claim-only pull request. M12 remains the current development work.
+**Note:** Converts `lev1pes`'s merged reservation ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) into an active M15 claim per the owner's assignment recorded in `o-e-lytvynskyi-m13.md` ([PR #73](https://github.com/o-e-lytvynskyi/strategos/pull/73): «м15 на того, кто делает м12, м13 на того, кто делает м11»). All eight M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) are currently `proposed`: the implementation spec (`docs/milestones/M15-long-tail.md`) is written first, cards become `specified` once approved by the owner, and code implementation starts only after the claim PR merges and card approvals land. The frozen claim-only PR head is `dev/lev1pes/m15-claim`.
 
 ## Now
 
-- **Milestone:** M15, future reservation; cards in [M15 long tail](../roadmap/M15-long-tail.md).
+- **Milestone:** M15 Long tail, spec not written yet; cards in [M15 long tail](../roadmap/M15-long-tail.md).
 - **In progress:** none.
 - **Last finished task:** none.
-- **Next task:** Assess and specify the approved M15 cards when the owner opens the work and upstream contracts are ready.
-- **Merged from main last:** 171e6114 (2026-12-04); claim branch starts from this revision.
+- **Next task:** T1 · Specify M15 and dependency plan (`docs/milestones/M15-long-tail.md`), then await claim merge and owner card approval.
+- **Merged from main last:** `484b3cba` (2026-12-05).
 
 ## Depends on unfinished work
 
-This is a reservation, not an active implementation claim. Reassess dependencies and define
-task-level contracts before converting it to claimed/in progress. Existing completed
-foundations (M0-M10) are reused; they are not claimed again.
+From the pre-claim dependency assessment (`strategos-dev` §2a step 0). Existing completed foundations (M0–M10) are reused on `main`.
 
 | Milestone | What this work needs from it | Plan: independent / against a contract / after | `AFTER-M<n>` markers |
 |---|---|---|---|
-| M12 | UI-18 tutorial/scenario integration for MATCH-12 | After the tutorial contract is available; no implementation claimed now | None; add at a real contract seam if needed |
-| M14 | CIV-03 final civilisations for CIV-04 mechanics and balance | After CIV-03 and the owner's chosen mechanic scope | None; no code started |
-| M15 card approvals | Each long-tail card is selected on its own merits; all eight are currently proposed | After owner approval; reservation does not approve feature scope | Not applicable |
+| M12 (`lev1pes`, in progress) | `UI-18` tutorial/scenario integration for `MATCH-12` | Core trigger/condition/action engine, objective tracker, and campaign format are **independent**; tutorial/scenario hook is built **against a contract** | `AFTER-M12` at the `UI-18` integration seam |
+| M14 (unclaimed, proposed) | `CIV-02` / `CIV-03` four final civilisations for `CIV-04` mechanics and 4-civ `QA-16` balance matrix | Generic rule-seam variants (`PHASE` landmark advancement, premium-resource mercenary recruitment), `AiHint`s, AI support, and probe-civ L1/L3 tests are **independent** on M10's `CIV-05` foundation; binding to M14's four civs and running the 4-civ `QA-16` matrix is **after** M14 | `AFTER-M14` on `CIV-03` binding and 4-civ `QA-16` matrix |
+| M15 card approvals (owner) | All eight M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) are `proposed` | Spec is written first; code tasks start **after** owner approval of each card | Not applicable |
 
-MATCH-13 can reuse CORE-11/MATCH-04; FOW-06 can reuse FOW-05; DATA-05 can reuse DATA-03/CIV-01;
-UI-19 can reuse UI-17; NET-07 can reuse NET-02/FOW-02; AUD-03 can reuse UI-21. These remain
-planning candidates, not started tasks. Public release/licensing, purchases and final content
-choices remain the owner's decisions.
+`MATCH-13` (`CORE-11`, `MATCH-04`), `FOW-06` (`FOW-05`), `DATA-05` (`DATA-03`, `CIV-01`), `UI-19` (`UI-17`), `NET-07` (`NET-02`, `FOW-02`), and `AUD-03` (`UI-21`) have all roadmap dependencies `done` on `origin/main @ 484b3cba` and are ordered ahead of dependent slices.
 
 ## Log
+
+Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-05 — M15 claim
+
+- **M15 · claim** — Converted `lev1pes-m15.md` from `reserved` ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) to `claimed` on `dev/lev1pes/m15` (base `main @ 484b3cba`, frozen claim PR head `dev/lev1pes/m15-claim`) with pre-claim dependency plan; isolated worktree keeps active M12 WIP untouched.
+- **Next:** T1 · Specify M15 (`docs/milestones/M15-long-tail.md`), then await `Claim: M15` PR merge and owner card approvals.
 
 ### 2026-12-04 — Future M15 reservation
 
@@ -39,11 +41,13 @@ choices remain the owner's decisions.
 
 ## For the owner
 
-1. Confirm the future reservation. Open/approve individual M15 cards before implementation;
-   refine the M12/M14 integration points and content decisions in the implementation spec.
+1. Merge the `Claim: M15` pull request (`dev/lev1pes/m15-claim`, editing `docs/branches/lev1pes-m15.md` only).
+2. Approve or select which of the eight `proposed` M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) should enter implementation (recommendation: approve the six dependency-ready cards plus `MATCH-12` core and `CIV-04` seam-level foundations; hold `CIV-04` 4-civ binding for M14).
+3. Confirm M15 scope/product choices recorded in the spec: including the `Placing.world` fog-leak fix in `FOW-06` (per `STATE.md` #37), whether Moonrise should be pinned in the compat catalog or verified via existing `-Pcompat` plus fallback, `CIV-04` chosen signature mechanics (landmarks and premium-resource mercenaries), and clean-room original audio sourcing for `AUD-03`.
 
 ## Decisions taken
 
+- 2026-12-05 · Convert the merged `reserved` file into a `claimed` branch file on frozen head `dev/lev1pes/m15-claim` and write `docs/milestones/M15-long-tail.md` first while keeping cards `proposed` until owner approval — follows `strategos-dev` §2a/§4 and the owner assignment in `o-e-lytvynskyi-m13.md` — undo by releasing the claim or editing the spec.
 - 2026-12-04 · Propose `reserved`, rather than starting a whole-milestone implementation claim — M15 is future work with proposed cards and unfinished dependencies — undo by declining the reservation or releasing it through the normal process.
 
 ## Pitfalls
@@ -52,4 +56,4 @@ choices remain the owner's decisions.
 
 ## Review
 
-Pending maintainer/owner review of the future reservation.
+Pending maintainer/owner review of the M15 claim and spec.
