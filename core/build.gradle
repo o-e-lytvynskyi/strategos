@@ -123,11 +123,16 @@ tasks.register('mapBiasMatrix', JavaExec) {
     mainClass = 'dev.strategos.core.sim.map.MapBiasMatrix'
     workingDir = projectDir
     maxHeapSize = '5g'
+    def seedCount = providers.gradleProperty('seedCount')
+    def seedStart = providers.gradleProperty('seedStart')
     args(layout.buildDirectory.dir('reports/map-bias-matrix').get().asFile.absolutePath,
-            providers.gradleProperty('seeds').getOrElse('200'),
+            seedCount.orElse(providers.gradleProperty('seeds')).getOrElse('200'),
             providers.gradleProperty('scripts').getOrElse(''),
             providers.gradleProperty('threads').getOrElse(Runtime.runtime.availableProcessors().toString()),
             providers.gradleProperty('limit').getOrElse('60'))
+    if (seedStart.isPresent() || seedCount.isPresent()) {
+        args(seedStart.getOrElse('0'), providers.gradleProperty('sourceSha').getOrElse(''))
+    }
     inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
     outputs.upToDateWhen { false }
 }

@@ -166,15 +166,15 @@ final class MapScriptsTest {
         GeneratedMap map = SeededMaps.raw(new MapGenerationRequest(Script.MAINLAND, 256, 37, 2));
         var baseline = GeneratedMapChecker.check(map, TEMPLATES, YIELDS, CLASSES, EconomyRules.DEFAULTS);
         assertThat(baseline.measures())
-                .contains("resource food within 48: [360.0, 360.0]", "resource wood within 48: [400.0, 400.0]");
+                .contains("resource food within 48: [360.0, 360.0]", "resource wood within 48: [4240.0, 4240.0]");
 
         var overrides = new HashMap<>(YIELDS);
         overrides.put("minecraft:oak_leaves", new Material(MaterialKind.FORAGE, "food", "fruit", 1_000));
         var overridden = GeneratedMapChecker.check(map, TEMPLATES, overrides, CLASSES, EconomyRules.DEFAULTS);
         assertThat(overridden.problems()).isEmpty();
-        // Each starting grove has five trees with nine leaves each.
+        // Each starting package has 53 trees (the original five plus 48 opening trees), with nine leaves each.
         assertThat(overridden.measures())
-                .contains("resource food within 48: [405.0, 405.0]", "resource wood within 48: [400.0, 400.0]");
+                .contains("resource food within 48: [837.0, 837.0]", "resource wood within 48: [4240.0, 4240.0]");
     }
 
     @Test
@@ -228,15 +228,19 @@ final class MapScriptsTest {
     }
 
     @Test
-    void preScriptMainlandVersionOneTerrainAndPackagesStayReproducible() {
-        GeneratedMap duel = SeededMaps.raw(new MapGenerationRequest(Script.MAINLAND, 256, -21, 2, 1));
-        assertThat(duel.manifest().terrainHash())
-                .isEqualTo("f30f6c19af22f99079dc7cc6cf224269526bcdfe5b8606d94603828bb9356638");
-        assertThat(duel.packageHash()).isEqualTo("d154ea72ecd41c122cc9fa42c51ff03d1f4eb2b8a3e47bc2fa6ded255040d634");
-        GeneratedMap four = SeededMaps.raw(new MapGenerationRequest(Script.MAINLAND, 256, -21, 4, 1));
-        assertThat(four.manifest().terrainHash())
-                .isEqualTo("e3440dbd1c83957fffbe44aef4c5e696ad270bad8158560a2db96ae351e0cef5");
-        assertThat(four.packageHash()).isEqualTo("6a5cbcf946a9f75a24a6b9a9274d037a340f93188c521dca9254cefadbdc6a9b");
+    void mainlandVersionTwoTerrainAndPackagesStayReproducible() {
+        GeneratedMap duel = SeededMaps.raw(new MapGenerationRequest(Script.MAINLAND, 256, -21, 2, 2));
+        GeneratedMap four = SeededMaps.raw(new MapGenerationRequest(Script.MAINLAND, 256, -21, 4, 2));
+        assertThat(List.of(
+                        duel.manifest().terrainHash(),
+                        duel.packageHash(),
+                        four.manifest().terrainHash(),
+                        four.packageHash()))
+                .containsExactly(
+                        "f30f6c19af22f99079dc7cc6cf224269526bcdfe5b8606d94603828bb9356638",
+                        "d154ea72ecd41c122cc9fa42c51ff03d1f4eb2b8a3e47bc2fa6ded255040d634",
+                        "e3440dbd1c83957fffbe44aef4c5e696ad270bad8158560a2db96ae351e0cef5",
+                        "6a5cbcf946a9f75a24a6b9a9274d037a340f93188c521dca9254cefadbdc6a9b");
     }
 
     private static TerrainJob job(GeneratedMap map, String kind) {

@@ -14,6 +14,7 @@ import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.SpawnDeposit;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.MapGeneratorVersion;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchEnded;
@@ -142,6 +143,22 @@ public final class MapBiasMatrix {
             List<String> failures,
             List<Row> rows) {}
 
+    /** The end event distinguishes mutual elimination from a draw at the tick limit. */
+    record PlayedMatch(Row row, boolean ended) {}
+
+    /** Evidence for one seed range. The complete script verdict is produced after aggregation. */
+    record ShardReport(
+            int schemaVersion,
+            String script,
+            int seedStart,
+            int seedCount,
+            int generatorVersion,
+            String sourceSha,
+            int size,
+            int players,
+            long limitTicks,
+            List<PlayedMatch> rows) {}
+
     private MapBiasMatrix() {}
 
     static String readSkirmishScript() {
@@ -210,6 +227,19 @@ public final class MapBiasMatrix {
 
     /** Diagnostic variant: observes completed ticks and can grant both factions wood during normal setup. */
     static Row play(
+            Script script,
+            long seed,
+            long limit,
+            TemplateSet templates,
+            String normalScript,
+            @Nullable Path reportDir,
+            int extraWoodPerSlot,
+            @Nullable Observer observer) {
+        return playMatch(script, seed, limit, templates, normalScript, reportDir, extraWoodPerSlot, observer)
+                .row();
+    }
+
+    private static PlayedMatch playMatch(
             Script script,
             long seed,
             long limit,
@@ -342,8 +372,9 @@ public final class MapBiasMatrix {
                     new JournalExport(harness.core().journal(), ticks, stateHash));
         }
         long wallMillis = (System.nanoTime() - started) / 1_000_000;
-        return new Row(
+        Row row = new Row(
                 script.id(), seed, winner, ticks, stateHash, List.of(commands[0], commands[1]), wallMillis, failure);
+        return new PlayedMatch(row, ended);
     }
 
     /** Builds every initial {@link TerrainPage} directly from {@code map} with palette classes and resource yields. */
@@ -409,9 +440,10 @@ public final class MapBiasMatrix {
         }
     }
 
-    /** Plays fixed seeds {@code 0..seedsPerScript-1} for every script in {@code scripts} on {@code threads} threads. */
-    static List<Row> playAll(
+    /** Plays {@code seedsPerScript} consecutive seeds beginning at {@code seedStart} for each selected script. */
+    static List<PlayedMatch> playAll(
             List<Script> scripts,
+            int seedStart,
             int seedsPerScript,
             long limit,
             int threads,
@@ -419,6 +451,9 @@ public final class MapBiasMatrix {
             String normalScript,
             @Nullable Path reportDir)
             throws Exception {
+        if (seedStart < 0) {
+            throw new IllegalArgumentException("seedStart must be nonnegative: " + seedStart);
+        }
         if (seedsPerScript <= 0) {
             throw new IllegalArgumentException("seedsPerScript must be positive: " + seedsPerScript);
         }
@@ -428,25 +463,25 @@ public final class MapBiasMatrix {
         if (reportDir != null) {
             Files.createDirectories(reportDir);
         }
-        List<Callable<Row>> jobs = new ArrayList<>(scripts.size() * seedsPerScript);
+        List<Callable<PlayedMatch>> jobs = new ArrayList<>(scripts.size() * seedsPerScript);
         for (Script script : scripts) {
             for (int i = 0; i < seedsPerScript; i++) {
-                long seed = i;
-                jobs.add(() -> play(script, seed, limit, templates, normalScript, reportDir));
+                long seed = (long) seedStart + i;
+                jobs.add(() -> playMatch(script, seed, limit, templates, normalScript, reportDir, 0, null));
             }
         }
         return inParallel(jobs, threads);
     }
 
-    private static List<Row> inParallel(List<Callable<Row>> jobs, int threads) throws Exception {
+    private static List<PlayedMatch> inParallel(List<Callable<PlayedMatch>> jobs, int threads) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
-            List<Future<Row>> futures = new ArrayList<>(jobs.size());
+            List<Future<PlayedMatch>> futures = new ArrayList<>(jobs.size());
             AtomicInteger done = new AtomicInteger();
             int total = jobs.size();
-            for (Callable<Row> job : jobs) {
+            for (Callable<PlayedMatch> job : jobs) {
                 futures.add(pool.submit(() -> {
-                    Row result = job.call();
+                    PlayedMatch result = job.call();
                     int finished = done.incrementAndGet();
                     if (finished % 25 == 0 || finished == total) {
                         System.out.println("mapBiasMatrix: " + finished + " of " + total + " matches played");
@@ -454,8 +489,8 @@ public final class MapBiasMatrix {
                     return result;
                 }));
             }
-            List<Row> results = new ArrayList<>(jobs.size());
-            for (Future<Row> future : futures) {
+            List<PlayedMatch> results = new ArrayList<>(jobs.size());
+            for (Future<PlayedMatch> future : futures) {
                 results.add(future.get());
             }
             return List.copyOf(results);
@@ -596,9 +631,28 @@ public final class MapBiasMatrix {
         return summary;
     }
 
+    static void writeShard(
+            Path dir, Script script, int seedStart, int seedCount, String sourceSha, List<PlayedMatch> rows)
+            throws IOException {
+        ShardReport report = new ShardReport(
+                1,
+                script.id(),
+                seedStart,
+                seedCount,
+                MapGeneratorVersion.CURRENT,
+                sourceSha,
+                SIZE,
+                PLAYERS,
+                LIMIT,
+                rows);
+        String json = new GsonBuilder().setPrettyPrinting().create().toJson(report);
+        Files.writeString(dir.resolve("shard.json"), json);
+    }
+
     /**
      * Arguments: {@code reportDir}, {@code seedsPerScript} (200), {@code scriptsCsv} (all four scripts),
-     * {@code threads} (available processors).
+     * {@code threads} (available processors), {@code limitMinutes} (60), optional {@code seedStart} and
+     * {@code sourceSha}. Setting {@code seedStart} selects one shard of a single script at the fixed match limit.
      */
     public static void main(String[] args) throws Exception {
         Path dir = Path.of(args.length > 0 ? args[0] : "build/reports/map-bias-matrix");
@@ -607,16 +661,43 @@ public final class MapBiasMatrix {
         int threads = args.length > 3
                 ? Integer.parseInt(args[3])
                 : Runtime.getRuntime().availableProcessors();
-        long limit = args.length > 4 ? Long.parseLong(args[4]) * 1_200L : LIMIT;
+        long limitMinutes = args.length > 4 ? Long.parseLong(args[4]) : LIMIT / 1_200L;
+        long limit = limitMinutes * 1_200L;
+        boolean shard = args.length > 5;
+        int seedStart = shard ? Integer.parseInt(args[5]) : 0;
+        String sourceSha = args.length > 6 ? args[6] : "";
+        if (shard
+                && (scripts.size() != 1
+                        || seedStart < 0
+                        || seeds <= 0
+                        || (long) seedStart + seeds > SEEDS
+                        || limitMinutes != LIMIT / 1_200L
+                        || !sourceSha.matches("[0-9a-f]{40}"))) {
+            throw new IllegalArgumentException(
+                    "a shard requires one script, a seed range within 0..199, the fixed tick limit, and a source SHA");
+        }
         TemplateSet templates = TemplateSet.builtin();
         String normalScript = normalSkirmishScript();
         long started = System.nanoTime();
-        List<Row> rows = playAll(scripts, seeds, limit, threads, templates, normalScript, dir);
+        List<PlayedMatch> matches = playAll(scripts, seedStart, seeds, limit, threads, templates, normalScript, dir);
         double minutes = (System.nanoTime() - started) / 6e10;
-        Summary summary = writeReports(dir, scripts, rows, seeds, limit);
-        System.out.println(markdown(summary));
         System.out.printf(
-                Locale.ROOT, "%d matches in %.1f minutes of wall time on %d threads%n", rows.size(), minutes, threads);
+                Locale.ROOT,
+                "%d matches in %.1f minutes of wall time on %d threads%n",
+                matches.size(),
+                minutes,
+                threads);
+        if (shard) {
+            writeShard(dir, scripts.getFirst(), seedStart, seeds, sourceSha, matches);
+            System.out.println("mapBiasMatrix: shard written for aggregation; " + dir.resolve("shard.json"));
+            if (matches.stream().map(PlayedMatch::row).anyMatch(Row::failed)) {
+                System.exit(1);
+            }
+            return;
+        }
+        Summary summary = writeReports(
+                dir, scripts, matches.stream().map(PlayedMatch::row).toList(), seeds, limit);
+        System.out.println(markdown(summary));
         for (String failure : summary.failures()) {
             System.out.println("FAILED " + failure);
         }

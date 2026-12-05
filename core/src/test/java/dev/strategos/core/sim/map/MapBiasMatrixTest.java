@@ -3,7 +3,11 @@ package dev.strategos.core.sim.map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.shared.MapGeneratorVersion;
+import dev.strategos.core.sim.map.MapBiasMatrix.PlayedMatch;
 import dev.strategos.core.sim.map.MapBiasMatrix.Row;
 import dev.strategos.core.sim.map.MapBiasMatrix.ScriptTally;
 import dev.strategos.core.sim.map.MapBiasMatrix.Summary;
@@ -105,6 +109,25 @@ final class MapBiasMatrixTest {
     }
 
     @Test
+    void shardReportIdentifiesTheSourceAndRangeWithoutIssuingAVerdict(@TempDir Path dir) throws Exception {
+        String sourceSha = "a".repeat(40);
+        Row row = new Row(Script.HIGHLANDS.id(), 150, -1, 12_000, 37, List.of(10L, 10L), 5, "");
+        MapBiasMatrix.writeShard(dir, Script.HIGHLANDS, 150, 1, sourceSha, List.of(new PlayedMatch(row, true)));
+        JsonObject report = JsonParser.parseString(Files.readString(dir.resolve("shard.json")))
+                .getAsJsonObject();
+        assertThat(report.get("script").getAsString()).isEqualTo("highlands");
+        assertThat(report.get("seedStart").getAsInt()).isEqualTo(150);
+        assertThat(report.get("seedCount").getAsInt()).isOne();
+        assertThat(report.get("sourceSha").getAsString()).isEqualTo(sourceSha);
+        assertThat(report.get("generatorVersion").getAsInt()).isEqualTo(MapGeneratorVersion.CURRENT);
+        JsonObject match = report.getAsJsonArray("rows").get(0).getAsJsonObject();
+        assertThat(match.getAsJsonObject("row").get("seed").getAsLong()).isEqualTo(150);
+        assertThat(match.get("ended").getAsBoolean()).isTrue();
+        assertThat(report.has("passed")).isFalse();
+        assertThat(dir.resolve("summary.md")).doesNotExist();
+    }
+
+    @Test
     void everyScriptLaunchesCleanlyIntoHeadlessMatchWithActiveAisAndDeterministicHash() {
         TemplateSet templates = TemplateSet.builtin();
         String normalScript = MapBiasMatrix.normalSkirmishScript();
@@ -137,7 +160,10 @@ final class MapBiasMatrixTest {
         int threads = Math.min(4, Runtime.getRuntime().availableProcessors());
         int seedsPerScript = 3;
         List<Row> rows =
-                MapBiasMatrix.playAll(scripts, seedsPerScript, SLOW_TICKS, threads, templates, normalScript, dir);
+                MapBiasMatrix.playAll(scripts, 0, seedsPerScript, SLOW_TICKS, threads, templates, normalScript, dir)
+                        .stream()
+                        .map(PlayedMatch::row)
+                        .toList();
         assertThat(rows).hasSize(scripts.size() * seedsPerScript);
         assertThat(rows).allSatisfy(row -> {
             assertThat(row.failure()).as("%s seed %d", row.script(), row.seed()).isEmpty();
@@ -153,5 +179,23 @@ final class MapBiasMatrixTest {
         assertThat(summary.scripts()).allMatch(ScriptTally::passed);
         assertThat(Files.exists(dir.resolve("summary.json"))).isTrue();
         assertThat(Files.exists(dir.resolve("summary.md"))).isTrue();
+    }
+
+    @Test
+    void shardRangePlaysTheSameMatchesAsTheCorrespondingDirectSeeds() throws Exception {
+        Script script = Script.HIGHLANDS;
+        TemplateSet templates = TemplateSet.builtin();
+        String normalScript = MapBiasMatrix.normalSkirmishScript();
+        List<PlayedMatch> matches =
+                MapBiasMatrix.playAll(List.of(script), 150, 2, SMOKE_TICKS, 1, templates, normalScript, null);
+        assertThat(matches).extracting(match -> match.row().seed()).containsExactly(150L, 151L);
+        for (PlayedMatch match : matches) {
+            assertThat(match.ended()).isFalse();
+            Row row = match.row();
+            Row direct = MapBiasMatrix.play(script, row.seed(), SMOKE_TICKS, templates, normalScript, null);
+            assertThat(row.failure()).isEmpty();
+            assertThat(direct.failure()).isEmpty();
+            assertThat(row.stateHash()).isEqualTo(direct.stateHash());
+        }
     }
 }
