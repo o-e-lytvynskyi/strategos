@@ -199,8 +199,11 @@ jobs:
           ./gradlew --console=plain --max-workers=2 :mod:runGameTestPerf
           '-Pperf.filter=m_12_(startup|workload|workload_stress|path_latency|network)$'
           -Pperf.gates=a,b,c,d,e,g -Pperf.ciFactor=1
+      - name: Check budget G for core state
+        run: ./gradlew --console=plain --max-workers=2 :core:coreStateMemory
       - name: Require measured reports
         run: |
+          test -s core/build/reports/perf/m12_core_state_384.json
           test -s mod/build/reports/perf/m12_generation_384.json
           test -s mod/build/reports/perf/m12_generation_512.json
           test -s mod/build/reports/perf/m12_startup_512.json
@@ -216,6 +219,7 @@ jobs:
           retention-days: 14
           path: |
             build/m12-measurement/
+            core/build/reports/perf/m12_core_state_384.json
             mod/build/reports/perf/m12_*.json
             mod/build/gametest-perf/logs/
             mod/build/test-results/gametest-perf/
