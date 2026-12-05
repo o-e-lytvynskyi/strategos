@@ -1,4 +1,13 @@
 gradle.projectsEvaluated {
+    // Init scripts also run for included builds, which do not own the mod's source sets.
+    def coreProject = gradle.rootProject.findProject(':core')
+    def modProject = gradle.rootProject.findProject(':mod')
+    if (coreProject == null && modProject == null) {
+        return
+    }
+    if (coreProject == null || modProject == null) {
+        throw new GradleException('The validation build must contain both core and mod projects')
+    }
     def required = [
         ':core': ['testRuntimeClasspath', 'jmhRuntimeClasspath'],
         ':mod': ['testRuntimeClasspath', 'archTestRuntimeClasspath', 'devtoolsRuntimeClasspath', 'gametestRuntimeClasspath']
