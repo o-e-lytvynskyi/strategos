@@ -3,7 +3,9 @@ package dev.strategos.mod.client.menu;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.sim.ai.AiDisclosure;
 import dev.strategos.mod.client.StrategosClient;
+import dev.strategos.mod.server.content.AiDisclosures;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -31,6 +33,7 @@ public final class SkirmishScreen extends Screen {
     private final Screen parent;
     private String map = SkirmishSetup.DEFAULTS.map();
     private SkirmishSetup.Level level = SkirmishSetup.DEFAULTS.level();
+    private int levelRowY;
     private SkirmishSetup.StartResources resources = SkirmishSetup.DEFAULTS.resources();
     private int population = SkirmishSetup.DEFAULTS.populationCap();
     private SkirmishSetup.Visibility visibility = SkirmishSetup.DEFAULTS.visibility();
@@ -70,6 +73,7 @@ public final class SkirmishScreen extends Screen {
         addRenderableWidget(civButton("you", civs, playerCiv, x, y, v -> playerCiv = v));
         addRenderableWidget(civButton("computer", civs, computerCiv, x + WIDTH / 2 + 2, y, v -> computerCiv = v));
         y += ROW;
+        levelRowY = y;
         addRenderableWidget(CycleButton.<SkirmishSetup.Level>builder(
                         v -> Component.translatable("strategos.skirmish.level." + key(v)))
                 .withValues(SkirmishSetup.Level.values())
@@ -128,6 +132,40 @@ public final class SkirmishScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, 20, 0xFFFFFF);
+        int x = width / 2 - WIDTH / 2;
+        int y = levelRowY + 4;
+        for (Component line : disclosureLines(level)) { // beside the level selector: the rows below it are packed
+            g.drawString(font, line, x + WIDTH + 12, y, 0xA0A0A0);
+            y += font.lineHeight + 2;
+        }
+    }
+
+    /** What the chosen level is denied or given, one line each (AI-15): {@link AiDisclosures}'s records, as text. */
+    static List<Component> disclosureLines(SkirmishSetup.Level level) {
+        List<Component> lines = new java.util.ArrayList<>();
+        for (AiDisclosure.Entry e : AiDisclosures.of(level)) {
+            switch (e.kind()) {
+                case HANDICAP -> lines.add(Component.translatable("strategos.skirmish.disclosure.handicap", what(e)));
+                case BONUS -> lines.add(Component.translatable("strategos.skirmish.disclosure.bonus", what(e)));
+                case FOG -> lines.add(Component.translatable("strategos.skirmish.disclosure.fog"));
+                case PERSONALITY ->
+                    lines.add(Component.translatable("strategos.skirmish.disclosure.personality", e.what()));
+            }
+        }
+        if (lines.isEmpty()) {
+            lines.add(Component.translatable("strategos.skirmish.disclosure.none"));
+        }
+        return lines;
+    }
+
+    private static Component what(AiDisclosure.Entry e) {
+        return Component.translatable("strategos.skirmish.disclosure.what." + e.what(), trimmed(e.value()));
+    }
+
+    private static String trimmed(double value) {
+        return value == Math.rint(value) && Math.abs(value) < 1_000_000
+                ? Long.toString((long) value)
+                : Double.toString(value);
     }
 
     @Override

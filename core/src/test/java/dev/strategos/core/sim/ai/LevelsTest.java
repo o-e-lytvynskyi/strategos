@@ -51,15 +51,57 @@ class LevelsTest {
                 .isEqualTo(new StrategyScript.Level("normal", 20, 60, 16, StrategyScript.Handicap.NONE));
         assertThat(normal.battle().enabled()).isTrue();
         StrategyScript hard = resolved("hard");
-        assertThat(hard.level())
-                .isEqualTo(new StrategyScript.Level("hard", 20, 20, 32, new StrategyScript.Handicap(3.0, 0.35)));
+        assertThat(hard.level()).isEqualTo(new StrategyScript.Level("hard", 20, 20, 32, StrategyScript.Handicap.NONE));
         assertThat(hard.battle()).as("Hard's tactics are Normal's").isEqualTo(normal.battle());
+        StrategyScript top = resolved("very_hard");
+        assertThat(top.level())
+                .isEqualTo(new StrategyScript.Level("very_hard", 20, 10, 48, new StrategyScript.Handicap(3.0, 0.35)));
+        assertThat(top.battle()).as("the top plays Hard's tactics").isEqualTo(hard.battle());
+        StrategyScript veryEasy = resolved("very_easy");
+        assertThat(veryEasy.level())
+                .isEqualTo(new StrategyScript.Level("very_easy", 60, 160, 6, new StrategyScript.Handicap(0.7, 1.3)));
+    }
+
+    @Test
+    void theLaddersPlanningKnobsAreInTheResolvedScripts() {
+        StrategyScript base = StrategyScript.parse(SKIRMISH);
+        StrategyScript veryEasy = resolved("very_easy");
+        assertThat(veryEasy.plans().raids()).as("attack only: no raid").isFalse();
+        assertThat(veryEasy.plans().rush().on()).as("no rush").isFalse();
+        assertThat(veryEasy.plans().allIn().ahead()).as("no all-in").isZero();
+        assertThat(veryEasy.plans().counter()).as("no counter").isZero();
+        assertThat(veryEasy.expandFrom())
+                .as("no expansion: the latest minute there is")
+                .isEqualTo(240);
+        assertThat(veryEasy.battle().enabled()).as("no tactics").isFalse();
+        assertThat(veryEasy.battle().finish()).as("but it finishes a won match").isTrue();
+        StrategyScript easy = resolved("easy");
+        assertThat(easy.plans().allIn().ahead()).as("Easy keeps the all-in").isPositive();
+        assertThat(easy.plans().raids()).isFalse();
+        assertThat(easy.expandFrom()).as("late expansion x1.5").isEqualTo((int) Math.round(base.expandFrom() * 1.5));
+        assertThat(easy.battle().finish()).isTrue();
+        StrategyScript normal = resolved("normal");
+        assertThat(normal.plans().counter()).isEqualTo(0.5);
+        assertThat(normal.plans().raids()).isTrue();
+        assertThat(normal.plans().allIn().ahead()).isPositive();
+        assertThat(normal.expandFrom()).isEqualTo(base.expandFrom());
+        assertThat(normal.defence().ratio()).isEqualTo(base.defence().ratio());
+        for (String level : List.of("hard", "very_hard")) {
+            StrategyScript s = resolved(level);
+            assertThat(s.plans().counter()).as(level).isEqualTo(1.0);
+            assertThat(s.expandFrom()).as(level + " expands x0.85 earlier").isEqualTo((int)
+                    Math.round(base.expandFrom() * 0.85));
+            assertThat(s.defence().ratio())
+                    .as(level + " keeps x1.2 the defence ratio")
+                    .isEqualTo(base.defence().ratio() * 1.2);
+            assertThat(s.plans().raids()).isTrue();
+        }
     }
 
     @Test
     void theWaveSizeScalesEveryAttack() {
         StrategyScript base = StrategyScript.parse(SKIRMISH);
-        for (var level : List.of("easy:0.6", "normal:1.0", "hard:1.0")) {
+        for (var level : List.of("very_easy:0.5", "easy:0.6", "normal:1.0", "hard:1.0", "very_hard:1.0")) {
             String name = level.substring(0, level.indexOf(':'));
             double wave = Double.parseDouble(level.substring(level.indexOf(':') + 1));
             StrategyScript s = resolved(name);
@@ -97,27 +139,27 @@ class LevelsTest {
     @Test
     void aMissingOrMalformedLevelIsRefused() {
         assertThatThrownBy(() -> Levels.resolve(SKIRMISH, "brutal")).isInstanceOf(IllegalArgumentException.class);
-        for (String level : new String[] {"easy", "normal"}) {
+        for (String level : new String[] {"very_easy", "easy", "normal", "hard"}) {
             JsonObject bonus = JsonParser.parseString(SKIRMISH).getAsJsonObject();
             bonus.getAsJsonObject("levels")
                     .getAsJsonObject(level)
                     .add("handicap", JsonParser.parseString("{\"gather\":1.2}"));
             assertThatThrownBy(() -> Levels.resolve(bonus.toString(), level))
-                    .as("a gathering bonus belongs to the top level only")
+                    .as("a gathering bonus belongs to the top level only: " + level)
                     .isInstanceOf(IllegalArgumentException.class);
             JsonObject quicker = JsonParser.parseString(SKIRMISH).getAsJsonObject();
             quicker.getAsJsonObject("levels")
                     .getAsJsonObject(level)
                     .add("handicap", JsonParser.parseString("{\"train\":0.8}"));
             assertThatThrownBy(() -> Levels.resolve(quicker.toString(), level))
-                    .as("a quicker training belongs to the top level only")
+                    .as("a quicker training belongs to the top level only: " + level)
                     .isInstanceOf(IllegalArgumentException.class);
         }
         JsonObject wild = JsonParser.parseString(SKIRMISH).getAsJsonObject();
         wild.getAsJsonObject("levels")
-                .getAsJsonObject("hard")
+                .getAsJsonObject("very_hard")
                 .add("handicap", JsonParser.parseString("{\"gather\":5}"));
-        assertThatThrownBy(() -> Levels.resolve(wild.toString(), "hard"))
+        assertThatThrownBy(() -> Levels.resolve(wild.toString(), "very_hard"))
                 .as("even the top level's bonus is bounded")
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -175,12 +217,15 @@ class LevelsTest {
         assertThat(trainSeconds(h, 0)).isEqualTo(trainSeconds(h, 1) * 1.15);
         assertThat(gatherRate(h, 0)).isEqualTo(gatherRate(h, 1) * 0.85);
         assertThat(gatherRate(h, 1)).as("Normal's rate is the template's").isPositive();
-        SimHarness hard = twoLevels("hard", "normal");
+        SimHarness veryEasy = twoLevels("very_easy", "normal");
+        assertThat(trainSeconds(veryEasy, 0)).isEqualTo(trainSeconds(veryEasy, 1) * 1.3);
+        assertThat(gatherRate(veryEasy, 0)).isEqualTo(gatherRate(veryEasy, 1) * 0.7);
+        SimHarness hard = twoLevels("very_hard", "normal");
         assertThat(trainSeconds(hard, 0))
-                .as("Hard's open bonus: it trains in 0.35 of the time")
+                .as("the top's open bonus: it trains in 0.35 of the time")
                 .isCloseTo(trainSeconds(hard, 1) * 0.35, org.assertj.core.data.Offset.offset(1e-9));
         assertThat(gatherRate(hard, 0))
-                .as("Hard's open bonus: it gathers at 3.0 times the rate")
+                .as("the top's open bonus: it gathers at 3.0 times the rate")
                 .isCloseTo(gatherRate(hard, 1) * 3.0, org.assertj.core.data.Offset.offset(1e-9));
         h.submit(PlayerSlot.ADMIN, new SetAi(new FactionSlot(0), "", ""));
         h.step();
@@ -291,19 +336,19 @@ class LevelsTest {
     }
 
     @Test
-    void aHardAgainstNormalMatchCanBeSetUp() {
+    void aVeryHardAgainstVeryEasyMatchCanBeSetUpAndTheEasyOneFinishes() {
         Scenario scenario = DifficultyTest.firstSkirmish();
         HeadlessMatch.Result r = HeadlessMatch.run(
                 HeadlessMatch.Ground.firstSkirmish(),
                 scenario,
                 1,
                 600,
-                List.of(Levels.resolve(SKIRMISH, "hard"), Levels.resolve(SKIRMISH, "normal")),
+                List.of(Levels.resolve(SKIRMISH, "very_hard"), Levels.resolve(SKIRMISH, "very_easy")),
                 (h, out) -> {
                     if (h.tick() == 100) {
                         var slots = KernelAccess.state(h.core()).aiSlots();
-                        assertThat(slots.get(0).script()).contains("\"name\":\"hard\"");
-                        assertThat(slots.get(1).script()).contains("\"name\":\"normal\"");
+                        assertThat(slots.get(0).script()).contains("\"name\":\"very_hard\"");
+                        assertThat(slots.get(1).script()).contains("\"name\":\"very_easy\"");
                     }
                 },
                 false);

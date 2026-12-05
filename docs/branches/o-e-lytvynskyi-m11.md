@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 15 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **Milestone:** M11 Adaptive AI, 16 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
-- **Last finished task:** T15 (2026-12-05).
-- **Next task:** T16 (five levels and the disclosure).
+- **Last finished task:** T16 (2026-12-05).
+- **Next task:** T17 (the ladder tuned; `openingBalance` red on hard–normal until it lands).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,15 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12–T15
+### 2026-12-05 — M11 T11 review, T12–T16
 
+- **M11 T16 · Five levels and the disclosure** — AI-15 in progress. very_easy and very_hard join (spec row 25); level
+  knobs `allIn`, `expansion`, `expand`, `defenceRatio`; `AiDisclosure` records per level and personality, on
+  `LobbyState` and the setup screen's level row. Hard gives its bonus to very_hard (D-19), and `openingBalance` turns
+  red on hard–normal, 84 of 200 against 124: T17 tunes the ladder. The rest: rush–boom 64, rush–balanced 79,
+  boom–balanced 68, normal–easy 171; 768 of 1,000 by conquest, median 37:46. Re-pins: `CounterCompositionTest`
+  (Normal's counter 1.0 → 0.5, §2.8), `SkirmishSetupTest` (codes), `LevelsTest`/`DifficultyTest` (the bonus moved to
+  very_hard), `skirmish-before-t14.json`'s `levels`. `verify :mod:test` green, 1:22.
 - **M11 T15 · Personalities in play** — AI-14 done. The draw (`Streams.PERSONALITY`, memory slot 42), the opening by
   the personality's weights, the scales (spec row 24); the seat's log line names both. `PersonalityTimingTest`, 40
   seeds a personality, Normal mirror: median first attack 12:36 / 15:08 / 18:37 / 21:16 (aggressive, balanced,
@@ -195,6 +202,10 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T16, Hard carries no bonus** (§2.8 and D-19 over the brief's "keep Hard's numbers"): very_hard takes 3.0/0.35 and
+  the fog-free sight. T16 is committed with QA-12.3 red (hard–normal 84 of 200) because T17 is the ladder's tuning by
+  design; T17 does not close while it is red.
+- trial `implementer` (T16): pass — the spec over the brief where they disagreed, flagged.
 - **T15, a pinned opening draws its personality by its weights**, not uniformly (a pinned rush is played by those
   that rush). Undo: the `byOpening` branch in `ComputerPlayer`.
 - **T15, QA-12's opening pairings play the balanced personality** (`OpeningBalance.personality`); the level pairings

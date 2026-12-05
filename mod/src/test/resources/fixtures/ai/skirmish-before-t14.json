@@ -161,6 +161,21 @@
     }
   ],
   "levels": {
+    "very_easy": {
+      "think": 60,
+      "reaction": 160,
+      "commands": 6,
+      "wave": 0.5,
+      "tactics": false,
+      "sorties": false,
+      "allIn": false,
+      "expansion": false,
+      "warn": 30,
+      "handicap": {
+        "gather": 0.7,
+        "train": 1.3
+      }
+    },
     "easy": {
       "think": 40,
       "reaction": 100,
@@ -168,6 +183,7 @@
       "wave": 0.6,
       "tactics": false,
       "sorties": false,
+      "expand": 1.5,
       "warn": 30,
       "handicap": {
         "gather": 0.85,
@@ -180,7 +196,7 @@
       "commands": 16,
       "wave": 1.0,
       "tactics": true,
-      "counter": 1.0,
+      "counter": 0.5,
       "warn": 30
     },
     "hard": {
@@ -190,6 +206,18 @@
       "wave": 1.0,
       "tactics": true,
       "counter": 1.0,
+      "expand": 0.85,
+      "defenceRatio": 1.2
+    },
+    "very_hard": {
+      "think": 20,
+      "reaction": 10,
+      "commands": 48,
+      "wave": 1.0,
+      "tactics": true,
+      "counter": 1.0,
+      "expand": 0.85,
+      "defenceRatio": 1.2,
       "handicap": {
         "gather": 3.0,
         "train": 0.35

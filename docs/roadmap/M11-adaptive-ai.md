@@ -107,7 +107,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. Every handicap and bonus is listed in setup (L1).
   3. A setup golden shows them (L4, consent).
 - **Tests:** L0, L1, L4 (consent) · **Depends on:** AI-14, QA-16 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### PERF-11 · AI CPU budget gate
 - **Value:** A smarter AI never costs tick rate.

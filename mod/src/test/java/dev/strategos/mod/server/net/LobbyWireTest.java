@@ -7,6 +7,8 @@ import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.WireCodec;
 import dev.strategos.core.protocol.WireException;
 import dev.strategos.core.protocol.WireWriter;
+import dev.strategos.core.sim.ai.AiDisclosure;
+import dev.strategos.mod.server.content.AiDisclosures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -106,6 +108,32 @@ class LobbyWireTest {
         byte[] bytes = WireCodec.encode(LobbyState.WIRE, state);
         assertThat(bytes).hasSizeLessThanOrEqualTo(LobbyState.WIRE.maxSize());
         assertThat(WireCodec.decode(LobbyState.WIRE, bytes)).isEqualTo(state);
+    }
+
+    @Test
+    void theDisclosureOfEveryLevelRidesTheStateAndIsTheLevelsOwn() {
+        var members = List.of(new LobbyState.Member(0, "host", true, true));
+        for (SkirmishSetup.Level level : SkirmishSetup.Level.values()) {
+            var disclosure = AiDisclosures.of(level);
+            var config = new LobbyConfiguration(
+                    2,
+                    configuration().seats(),
+                    new SkirmishSetup(
+                            "a:b", level, SkirmishSetup.StartResources.MAP, 150, SkirmishSetup.Visibility.FOG));
+            var state = new LobbyState(config, members, 0, true, 3, 2, LobbyState.Phase.EDITING, "", disclosure);
+            byte[] bytes = WireCodec.encode(LobbyState.WIRE, state);
+            assertThat(bytes).hasSizeLessThanOrEqualTo(LobbyState.WIRE.maxSize());
+            assertThat(WireCodec.decode(LobbyState.WIRE, bytes).disclosure())
+                    .as(level.id())
+                    .isEqualTo(disclosure);
+        }
+        assertThat(AiDisclosures.of(SkirmishSetup.Level.NORMAL)).isEmpty();
+        assertThat(AiDisclosures.of(SkirmishSetup.Level.VERY_HARD))
+                .extracting(AiDisclosure.Entry::kind)
+                .containsOnly(AiDisclosure.Kind.BONUS);
+        assertThat(AiDisclosures.of(SkirmishSetup.Level.VERY_EASY))
+                .extracting(AiDisclosure.Entry::kind)
+                .containsOnly(AiDisclosure.Kind.HANDICAP);
     }
 
     @Test

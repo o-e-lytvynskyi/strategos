@@ -47,7 +47,7 @@ class ObservedAiTest {
     private static final long FIVE_MINUTES = 6_000;
 
     @Test
-    void aiVisionOnlyAppliesToLabelledHard() {
+    void aiVisionOnlyAppliesToTheLabelledTop() {
         var h = match(true);
         h.spawn(OWN, new Vec2d(16, 16), 1, 0);
         int enemy = h.spawn(OPPONENT, new Vec2d(80, 80), 1, 0)[0];
@@ -59,6 +59,9 @@ class ObservedAiTest {
         assertThat(new ComputerPlayer(0, Levels.PROFILE, Levels.resolve(script, "easy")).topDifficulty())
                 .isFalse();
         assertThat(new ComputerPlayer(0, Levels.PROFILE, Levels.resolve(script, "normal")).topDifficulty())
+                .isFalse();
+        assertThat(new ComputerPlayer(0, Levels.PROFILE, Levels.resolve(script, "hard")).topDifficulty())
+                .as("Hard sees through fog no more: the labelled top is very_hard")
                 .isFalse();
         assertThat(new ComputerPlayer(0, Levels.PROFILE, Levels.resolve(script, Levels.TOP)).topDifficulty())
                 .isTrue();
@@ -123,6 +126,7 @@ class ObservedAiTest {
     void hardAiWithAiVisionMayAttackHiddenTargetsWhileNormalAiIsRejected() {
         verifyHiddenAttackUnderAiVision("", true, false);
         verifyHiddenAttackUnderAiVision("normal", true, false);
+        verifyHiddenAttackUnderAiVision("hard", true, false);
         verifyHiddenAttackUnderAiVision(Levels.TOP, false, false);
         verifyHiddenAttackUnderAiVision(Levels.TOP, true, true);
     }

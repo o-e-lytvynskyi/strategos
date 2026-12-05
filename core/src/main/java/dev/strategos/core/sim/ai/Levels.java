@@ -17,19 +17,21 @@ import java.util.List;
  * {@code level} field (think period, reaction, commands per think, the open handicap), the wave size multiplies each
  * attack's {@code min}, and the tactics (counters, focus, retreat: the {@code battle} block, and the {@code depth} block of the late game) are dropped when the level
  * has them off, the battle block's {@code finish} excepted (every level mops up). A level's {@code counter} weight goes into the
- * {@code plans} block, and a level with no {@code sorties} loses its rush and raid, and its {@code warn} is the fewest seconds of telegraph any plan gives. Only the top level, {@link #TOP}, may carry a bonus (R6), shown in setup; the lower ones only a handicap.
+ * {@code plans} block, a level with no {@code sorties} loses its rush and raid, with no {@code allIn} its all-in, and its
+ * {@code warn} is the fewest seconds of telegraph any plan gives. {@code expand} scales the minute of the second centre
+ * ({@code expansion} false: never), {@code defenceRatio} the soldiers kept against what is seen (M11 §2.8). Only the top level, {@link #TOP}, may carry a bonus (R6), shown in setup (AiDisclosure); the lower ones only a handicap.
  */
 @CoreApi
 public final class Levels {
     /** The profile of the skirmish script: {@code ai:skirmish}. */
     public static final String PROFILE = "skirmish";
 
-    /** The labelled top level (D-19, M6 spec R6): the only one that may take an open bonus. */
-    public static final String TOP = "hard";
+    /** The labelled top level (D-19, M6 spec R6, M11 §2.8): the only one that may take an open bonus. */
+    public static final String TOP = "very_hard";
 
     /** The levels' names, in order of strength. */
     public static List<String> names() {
-        return List.of("easy", "normal", "hard");
+        return List.of("very_easy", "easy", "normal", "hard", "very_hard");
     }
 
     /** One level's knobs as the script file gives them. */
@@ -42,7 +44,11 @@ public final class Levels {
             StrategyScript.Handicap handicap,
             double counter,
             boolean sorties,
-            int warn) {
+            int warn,
+            boolean allIn,
+            boolean expansion,
+            double expand,
+            double defenceRatio) {
         static final Codec<Knobs> CODEC = RecordCodecBuilder.create(i -> i.group(
                         Codec.intRange(1, 1_200).fieldOf("think").forGetter(Knobs::think),
                         Codec.intRange(0, 1_200).fieldOf("reaction").forGetter(Knobs::reaction),
@@ -54,9 +60,20 @@ public final class Levels {
                                 .forGetter(Knobs::handicap),
                         Codec.doubleRange(0, 1).optionalFieldOf("counter", 0.0).forGetter(Knobs::counter),
                         Codec.BOOL.optionalFieldOf("sorties", true).forGetter(Knobs::sorties),
-                        Codec.intRange(0, 600).optionalFieldOf("warn", 0).forGetter(Knobs::warn))
+                        Codec.intRange(0, 600).optionalFieldOf("warn", 0).forGetter(Knobs::warn),
+                        Codec.BOOL.optionalFieldOf("allIn", true).forGetter(Knobs::allIn),
+                        Codec.BOOL.optionalFieldOf("expansion", true).forGetter(Knobs::expansion),
+                        Codec.doubleRange(0.25, 4)
+                                .optionalFieldOf("expand", 1.0)
+                                .forGetter(Knobs::expand),
+                        Codec.doubleRange(0.25, 4)
+                                .optionalFieldOf("defenceRatio", 1.0)
+                                .forGetter(Knobs::defenceRatio))
                 .apply(i, Knobs::new));
     }
+
+    /** The latest minute a script may name for its second centre: a level with no expansion waits for it. */
+    private static final int MAX_EXPAND_MINUTES = 240;
 
     private Levels() {}
 
@@ -121,6 +138,7 @@ public final class Levels {
             }
         }
         plans(script, k);
+        pace(script, k);
         scale(script.get("attack"), k.wave());
         JsonElement openings = script.get("openings");
         if (openings instanceof JsonArray list) {
@@ -140,6 +158,9 @@ public final class Levels {
             plans.remove("rush");
             plans.remove("raid");
         }
+        if (!k.allIn()) {
+            plans.remove("allIn");
+        }
         if (k.counter() > 0) {
             plans.addProperty("counter", k.counter());
         } else {
@@ -150,6 +171,21 @@ public final class Levels {
         }
         if (plans.size() > 0) {
             script.add("plans", plans);
+        }
+    }
+
+    /** The second centre's minute and the defence ratio, scaled by the level (§2.8). */
+    private static void pace(JsonObject script, Knobs k) {
+        if (script.has("expandFrom")) {
+            int minutes = k.expansion()
+                    ? (int) Math.round(script.get("expandFrom").getAsInt() * k.expand())
+                    : MAX_EXPAND_MINUTES;
+            script.addProperty("expandFrom", Math.min(MAX_EXPAND_MINUTES, minutes));
+        } else if (!k.expansion()) {
+            script.addProperty("expandFrom", MAX_EXPAND_MINUTES);
+        }
+        if (k.defenceRatio() != 1 && script.get("defence") instanceof JsonObject defence && defence.has("ratio")) {
+            defence.addProperty("ratio", Math.min(20, defence.get("ratio").getAsDouble() * k.defenceRatio()));
         }
     }
 

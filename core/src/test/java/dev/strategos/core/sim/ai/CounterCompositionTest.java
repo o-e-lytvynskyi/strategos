@@ -142,7 +142,8 @@ class CounterCompositionTest {
         assertThat(StrategyScript.parse(Levels.resolve(skirmish, "normal"))
                         .plans()
                         .counter())
-                .isEqualTo(1.0);
+                .as("Normal counters at half weight (M11 §2.8)")
+                .isEqualTo(0.5);
         assertThat(StrategyScript.parse(Levels.resolve(skirmish, "hard"))
                         .plans()
                         .counter())
