@@ -61,7 +61,10 @@ public final class DemoCatalog {
             new HuntChapter(),
             new ChargeChapter(),
             new NightChapter(),
-            new TeamFogChapter());
+            new TeamFogChapter(),
+            new ExpandChapter(),
+            new PlanChapter(),
+            new DefendChapter());
 
     private DemoCatalog() {}
 

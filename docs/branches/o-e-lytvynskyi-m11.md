@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 19 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **Milestone:** M11 Adaptive AI, 20 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
-- **Last finished task:** T18.2 (2026-12-05).
-- **Next task:** T19 (the consent batch).
+- **Last finished task:** T19 (2026-12-05).
+- **Next task:** T20 (close).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,13 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12–T18.2
+### 2026-12-05 — M11 T11 review, T12–T19
 
+- **M11 T19 · The consent batch** — AI-15 done. `m11_goldens`: five setup frames, each pair of takes identical,
+  proposed (item 11). `-Pdemo=m11`: `expand`, `plan`, `defend`, about 2 minutes, each with its L1 test on the fake
+  stage running the real computer. The client-tick profile is in spec §10.2: the tick is vanilla's (the ambient
+  biome scan alone matches all our code); p50 1.18 ms under JFR. `verify` green (1 min 27 s). Architecture §14 now
+  describes M11 as built.
 - **M11 T18.2 · R1** — PERF-11 stays in progress, red: for the owner (item 10, spec row 27). Per-module split
   measured; four behaviour-neutral cost fixes halved the bases module (no re-pin); slicing built and shipped dormant
   (`slices` 1 to 4, data 1; `AiSlicesTest`). Full-length scene on the final build: AI phase p95 2.33 ms (bound 1),
@@ -245,8 +250,16 @@ Newest first; one entry per session in the worklog's shape.
     accept a wider bound for this scene, or make slicing real (the counter offer and the house claim kept in `AiState`).
     Until then PERF-11 is not done and M11 hands in with it open.
 
+11. **Approve the setup goldens** in `mod/src/devtools/goldens-proposed/macos/m11_goldens/` (five levels, two takes
+    each; spec row 28): move them to `goldens/` if they are right. The population slider draws highlighted in each.
+    And watch the demo: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m11 -Pscenario.timeoutSeconds=3600`.
+
 ## Decisions taken
 
+- **T19, the M11 demo is about 2 minutes**, not §1.7's 6: three staged chapters cover what the match takes minutes
+  to reach. Undo: longer pauses or more chapters.
+- **T19, AI-15 done** with its golden proposed, not yet approved (item 11).
+- trial `implementer` (T19): pass — the goldens, three chapters running the real AI on the fake, the profile.
 - **T18.2, slicing ships dormant** (`slices` 1 in `skirmish.json`): on, it broke `ProbeMatchesTest` and `AiWorkCapTest`,
   moved pinned timings and still missed the bound. Undo: set `"slices"` on a level.
 - **T18.2, no lower cap or longer period at the top** (R1's last step): it weakens very_hard without reaching the bound.

@@ -154,6 +154,7 @@ back and the five levels (T13, T17).
 | 25 | Five levels as built (T16) | `SkirmishSetup.Level` codes: very_easy 3, easy 0, normal 1, hard 2, very_hard 4 (old codes keep their meaning). New level knobs `allIn`, `expansion`, `expand`, `defenceRatio`, applied in `Levels.resolve` before the personality's scales. **Hard carries no bonus** (§2.8, D-19: bonuses only at the labelled top): its 3.0/0.35 move to very_hard, and `topDifficulty` (fog-free sight where the rules allow) moves with them. Hard then beat Normal in 84 of 200 (QA-12.3 needs 124): the ladder is T17's. `AiDisclosure` records carry a PERSONALITY kind besides HANDICAP, BONUS and FOG; they ride `LobbyState` (server to client) and the single-player screen computes its own. The skirmish never turns `aiVision` on, so very_hard shows no fog line in play, and the multiplayer lobby screen does not list the lines yet (`AFTER-M12`: MATCH-08). |
 | 26 | The ladder as tuned (T17) | Economy handicaps and planning knobs barely move a pairing; the fight decides. A level `battle` block (merged over the script's when `tactics` is on) grades it, and `AiDisclosure` lists it as the open penalty `weaker_battle`; `LevelsTest` checks no field is better than the template's. very_easy {focus off, reach 10, defence 0, retreat 0, line 760}, easy {focus off, reach 14, defence 0, retreat 0.3, line 620}, normal {focus off, reach 14, retreat 0.3, line 525}; hard and very_hard fight as the template, and only very_hard has a bonus (D-19). Easy and very_easy play with `tactics` on, which ends the easy mirror's stall (183 of 200 unfinished at T13, 6 now). **Expansion when overdue:** `Headquarters.wantsAnother` also holds 6 minutes after `expandFrom` for a seat that is never strained (§2.5 asked for strain only): without Hard's old gather bonus one Normal and one Hard seat never decided (`ExpansionTimingTest`, red since T16). QA-12: rush–boom 62, rush–balanced 69, boom–balanced 63, easy–very_easy 138, normal–easy 156, hard–normal 127, very_hard–hard 158 (80-seed screens spread ± 12). The personalities are not balanced against each other at Normal: economic > defensive > balanced > aggressive, five of six pairs outside 60–140 of 200, because the plan timings `PersonalityTimingTest` asks for are what decide them (For the owner). |
 | 27 | R1 tried; PERF-11 still red (T18.2) | Per-module cost (3 `very_hard` at 200 population, 15 min): bases 2,592 ms, attack 901, defence 802, headquarters 616, building 585, production 413; at 200 units the cost is mostly the reading of the match (`AiView.nodes()`'s slot ground checks about 45 % of bases; the candidate sort 13 % and the placement world 14 % of AI time). Four behaviour-neutral fixes (cached standable slot marks, a counting sort of the site candidates, `Footprint.columns` linear) halved bases with no re-pin. The scene at full length on that build: AI phase p95 2.33 ms (bound 1 ms), think p50 1.79 ms, p95 5.65, max 12.5 (bound 5 ms); the maxima are single spikes that work units do not price (7.4 ms in attack for 535 units, 3.5 ms in headquarters for 0). **Slicing (§2.4) is built but ships dormant** (`slices` 1 in the data, the knob 1–4): sliced 4 ways, p95 was 1.45 ms with one view carried across slices (which broke restore equivalence, so removed) and 1.7–2.1 ms stateless, still red; and a contiguous split loses what the board hands between modules within one think (the defence's counter offer to the attack, a house's claim on the build order), so a sliced think is not a whole one. Modules are split by cost, not "headquarters and defence first". The lower cap and the longer period were not taken: with three computers thinking every 20 ticks, 15 % of ticks carry a think, so the p95 tick stays a think tick unless the top level thinks about three times less often. PERF-11 goes to the owner (branch file, item 10). |
+| 28 | The consent batch as built (T19) | **Setup golden:** `m11_goldens` opens `SkirmishScreen` over the flat world and presses the level's own cycle button until each of the five levels shows, each frame taken twice: `setup_very_easy` … `setup_very_hard`, every pair byte-identical (macOS; the linux-llvmpipe set comes from CI). very_easy lists nine handicaps, very_hard two bonuses (gather × 3, train in × 0.35 the time). The population slider draws highlighted in every frame although no widget is focused, the same in both takes. The frames wait in `goldens-proposed` for the owner. **Demo:** `-Pdemo=m11` is three chapters (`expand`, `plan`, `defend`, groups `m11` and `ai`), about 2 minutes, not §1.7's 6: the `fast` waits sprint through the staged minutes. They are the first chapters whose L1 tests run the real computer player on the fake stage (`FakeStage` now plants real oaks and composes the shipped skirmish script). Attack-moving raiders chase a fleeing worker across the map, so the `defend` raiders walk by Move orders. **Profile:** §10.2. |
 
 ### 1.7 Consent plan
 
@@ -619,7 +620,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T17 (2026-12-05; row 26)
 - [x] T18.1 (2026-12-05)
 - [x] T18.2 (2026-12-05; R1 tried, PERF-11 red: for the owner, row 27)
-- [ ] T19
+- [x] T19 (2026-12-05)
 - [ ] T20
 
 ## 8. Acceptance checklist (M11 exit)
@@ -627,7 +628,7 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [ ] Every acceptance criterion of the seven cards passes at its level (§1.4).
 - [ ] L1, 200 fixed seeds: no AI stall and no exception; each level beats the one below in at least 124 of 200 (QA-16).
 - [ ] L6: `perftests.m_11_ai`: AI p95 ≤ 1 ms a tick, no slice above 5 ms.
-- [ ] Consent: the setup golden.
+- [x] Consent: the setup golden (T19; the frames wait for the owner's approval).
 - [ ] The cumulative gates: `verify verifySlow verifySoak`, `jmhCompare`, the earlier perf scenes.
 - [ ] Acceptance (owner): two levels played, a playtest report filed.
 
@@ -641,4 +642,17 @@ No other decision is open. Rows 7, 9 and 10 of §1.6 and R2 are taken as recomme
 
 ## 10. Implementation results
 
-Written at T20.
+Written at T20; §10.2 holds T19's client-tick profile.
+
+### 10.2 Measurements
+
+**The client-tick profile (T19, M10 follow-up 2).** `rts_frame_veterans` under JFR's `profile` settings, 57 s. The
+run fails its own gate under the profiler (client tick p50 1.18 ms against 1 ms, the battle window 2.63 ms p50 and
+3.34 p99, the base window 1.06 and 1.69; frame p50 5.52 ms, p99 10.43; units 3.94 ms, ours 0.146), which is taken as
+the profiler's overhead: M10's three runs without it read 0.97–1.00. The client thread's 770 samples: 79 % in
+`GameRenderer.render`, 5.6 % (43 samples, so about 2.3 % a sample) in `Minecraft.tick`. Within the tick:
+`ClientLevel.animateTick` 44 % (its leaf `LevelReader.getNoiseBiome`, the ambient-particle biome scan, 37 % of the
+tick), NeoForge's client-tick-post event 37 % (most of it the scenario harness's own hook), `tickEntities` 19 %. Ours:
+`UnitEntity.tick` 11.6 % and the minimap's rebuild through `RtsHud.build` 7 %, under 20 % of the tick together. The
+tick is vanilla's; nothing of M11 runs on the client thread. The render's leaves are vanilla too
+(`BufferBuilder.beginVertex` 22 %, the translucent sort's `IntArrays.mergeSort` 21 %).

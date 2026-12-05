@@ -107,7 +107,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. Every handicap and bonus is listed in setup (L1).
   3. A setup golden shows them (L4, consent).
 - **Tests:** L0, L1, L4 (consent) · **Depends on:** AI-14, QA-16 · **Size:** M · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-05 — M11 T16–T19: 1 `:core:openingBalance` ladder pairings (easy–very_easy 138, normal–easy 156, hard–normal 127, very_hard–hard 158 of 200 at T17); 2 `LadderDisclosureTest`, `LevelsTest`; 3 the setup golden `m11_goldens` (five levels, each pair of takes identical; proposed, the owner approves)
 
 #### PERF-11 · AI CPU budget gate
 - **Value:** A smarter AI never costs tick rate.

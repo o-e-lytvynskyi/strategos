@@ -16,6 +16,8 @@ without one (`.github/workflows/scenario.yml`).
   minutes. Under a render mod the run checks that the orthographic view refuses by default, then opts in
   (`orthographicWithRenderMods`): `result.json` says whether it drew or fell back to perspective after a fault, and only
   a drawn view is shot.
+- `m11_goldens`: M11's setup-screen frames (AI-15.3): the skirmish screen once per computer level, with its disclosure
+  list, each shot twice (`setup_<level>`, `setup_<level>_2`); about 1 minute.
 - `rts_frame_veterans`: PERF-14 on `rts_frame_battle`'s scene with every unit ranked, so the bars' timer holds the
   insignia (M10).
 - `-Pcompat` adds the client set most players run (Sodium, Iris and others) to the run's `mods`.

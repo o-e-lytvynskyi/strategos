@@ -549,7 +549,7 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 | AI-12 | Attack planning | L | AI-10, AI-07 | in_progress |
 | AI-13 | Defence manager | M | AI-10, BLD-10 | done |
 | AI-14 | Personalities and openings | M | AI-11, AI-12 | done |
-| AI-15 | Difficulty ladder | M | AI-14, QA-16 | in_progress |
+| AI-15 | Difficulty ladder | M | AI-14, QA-16 | done |
 | PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,

@@ -26,12 +26,17 @@ final class Chapters {
      * storehouse, a farmstead and a barracks: the five village buildings Town asks for. All finished.
      */
     static void village(Stage st, double cx, double cz) {
-        st.building(Ids.CIVIC_CENTRE, 0, cx, cz);
-        st.building(Ids.HOUSE, 0, cx - 24, cz - 22);
-        st.building(Ids.HOUSE, 0, cx - 12, cz - 22);
-        st.building(Ids.STOREHOUSE, 0, cx, cz - 22);
-        st.building(Ids.FARMSTEAD, 0, cx + 12, cz - 22);
-        st.building(Ids.BARRACKS, 0, cx + 26, cz - 22);
+        village(st, 0, cx, cz);
+    }
+
+    /** As {@link #village(Stage, double, double)}, for faction {@code faction}. */
+    static void village(Stage st, int faction, double cx, double cz) {
+        st.building(Ids.CIVIC_CENTRE, faction, cx, cz);
+        st.building(Ids.HOUSE, faction, cx - 24, cz - 22);
+        st.building(Ids.HOUSE, faction, cx - 12, cz - 22);
+        st.building(Ids.STOREHOUSE, faction, cx, cz - 22);
+        st.building(Ids.FARMSTEAD, faction, cx + 12, cz - 22);
+        st.building(Ids.BARRACKS, faction, cx + 26, cz - 22);
     }
 
     /** Every resource of faction {@code faction}'s treasury topped up with {@link #PLENTY}. */
