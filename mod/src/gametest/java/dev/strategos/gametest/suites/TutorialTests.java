@@ -284,6 +284,7 @@ public final class TutorialTests {
         StrategosServer server = StrategosServer.get();
         MatchRuntime rt = server.tutorials().start(server, viewer.player(), (map, options) -> {
             check(TUTORIAL_PLAY.equals(options.play()), "headless tutorial rules differ from production");
+            check(Long.valueOf(42L).equals(options.seed()), "tutorial must use its authored seed");
             MapManifest m = MapPackageLoader.manifest(server.server(), map);
             MatchSpace space = new MatchSpace(
                     h.getLevel().dimension(),
