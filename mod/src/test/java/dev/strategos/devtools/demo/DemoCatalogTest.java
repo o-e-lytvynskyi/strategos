@@ -81,6 +81,14 @@ class DemoCatalogTest {
     }
 
     @Test
+    void riverIsSelectableByIdAndEachM12Group() {
+        for (String selection : List.of("river", "m12", "maps", "setup")) {
+            assertThat(ids(DemoCatalog.pick(ALL, selection, "", Set.of()))).containsExactly("river");
+        }
+        assertThat(DemoCatalog.pick(ALL, "m12", "river", Set.of())).isEmpty();
+    }
+
+    @Test
     void everyChapterRunsRevealedExceptFog() {
         assertThat(DemoStage.rules(false).revealMap()).isTrue();
         assertThat(DemoStage.rules(true).revealMap()).isFalse();

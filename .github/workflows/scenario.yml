@@ -23,9 +23,13 @@ on:
         description: 'Optional successful same-branch verify producer of cloud-gradle-modules'
         type: string
         default: ''
+      demo:
+        description: 'Chapter selection for scenario=demo, including river and its two abort probes'
+        type: string
+        default: 'all'
 
 concurrency:
-  group: scenario-${{ github.ref }}-${{ inputs.scenario }}
+  group: scenario-${{ github.ref }}-${{ inputs.scenario }}-${{ inputs.demo || 'all' }}
   cancel-in-progress: true
 
 permissions:
@@ -73,11 +77,17 @@ jobs:
           SCENARIO: ${{ inputs.scenario }}
           GOLDENS: ${{ inputs.goldens }}
           COMPATIBILITY: ${{ inputs.compatibility }}
+          DEMO: ${{ inputs.demo }}
         run: |
           timeout=180
           if [ "$SCENARIO" = m7-reconnect ]; then timeout=360; fi
           options=()
           if [ "$COMPATIBILITY" = true ]; then options+=(-Pcompat); fi
+          if [ "$SCENARIO" = demo ]; then
+            options+=("-Pdemo=$DEMO" "-Pdemo.seen=$RUNNER_TEMP/strategos-demo-seen")
+            if [ "$DEMO" = river ]; then options+=(-Pdemo.shots); fi
+            case "$DEMO" in river-abort-generation|river-abort-import) timeout=240 ;; esac
+          fi
           xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" \
             ./gradlew --console=plain "${options[@]}" :mod:runScenario -Pscenario="$SCENARIO" \
             -Pscenario.timeoutSeconds="$timeout" -Pgoldens.root="$PWD/$GOLDENS"
