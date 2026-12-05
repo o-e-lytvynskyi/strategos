@@ -1,15 +1,15 @@
 # M15 on dev/lev1pes/m15
 
-**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** claimed
+**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** in progress
 
-**Note:** Converts `lev1pes`'s merged reservation ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) into an active M15 claim per the owner's assignment recorded in `o-e-lytvynskyi-m13.md` ([PR #73](https://github.com/o-e-lytvynskyi/strategos/pull/73): «м15 на того, кто делает м12, м13 на того, кто делает м11»). All eight M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) are currently `proposed`: the implementation spec (`docs/milestones/M15-long-tail.md`) is written first, cards become `specified` once approved by the owner, and code implementation starts only after the claim PR merges and card approvals land. The frozen claim-only PR head is `dev/lev1pes/m15-claim`.
+**Note:** Converts `lev1pes`'s merged reservation ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) into an active M15 claim per the owner's assignment recorded in `o-e-lytvynskyi-m13.md` ([PR #73](https://github.com/o-e-lytvynskyi/strategos/pull/73): «м15 на того, кто делает м12, м13 на того, кто делает м11»). On 2026-12-05 the user explicitly authorized autonomous M15 development, taking recommended design decisions, pushing verified green tasks to `dev/lev1pes/m15` without waiting for claim merge or card approvals, and imposed a cloud-only testing restriction («тесты в облаке»: all Gradle builds/tests run in cloud CI, not locally). All eight M15 cards remain `proposed` in `ROADMAP.md` and `docs/roadmap/M15-long-tail.md` pending formal owner approval. The frozen claim-only PR head is `dev/lev1pes/m15-claim` (`efead2a1`); this authorization does not include merging into `main` or waiving gates.
 
 ## Now
 
 - **Milestone:** M15 Long tail, 1 of 18 tasks done (spec written); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
-- **In progress:** none.
+- **In progress:** M15 T2 since 2026-12-05.
 - **Last finished task:** T1 (2026-12-05), claim commit `efead2a1`.
-- **Next task:** Await `Claim: M15` PR merge and owner approval of the M15 `proposed` cards before starting T2 (`DATA-05`).
+- **Next task:** T2 · DATA-05: schema versioning, migrations and author diagnostics.
 - **Merged from main last:** `484b3cba` (2026-12-05).
 
 ## Depends on unfinished work
@@ -52,6 +52,7 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-05 · Continue M15 autonomously and push verified green tasks to `dev/lev1pes/m15` — explicitly authorized by the user in chat («делай дальше, решения сам принимай. ненужно ниче ждать»); keep `dev/lev1pes/m15-claim` frozen at `efead2a1` and keep cards `proposed` until formal owner approval — reversible by stopping branch work or declining at review.
 - 2026-12-05 · Convert the merged `reserved` file into a `claimed` branch file on frozen head `dev/lev1pes/m15-claim` and write `docs/milestones/M15-long-tail.md` first while keeping cards `proposed` until owner approval — follows `strategos-dev` §2a/§4 and the owner assignment in `o-e-lytvynskyi-m13.md` — undo by releasing the claim or editing the spec.
 - 2026-12-04 · Propose `reserved`, rather than starting a whole-milestone implementation claim — M15 is future work with proposed cards and unfinished dependencies — undo by declining the reservation or releasing it through the normal process.
 

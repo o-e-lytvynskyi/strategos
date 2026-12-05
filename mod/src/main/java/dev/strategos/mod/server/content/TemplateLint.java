@@ -42,6 +42,21 @@ public final class TemplateLint {
         return List.of("", "strategos:units/debug_walker", "strategos:units/infantry", "strategos:units/worker");
     }
 
+    /**
+     * Whether {@code skin} is allowed: empty, a shipped {@code strategos} skin, or a valid non-{@code strategos}
+     * resource location provided by a resource pack (DATA-05).
+     */
+    static boolean isAllowedSkin(String skin) {
+        if (skin.isEmpty() || skins().contains(skin)) {
+            return true;
+        }
+        ResourceLocation rl = ResourceLocation.tryParse(skin);
+        if (rl == null || "strategos".equals(rl.getNamespace())) {
+            return false;
+        }
+        return !rl.getPath().isEmpty() && !rl.getPath().contains("..");
+    }
+
     /** The problems of {@code set} against the server's registries; {@code files} gives each template's file. */
     public static List<TemplateProblem> check(TemplateSet set, RegistryAccess registries, FileOf files) {
         return check(set, registries, files, tech -> tech.id().value());
@@ -85,8 +100,15 @@ public final class TemplateLint {
                         "/Body/model",
                         "unknown model '" + t.model() + "'; " + t.bodyType() + " draws " + models(t.bodyType())));
             }
-            if (!skins().contains(t.skin())) {
-                problems.add(TemplateProblem.error(file, "/Body/skin", "unknown skin '" + t.skin() + "'"));
+            if (!isAllowedSkin(t.skin())) {
+                problems.add(TemplateProblem.error(
+                        file,
+                        "/Body/skin",
+                        "unknown skin '"
+                                + t.skin()
+                                + "'; use a shipped strategos skin "
+                                + skins()
+                                + " or an external <namespace>:<path>"));
             }
         }
         return problems;

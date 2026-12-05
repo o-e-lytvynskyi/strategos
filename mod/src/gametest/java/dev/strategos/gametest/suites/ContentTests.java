@@ -10,6 +10,7 @@ import static dev.strategos.gametest.suites.Units.unit;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.RawTemplate;
 import dev.strategos.core.content.TemplateProblem;
@@ -23,10 +24,22 @@ import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.content.ServerTemplates;
+import dev.strategos.mod.server.content.TemplateFiles;
 import dev.strategos.mod.server.match.MatchRuntime;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.server.packs.resources.MultiPackResourceManager;
 
 /**
  * DATA-03.3 and .4 in a real server (spec §7.3): a reload's templates handed over as the listener's apply hands them.
@@ -329,6 +342,92 @@ public final class ContentTests {
                             .byIndex(unit(rt, spearman).templateIndex())
                             .classes();
                     check(!soldier.contains("Gatherer") && !soldier.contains("Builder"), "the spearman's " + soldier);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * DATA-05.1: an external data pack defines a custom unit with its own namespace and skin, loads through the pack
+     * reader into the server, spawns a live body, and moves at its custom speed before restoring the bundled set.
+     */
+    @StrategosTest(batch = "content_external_pack", solo = true, timeoutTicks = 160)
+    public static void externalDataPackUnitLoadsAndPlays(GameTestHelper h) {
+        StrategosServer server = StrategosServer.get();
+        String before = server.templates().set().version();
+        TemplateId customId = new TemplateId("example_pack:unit/vanguard");
+        List<RawTemplate> externalRaws;
+        List<TemplateProblem> problems = new ArrayList<>();
+        List<RawTemplate> raws = new ArrayList<>(bundled(server, problems));
+        Path tempDir = null;
+        try {
+            tempDir = Files.createTempDirectory("strategos-ext-pack");
+            Path unitFile = tempDir.resolve("data/example_pack/strategos/templates/unit/vanguard.json");
+            Files.createDirectories(unitFile.getParent());
+            Files.writeString(unitFile, """
+                    {
+                      "schemaVersion": 1,
+                      "parent": "strategos:template/unit_infantry",
+                      "Identity": { "name": "example_pack.unit.vanguard", "classes": "+Vanguard" },
+                      "UnitMotion": { "walkSpeed": 0.25 },
+                      "Health": { "max": 120 },
+                      "Body": { "skin": "example_pack:units/vanguard" }
+                    }
+                    """);
+            PathPackResources pack = new PathPackResources(
+                    new PackLocationInfo(
+                            "example_pack", Component.literal("example_pack"), PackSource.BUILT_IN, Optional.empty()),
+                    tempDir);
+            try (MultiPackResourceManager resources =
+                    new MultiPackResourceManager(PackType.SERVER_DATA, List.of(pack))) {
+                TemplateFiles.Read read = TemplateFiles.read(resources);
+                problems.addAll(read.problems());
+                externalRaws = TemplateFiles.raws(read, JsonOps.INSTANCE, problems);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("failed to stage external datapack", e);
+        } finally {
+            if (tempDir != null) {
+                try (var walk = Files.walk(tempDir)) {
+                    walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException ignored) {
+                        }
+                    });
+                } catch (IOException ignored) {
+                }
+            }
+        }
+        raws.addAll(externalRaws);
+        ServerTemplates.Outcome outcome = server.loadTemplates(raws, problems);
+        check(outcome.accepted(), "external datapack refused: " + outcome.message() + " " + problems);
+        check(server.templates().set().byId(customId) != null, "custom template missing from server set");
+
+        MatchRuntime rt = match(h);
+        rt.submit(PlayerSlot.ADMIN, new SpawnUnits(customId, Units.FACTION, new Vec2d(4.5, 16.5), 1, 0));
+        double[] x = new double[1];
+        h.startSequence()
+                .thenWaitUntil(() -> check(handles(rt).length == 1, "no external unit yet"))
+                .thenExecute(() -> {
+                    int handle = handles(rt)[0];
+                    var loaded = core(rt).queries().templates().byIndex(unit(rt, handle).templateIndex());
+                    check(loaded.id().equals(customId), "expected " + customId + ", got " + loaded.id());
+                    stat(rt, handle, CorePaths.HEALTH, 120);
+                    move(rt, handle, 28.5, 16.5);
+                    x[0] = x(rt);
+                })
+                .thenWaitUntil(() -> {
+                    double now = x(rt);
+                    double step = now - x[0];
+                    x[0] = now;
+                    check(Math.abs(step - 0.25) < 1e-6, "external unit step " + step);
+                })
+                .thenExecute(() -> {
+                    server.matches().dispose(rt.id());
+                    List<TemplateProblem> restore = new ArrayList<>();
+                    ServerTemplates.Outcome back = server.loadTemplates(bundled(server, restore), restore);
+                    check(back.accepted(), "restore bundled failed: " + back.message());
+                    check(server.templates().set().version().equals(before), "restored version mismatch");
                 })
                 .thenSucceed();
     }
