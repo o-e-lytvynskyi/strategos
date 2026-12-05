@@ -1,7 +1,7 @@
 # The hand-in gate on Linux (M0 T18, QA-08). Since 2026-10-25 CI runs on pull requests to main only, never on
 # pushes: tests during a milestone are local, and a hand-in pull request (not a draft) is where CI checks the work, so
 # no contributor's branch pushes spend the runner minutes. Actions are pinned to the commit of the tag in the comment.
-name: M12 initial-camera regression RED
+name: M12 native opening wood regression RED
 
 on:
   pull_request:
@@ -157,7 +157,7 @@ jobs:
             server) options+=(-Pcompat.server) ;;
             *) echo 'Unknown compatibility profile' >&2; exit 1 ;;
           esac
-          ./gradlew --console=plain --max-workers=2 "${options[@]}" :mod:runGameTestSlow '-Pgametest.filter=^skirmishtests[.]full_setup_starts_a_seeded_team_match$'
+          ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:test --tests dev.strategos.core.sim.map.MapOpeningResourcesTest
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''
         run: |
