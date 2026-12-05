@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M15 Long tail, spec not written yet; cards in [M15 long tail](../roadmap/M15-long-tail.md).
+- **Milestone:** M15 Long tail, 1 of 18 tasks done (spec written); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
 - **In progress:** none.
-- **Last finished task:** none.
-- **Next task:** T1 · Specify M15 and dependency plan (`docs/milestones/M15-long-tail.md`), then await claim merge and owner card approval.
+- **Last finished task:** T1 (2026-12-05), claim commit `efead2a1`.
+- **Next task:** Await `Claim: M15` PR merge and owner approval of the M15 `proposed` cards before starting T2 (`DATA-05`).
 - **Merged from main last:** `484b3cba` (2026-12-05).
 
 ## Depends on unfinished work
@@ -27,6 +27,11 @@ From the pre-claim dependency assessment (`strategos-dev` §2a step 0). Existing
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-05 — M15 T1
+
+- **M15 T1 · Specify M15 and dependency plan** — Wrote `docs/milestones/M15-long-tail.md` (18 tasks, independent cards ordered before `AFTER-M12`/`AFTER-M14` integration, all 8 cards kept `proposed`); `roadmap.py check` and `claims.py check --base origin/main` passed with 0 problems.
+- **Next:** Await `Claim: M15` PR merge and owner card approvals before starting T2 (`DATA-05`).
 
 ### 2026-12-05 — M15 claim
 
