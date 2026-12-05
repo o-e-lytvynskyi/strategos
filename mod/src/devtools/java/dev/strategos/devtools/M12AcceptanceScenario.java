@@ -20,6 +20,7 @@ import dev.strategos.mod.client.menu.ArenaWorldLauncher;
 import dev.strategos.mod.client.menu.SkirmishScreen;
 import dev.strategos.mod.client.rts.RtsScreen;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -33,6 +34,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -49,6 +52,11 @@ final class M12AcceptanceScenario implements Scenario {
 
     private static final int TERRAIN_SETTLE_TICKS = 10;
     private static final int ZOOM_SETTLE_TICKS = 32;
+    private static final long TUTORIAL_FIRST_TICK = 80;
+    private static final int TUTORIAL_PROBE_TICKS = 10;
+    private static final long TUTORIAL_RESUMED_TICK = TUTORIAL_FIRST_TICK + TUTORIAL_PROBE_TICKS;
+    /** Three workers, two infantry, three sheep and one practice opponent. */
+    private static final int TUTORIAL_BODIES = 9;
 
     private enum Menu {
         TITLE,
@@ -82,6 +90,13 @@ final class M12AcceptanceScenario implements Scenario {
     private int terrainReadyTicks;
     private double initialHeight;
     private int zoomTick;
+    private final Consumer<ServerTickEvent.Post> tutorialClock = this::tickTutorialClock;
+    private volatile long tutorialFrozenTick = -1;
+    private volatile boolean tutorialPauseChecked;
+    private volatile long tutorialResumedTick = -1;
+    private int tutorialPauseSteps = -1;
+    private boolean tutorialResumeStarted;
+    private int tutorialTrackingTicks;
 
     M12AcceptanceScenario(boolean tutorial) {
         this.tutorial = tutorial;
@@ -216,12 +231,20 @@ final class M12AcceptanceScenario implements Scenario {
                 mc.getWindow().getWindow(),
                 mc.getWindow().getScreenWidth() / 2.0,
                 mc.getWindow().getScreenHeight() / 2.0);
+        if (tutorial) {
+            NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, tutorialClock);
+        }
         press(screen, tutorial ? "strategos.tutorial.button" : SKIRMISH + "start");
         return true;
     }
 
     @Override
     public boolean tick(Minecraft mc, ScenarioContext ctx, int tick) {
+        String failure = serverFailure;
+        if (tutorial && failure != null) {
+            NeoForge.EVENT_BUS.unregister(tutorialClock);
+            return fail(ctx, "tutorial clock: " + failure);
+        }
         if (ctx.captureName != null) {
             return false;
         }
@@ -284,8 +307,11 @@ final class M12AcceptanceScenario implements Scenario {
             ctx.result.addProperty("seed", SEED);
             ctx.result.addProperty("size", SIZE);
             return true;
-        } catch (IllegalStateException failure) {
-            return fail(ctx, "match: " + failure.getMessage());
+        } catch (IllegalStateException error) {
+            if (tutorial) {
+                NeoForge.EVENT_BUS.unregister(tutorialClock);
+            }
+            return fail(ctx, "match: " + error.getMessage());
         }
     }
 
@@ -371,6 +397,62 @@ final class M12AcceptanceScenario implements Scenario {
         }
     }
 
+    /** Keep real match pause/resume independent of the engine clock used to reproduce the screenshots. */
+    private void tickTutorialClock(ServerTickEvent.Post event) {
+        if (serverFailure != null
+                || tutorialResumedTick >= 0
+                || !(event.getServer() instanceof IntegratedServer server)) {
+            return;
+        }
+        var strategos = StrategosServer.getOrNull();
+        if (strategos == null || server.getPlayerList().getPlayers().isEmpty()) {
+            return;
+        }
+        var seat = strategos.matches().seatOf(ScenarioWorld.player(server).getUUID());
+        if (seat == null) {
+            return;
+        }
+        var match = seat.match();
+        var rate = server.tickRateManager();
+        long tick = match.tick();
+        try {
+            if (tutorialFrozenTick < 0) {
+                require(tick <= TUTORIAL_FIRST_TICK, "missed the first capture tick: " + tick);
+                if (tick == TUTORIAL_FIRST_TICK) {
+                    require(
+                            match.lifecycle() == MatchLifecycle.RUNNING,
+                            "tutorial was not running at the first capture tick");
+                    rate.setFrozen(true);
+                    tutorialFrozenTick = tick;
+                }
+            } else if (match.lifecycle() == MatchLifecycle.PAUSED) {
+                require(tick == tutorialFrozenTick, "the tutorial advanced while paused: " + tick);
+                if (tutorialPauseSteps < 0) {
+                    require(rate.stepGameIfPaused(TUTORIAL_PROBE_TICKS), "the paused engine could not step");
+                    tutorialPauseSteps = 0;
+                } else if (!tutorialPauseChecked
+                        && rate.runsNormally()
+                        && ++tutorialPauseSteps == TUTORIAL_PROBE_TICKS) {
+                    tutorialPauseChecked = true;
+                }
+            } else if (tutorialPauseChecked && match.lifecycle() == MatchLifecycle.RUNNING) {
+                require(tick <= TUTORIAL_RESUMED_TICK, "missed the resumed capture tick: " + tick);
+                if (!tutorialResumeStarted) {
+                    require(tick == tutorialFrozenTick, "the tutorial advanced before the resume probe: " + tick);
+                    require(rate.stepGameIfPaused(TUTORIAL_PROBE_TICKS), "the resumed engine could not step");
+                    tutorialResumeStarted = true;
+                } else if (tick == TUTORIAL_RESUMED_TICK) {
+                    require(rate.isFrozen(), "the engine did not remain frozen after the resume probe");
+                    tutorialResumedTick = tick;
+                } else {
+                    require(rate.runsNormally(), "the resume probe stopped at match tick " + tick);
+                }
+            }
+        } catch (IllegalStateException failure) {
+            serverFailure = failure.getMessage();
+        }
+    }
+
     private boolean tutorialTick(
             Minecraft mc,
             ScenarioContext ctx,
@@ -380,12 +462,21 @@ final class M12AcceptanceScenario implements Scenario {
             int tick,
             boolean captureReady) {
         @Nullable Step step = StrategosClient.hud().tutorialStep();
+        var level = mc.level;
+        boolean trackingReady = tutorialFrozenTick >= 0
+                && level != null
+                && level.tickRateManager().isFrozen()
+                && !level.tickRateManager().runsNormally()
+                && RtsGoldensScenario.bodies(mc) == TUTORIAL_BODIES;
+        tutorialTrackingTicks = trackingReady ? tutorialTrackingTicks + 1 : 0;
+        boolean ready = captureReady && tutorialTrackingTicks >= TERRAIN_SETTLE_TICKS;
         switch (guide) {
             case FIRST_HINT -> {
-                if (!captureReady || step == null || lifecycle != MatchStateMsg.Lifecycle.RUNNING) {
+                if (!ready || step == null || lifecycle != MatchStateMsg.Lifecycle.RUNNING) {
                     return false;
                 }
                 require(step == Step.CAMERA, "the first tutorial objective is " + step);
+                RtsGoldensScenario.pinBodies(mc);
                 ctx.capture("m12_tutorial_first_hint");
                 guide = Guide.FIRST_HINT_CAPTURED;
             }
@@ -410,10 +501,11 @@ final class M12AcceptanceScenario implements Scenario {
                 require(
                         lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
                         "the camera objective advanced while paused");
-                if (!captureReady || tick - zoomTick < ZOOM_SETTLE_TICKS) {
+                if (!ready || !tutorialPauseChecked || tick - zoomTick < ZOOM_SETTLE_TICKS) {
                     return false;
                 }
                 require(rig.height() > initialHeight, "the paused scroll did not move the camera");
+                RtsGoldensScenario.pinBodies(mc);
                 ctx.capture("m12_tutorial_paused_hint");
                 guide = Guide.PAUSED_HINT;
             }
@@ -431,19 +523,28 @@ final class M12AcceptanceScenario implements Scenario {
                     return false;
                 }
                 require(step == Step.SELECT, "resuming changed the selection objective");
+                if (tutorialResumedTick < 0) {
+                    return false;
+                }
+                tutorialTrackingTicks = 0;
                 guide = Guide.NEXT_HINT;
             }
             case NEXT_HINT -> {
                 require(step == Step.SELECT, "the selection objective was not stable after resuming");
-                if (!captureReady) {
+                if (!ready) {
                     return false;
                 }
+                RtsGoldensScenario.pinBodies(mc);
                 ctx.capture("m12_tutorial_next_hint");
                 guide = Guide.DONE;
             }
             case DONE -> {
+                NeoForge.EVENT_BUS.unregister(tutorialClock);
                 ctx.result.addProperty("objective", Step.SELECT.name());
                 ctx.result.addProperty("pausedCameraMovementKeptObjective", true);
+                ctx.result.addProperty("frozenAtMatchTick", tutorialFrozenTick);
+                ctx.result.addProperty("pausedMatchTickStayedFixed", tutorialPauseChecked);
+                ctx.result.addProperty("resumedAtMatchTick", tutorialResumedTick);
                 return true;
             }
         }

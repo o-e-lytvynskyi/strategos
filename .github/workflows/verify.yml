@@ -159,7 +159,7 @@ jobs:
           esac
           python3 -m unittest discover -s tools/tests -p test_map_bias_reports.py -v
           ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:test
-          ./gradlew --console=plain --max-workers=2 "${options[@]}" :mod:test verify
+          ./gradlew --console=plain --max-workers=2 "${options[@]}" :mod:test verify :mod:compileDevtoolsJava
           ./gradlew --console=plain --max-workers=2 "${options[@]}" :mod:runGameTestSlow '-Pgametest.filter=^skirmishtests[.]full_setup_starts_a_seeded_team_match$'
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''
