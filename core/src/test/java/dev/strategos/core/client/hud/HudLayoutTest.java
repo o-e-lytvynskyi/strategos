@@ -88,7 +88,8 @@ class HudLayoutTest {
         for (int[] window : WINDOWS) {
             for (int guiScale = 1; guiScale <= 4; guiScale++) {
                 HudLayout unity = HudLayout.compute(window[0], window[1], guiScale);
-                assertThat(HudLayout.compute(window[0], window[1], guiScale, 1.0)).isEqualTo(unity);
+                assertThat(HudLayout.compute(window[0], window[1], guiScale, 1.0))
+                        .isEqualTo(unity);
                 for (double hudScale : scales) {
                     HudLayout layout = HudLayout.compute(window[0], window[1], guiScale, hudScale);
                     String at = window[0] + "x" + window[1] + "@" + guiScale + "x" + hudScale;

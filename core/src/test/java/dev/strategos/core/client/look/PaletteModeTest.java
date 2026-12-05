@@ -88,8 +88,7 @@ class PaletteModeTest {
         assertThat(palette.colour(0, PaletteMode.DEFAULT)).isEqualTo(palette.colour(0));
         assertThat(palette.dyeName(0, PaletteMode.DEFAULT)).isEqualTo(palette.dyeName(0));
         assertThat(palette.colour(0, PaletteMode.DEUTERANOPIA)).isEqualTo(PaletteMode.DEUTERANOPIA.faction(0));
-        assertThat(palette.dyeName(0, PaletteMode.HIGH_CONTRAST))
-                .isEqualTo(PaletteMode.HIGH_CONTRAST.dyeName(0));
+        assertThat(palette.dyeName(0, PaletteMode.HIGH_CONTRAST)).isEqualTo(PaletteMode.HIGH_CONTRAST.dyeName(0));
     }
 
     @Test

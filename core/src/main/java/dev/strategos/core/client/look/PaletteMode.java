@@ -11,32 +11,16 @@ import java.util.Objects;
  */
 @CoreApi
 public enum PaletteMode {
-    DEFAULT("default", new int[0], new String[0]),
-    DEUTERANOPIA(
-            "deuteranopia",
-            new int[] {0x0072B2, 0xD55E00, 0xE69F00, 0xF0E442, 0xCC79A7, 0x56B4E9, 0x1B1B22},
-            new String[] {"blue", "orange", "orange", "yellow", "pink", "light_blue", "black"}),
-    PROTANOPIA(
-            "protanopia",
-            new int[] {0x0072B2, 0xD55E00, 0xE69F00, 0xF0E442, 0xCC79A7, 0x56B4E9, 0x1B1B22},
-            new String[] {"blue", "orange", "orange", "yellow", "pink", "light_blue", "black"}),
-    TRITANOPIA(
-            "tritanopia",
-            new int[] {0xD55E00, 0x009E73, 0xE69F00, 0x56B4E9, 0xCC79A7, 0x004D40, 0x1B1B22},
-            new String[] {"orange", "cyan", "orange", "light_blue", "pink", "green", "black"}),
-    HIGH_CONTRAST(
-            "high_contrast",
-            new int[] {0x005AB5, 0xDC3220, 0x009E73, 0xFFD700, 0xAA4499, 0xFF7F00, 0x111111},
-            new String[] {"blue", "red", "cyan", "yellow", "purple", "orange", "black"});
+    DEFAULT("default"),
+    DEUTERANOPIA("deuteranopia"),
+    PROTANOPIA("protanopia"),
+    TRITANOPIA("tritanopia"),
+    HIGH_CONTRAST("high_contrast");
 
     private final String id;
-    private final int[] rgb;
-    private final String[] dyes;
 
-    PaletteMode(String id, int[] rgb, String[] dyes) {
+    PaletteMode(String id) {
         this.id = id;
-        this.rgb = rgb;
-        this.dyes = dyes;
     }
 
     /** Stable config identifier. */
@@ -51,24 +35,22 @@ public enum PaletteMode {
 
     /** Opaque ARGB faction colour in this mode; factions beyond seven use white. */
     public int faction(int faction) {
-        if (this == DEFAULT) {
-            return HudTheme.DEFAULT.faction(faction);
-        }
-        if (faction >= 0 && faction < rgb.length) {
-            return 0xFF000000 | rgb[faction];
-        }
-        return 0xFFFFFFFF;
+        return switch (this) {
+            case DEFAULT -> HudTheme.DEFAULT.faction(faction);
+            case DEUTERANOPIA, PROTANOPIA -> 0xFF000000 | okabeItoRgb(faction);
+            case TRITANOPIA -> 0xFF000000 | tritanopiaRgb(faction);
+            case HIGH_CONTRAST -> 0xFF000000 | highContrastRgb(faction);
+        };
     }
 
     /** Nearest vanilla dye name for banner patterns and item tinting in this mode. */
     public String dyeName(int faction) {
-        if (this == DEFAULT) {
-            return UnitLook.dyeName(faction);
-        }
-        if (faction >= 0 && faction < dyes.length) {
-            return dyes[faction];
-        }
-        return "white";
+        return switch (this) {
+            case DEFAULT -> UnitLook.dyeName(faction);
+            case DEUTERANOPIA, PROTANOPIA -> okabeItoDye(faction);
+            case TRITANOPIA -> tritanopiaDye(faction);
+            case HIGH_CONTRAST -> highContrastDye(faction);
+        };
     }
 
     /** ARGB colour for own-territory borders on terrain ({@code 0xD0} alpha). */
@@ -95,5 +77,81 @@ public enum PaletteMode {
             }
         }
         throw new IllegalArgumentException("Unknown palette mode: " + id);
+    }
+
+    private static int okabeItoRgb(int faction) {
+        return switch (faction) {
+            case 0 -> 0x0072B2;
+            case 1 -> 0xD55E00;
+            case 2 -> 0xE69F00;
+            case 3 -> 0xF0E442;
+            case 4 -> 0xCC79A7;
+            case 5 -> 0x56B4E9;
+            case 6 -> 0x1B1B22;
+            default -> 0xFFFFFF;
+        };
+    }
+
+    private static String okabeItoDye(int faction) {
+        return switch (faction) {
+            case 0 -> "blue";
+            case 1, 2 -> "orange";
+            case 3 -> "yellow";
+            case 4 -> "pink";
+            case 5 -> "light_blue";
+            case 6 -> "black";
+            default -> "white";
+        };
+    }
+
+    private static int tritanopiaRgb(int faction) {
+        return switch (faction) {
+            case 0 -> 0xD55E00;
+            case 1 -> 0x009E73;
+            case 2 -> 0xE69F00;
+            case 3 -> 0x56B4E9;
+            case 4 -> 0xCC79A7;
+            case 5 -> 0x004D40;
+            case 6 -> 0x1B1B22;
+            default -> 0xFFFFFF;
+        };
+    }
+
+    private static String tritanopiaDye(int faction) {
+        return switch (faction) {
+            case 0, 2 -> "orange";
+            case 1 -> "cyan";
+            case 3 -> "light_blue";
+            case 4 -> "pink";
+            case 5 -> "green";
+            case 6 -> "black";
+            default -> "white";
+        };
+    }
+
+    private static int highContrastRgb(int faction) {
+        return switch (faction) {
+            case 0 -> 0x005AB5;
+            case 1 -> 0xDC3220;
+            case 2 -> 0x009E73;
+            case 3 -> 0xFFD700;
+            case 4 -> 0xAA4499;
+            case 5 -> 0xFF7F00;
+            case 6 -> 0x111111;
+            default -> 0xFFFFFF;
+        };
+    }
+
+    private static String highContrastDye(int faction) {
+        return switch (faction) {
+            case 0 -> "blue";
+            case 1 -> "red";
+            case 2 -> "cyan";
+            case 3 -> "yellow";
+            case 4 -> "purple";
+            case 5 -> "orange";
+            case 6 -> "black";
+            default -> "white";
+        };
     }
 }
