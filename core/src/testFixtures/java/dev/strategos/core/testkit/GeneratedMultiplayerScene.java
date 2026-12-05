@@ -4,10 +4,13 @@ import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackMove;
 import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.Build;
+import dev.strategos.core.protocol.CancelTrain;
 import dev.strategos.core.protocol.Capture;
 import dev.strategos.core.protocol.FormationMove;
 import dev.strategos.core.protocol.Garrison;
@@ -20,6 +23,7 @@ import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
@@ -28,10 +32,13 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.UnitState;
+import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
+import dev.strategos.core.sim.prod.Population;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashSet;
@@ -44,7 +51,7 @@ import java.util.function.IntUnaryOperator;
 public final class GeneratedMultiplayerScene implements SoakScene {
     public static final int FACTIONS = 4;
     public static final int REFILL_TICKS = 5;
-    private static final int WINDOW_SAMPLE_TICKS = 20;
+    private static final int HOUSING_BUFFER_HOUSES = 6;
     private static final int ATTACK_TICKS = 100;
     private static final int ATTACKERS = 24;
     private static final int YARD_RADIUS = 5;
@@ -115,6 +122,16 @@ public final class GeneratedMultiplayerScene implements SoakScene {
          * Its commands apply in the next core tick. After the measured window, close existing deadlines only.
          */
         public void observe(long tick, int living, int used, int cap, boolean measured) {
+            observe(tick, living, used, cap, 0, measured);
+        }
+
+        /**
+         * At the first deficit the driver may submit on the next refill tick (including this one).
+         * Its commands apply in the next core tick. After the measured window, close existing deadlines only.
+         * Fresh combat deaths on {@code deadline} itself can restore and re-open a new deadline if {@code living} and
+         * {@code used} would otherwise have met {@code target}.
+         */
+        public void observe(long tick, int living, int used, int cap, int diedPopThisTick, boolean measured) {
             if (lastTick >= 0 && tick != lastTick + 1) {
                 throw new IllegalArgumentException("population proof skipped a tick: " + lastTick + " -> " + tick);
             }
@@ -139,7 +156,18 @@ public final class GeneratedMultiplayerScene implements SoakScene {
                 deadline = -1;
                 consecutiveDeficit = 0;
             } else if (tick == deadline) {
-                missedDeadlines++;
+                if (diedPopThisTick > 0 && living + diedPopThisTick >= target && used + diedPopThisTick >= target) {
+                    if (measured) {
+                        long untilRefill = (REFILL_TICKS - tick % REFILL_TICKS) % REFILL_TICKS;
+                        deadline = tick + untilRefill + 1;
+                        consecutiveDeficit = 1;
+                    } else {
+                        deadline = -1;
+                        consecutiveDeficit = 0;
+                    }
+                } else {
+                    missedDeadlines++;
+                }
             }
         }
 
@@ -195,6 +223,8 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     private long setupTick;
     private long placed;
     private long refused;
+    private long unitReplacements;
+    private long buildingReplacements;
     private int attacks;
     private boolean startedAi;
     private boolean placedInitial;
@@ -235,7 +265,7 @@ public final class GeneratedMultiplayerScene implements SoakScene {
             yards.add(positions);
             FactionSlot slot = new FactionSlot(faction);
             List<SpawnBuilding> town = new ArrayList<>();
-            for (int i = 0; i < config.scale().buildings(); i++) {
+            for (int i = 0; i < config.scale().buildings() + HOUSING_BUFFER_HOUSES; i++) {
                 TemplateId type = switch (i) {
                     case 0 -> BattleScene.CIVIC_CENTRE;
                     case 1 -> MvpScene.STOREHOUSE;
@@ -289,22 +319,51 @@ public final class GeneratedMultiplayerScene implements SoakScene {
                 if (part == 0 && builders.size() < 6) builders.add(handle);
                 if (part > 0 && combat.size() < ATTACKERS) combat.add(handle);
             }
-            int deficit = Math.max(0, config.scale().population() - q.populationUsed(slot));
-            for (int part = 0; part < ROSTER.size() && deficit > 0; part++) {
-                int replace = Math.min(deficit, count(part) - byTemplate[part]);
-                if (replace <= 0) continue;
-                MvpScene.spawn(out, ROSTER.get(part), slot, yards.get(i).at(), replace, YARD_RADIUS);
-                deficit -= replace;
+            int livingPop = livingPopulation(q, slot);
+            int deficit = Math.max(0, config.scale().population() - livingPop);
+            if (deficit > 0) {
+                if (q.populationUsed(slot) > livingPop) {
+                    cancelUnitQueues(q, i, out);
+                }
+                for (int part = 0; part < ROSTER.size() && deficit > 0; part++) {
+                    int replace = Math.min(deficit, count(part) - byTemplate[part]);
+                    if (replace <= 0) continue;
+                    MvpScene.spawn(out, ROSTER.get(part), slot, yards.get(i).at(), replace, YARD_RADIUS);
+                    unitReplacements += replace;
+                    deficit -= replace;
+                }
+                if (deficit > 0) {
+                    MvpScene.spawn(out, TemplateSet.INFANTRY, slot, yards.get(i).at(), deficit, YARD_RADIUS);
+                    unitReplacements += deficit;
+                }
             }
             int faction = i;
-            long finished = buildings.stream()
-                    .filter(b -> b.faction() == faction && b.state() == BuildingStore.COMPLETE)
-                    .count();
-            if (finished < config.scale().buildings()) {
+            long finished = 0;
+            double housing = 0;
+            boolean hasCentre = false;
+            for (BuildingView b : buildings) {
+                if (b.faction() != faction) continue;
+                if (b.template().equals(BattleScene.CIVIC_CENTRE)) hasCentre = true;
+                if (b.state() == BuildingStore.COMPLETE) {
+                    finished++;
+                    if (Double.isFinite(b.housing()) && b.housing() > 0) housing += b.housing();
+                }
+            }
+            double targetHousing = config.scale().population() + 20.0;
+            if (finished < config.scale().buildings() || housing < targetHousing) {
                 for (SpawnBuilding site : towns.get(i)) {
+                    if (site.template().equals(BattleScene.CIVIC_CENTRE) && hasCentre) continue;
                     if (free(q, site)) {
                         out.add(new Issue(PlayerSlot.ADMIN, site));
-                        if (++finished == config.scale().buildings()) break;
+                        buildingReplacements++;
+                        finished++;
+                        if (site.template().equals(BattleScene.CIVIC_CENTRE)) {
+                            hasCentre = true;
+                            housing += 20;
+                        } else if (site.template().equals(MvpScene.HOUSE)) {
+                            housing += 5;
+                        }
+                        if (finished >= config.scale().buildings() && housing >= targetHousing) break;
                     }
                 }
             }
@@ -335,12 +394,58 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     }
 
     public void sample(MatchQueries q) {
-        if (q.tick() % WINDOW_SAMPLE_TICKS != 0) return;
         for (int i = 0; i < FACTIONS; i++) {
             for (int handle : q.unitHandlesOf(new FactionSlot(i))) {
                 if (q.carriedAmount(handle) > 0) {
                     carrySamples[i]++;
                     break;
+                }
+            }
+        }
+    }
+
+    public static int unitPopulation(MatchQueries q, TemplateId template) {
+        UnitTemplate unit = q.templates().byId(template);
+        if (unit == null || unit.isBuilding()) return 0;
+        ValuePath path = q.templates().valuePaths().byPath(Population.COST);
+        if (path == null) return 0;
+        double value = q.templates().value(unit.netIndex(), path.id());
+        return Double.isFinite(value) && value > 0 ? (int) Math.round(value) : 0;
+    }
+
+    public static int livingPopulation(MatchQueries q, FactionSlot slot) {
+        ValuePath path = q.templates().valuePaths().byPath(Population.COST);
+        if (path == null) return 0;
+        TemplateSet templates = q.templates();
+        int total = 0;
+        for (int handle : q.unitHandlesOf(slot)) {
+            UnitView unit = q.unit(handle);
+            if (unit == null) continue;
+            UnitTemplate template = templates.byId(unit.template());
+            if (template == null || template.isBuilding()) continue;
+            double value = templates.value(template.netIndex(), path.id());
+            if (Double.isFinite(value) && value > 0) total += (int) Math.round(value);
+        }
+        return total;
+    }
+
+    public long unitReplacements() {
+        return unitReplacements;
+    }
+
+    public long buildingReplacements() {
+        return buildingReplacements;
+    }
+
+    private static void cancelUnitQueues(MatchQueries q, int faction, List<Issue> out) {
+        TemplateSet templates = q.templates();
+        for (BuildingView b : q.buildings()) {
+            if (b.faction() != faction || b.state() != BuildingStore.COMPLETE) continue;
+            List<Integer> queue = b.queue();
+            for (int idx = queue.size() - 1; idx >= 0; idx--) {
+                int entry = queue.get(idx);
+                if (entry >= 0 && templates.has(entry) && !templates.byIndex(entry).isBuilding()) {
+                    out.add(new Issue(PlayerSlot.ADMIN, new CancelTrain(b.handle(), idx)));
                 }
             }
         }

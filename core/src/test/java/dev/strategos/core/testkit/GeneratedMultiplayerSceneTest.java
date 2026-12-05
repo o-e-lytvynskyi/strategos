@@ -13,6 +13,8 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.PlayRules;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +82,48 @@ final class GeneratedMultiplayerSceneTest {
         assertThat(GeneratedMultiplayerScene.acceptedTravelOrders(partial)).isEqualTo(2);
         assertThat(GeneratedMultiplayerScene.acceptedTravelOrders(rejected)).isZero();
         assertThat(GeneratedMultiplayerScene.acceptedTravelOrders(spawned)).isZero();
+    }
+
+    @Test
+    void freshCombatLossOnDeadlineTickDoesNotFailARefillThatRestoredTarget() {
+        var proof = new GeneratedMultiplayerScene.PopulationRecovery(150);
+        proof.observe(105, 149, 149, 150, 0, true);
+        assertThat(proof.pending()).isTrue();
+        proof.observe(106, 148, 148, 150, 2, true);
+        assertThat(proof.missedDeadlines()).isZero();
+        assertThat(proof.pending()).isTrue();
+        proof.observe(111, 150, 150, 150, 0, false);
+        assertThat(proof.sustained()).isTrue();
+
+        var missed = new GeneratedMultiplayerScene.PopulationRecovery(150);
+        missed.observe(105, 148, 148, 150, 0, true);
+        missed.observe(106, 148, 148, 150, 1, true);
+        assertThat(missed.missedDeadlines()).isEqualTo(1);
+        assertThat(missed.sustained()).isFalse();
+    }
+
+    @Test
+    void livingPopulationSumsTemplatePopulationCostsAcrossUnits() {
+        ProvingGround map = ProvingGround.generate();
+        SimHarness h = SimHarness.builder()
+                .size(ProvingGround.SIZE, ProvingGround.SIZE)
+                .yBand(0, ProvingGround.HEIGHT, 16)
+                .seed(SimHarness.DEFAULT_SEED)
+                .factions(2)
+                .rules(MatchRules.DEFAULTS.withPlay(PlayRules.DEFAULTS))
+                .starts(map.startSlots())
+                .build();
+        h.publishAll(map.voxels());
+        h.step();
+        FactionSlot faction = new FactionSlot(0);
+        Vec2d at = new Vec2d(map.startSlots().getFirst().x() + 0.5, map.startSlots().getFirst().z() + 0.5);
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(MvpScene.RAM, faction, at, 1, 0));
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, faction, at, 1, 0));
+        h.step();
+        var q = h.core().queries();
+        assertThat(q.unitHandlesOf(faction)).hasSize(2);
+        assertThat(GeneratedMultiplayerScene.unitPopulation(q, MvpScene.RAM)).isEqualTo(3);
+        assertThat(GeneratedMultiplayerScene.unitPopulation(q, TemplateSet.INFANTRY)).isEqualTo(1);
+        assertThat(GeneratedMultiplayerScene.livingPopulation(q, faction)).isEqualTo(4);
     }
 }

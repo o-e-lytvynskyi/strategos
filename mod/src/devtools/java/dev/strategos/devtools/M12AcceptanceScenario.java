@@ -51,6 +51,8 @@ final class M12AcceptanceScenario implements Scenario {
     private static final int PREPARATION_MESSAGE_TICKS = 60;
 
     private static final int TERRAIN_SETTLE_TICKS = 10;
+    /** Two complete 256-square minimap sweeps and its throttled texture upload. */
+    private static final int MINIMAP_SETTLE_TICKS = 160;
     private static final int ZOOM_SETTLE_TICKS = 32;
     private static final long EXPECTED_TUTORIAL_SEED = 42L;
     private static final long FIRST_CAPTURE_TICK = 80;
@@ -90,6 +92,8 @@ final class M12AcceptanceScenario implements Scenario {
     private int terrainReadyTicks;
     private int setupTrackingTicks;
     private int setupTrackedBodies;
+    private long setupMinimapHash;
+    private int setupMinimapTicks;
     private double initialHeight;
     private int zoomTick;
     private final Consumer<ServerTickEvent.Post> captureClock = this::tickCaptureClock;
@@ -307,7 +311,7 @@ final class M12AcceptanceScenario implements Scenario {
                 boolean trackingReady = clientFrozen(mc) && bodies > 0 && bodies == setupTrackedBodies;
                 setupTrackedBodies = bodies;
                 setupTrackingTicks = trackingReady ? setupTrackingTicks + 1 : 0;
-                if (!captureReady || setupTrackingTicks < TERRAIN_SETTLE_TICKS) {
+                if (!captureReady || setupTrackingTicks < TERRAIN_SETTLE_TICKS || !setupMinimapReady()) {
                     return false;
                 }
                 RtsGoldensScenario.pinBodies(mc);
@@ -321,6 +325,8 @@ final class M12AcceptanceScenario implements Scenario {
             ctx.result.addProperty("size", SIZE);
             ctx.result.addProperty("frozenAtMatchTick", frozenMatchTick);
             ctx.result.addProperty("frozenStateHash", Long.toUnsignedString(frozenStateHash, 16));
+            ctx.result.addProperty("minimapHash", Long.toUnsignedString(setupMinimapHash, 16));
+            ctx.result.addProperty("minimapStableTicks", setupMinimapTicks);
             return true;
         } catch (IllegalStateException error) {
             NeoForge.EVENT_BUS.unregister(captureClock);
@@ -474,6 +480,22 @@ final class M12AcceptanceScenario implements Scenario {
         } catch (IllegalStateException failure) {
             clockFailure = failure.toString();
         }
+    }
+
+    private boolean setupMinimapReady() {
+        long hash = 1;
+        var hud = StrategosClient.hud();
+        boolean populated = false;
+        for (int z = 0; z < SIZE; z++) {
+            for (int x = 0; x < SIZE; x++) {
+                int pixel = hud.minimapPixel(x, z);
+                populated |= pixel != 0;
+                hash = 31 * hash + pixel;
+            }
+        }
+        setupMinimapTicks = populated && hash == setupMinimapHash ? setupMinimapTicks + 1 : 0;
+        setupMinimapHash = hash;
+        return setupMinimapTicks >= MINIMAP_SETTLE_TICKS;
     }
 
     private static boolean clientFrozen(Minecraft mc) {

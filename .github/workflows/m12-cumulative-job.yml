@@ -1,0 +1,102 @@
+# Reusable workflow proposal referenced by verify-overlay.patch.
+name: M12 cumulative single-runner job
+
+on:
+  workflow_call:
+    inputs:
+      timeout_minutes:
+        required: true
+        type: number
+      artifact_name:
+        required: true
+        type: string
+      dependency_cache_run:
+        required: false
+        type: string
+        default: ''
+      display_dependencies:
+        required: false
+        type: boolean
+        default: false
+      run_script:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+      - name: Install headless display dependencies
+        if: inputs.display_dependencies
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Validate optional dependency-cache producer
+        if: inputs.dependency_cache_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPENDENCY_RUN: ${{ inputs.dependency_cache_run }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: python3 tools/ci_formatter_cache.py validate --run "$DEPENDENCY_RUN" --repository "$REPOSITORY" --branch "$BRANCH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.dependency_cache_run != ''
+        with:
+          name: cloud-gradle-modules
+          path: build/cloud-dependency-cache
+          run-id: ${{ inputs.dependency_cache_run }}
+          github-token: ${{ github.token }}
+      - name: Restore bounded Maven modules only
+        if: inputs.dependency_cache_run != ''
+        run: python3 tools/ci_dependency_cache.py restore --archive build/cloud-dependency-cache/cloud-gradle-modules.tar.gz --caches "$HOME/.gradle/caches"
+      - name: Record source commit
+        run: |
+          mkdir -p build/m12-cumulative
+          git rev-parse HEAD > build/m12-cumulative/commit.txt
+          java -version 2> build/m12-cumulative/java.txt
+          lscpu > build/m12-cumulative/cpu.txt
+      - name: Run the exact gate
+        env:
+          RUN_SCRIPT: ${{ inputs.run_script }}
+        run: |
+          set -o pipefail
+          bash -euo pipefail -c "$RUN_SCRIPT" 2>&1 | tee build/m12-cumulative/gate.log
+      - name: Preserve generated balance-sheet delta
+        if: always() && inputs.artifact_name == 'm12-balance-sheet'
+        run: git diff -- docs/balance/sheet.md docs/balance/sheet.csv > build/m12-cumulative/balance-sheet.diff || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ inputs.artifact_name }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/m12-cumulative/
+            build/reports/
+            core/build/test-results/
+            core/build/reports/
+            mod/build/test-results/
+            mod/build/reports/
+            mod/build/gametest*/logs/
+            mod/build/gametest*/crash-reports/
+            mod/build/client-smoke-jar/logs/
+            mod/build/client-smoke-jar/crash-reports/
+            mod/build/spike/logs/
+            mod/build/spike/crash-reports/
+            mod/build/scenario/out/
+            mod/build/scenario/diff/
+            mod/build/scenario/logs/
+            mod/build/scenario/crash-reports/
+            mod/build/spike/out/
+

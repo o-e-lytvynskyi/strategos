@@ -182,6 +182,8 @@ final class CrowdSoak {
     private final long[] baseline = new long[BASELINE];
     private final M12Workload.@Nullable BaselineReceipt generatedBaseline;
     private final GeneratedMultiplayerScene.PopulationRecovery @Nullable [] populationRecovery;
+    private int[] unitPopByIndex = new int[0];
+    private final int[] diedPopThisTick = new int[GeneratedMultiplayerScene.FACTIONS];
     private long generatedGroupOrders;
     private long generatedUnitOrders;
     private int recoveryTailTicks;
@@ -379,8 +381,21 @@ final class CrowdSoak {
                         shots++;
                     } else if (e instanceof UnitHurt) {
                         hits++;
-                    } else if (e instanceof UnitDied) {
+                    } else if (e instanceof UnitDied died) {
                         deaths++;
+                        if (generated) {
+                            int idx = Handle.index(died.handle());
+                            int pop = idx >= 0 && idx < unitPopByIndex.length && unitPopByIndex[idx] > 0
+                                    ? unitPopByIndex[idx]
+                                    : 1;
+                            if (idx >= 0 && idx < unitPopByIndex.length) {
+                                unitPopByIndex[idx] = 0;
+                            }
+                            int faction = died.faction().value();
+                            if (faction >= 0 && faction < diedPopThisTick.length) {
+                                diedPopThisTick[faction] += pop;
+                            }
+                        }
                     } else if (generated && e instanceof CommandResult result) {
                         int accepted = GeneratedMultiplayerScene.acceptedTravelOrders(result);
                         if (accepted > 0) {
@@ -471,6 +486,7 @@ final class CrowdSoak {
     private void validateMultiplayerStart() {
         if (config.scene() instanceof GeneratedMultiplayerScene.Config gen) {
             M12Workload.checkStart(rt, manifest, gen);
+            recordUnitPopulations(core(rt).queries());
             return;
         }
         if (!(config.scene() instanceof MultiplayerScene.Config sceneConfig)) return;
@@ -527,6 +543,10 @@ final class CrowdSoak {
             if (scene instanceof MultiplayerScene loadScene) {
                 unitReplacementsBefore = loadScene.unitReplacements();
                 buildingReplacementsBefore = loadScene.buildingReplacements();
+            }
+            if (scene instanceof GeneratedMultiplayerScene genScene) {
+                unitReplacementsBefore = genScene.unitReplacements();
+                buildingReplacementsBefore = genScene.buildingReplacements();
             }
             windowStarts.run();
         }
@@ -607,6 +627,18 @@ final class CrowdSoak {
             if (index >= longest.length) { // a unit come since the soak began: the first loop's waves, its new workers
                 longest = Arrays.copyOf(longest, Math.max(index + 1, longest.length * 2));
             }
+            if (generated) {
+                if (index >= unitPopByIndex.length) {
+                    unitPopByIndex = Arrays.copyOf(unitPopByIndex, Math.max(index + 1, unitPopByIndex.length * 2));
+                }
+                if (unitPopByIndex[index] == 0) {
+                    UnitView view = q.unit(handle);
+                    if (view != null) {
+                        unitPopByIndex[index] =
+                                Math.max(1, GeneratedMultiplayerScene.unitPopulation(q, view.template()));
+                    }
+                }
+            }
             if (motion != null && motion.stuck() > longest[index]) {
                 longest[index] = motion.stuck();
                 if (motion.stuck() > mostStuck) {
@@ -647,16 +679,31 @@ final class CrowdSoak {
         }
     }
 
+    private void recordUnitPopulations(MatchQueries q) {
+        for (int handle : q.unitHandles()) {
+            int index = Handle.index(handle);
+            if (index >= unitPopByIndex.length) {
+                unitPopByIndex = Arrays.copyOf(unitPopByIndex, Math.max(index + 1, unitPopByIndex.length * 2));
+            }
+            UnitView view = q.unit(handle);
+            if (view != null) {
+                unitPopByIndex[index] = Math.max(1, GeneratedMultiplayerScene.unitPopulation(q, view.template()));
+            }
+        }
+    }
+
     private void observePopulation(MatchQueries q, boolean measured) {
         if (populationRecovery == null) return;
         for (int f = 0; f < populationRecovery.length; f++) {
             FactionSlot faction = new FactionSlot(f);
             populationRecovery[f].observe(
                     q.tick(),
-                    q.unitHandlesOf(faction).length,
+                    GeneratedMultiplayerScene.livingPopulation(q, faction),
                     q.populationUsed(faction),
                     q.populationCap(faction),
+                    diedPopThisTick[f],
                     measured);
+            diedPopThisTick[f] = 0;
         }
     }
 
@@ -698,6 +745,9 @@ final class CrowdSoak {
                     loadScene.buildingReplacements() - buildingReplacementsBefore);
         }
         if (multiplayerLoad != null && scene instanceof GeneratedMultiplayerScene gen) {
+            multiplayerLoad.replacements(
+                    gen.unitReplacements() - unitReplacementsBefore,
+                    gen.buildingReplacements() - buildingReplacementsBefore);
             multiplayerLoad.generated(
                     manifest.terrainHash(),
                     gen.carrySamples(),

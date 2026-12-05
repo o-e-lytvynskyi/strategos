@@ -27,6 +27,14 @@ on:
         description: 'Optional archived paired JMH run that failed only its completeness wrapper'
         type: string
         default: ''
+      cumulative:
+        description: Run the pending M0-M10 standalone gates after verify passes
+        type: boolean
+        default: false
+      dependency_cache_run:
+        description: Optional validated same-branch cloud-gradle-modules producer (candidate 47569386261)
+        type: string
+        default: ''
 
 # A newer push to the same pull request cancels the older run.
 concurrency:
@@ -200,3 +208,133 @@ jobs:
             mod/build/server-smoke/logs/
             mod/build/server-smoke/crash-reports/
             mod/build/harness/*/logs/
+
+  cumulative-slow:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 35
+      artifact_name: m12-verify-slow
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 verifySlow
+
+  cumulative-soak:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 270
+      artifact_name: m12-verify-soak
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 verifySoak
+
+  cumulative-perf:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 240
+      artifact_name: m12-verify-perf
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 verifyPerf
+
+  cumulative-headless-default:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 90
+      artifact_name: m12-headless-default
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 :core:headlessMatches -Pseeds=1..10
+
+  cumulative-headless-economy:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 90
+      artifact_name: m12-headless-economy
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 :core:headlessMatches -Pscript=economy
+
+  cumulative-opening-balance:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 90
+      artifact_name: m12-opening-balance
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 :core:openingBalance
+
+  cumulative-balance-matrix:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 90
+      artifact_name: m12-balance-matrix
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 :core:balanceMatrix
+
+  cumulative-balance-sheet:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 15
+      artifact_name: m12-balance-sheet
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 :core:balanceSheet
+
+  cumulative-client-jar-smoke:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 15
+      artifact_name: m12-client-jar-smoke
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      display_dependencies: true
+      run_script: xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" ./gradlew --console=plain --max-workers=2 :mod:runClientSmokeJar
+
+  cumulative-compat-client:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 35
+      artifact_name: m12-compat-client
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      display_dependencies: true
+      run_script: |
+        if [[ '${{ inputs.compatibility }}' != 'client' ]]; then
+          ./gradlew --console=plain --max-workers=2 -Pcompat :core:test
+          ./gradlew --console=plain --max-workers=2 -Pcompat :mod:test verify
+        fi
+        xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" ./gradlew --console=plain --max-workers=2 -Pcompat :mod:runScenario -Pscenario=m12_full_setup -Pscenario.timeoutSeconds=180 -Pgoldens.root="$PWD/mod/src/devtools/goldens"
+
+  cumulative-qa19:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 60
+      artifact_name: m12-qa19
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      display_dependencies: true
+      run_script: |
+        ./gradlew --console=plain --max-workers=2 :mod:runSpike -Pspike=qa19
+        xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" ./gradlew --console=plain --max-workers=2 :mod:runScenario -Pscenario=qa19 -Pscenario.timeoutSeconds=400
+
+  cumulative-core-state-memory:
+    if: github.event_name == 'workflow_dispatch' && inputs.cumulative && needs.verify.result == 'success'
+    needs: verify
+    uses: ./.github/workflows/m12-cumulative-job.yml
+    with:
+      timeout_minutes: 10
+      artifact_name: m12-core-state-memory
+      dependency_cache_run: ${{ inputs.dependency_cache_run }}
+      run_script: ./gradlew --console=plain --max-workers=2 :core:coreStateMemory
