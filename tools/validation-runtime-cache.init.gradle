@@ -1,5 +1,26 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
+
+// File inputs keep live Project/Configuration objects out of the cached task action.
+abstract class M12ResolveRuntimeCache extends DefaultTask {
+    @Input
+    abstract Property<String> getConfigurationIdentity()
+
+    @Classpath
+    abstract ConfigurableFileCollection getRuntimeFiles()
+
+    @TaskAction
+    void validateRuntimeFiles() {
+        logger.lifecycle("Validated runtime configuration ${configurationIdentity.get()}: ${runtimeFiles.files.size()} files")
+    }
+}
+
 gradle.projectsEvaluated {
-    // Init scripts also run for included builds, which do not own the mod's source sets.
     def coreProject = gradle.rootProject.findProject(':core')
     def modProject = gradle.rootProject.findProject(':mod')
     if (coreProject == null && modProject == null) {
@@ -14,17 +35,18 @@ gradle.projectsEvaluated {
     ]
     required.each { projectPath, names ->
         def target = gradle.rootProject.project(projectPath)
-        target.tasks.register('resolveValidationRuntimeCache') {
-            doLast {
-                names.each { name ->
-                    def configuration = target.configurations.getByName(name)
-                    if (!configuration.canBeResolved) {
-                        throw new GradleException("Required runtime configuration is not resolvable: ${projectPath}:${name}")
-                    }
-                    def resolved = configuration.resolve()
-                    println("Validated runtime configuration ${projectPath}:${name}: ${resolved.size()} files")
-                }
+        def checks = names.collect { name ->
+            def configuration = target.configurations.getByName(name)
+            if (!configuration.canBeResolved) {
+                throw new GradleException("Required runtime configuration is not resolvable: ${projectPath}:${name}")
             }
+            target.tasks.register('resolveValidationRuntimeCache' + name.capitalize(), M12ResolveRuntimeCache) {
+                configurationIdentity.set("${projectPath}:${name}".toString())
+                runtimeFiles.from(configuration)
+            }
+        }
+        target.tasks.register('resolveValidationRuntimeCache') {
+            dependsOn(checks)
         }
     }
 }
