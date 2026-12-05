@@ -1,67 +1,128 @@
-name: M12 opening supply diagnostic
+# Manual MAP-04 verification. The aggregate applies the full 200-seed verdict for each script.
+name: map-bias
+
 on:
   workflow_dispatch:
     inputs:
       dependency_cache_run:
-        description: Successful same-branch dispatched verify producer of cloud-gradle-modules
+        description: 'Optional successful same-branch verify producer of cloud-gradle-modules'
         type: string
-        required: true
+        default: ''
+
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: m12-opening-${{ github.ref }}
-  cancel-in-progress: false
+
 jobs:
-  opening:
+  validate-harness:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
-        with:
-          cache-provider: basic
-          cache-read-only: true
-      - name: Cache guard counterexamples
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Map bias evidence counterexamples
+        run: python3 -m unittest discover -s tools/tests -p test_map_bias_reports.py -v
+      - name: Dependency cache guard counterexamples
+        if: inputs.dependency_cache_run != ''
         run: python3 -m unittest discover -s tools/tests -p 'test_ci*cache.py' -v
-      - name: Validate successful same-branch verify producer
+      - name: Validate dependency producer
+        if: inputs.dependency_cache_run != ''
         env:
           GH_TOKEN: ${{ github.token }}
           DEPENDENCY_RUN: ${{ inputs.dependency_cache_run }}
         run: python3 tools/ci_formatter_cache.py validate --run "$DEPENDENCY_RUN" --repository "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+
+  shard:
+    needs: validate-harness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        script: [mainland, river, highlands, forest]
+        seedStart: [0, 50, 100, 150]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.dependency_cache_run != ''
         with:
           name: cloud-gradle-modules
           path: build/cloud-dependency-cache
           run-id: ${{ inputs.dependency_cache_run }}
           github-token: ${{ github.token }}
-      - name: Restore bounded Maven modules
+      - name: Restore bounded Maven modules without credentials or project outputs
+        if: inputs.dependency_cache_run != ''
         run: python3 tools/ci_dependency_cache.py restore --archive build/cloud-dependency-cache/cloud-gradle-modules.tar.gz --caches "$HOME/.gradle/caches"
-      - name: Opening checkpoints with controlled wood interventions
-        run: ./gradlew --console=plain --max-workers=2 :core:spotlessJavaCheck :core:mapOpeningDiagnostic
-      - name: Preserve unchanged Forest observer control
+      - name: Play 50 fixed seeds at the full match limit
+        shell: bash
+        env:
+          SCRIPT: ${{ matrix.script }}
+          START: ${{ matrix.seedStart }}
         run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          data = json.loads(Path('core/build/reports/map-opening-diagnostic/summary.json').read_text())
-          assert len(data['trials']) == 5
-          assert all(not t['outcome']['failure'] for t in data['trials'])
-          forest = [t['outcome'] for t in data['trials'] if t['extraWoodPerSlot'] == 0 and t['outcome']['script'] == 'forest']
-          assert len(forest) == 1
-          r = forest[0]
-          assert (r['stateHash'], r['ticks'], r['winnerSlot'], r['commands']) == (-952173185076616759, 42953, 1, [1012, 1723])
-          print('Unchanged Forest control matches; native v2 opening rows retained for diagnosis')
-          PY
-      - name: Diagnostic reports
+          mkdir -p build/reports/map-bias-logs
+          ./gradlew --console=plain --max-workers=2 :core:mapBiasMatrix \
+            -Pscripts="$SCRIPT" -PseedStart="$START" -PseedCount=50 -Pthreads=2 -PsourceSha="$GITHUB_SHA" \
+            2>&1 | tee build/reports/map-bias-logs/gradle.log
+      - name: Upload shard evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: m12-opening-diagnostic
+          name: map-bias-${{ matrix.script }}-${{ matrix.seedStart }}
           retention-days: 14
           if-no-files-found: error
-          path: core/build/reports/map-opening-diagnostic/
+          path: core/build/reports/map-bias-matrix/shard.json
+      - name: Upload Gradle logs and failure journals
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-map-bias-${{ matrix.script }}-${{ matrix.seedStart }}-logs
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            build/reports/map-bias-logs/gradle.log
+            core/build/reports/map-bias-matrix/*.strj
+
+  aggregate:
+    needs: [validate-harness, shard]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all matrix jobs to succeed before downloading reports
+        env:
+          HARNESS_RESULT: ${{ needs.validate-harness.result }}
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: test "$HARNESS_RESULT" = success && test "$SHARD_RESULT" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: map-bias-*
+          path: build/map-bias-input
+          merge-multiple: false
+      - name: Judge the complete 200-seed set for each of the four scripts
+        id: verdict
+        shell: bash
+        run: |
+          version_source=core/src/main/java/dev/strategos/core/shared/MapGeneratorVersion.java
+          generator_version=$(sed -nE 's/^[[:space:]]*public static final int CURRENT = ([0-9]+);[[:space:]]*$/\1/p' "$version_source")
+          if [[ ! "$generator_version" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Expected one positive MapGeneratorVersion.CURRENT in $version_source"
+            exit 1
+          fi
+          python3 tools/map_bias_reports.py --root build/map-bias-input --commit "$GITHUB_SHA" \
+            --generator-version "$generator_version" --output build/reports/map-bias-matrix/aggregate.json
+      - name: Upload the complete verdict, including a failed bias threshold
+        if: always() && steps.verdict.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-map-bias-aggregate
+          retention-days: 14
+          if-no-files-found: warn
+          path: build/reports/map-bias-matrix/aggregate.json

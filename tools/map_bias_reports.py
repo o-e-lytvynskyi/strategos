@@ -113,15 +113,21 @@ def aggregate(root, scripts, commit, generator_version):
         rows.sort(key=lambda row: row["seed"])
         tallies.append(tally(script, rows))
         all_rows.extend(rows)
-    return dict(sourceSha=commit, generatorVersion=generator_version, seedsPerScript=SEEDS,
-                maxSideWinsAllowed=MAX_SIDE_WINS, passed=all(t["passed"] for t in tallies),
-                scripts=tallies, rows=all_rows)
+    complete_gate = set(scripts) == set(SCRIPTS)
+    thresholds_met = all(t["passed"] for t in tallies)
+    result = dict(sourceSha=commit, generatorVersion=generator_version, seedsPerScript=SEEDS,
+                  maxSideWinsAllowed=MAX_SIDE_WINS, completeGate=complete_gate,
+                  passed=complete_gate and thresholds_met, scripts=tallies, rows=all_rows)
+    if not complete_gate:
+        result["diagnosticPassed"] = thresholds_met
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True, help="parent of downloaded map-bias-SCRIPT-START artifacts")
-    parser.add_argument("--script", action="append", choices=SCRIPTS, help="repeat to select scripts (default: all)")
+    parser.add_argument("--script", action="append", choices=SCRIPTS,
+                        help="repeat to select scripts; a subset produces a diagnostic (default: all)")
     parser.add_argument("--commit", required=True, help="expected checkout's full Git SHA")
     parser.add_argument("--generator-version", required=True, type=int, help="expected MapGeneratorVersion.CURRENT")
     parser.add_argument("--output", required=True, type=Path, help="aggregate JSON path outside the artifact root")
@@ -134,11 +140,13 @@ def main():
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (ValueError, OSError) as error:
         parser.exit(1, f"MAP-04 evidence rejected: {error}\n")
+    good, bad = ("PASS", "FAIL") if result["completeGate"] else (
+        "DIAGNOSTIC within threshold", "DIAGNOSTIC exceeds threshold")
     for entry in result["scripts"]:
-        verdict = "PASS" if entry["passed"] else "FAIL"
+        verdict = good if entry["passed"] else bad
         print(f"{entry['script']}: {entry['start0Wins']} / {entry['start1Wins']} wins, "
               f"{entry['draws']} draws over {entry['seeds']} seeds ({verdict})")
-    return 0 if result["passed"] else 1
+    return 0 if result["passed"] or result.get("diagnosticPassed", False) else 1
 
 
 if __name__ == "__main__":

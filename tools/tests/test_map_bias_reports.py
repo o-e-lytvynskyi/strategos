@@ -18,7 +18,8 @@ class MapBiasEvidenceTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name) / "shards"
+        self.root.mkdir()
 
     def fixture(self, script, start, start0_wins=120, start1_wins=79):
         directory = self.root / f"map-bias-{script}-{start}"
@@ -52,7 +53,9 @@ class MapBiasEvidenceTest(unittest.TestCase):
         scripts = ("mainland", "river", "highlands", "forest")
         self.full_set(scripts)
         result = self.aggregate(scripts)
+        self.assertTrue(result["completeGate"])
         self.assertTrue(result["passed"])
+        self.assertNotIn("diagnosticPassed", result)
         self.assertEqual([(row["script"], row["seed"]) for row in result["rows"]],
                          [(script, seed) for script in scripts for seed in range(200)])
         for tally in result["scripts"]:
@@ -62,8 +65,9 @@ class MapBiasEvidenceTest(unittest.TestCase):
     def test_121_wins_on_either_side_fails_the_complete_verdict(self):
         for wins in (dict(start0_wins=121, start1_wins=79), dict(start0_wins=79, start1_wins=121)):
             with self.subTest(wins=wins):
-                self.full_set(**wins)
-                result = self.aggregate()
+                self.full_set(reports.SCRIPTS, **wins)
+                result = self.aggregate(reports.SCRIPTS)
+                self.assertTrue(result["completeGate"])
                 self.assertFalse(result["passed"])
                 self.assertEqual(result["scripts"][0]["maxSideWins"], 121)
 
@@ -120,19 +124,37 @@ class MapBiasEvidenceTest(unittest.TestCase):
         draw["ended"] = True
         self.write(path, payload)
         result = self.aggregate()
-        self.assertTrue(result["passed"])
+        self.assertTrue(result["diagnosticPassed"])
         self.assertEqual(result["scripts"][0]["draws"], 1)
         self.assertTrue(result["rows"][-1]["ended"])
 
+    def test_subset_cli_reports_diagnostic_only_with_threshold_exit_status(self):
+        output = self.root.parent / "diagnostic.json"
+        for wins, exit_code in ((120, 0), (121, 1)):
+            with self.subTest(wins=wins):
+                self.full_set(start0_wins=wins, start1_wins=79)
+                process = self.run_cli(output)
+                self.assertEqual(process.returncode, exit_code, process.stderr)
+                self.assertIn("DIAGNOSTIC", process.stdout)
+                self.assertNotIn("(PASS)", process.stdout)
+                result = json.loads(output.read_text(encoding="utf-8"))
+                self.assertFalse(result["completeGate"])
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["diagnosticPassed"], exit_code == 0)
+                self.assertEqual(len(result["rows"]), 200)
+
     def test_cli_rejects_output_inside_artifact_root(self):
         output = self.root / "summary.json"
-        cli = Path(__file__).parents[1] / "map_bias_reports.py"
-        result = subprocess.run([sys.executable, str(cli), "--root", str(self.root), "--script", "highlands",
-                                 "--commit", COMMIT, "--generator-version", str(GENERATOR_VERSION),
-                                 "--output", str(output)], capture_output=True, text=True)
+        result = self.run_cli(output)
         self.assertEqual(result.returncode, 1)
         self.assertIn("aggregate output must be outside the artifact root", result.stderr)
         self.assertFalse(output.exists())
+
+    def run_cli(self, output):
+        cli = Path(__file__).parents[1] / "map_bias_reports.py"
+        return subprocess.run([sys.executable, str(cli), "--root", str(self.root), "--script", "highlands",
+                               "--commit", COMMIT, "--generator-version", str(GENERATOR_VERSION),
+                               "--output", str(output)], capture_output=True, text=True)
 
     def test_truncation_missing_seed_and_duplicate_keys_fail(self):
         self.full_set()

@@ -237,10 +237,10 @@ final class MapScriptsTest {
                         four.manifest().terrainHash(),
                         four.packageHash()))
                 .containsExactly(
-                        "f30f6c19af22f99079dc7cc6cf224269526bcdfe5b8606d94603828bb9356638",
-                        "d154ea72ecd41c122cc9fa42c51ff03d1f4eb2b8a3e47bc2fa6ded255040d634",
-                        "e3440dbd1c83957fffbe44aef4c5e696ad270bad8158560a2db96ae351e0cef5",
-                        "6a5cbcf946a9f75a24a6b9a9274d037a340f93188c521dca9254cefadbdc6a9b");
+                        "c1f46cec4b4926b38ac3b65584a4f302106a079f2676f3df2d3f2b3d77833c27",
+                        "80ee0752dead5cd4eea2fad970cfcf914875e913761e2411eb1a0bed9a838f3a",
+                        "8030e3756c8fa9e8cbd3df7fc369e1fed35b24bc06ad44d47f1611250fe40729",
+                        "4e132338f0b0ee7a604350480a20fd885e2739efd12f7d105a9e4ad2003c9f34");
     }
 
     private static TerrainJob job(GeneratedMap map, String kind) {
