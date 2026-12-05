@@ -1,0 +1,471 @@
+package dev.strategos.devtools;
+
+import dev.strategos.core.client.camera.CameraRig;
+import dev.strategos.core.client.hud.HudLayout;
+import dev.strategos.core.client.hud.HudTheme;
+import dev.strategos.core.client.tutorial.TutorialProgress.Step;
+import dev.strategos.core.protocol.FullSetup;
+import dev.strategos.core.protocol.MatchJoin;
+import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.protocol.SetAi;
+import dev.strategos.core.protocol.SkirmishSetup;
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.sim.CommandEnvelope;
+import dev.strategos.core.sim.MatchLifecycle;
+import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.client.StrategosClient;
+import dev.strategos.mod.client.menu.ArenaWorldLauncher;
+import dev.strategos.mod.client.menu.SkirmishScreen;
+import dev.strategos.mod.client.rts.RtsScreen;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import org.jspecify.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+
+/** M12 L4 evidence through the production title menu, arena launch, RTS screen and match payloads. */
+final class M12AcceptanceScenario implements Scenario {
+    static final String FULL_SETUP = "m12_full_setup";
+    static final String TUTORIAL = "m12_tutorial";
+    private static final String SKIRMISH = "strategos.skirmish.";
+    private static final String PRESET = "L4 mainland";
+    private static final int SIZE = 256;
+    private static final long SEED = 17L;
+    private static final int ZOOM_CHECK_TICKS = 12;
+
+    private enum Menu {
+        TITLE,
+        MAP,
+        RULES,
+        SLOTS,
+        PRESETS,
+        RESTORE,
+        START
+    }
+
+    private enum Guide {
+        FIRST_HINT,
+        FIRST_HINT_CAPTURED,
+        PAUSING,
+        ZOOMING,
+        PAUSED_HINT,
+        RESUMING,
+        NEXT_HINT,
+        DONE
+    }
+
+    private final boolean tutorial;
+    private Menu menu = Menu.TITLE;
+    private Guide guide = Guide.FIRST_HINT;
+    private boolean inspecting;
+    private boolean showingMatch;
+    private volatile @Nullable String serverFailure;
+    private double initialHeight;
+    private int zoomTick;
+
+    M12AcceptanceScenario(boolean tutorial) {
+        this.tutorial = tutorial;
+    }
+
+    @Override
+    public String name() {
+        return tutorial ? TUTORIAL : FULL_SETUP;
+    }
+
+    @Override
+    public String worldName() {
+        return ArenaWorldLauncher.WORLD;
+    }
+
+    @Override
+    public boolean prepareTitle(Minecraft mc, ScenarioContext ctx) {
+        try {
+            if (menu == Menu.TITLE) {
+                if (!(mc.screen instanceof TitleScreen title)) {
+                    throw new IllegalStateException("the title screen is missing");
+                }
+                if (tutorial) {
+                    require(button(title, "strategos.tutorial.button").active, "Tutorial is disabled");
+                    return true;
+                }
+                press(title, SKIRMISH + "button");
+                menu = Menu.MAP;
+                return false;
+            }
+            if (ctx.captureName != null) {
+                return false;
+            }
+            if (!(mc.screen instanceof SkirmishScreen setup)) {
+                throw new IllegalStateException("Skirmish did not open the setup screen");
+            }
+            return prepareSetup(setup, ctx);
+        } catch (IllegalStateException failure) {
+            return fail(ctx, "title: " + failure.getMessage());
+        }
+    }
+
+    private boolean prepareSetup(SkirmishScreen setup, ScenarioContext ctx) {
+        switch (menu) {
+            case MAP -> {
+                click(setup, cycle(setup, "map"));
+                expectChoice(setup, "map", FullSetup.MapKind.MAINLAND);
+                click(setup, cycle(setup, "size"));
+                click(setup, cycle(setup, "size"));
+                expectChoice(setup, "size", SIZE);
+                click(setup, cycle(setup, "victory"));
+                expectChoice(setup, "victory", FullSetup.Victory.CIVIC_CENTRE);
+                replaceText(setup, "seed", "bad");
+                require(!button(setup, SKIRMISH + "start").active, "Start accepted an invalid seed");
+                replaceText(setup, "seed", Long.toString(SEED));
+                require(button(setup, SKIRMISH + "start").active, "Start rejected the valid generated setup");
+                ctx.capture("m12_setup_map");
+                menu = Menu.RULES;
+            }
+            case RULES -> {
+                press(setup, SKIRMISH + "page.rules");
+                click(setup, cycle(setup, "visibility"));
+                click(setup, cycle(setup, "daynight"));
+                expectRules(setup);
+                ctx.capture("m12_setup_rules");
+                menu = Menu.SLOTS;
+            }
+            case SLOTS -> {
+                press(setup, SKIRMISH + "page.slots");
+                click(setup, cycle(setup, "slot"));
+                expectChoice(setup, "slot", 1);
+                click(setup, cycle(setup, "level"));
+                expectChoice(setup, "level", SkirmishSetup.Level.HARD);
+                expectChoice(setup, "personality", "default");
+                // AFTER-M11: exercise the catalogue instead when the personality contract is available.
+                require(!cycle(setup, "personality").active, "the default-only personality control is enabled");
+                ctx.capture("m12_setup_slots");
+                menu = Menu.PRESETS;
+            }
+            case PRESETS -> {
+                press(setup, SKIRMISH + "page.presets");
+                replaceText(setup, "preset_name", PRESET);
+                press(setup, SKIRMISH + "save_preset");
+                expectChoice(setup, "preset", PRESET);
+                ctx.capture("m12_setup_presets");
+                menu = Menu.RESTORE;
+            }
+            case RESTORE -> {
+                press(setup, SKIRMISH + "page.map");
+                expectMap(setup);
+                replaceText(setup, "seed", "1");
+                press(setup, SKIRMISH + "page.rules");
+                expectRules(setup);
+                press(setup, SKIRMISH + "page.slots");
+                expectChoice(setup, "level", SkirmishSetup.Level.HARD);
+                press(setup, SKIRMISH + "page.presets");
+                expectChoice(setup, "preset", PRESET);
+                press(setup, SKIRMISH + "load_preset");
+                expectMap(setup);
+                menu = Menu.START;
+            }
+            case START -> {
+                require(button(setup, SKIRMISH + "start").active, "Start is disabled after loading the preset");
+                return true;
+            }
+            case TITLE -> throw new IllegalStateException("the setup screen was reached before the title");
+        }
+        return false;
+    }
+
+    @Override
+    public boolean openWorld(Minecraft mc) {
+        Screen screen = mc.screen;
+        if (screen == null) {
+            throw new IllegalStateException("the launch screen disappeared");
+        }
+        GLFW.glfwSetCursorPos(
+                mc.getWindow().getWindow(),
+                mc.getWindow().getScreenWidth() / 2.0,
+                mc.getWindow().getScreenHeight() / 2.0);
+        press(screen, tutorial ? "strategos.tutorial.button" : SKIRMISH + "start");
+        return true;
+    }
+
+    @Override
+    public boolean tick(Minecraft mc, ScenarioContext ctx, int tick) {
+        if (ctx.captureName != null) {
+            return false;
+        }
+        MatchJoin join = StrategosClient.match();
+        MatchStateMsg state = StrategosClient.state();
+        var rts = StrategosClient.rts();
+        if (join == null || state == null || state.matchId() != join.matchId()
+                || !(mc.screen instanceof RtsScreen screen) || !rts.active() || rts.view() == null) {
+            return false;
+        }
+        try {
+            if (tutorial) {
+                CameraRig rig = rts.rig();
+                return rig != null && tutorialTick(mc, ctx, screen, state.lifecycle(), rig, tick);
+            }
+            if (state.lifecycle() != MatchStateMsg.Lifecycle.RUNNING) {
+                return false;
+            }
+            require(join.slot().value() == 0 && join.factions() == 2 && join.sizeX() == SIZE && join.sizeZ() == SIZE,
+                    "the client joined with the wrong seat, factions or dimensions");
+            if (!inspecting) {
+                IntegratedServer server = mc.getSingleplayerServer();
+                if (server == null) {
+                    throw new IllegalStateException("the integrated server is missing");
+                }
+                inspecting = true;
+                server.execute(() -> inspect(server, join.matchId()));
+            }
+            String evidence = serverFailure;
+            if (evidence == null) {
+                return false;
+            }
+            require(evidence.isEmpty(), evidence);
+            if (!showingMatch) {
+                showingMatch = true;
+                ctx.capture("m12_setup_running");
+                return false;
+            }
+            ctx.result.addProperty("map", "strategos:generated/mainland");
+            ctx.result.addProperty("seed", SEED);
+            ctx.result.addProperty("size", SIZE);
+            return true;
+        } catch (IllegalStateException failure) {
+            return fail(ctx, "match: " + failure.getMessage());
+        }
+    }
+
+    /** Read the authoritative state on the integrated server thread, for the same match the client joined. */
+    private void inspect(IntegratedServer server, int joinedMatch) {
+        try {
+            var seat = StrategosServer.get().matches().seatOf(ScenarioWorld.player(server).getUUID());
+            if (seat == null) {
+                throw new IllegalStateException("the server did not seat the player");
+            }
+            var match = seat.match();
+            require(seat.slot().value() == 0 && match.id().value() == joinedMatch
+                    && match.lifecycle() == MatchLifecycle.RUNNING, "the server seat or match lifecycle is wrong");
+            var map = match.map();
+            require(map != null && map.toString().equals("strategos:generated/mainland"),
+                    "the server did not launch generated Mainland");
+            var core = match.core();
+            if (core == null) {
+                throw new IllegalStateException("the server match has no simulation");
+            }
+            var q = core.queries();
+            var cfg = q.config();
+            require(cfg.seed() == SEED && cfg.factions() == 2
+                    && match.space().sizeX() == SIZE && match.space().sizeZ() == SIZE,
+                    "the server seed, faction count or dimensions are wrong");
+            PlayRules rules = cfg.rules().play();
+            require(rules.victory() == PlayRules.Victory.CIVIC_CENTRE
+                    && rules.explored() && !rules.revealMap() && rules.dayNight(), "the server rules are " + rules);
+            require(q.diplomacy().teamsLocked()
+                    && q.diplomacy().teamOf(new FactionSlot(0)) == 0
+                    && q.diplomacy().teamOf(new FactionSlot(1)) == 1, "the server teams are wrong");
+            var levels = core.journal().nonEmptyTicks().stream()
+                    .flatMap(inputs -> inputs.events().stream())
+                    .filter(event -> event instanceof CommandEnvelope command && command.command() instanceof SetAi)
+                    .map(event -> (SetAi) ((CommandEnvelope) event).command())
+                    .map(ai -> StrategyScript.parse(ai.script()).level().name())
+                    .toList();
+            require(levels.equals(List.of("hard")), "the server AI levels are " + levels);
+            serverFailure = "";
+        } catch (RuntimeException failure) {
+            serverFailure = failure.toString();
+        }
+    }
+
+    private boolean tutorialTick(
+            Minecraft mc, ScenarioContext ctx, RtsScreen screen, MatchStateMsg.Lifecycle lifecycle, CameraRig rig,
+            int tick) {
+        @Nullable Step step = StrategosClient.hud().tutorialStep();
+        switch (guide) {
+            case FIRST_HINT -> {
+                if (step == null || lifecycle != MatchStateMsg.Lifecycle.RUNNING) {
+                    return false;
+                }
+                require(step == Step.CAMERA, "the first tutorial objective is " + step);
+                ctx.capture("m12_tutorial_first_hint");
+                guide = Guide.FIRST_HINT_CAPTURED;
+            }
+            case FIRST_HINT_CAPTURED -> {
+                require(lifecycle == MatchStateMsg.Lifecycle.RUNNING && step == Step.CAMERA,
+                        "the initial tutorial objective changed before F9");
+                pauseKey(screen);
+                guide = Guide.PAUSING;
+            }
+            case PAUSING -> {
+                if (lifecycle != MatchStateMsg.Lifecycle.PAUSED) {
+                    return false;
+                }
+                require(step == Step.CAMERA, "the camera objective changed on pause");
+                initialHeight = rig.height();
+                screen.mouseScrolled(0, 0, 0, -1);
+                zoomTick = tick;
+                guide = Guide.ZOOMING;
+            }
+            case ZOOMING -> {
+                require(lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
+                        "the camera objective advanced while paused");
+                if (tick - zoomTick < ZOOM_CHECK_TICKS) {
+                    return false;
+                }
+                require(rig.height() > initialHeight, "the paused scroll did not move the camera");
+                ctx.capture("m12_tutorial_paused_hint");
+                guide = Guide.PAUSED_HINT;
+            }
+            case PAUSED_HINT -> {
+                require(lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
+                        "the camera objective changed before Skip step");
+                skipPausedHint(mc, screen);
+                require(StrategosClient.hud().tutorialStep() == Step.SELECT, "Skip step did not open Select");
+                pauseKey(screen);
+                guide = Guide.RESUMING;
+            }
+            case RESUMING -> {
+                if (lifecycle != MatchStateMsg.Lifecycle.RUNNING) {
+                    return false;
+                }
+                require(step == Step.SELECT, "resuming changed the selection objective");
+                guide = Guide.NEXT_HINT;
+            }
+            case NEXT_HINT -> {
+                require(step == Step.SELECT, "the selection objective was not stable after resuming");
+                ctx.capture("m12_tutorial_next_hint");
+                guide = Guide.DONE;
+            }
+            case DONE -> {
+                ctx.result.addProperty("objective", Step.SELECT.name());
+                ctx.result.addProperty("pausedCameraMovementKeptObjective", true);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void pauseKey(RtsScreen screen) {
+        screen.keyPressed(GLFW.GLFW_KEY_F9, 0, 0);
+        screen.keyReleased(GLFW.GLFW_KEY_F9, 0, 0);
+    }
+
+    /** The screen renders this custom HUD button without a Minecraft widget. Click the centre of its paused layout. */
+    private static void skipPausedHint(Minecraft mc, RtsScreen screen) {
+        int pad = HudTheme.DEFAULT.padding();
+        int line = mc.font.lineHeight;
+        int screenWidth = mc.getWindow().getGuiScaledWidth();
+        int buttonWidth = mc.font.width(Component.translatable("strategos.tutorial.skip")) + 2 * pad;
+        int width = Math.max(Math.max(80, buttonWidth) + 2 * pad, Math.min(342, screenWidth - 2 * pad));
+        int textWidth = width - 2 * pad;
+        Component goal = Component.translatable(
+                "strategos.tutorial.objective",
+                Step.CAMERA.objectiveNumber(),
+                Step.OBJECTIVE_COUNT,
+                Component.translatable(Step.CAMERA.goalKey()));
+        Component hint = Component.translatable(Step.CAMERA.hintKey());
+        int top = Math.max(28, HudLayout.MARGIN + HudLayout.BAR_HEIGHT + 10 + 2 * line + 8);
+        double x = (screenWidth - width) / 2 + width - pad - buttonWidth / 2.0;
+        double y = top + 3 * pad + Math.max(line, mc.font.wordWrapHeight(goal, textWidth))
+                + Math.max(line, mc.font.wordWrapHeight(hint, textWidth)) + (line + 2 * pad) / 2.0;
+        click(screen, x, y);
+    }
+
+    private static void expectMap(SkirmishScreen screen) {
+        expectChoice(screen, "map", FullSetup.MapKind.MAINLAND);
+        expectChoice(screen, "size", SIZE);
+        expectChoice(screen, "victory", FullSetup.Victory.CIVIC_CENTRE);
+        require(field(screen, "seed").getValue().equals(Long.toString(SEED)), "the seed was not retained");
+    }
+
+    private static void expectRules(SkirmishScreen screen) {
+        expectChoice(screen, "visibility", SkirmishSetup.Visibility.EXPLORED);
+        expectChoice(screen, "daynight", true);
+    }
+
+    private static void expectChoice(Screen screen, String key, Object value) {
+        Object actual = cycle(screen, key).getValue();
+        require(value.equals(actual), key + " is " + actual + ", expected " + value);
+    }
+
+    private static CycleButton<?> cycle(Screen screen, String key) {
+        Component label = Component.translatable(SKIRMISH + key);
+        for (var child : screen.children()) {
+            if (child instanceof CycleButton<?> choice
+                    && choice.getMessage().getContents() instanceof TranslatableContents text
+                    && text.getArgs().length > 0 && label.equals(text.getArgs()[0])) {
+                return choice;
+            }
+        }
+        throw new IllegalStateException("no cycle control " + key);
+    }
+
+    private static Button button(Screen screen, String key) {
+        Component label = Component.translatable(key);
+        for (var child : screen.children()) {
+            if (child instanceof Button button && button.getMessage().equals(label)) {
+                return button;
+            }
+        }
+        throw new IllegalStateException("no button " + key);
+    }
+
+    private static EditBox field(Screen screen, String key) {
+        Component label = Component.translatable(SKIRMISH + key);
+        for (var child : screen.children()) {
+            if (child instanceof EditBox box && box.getMessage().equals(label)) {
+                return box;
+            }
+        }
+        throw new IllegalStateException("no text field " + key);
+    }
+
+    private static void replaceText(Screen screen, String key, String text) {
+        EditBox box = field(screen, key);
+        click(screen, box);
+        screen.keyPressed(GLFW.GLFW_KEY_END, 0, 0);
+        int previousLength = box.getValue().length();
+        for (int i = 0; i < previousLength; i++) {
+            screen.keyPressed(GLFW.GLFW_KEY_BACKSPACE, 0, 0);
+        }
+        for (int i = 0; i < text.length(); i++) {
+            screen.charTyped(text.charAt(i), 0);
+        }
+        require(box.getValue().equals(text), "the " + key + " field did not accept " + text);
+    }
+
+    private static void press(Screen screen, String key) {
+        click(screen, button(screen, key));
+    }
+
+    private static void click(Screen screen, AbstractWidget widget) {
+        require(widget.active, "the control is disabled: " + widget.getMessage().getString());
+        click(screen, widget.getX() + widget.getWidth() / 2.0, widget.getY() + widget.getHeight() / 2.0);
+    }
+
+    private static void click(Screen screen, double x, double y) {
+        require(screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT), "the screen rejected a click");
+        screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+    }
+
+    private static void require(boolean condition, String reason) {
+        if (!condition) {
+            throw new IllegalStateException(reason);
+        }
+    }
+
+    private static boolean fail(ScenarioContext ctx, String reason) {
+        ctx.result.addProperty("ok", false);
+        ctx.result.addProperty("reason", reason);
+        return true;
+    }
+}

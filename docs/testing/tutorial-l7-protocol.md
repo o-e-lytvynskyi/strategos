@@ -31,21 +31,16 @@ session is timed and recorded for milestone acceptance (UI-18 AC#2).
 
 ### Singleplayer / Dev Client
 
-1. Launch the dev client from the repository root (`./gradlew :mod:runClient`) and open or create an arena world.
-2. Start a match on `strategos:proving_ground` and apply the tutorial scenario:
-   - `/strategos match create map strategos:proving_ground`
-   - Wait for map import to finish (`RUNNING`).
-   - `/strategos match scenario strategos:tutorial`
-   - `/strategos match join m<id> 0`
-3. Enter commander RTS mode and confirm the tutorial panel appears showing `Tutorial 1/6 · Move the camera`.
-4. Start the session stopwatch as soon as the novice takes control.
+1. Have a person launch the dev client if needed and remain at the title screen.
+2. Select **Tutorial** on the title screen and wait for `Preparing tutorial…` to finish.
+3. Enter RTS mode with F6 if needed. Confirm `Tutorial 1/6 · Move the camera`, then start the stopwatch when the novice takes control.
+4. The novice may pause and resume with F9, use **Skip step** for the post-run spot check, and select **Done** at completion. Start another run from the title screen.
+
+The dedicated-server route has not been validated against this title-screen flow. Keep it pending; do not substitute manual match commands as if they were a tested tutorial launch route.
 
 ### Dedicated Server
 
-1. Start the dev server and connect the novice client.
-2. As an operator (`op <player>`), run the same `/strategos match create map`, `/strategos match scenario`, and
-   `/strategos match join` commands above, seating the novice in slot `0`.
-3. Start the stopwatch when the novice enters RTS mode with `Tutorial 1/6` visible.
+Pending validation for launching the tutorial through the dedicated-server flow.
 
 ## Six-Step Timing Checklist
 

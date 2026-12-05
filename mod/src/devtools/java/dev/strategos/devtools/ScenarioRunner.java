@@ -54,6 +54,7 @@ public final class ScenarioRunner {
 
     private enum Phase {
         TITLE,
+        PRE_WORLD,
         LOADING,
         RUNNING,
         DONE
@@ -112,6 +113,8 @@ public final class ScenarioRunner {
             case "m9_goldens" -> new M9GoldensScenario();
             case "m10_goldens" -> new M10GoldensScenario();
             case "skirmish_flow" -> new SkirmishFlowScenario();
+            case M12AcceptanceScenario.FULL_SETUP -> new M12AcceptanceScenario(false);
+            case M12AcceptanceScenario.TUTORIAL -> new M12AcceptanceScenario(true);
             case "m7-lobby" -> new LobbyScenario();
             case "m7-results" -> new CoalitionResultScenario();
             case "m7-coop" -> new CoopControlScenario();
@@ -240,23 +243,31 @@ public final class ScenarioRunner {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
+        if (r.phase == Phase.TITLE && mc.screen instanceof TitleScreen && mc.getOverlay() == null) {
+            r.phase = Phase.PRE_WORLD;
+        }
         switch (r.phase) {
-            case TITLE -> {
-                if (mc.screen instanceof TitleScreen title && mc.getOverlay() == null) {
-                    String address = r.scenario.server();
-                    if (address != null) {
-                        ConnectScreen.startConnecting(
-                                title,
-                                mc,
-                                ServerAddress.parseString(address),
-                                new ServerData("strategos-spike", address, ServerData.Type.OTHER),
-                                false,
-                                null);
-                    } else if (!r.scenario.openWorld(mc)) {
-                        createWorld(mc, r.world, r.seed);
-                    }
-                    r.phase = Phase.LOADING;
+            case PRE_WORLD -> {
+                if (!r.scenario.prepareTitle(mc, r.ctx) || r.ctx.captureName != null) {
+                    return;
                 }
+                if (r.ctx.result.has("ok") && !r.ctx.result.get("ok").getAsBoolean()) {
+                    finish(mc, r);
+                    return;
+                }
+                String address = r.scenario.server();
+                if (address != null) {
+                    ConnectScreen.startConnecting(
+                            mc.screen instanceof TitleScreen title ? title : new TitleScreen(),
+                            mc,
+                            ServerAddress.parseString(address),
+                            new ServerData("strategos-spike", address, ServerData.Type.OTHER),
+                            false,
+                            null);
+                } else if (!r.scenario.openWorld(mc)) {
+                    createWorld(mc, r.world, r.seed);
+                }
+                r.phase = Phase.LOADING;
             }
             case LOADING -> {
                 if (r.scenario.server() != null) {
@@ -292,7 +303,7 @@ public final class ScenarioRunner {
                     switchWorld(mc, r);
                 }
             }
-            case DONE -> {}
+            case TITLE, DONE -> {}
         }
     }
 
@@ -309,10 +320,12 @@ public final class ScenarioRunner {
     @SubscribeEvent
     static void onFramePost(RenderFrameEvent.Post event) {
         Run r = run;
-        if (r == null || r.phase != Phase.RUNNING) {
+        if (r == null || (r.phase != Phase.RUNNING && r.phase != Phase.PRE_WORLD)) {
             return;
         }
-        r.scenario.frameEnd();
+        if (r.phase == Phase.RUNNING) {
+            r.scenario.frameEnd();
+        }
         String name = r.ctx.captureName;
         if (name != null) {
             r.ctx.captureName = null;

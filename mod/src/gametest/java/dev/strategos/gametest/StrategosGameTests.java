@@ -1,6 +1,7 @@
 package dev.strategos.gametest;
 
 import dev.strategos.gametest.net.MockViewer;
+import dev.strategos.gametest.suites.PerfTests;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
 import java.lang.reflect.InvocationTargetException;
@@ -618,6 +619,28 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "perf_m12_startup")
     public static void afterPerfM12Startup(ServerLevel level) {
         afterBatch(level, "perf_m12_startup");
+    }
+
+    @AfterBatch(batch = "perf_m12_workload")
+    public static void afterPerfM12Workload(ServerLevel level) {
+        PerfTests.releaseM12BaselineChunks(level);
+        afterBatch(level, "perf_m12_workload");
+    }
+
+    @AfterBatch(batch = "perf_m12_workload_stress")
+    public static void afterPerfM12WorkloadStress(ServerLevel level) {
+        PerfTests.releaseM12BaselineChunks(level);
+        afterBatch(level, "perf_m12_workload_stress");
+    }
+
+    @AfterBatch(batch = "perf_m12_path_latency")
+    public static void afterPerfM12PathLatency(ServerLevel level) {
+        afterBatch(level, "perf_m12_path_latency");
+    }
+
+    @AfterBatch(batch = "perf_m12_network")
+    public static void afterPerfM12Network(ServerLevel level) {
+        afterBatch(level, "perf_m12_network");
     }
 
     @AfterBatch(batch = "tutorial_runtime")
