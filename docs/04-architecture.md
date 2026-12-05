@@ -1557,19 +1557,19 @@ NeoForge data maps on `minecraft:block`, registered in `RegisterDataMapTypesEven
 
   | Token | Read by | Meaning |
   |---|---|---|
-  | `Gatherer` | `StatService` (`gathers`), `EconomyManager`, client `IdleWorkers` | the unit gathers resources; idle ones are sent to work and counted |
+  | `Gatherer` | `StatService` (`gathers`), `BaseManager`, client `IdleWorkers` | the unit gathers resources; idle ones are sent to work and counted |
   | `Builder` | `StatService` (`builds`), `Placing`, `BuildManager`, client `CommandCard` | the unit builds and repairs; the placement's builder check, the AI's free workers, the build menu |
   | `Phase` | `TechDef` (`PHASE_CLASS`) | the tech is a phase: it has an ordinal, and no other tech has one |
   | `CivicCentre` | `CivDef` (`DEFAULT_CENTRE_CLASS`) | a civilisation's default `centreClass`: its buildings are the centres that territory, placement, defeat and the AI read through `FactionCivs.centreClass` |
   | `Field` | `ConquestCount`, `Base`, `MopUp` | a field: it does not count toward conquest and the AI does not mop it up or measure its base by it |
   | `Decoration` | `ConquestCount`, `Base`, `MopUp` | a building of no consequence: the same three exclusions as `Field` |
-  | `Farmstead` | `EconomyManager` | a food dropsite the AI sends gatherers to |
+  | `Farmstead` | `BaseManager` | a food dropsite the AI sends gatherers to |
   | `Tower` | `DefenceManager`, `MopUp` | a defence the AI garrisons first and capturing it is a goal |
   | `House` | `DefenceManager` | a building the AI garrisons for shelter, after towers |
   | `Barracks` | `MopUp` | a building whose capture the mop-up seeks |
   | `Wall` | `Breaching` | a building that units breach when it blocks their way |
-  | `Ram` | `MilitaryManager`, `MopUp` | a siege unit the AI sends with the army and keeps garrisoned until the strike |
-  | `Infantry` | `AiView` (role), `MilitaryManager`, `Tactics`, client `UnitLook` | a foot soldier: the army's core, the spearman's role |
+  | `Ram` | `AttackManager`, `MopUp` | a siege unit the AI sends with the army and keeps garrisoned until the strike |
+  | `Infantry` | `AiView` (role), `AttackManager`, `Tactics`, client `UnitLook` | a foot soldier: the army's core, the spearman's role |
   | `Archer` | `AiView` (role), client `UnitLook` | a ranged soldier: the archer's role, kept behind the line |
   | `Cavalry` | `AiView` (role), client `UnitLook` | a mounted soldier: the horseman's role |
   | `Spearman`, `Organic` | client `UnitLook` | which body model a unit is drawn with |
@@ -2547,6 +2547,18 @@ stateDiagram-v2
   `MANAGERS_ARE_NOT_CALLED_BACK`). What one needs of another, it reads from the player's `Blackboard`. The board's
   facts are pure helpers in `sim.ai.board`, evaluated when read, because `AiMemory` changes within a think.
   `AiTimers` (`core.diag`, the Clock port) measure each module and think, for reports only.
+- **As built in M11 (T5–T18).** M3's economy and military managers are gone: ten modules think in the order of
+  `Managers`' ordinals (defence, scout, bases, production, `Headquarters`, build, tech, attack, healer, rebuild), each
+  in its package (`hq`, `base`, `defence`, `attack`; the small ones in `manager`). `Headquarters` decides phase,
+  expansion (`ExpansionJob`) and the treasury's priorities; `BaseManager` runs each base's workers and dropsites;
+  `AttackManager` owns the attack plans (`PlanRecord`: rush, raid, attack, all-in; a counter-attack is a raid); `DefenceManager` meets
+  threats (`ThreatJob`) with `ArmyRecord`s and rings the raid bell. What outlives a think is `AiState` (saved) or
+  `AiMemory` (43 slots). Openings and personalities are data (`ai/openings/*.json`, `ai/personalities/*.json`,
+  validated and composed by `AiData`); a personality is drawn once a match (stream `PERSONALITY`) and scales the
+  script's timings and weights. Five levels (`Levels`: very_easy to very_hard) carry their knobs and open penalties;
+  only the top level takes a bonus (D-19), and `AiDisclosure` lists both on the setup screens. A think may be sliced
+  over up to four ticks (a level's `slices`), but every shipped level thinks whole: sliced, the board's hand-offs
+  within a think are lost (M11 spec row 27). `perftests.m_11_ai` gates the AI's CPU (PERF-11).
 - **Tests.**
   - L1: decisions on synthetic states ("300 wood, population 9 of 10 → house"), and seeded
     AI-versus-AI matches with fakes, with bounds on workers at minutes 5 and 10, idle share, banked
