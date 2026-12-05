@@ -28,8 +28,11 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -41,7 +44,11 @@ final class M12AcceptanceScenario implements Scenario {
     private static final String PRESET = "L4 mainland";
     private static final int SIZE = 256;
     private static final long SEED = 17L;
-    private static final int ZOOM_CHECK_TICKS = 12;
+    /** Vanilla displays the last preparation action-bar message for 60 client GUI ticks. */
+    private static final int PREPARATION_MESSAGE_TICKS = 60;
+
+    private static final int TERRAIN_SETTLE_TICKS = 10;
+    private static final int ZOOM_SETTLE_TICKS = 32;
 
     private enum Menu {
         TITLE,
@@ -70,11 +77,18 @@ final class M12AcceptanceScenario implements Scenario {
     private boolean inspecting;
     private boolean showingMatch;
     private volatile @Nullable String serverFailure;
+    private int runningAt = -1;
+    private int frozenAt = -1;
+    private int terrainReadyTicks;
     private double initialHeight;
     private int zoomTick;
 
     M12AcceptanceScenario(boolean tutorial) {
         this.tutorial = tutorial;
+        if (!tutorial) {
+            // The runner creates the scenario on its first client tick, before the shared panorama draws.
+            Minecraft.getInstance().options.panoramaSpeed().set(0.0);
+        }
     }
 
     @Override
@@ -98,6 +112,7 @@ final class M12AcceptanceScenario implements Scenario {
                     require(button(title, "strategos.tutorial.button").active, "Tutorial is disabled");
                     return true;
                 }
+                GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), 2, 2);
                 press(title, SKIRMISH + "button");
                 menu = Menu.MAP;
                 return false;
@@ -128,7 +143,7 @@ final class M12AcceptanceScenario implements Scenario {
                 require(!button(setup, SKIRMISH + "start").active, "Start accepted an invalid seed");
                 replaceText(setup, "seed", Long.toString(SEED));
                 require(button(setup, SKIRMISH + "start").active, "Start rejected the valid generated setup");
-                ctx.capture("m12_setup_map");
+                captureSetup(setup, ctx, "m12_setup_map");
                 menu = Menu.RULES;
             }
             case RULES -> {
@@ -136,7 +151,7 @@ final class M12AcceptanceScenario implements Scenario {
                 click(setup, cycle(setup, "visibility"));
                 click(setup, cycle(setup, "daynight"));
                 expectRules(setup);
-                ctx.capture("m12_setup_rules");
+                captureSetup(setup, ctx, "m12_setup_rules");
                 menu = Menu.SLOTS;
             }
             case SLOTS -> {
@@ -148,7 +163,7 @@ final class M12AcceptanceScenario implements Scenario {
                 expectChoice(setup, "personality", "default");
                 // AFTER-M11: exercise the catalogue instead when the personality contract is available.
                 require(!cycle(setup, "personality").active, "the default-only personality control is enabled");
-                ctx.capture("m12_setup_slots");
+                captureSetup(setup, ctx, "m12_setup_slots");
                 menu = Menu.PRESETS;
             }
             case PRESETS -> {
@@ -156,7 +171,7 @@ final class M12AcceptanceScenario implements Scenario {
                 replaceText(setup, "preset_name", PRESET);
                 press(setup, SKIRMISH + "save_preset");
                 expectChoice(setup, "preset", PRESET);
-                ctx.capture("m12_setup_presets");
+                captureSetup(setup, ctx, "m12_setup_presets");
                 menu = Menu.RESTORE;
             }
             case RESTORE -> {
@@ -182,6 +197,11 @@ final class M12AcceptanceScenario implements Scenario {
         return false;
     }
 
+    private static void captureSetup(SkirmishScreen screen, ScenarioContext ctx, String name) {
+        screen.setFocused(null); // omit the blinking edit cursor from the evidence
+        ctx.capture(name);
+    }
+
     @Override
     public boolean openWorld(Minecraft mc) {
         Screen screen = mc.screen;
@@ -204,18 +224,27 @@ final class M12AcceptanceScenario implements Scenario {
         MatchJoin join = StrategosClient.match();
         MatchStateMsg state = StrategosClient.state();
         var rts = StrategosClient.rts();
+        CameraRig rig = rts.rig();
         if (join == null
                 || state == null
                 || state.matchId() != join.matchId()
                 || !(mc.screen instanceof RtsScreen screen)
                 || !rts.active()
+                || rig == null
                 || rts.view() == null) {
+            terrainReadyTicks = 0;
             return false;
         }
+        if (runningAt < 0 && state.lifecycle() == MatchStateMsg.Lifecycle.RUNNING) {
+            runningAt = tick;
+        }
+        terrainReadyTicks = terrainRendered(mc, join, rig) ? terrainReadyTicks + 1 : 0;
+        boolean captureReady = runningAt >= 0
+                && tick - runningAt >= PREPARATION_MESSAGE_TICKS
+                && terrainReadyTicks >= TERRAIN_SETTLE_TICKS;
         try {
             if (tutorial) {
-                CameraRig rig = rts.rig();
-                return rig != null && tutorialTick(mc, ctx, screen, state.lifecycle(), rig, tick);
+                return tutorialTick(mc, ctx, screen, state.lifecycle(), rig, tick, captureReady);
             }
             if (state.lifecycle() != MatchStateMsg.Lifecycle.RUNNING) {
                 return false;
@@ -236,6 +265,12 @@ final class M12AcceptanceScenario implements Scenario {
                 return false;
             }
             require(evidence.isEmpty(), evidence);
+            if (frozenAt < 0) {
+                frozenAt = tick;
+            }
+            if (!captureReady || tick - frozenAt < TERRAIN_SETTLE_TICKS) {
+                return false;
+            }
             if (!showingMatch) {
                 showingMatch = true;
                 ctx.capture("m12_setup_running");
@@ -248,6 +283,30 @@ final class M12AcceptanceScenario implements Scenario {
         } catch (IllegalStateException failure) {
             return fail(ctx, "match: " + failure.getMessage());
         }
+    }
+
+    /** The render queue can be empty while the arena chunks are still in transit to the client. */
+    private static boolean terrainRendered(Minecraft mc, MatchJoin join, CameraRig rig) {
+        var level = mc.level;
+        int x = Mth.floor(rig.focusX());
+        int z = Mth.floor(rig.focusZ());
+        if (level == null
+                || x < join.originX()
+                || x >= join.originX() + join.sizeX()
+                || z < join.originZ()
+                || z >= join.originZ() + join.sizeZ()
+                || !level.hasChunk(x >> 4, z >> 4)
+                || StrategosClient.model().visionCellsX() == 0) {
+            return false;
+        }
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
+        BlockPos surface = new BlockPos(x, y, z);
+        return y >= join.minY()
+                && y <= join.maxY()
+                && !level.getBlockState(surface).isAir()
+                && mc.levelRenderer.isSectionCompiled(surface)
+                && mc.levelRenderer.hasRenderedAllSections()
+                && mc.levelRenderer.countRenderedSections() > 0;
     }
 
     /** Read the authoritative state on the integrated server thread, for the same match the client joined. */
@@ -300,6 +359,8 @@ final class M12AcceptanceScenario implements Scenario {
                     .map(ai -> StrategyScript.parse(ai.script()).level().name())
                     .toList();
             require(levels.equals(List.of("hard")), "the server AI levels are " + levels);
+            ScenarioWorld.run(server, "tick freeze");
+            require(server.tickRateManager().isFrozen(), "the integrated server did not freeze for the capture");
             serverFailure = "";
         } catch (RuntimeException failure) {
             serverFailure = failure.toString();
@@ -312,11 +373,12 @@ final class M12AcceptanceScenario implements Scenario {
             RtsScreen screen,
             MatchStateMsg.Lifecycle lifecycle,
             CameraRig rig,
-            int tick) {
+            int tick,
+            boolean captureReady) {
         @Nullable Step step = StrategosClient.hud().tutorialStep();
         switch (guide) {
             case FIRST_HINT -> {
-                if (step == null || lifecycle != MatchStateMsg.Lifecycle.RUNNING) {
+                if (!captureReady || step == null || lifecycle != MatchStateMsg.Lifecycle.RUNNING) {
                     return false;
                 }
                 require(step == Step.CAMERA, "the first tutorial objective is " + step);
@@ -344,7 +406,7 @@ final class M12AcceptanceScenario implements Scenario {
                 require(
                         lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
                         "the camera objective advanced while paused");
-                if (tick - zoomTick < ZOOM_CHECK_TICKS) {
+                if (!captureReady || tick - zoomTick < ZOOM_SETTLE_TICKS) {
                     return false;
                 }
                 require(rig.height() > initialHeight, "the paused scroll did not move the camera");
@@ -369,6 +431,9 @@ final class M12AcceptanceScenario implements Scenario {
             }
             case NEXT_HINT -> {
                 require(step == Step.SELECT, "the selection objective was not stable after resuming");
+                if (!captureReady) {
+                    return false;
+                }
                 ctx.capture("m12_tutorial_next_hint");
                 guide = Guide.DONE;
             }
