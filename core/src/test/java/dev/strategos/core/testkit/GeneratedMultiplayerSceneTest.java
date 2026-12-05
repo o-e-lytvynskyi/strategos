@@ -92,6 +92,9 @@ final class GeneratedMultiplayerSceneTest {
         proof.observe(106, 148, 148, 150, 2, true);
         assertThat(proof.missedDeadlines()).isZero();
         assertThat(proof.pending()).isTrue();
+        for (int tick = 107; tick <= 110; tick++) {
+            proof.observe(tick, 148, 148, 150, 0, true);
+        }
         proof.observe(111, 150, 150, 150, 0, false);
         assertThat(proof.sustained()).isTrue();
 
