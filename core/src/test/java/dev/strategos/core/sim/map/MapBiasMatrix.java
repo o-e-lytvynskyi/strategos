@@ -10,6 +10,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandOutcome;
+import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.SpawnDeposit;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
@@ -199,6 +200,24 @@ public final class MapBiasMatrix {
             TemplateSet templates,
             String normalScript,
             @Nullable Path reportDir) {
+        return play(script, seed, limit, templates, normalScript, reportDir, 0, null);
+    }
+
+    @FunctionalInterface
+    interface Observer {
+        void afterTick(SimHarness harness, TickOutputs output, boolean terminal);
+    }
+
+    /** Diagnostic variant: observes completed ticks and can grant both factions wood during normal setup. */
+    static Row play(
+            Script script,
+            long seed,
+            long limit,
+            TemplateSet templates,
+            String normalScript,
+            @Nullable Path reportDir,
+            int extraWoodPerSlot,
+            @Nullable Observer observer) {
         long started = System.nanoTime();
         SimHarness harness = null;
         long[] commands = new long[PLAYERS];
@@ -252,6 +271,11 @@ public final class MapBiasMatrix {
                 setupCommands.add(
                         new SpawnDeposit(node.template(), node.x() - probe.spanX() / 2, node.z() - probe.spanZ() / 2));
             }
+            if (extraWoodPerSlot > 0) {
+                for (int slotIndex = 0; slotIndex < PLAYERS; slotIndex++) {
+                    setupCommands.add(new Grant(new FactionSlot(slotIndex), "wood", extraWoodPerSlot));
+                }
+            }
             for (Command command : setupCommands) {
                 harness.submit(PlayerSlot.ADMIN, command);
             }
@@ -278,6 +302,9 @@ public final class MapBiasMatrix {
                         }
                     }
                 }
+                if (observer != null && failure.isEmpty()) {
+                    observer.afterTick(harness, setupOut, ended || harness.tick() >= limit);
+                }
             }
 
             while (failure.isEmpty() && harness.tick() < limit && !ended) {
@@ -297,6 +324,9 @@ public final class MapBiasMatrix {
                         }
                         default -> {}
                     }
+                }
+                if (observer != null) {
+                    observer.afterTick(harness, out, ended || harness.tick() >= limit);
                 }
             }
         } catch (RuntimeException | AssertionError e) {

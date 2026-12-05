@@ -132,6 +132,20 @@ tasks.register('mapBiasMatrix', JavaExec) {
     outputs.upToDateWhen { false }
 }
 
+// [M12 T7] Diagnostic opening probe with fixed seed-zero matches and symmetric wood grants.
+tasks.register('mapOpeningDiagnostic', JavaExec) {
+    group = 'verification'
+    description = 'Reports opening checkpoints for three seeded maps and a symmetric wood-supply probe.'
+    timeout = java.time.Duration.ofMinutes(5)
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.map.MapOpeningDiagnostic'
+    workingDir = projectDir
+    maxHeapSize = '5g'
+    args(layout.buildDirectory.dir('reports/map-opening-diagnostic').get().asFile.absolutePath)
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
 // [M12] Budget G: size the pure match graph in a fresh, instrumented test JVM.
 def coreStateSizeAgent = tasks.register('coreStateSizeAgent', Jar) {
     archiveClassifier = 'core-state-size-agent'
