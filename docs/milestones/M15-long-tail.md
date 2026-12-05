@@ -200,7 +200,7 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 
 - [x] T1 · Specify M15 and dependency plan (2026-12-05).
 - [x] T2 · DATA-05: schema versioning, migrations and author diagnostics (2026-12-05).
-- [ ] T3 · DATA-05: external unit packs, dynamic skin lint and authoring guide.
+- [x] T3 · DATA-05: external unit packs, dynamic skin lint and authoring guide (2026-12-05).
 - [ ] T4 · UI-19: localisation externalisation and completeness check.
 - [ ] T5 · UI-19: unified colour-blind palettes and HUD UI scale.
 - [ ] T6 · NET-07: observer slots, team/all scopes and command denial.
