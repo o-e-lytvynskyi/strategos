@@ -109,10 +109,14 @@ public final class TemplateCompiler {
         List<TemplateProblem> problems = new ArrayList<>();
         Map<String, RawTemplate> byId = new TreeMap<>();
         for (RawTemplate raw : raws) {
-            RawTemplate previous = byId.put(raw.id().value(), raw);
+            RawTemplate previous = byId.get(raw.id().value());
             if (previous != null) {
                 problems.add(TemplateProblem.error(
                         raw.file(), "", "template " + raw.id() + " is also defined in " + previous.file()));
+            }
+            JsonObject migrated = ContentSchema.migrate(ContentSchema.Kind.TEMPLATE, raw.json(), raw.file(), problems);
+            if (migrated != null) {
+                byId.put(raw.id().value(), new RawTemplate(raw.id(), raw.file(), migrated));
             }
         }
         Set<String> mixins = mixinIds(byId.values());
@@ -179,10 +183,14 @@ public final class TemplateCompiler {
         List<TechDef> drafts = new ArrayList<>();
         Map<String, RawTech> techById = new TreeMap<>();
         for (RawTech raw : rawTechs) {
-            RawTech previous = techById.put(raw.id().value(), raw);
+            RawTech previous = techById.get(raw.id().value());
             if (previous != null) {
                 problems.add(TemplateProblem.error(
                         raw.file(), "", "tech " + raw.id() + " is also defined in " + previous.file()));
+            }
+            JsonObject migrated = ContentSchema.migrate(ContentSchema.Kind.TECH, raw.json(), raw.file(), problems);
+            if (migrated != null) {
+                techById.put(raw.id().value(), new RawTech(raw.id(), raw.file(), migrated));
             }
         }
         for (RawTech raw : techById.values()) {

@@ -151,9 +151,10 @@ public record TechDef(
     public static @Nullable TechDef fromJson(
             TechId id, int netIndex, JsonObject json, String file, List<TemplateProblem> problems) {
         int before = problems.size();
+        List<String> known = List.of(KEYS.split(", "));
         for (String key : new TreeSet<>(json.keySet())) {
-            if (!List.of(KEYS.split(", ")).contains(key)) {
-                problems.add(TemplateProblem.error(file, "/" + key, "unknown key '" + key + "'; known here: " + KEYS));
+            if (!known.contains(key)) {
+                problems.add(TemplateProblem.error(file, "/" + key, ContentSchema.unknownKeyMessage(key, known, KEYS)));
             }
         }
         String name = string(json, "name", id.value(), file, problems);

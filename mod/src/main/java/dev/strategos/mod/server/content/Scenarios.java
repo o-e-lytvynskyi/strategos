@@ -1,10 +1,14 @@
 package dev.strategos.mod.server.content;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
+import dev.strategos.core.content.ContentSchema;
 import dev.strategos.core.content.Herd;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
+import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.shared.CivId;
@@ -14,6 +18,7 @@ import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.mod.server.match.MatchRuntime;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -52,12 +57,27 @@ public final class Scenarios {
                 .getResource(file)
                 .orElseThrow(() -> new IllegalArgumentException("no scenario " + id));
         try (Reader reader = resource.openAsReader()) {
-            return Scenario.CODEC
-                    .parse(JsonOps.INSTANCE, JsonParser.parseReader(reader))
-                    .getOrThrow(message -> new IllegalArgumentException("scenario " + id + ": " + message));
+            return parse(JsonParser.parseReader(reader), file.toString(), "scenario " + id);
         } catch (IOException e) {
             throw new IllegalArgumentException("scenario " + id + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Parses and migrates a scenario JSON document, failing clearly on unsupported {@code schemaVersion}. */
+    static Scenario parse(JsonElement element, String file, String label) {
+        JsonElement normalized = element;
+        if (element.isJsonObject()) {
+            List<TemplateProblem> problems = new ArrayList<>();
+            JsonObject migrated =
+                    ContentSchema.migrate(ContentSchema.Kind.SCENARIO, element.getAsJsonObject(), file, problems);
+            if (migrated == null) {
+                throw new IllegalArgumentException(label + ": " + problems.get(0));
+            }
+            normalized = migrated;
+        }
+        return Scenario.CODEC
+                .parse(JsonOps.INSTANCE, normalized)
+                .getOrThrow(message -> new IllegalArgumentException(label + ": " + message));
     }
 
     /** The data packs' computer strategies: {@code data/<ns>/strategos/ai/<profile>.json}. */

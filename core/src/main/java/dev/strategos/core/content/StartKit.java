@@ -200,8 +200,8 @@ public record StartKit(SortedMap<String, Long> resources, List<Entity> entities)
         List<String> names = List.of(known.split(", "));
         for (String key : new TreeSet<>(o.keySet())) {
             if (!names.contains(key)) {
-                problems.add(
-                        TemplateProblem.error(file, at + "/" + key, "unknown key '" + key + "'; known here: " + known));
+                problems.add(TemplateProblem.error(
+                        file, at + "/" + key, ContentSchema.unknownKeyMessage(key, names, known)));
             }
         }
     }

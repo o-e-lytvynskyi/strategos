@@ -19,7 +19,7 @@ record Fields(String file, List<TemplateProblem> problems) {
         for (String key : new TreeSet<>(object.keySet())) {
             if (!known.contains(key)) {
                 problems.add(TemplateProblem.error(
-                        file, pointer + "/" + key, "unknown key '" + key + "'; known here: " + known));
+                        file, pointer + "/" + key, ContentSchema.unknownKeyMessage(key, known, String.valueOf(known))));
             }
         }
     }
