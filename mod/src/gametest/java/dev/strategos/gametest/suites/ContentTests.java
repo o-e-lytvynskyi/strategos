@@ -375,8 +375,7 @@ public final class ContentTests {
                     }
                     """);
             PathPackResources pack = new PathPackResources(
-                    new PackLocationInfo(
-                            "example_pack", Component.literal("example_pack"), PackSource.BUILT_IN, Optional.empty()),
+                    new PackLocationInfo("ext", Component.literal("ext"), PackSource.BUILT_IN, Optional.empty()),
                     tempDir);
             try (MultiPackResourceManager resources =
                     new MultiPackResourceManager(PackType.SERVER_DATA, List.of(pack))) {

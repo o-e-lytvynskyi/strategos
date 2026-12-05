@@ -108,12 +108,10 @@ class ExternalDataPackTest {
 
     private static TemplateCompiler.Result loadWithBundled(Path externalRoot, List<TemplateProblem> problems) {
         PathPackResources bundledPack = new PathPackResources(
-                new PackLocationInfo(
-                        "strategos", Component.literal("strategos"), PackSource.BUILT_IN, Optional.empty()),
+                new PackLocationInfo("base", Component.literal("base"), PackSource.BUILT_IN, Optional.empty()),
                 bundledResourceRoot());
         PathPackResources externalPack = new PathPackResources(
-                new PackLocationInfo(
-                        "example_pack", Component.literal("example_pack"), PackSource.BUILT_IN, Optional.empty()),
+                new PackLocationInfo("ext", Component.literal("ext"), PackSource.BUILT_IN, Optional.empty()),
                 externalRoot);
         try (MultiPackResourceManager resources =
                 new MultiPackResourceManager(PackType.SERVER_DATA, List.of(bundledPack, externalPack))) {
@@ -123,14 +121,11 @@ class ExternalDataPackTest {
             List<RawTech> techs = TemplateFiles.rawTechs(read, JsonOps.INSTANCE, problems);
             List<RawCiv> civs = TemplateFiles.rawCivs(read, JsonOps.INSTANCE, problems);
             var blueprints = TemplateFiles.blueprints(read, problems);
-            TemplateCompiler.Result result = TemplateCompiler.compile(
-                    raws, techs, civs, TemplateIdTable.EMPTY, TechIdTable.EMPTY, blueprints);
+            TemplateCompiler.Result result =
+                    TemplateCompiler.compile(raws, techs, civs, TemplateIdTable.EMPTY, TechIdTable.EMPTY, blueprints);
             problems.addAll(result.problems());
-            problems.addAll(TemplateLint.check(
-                    result.set(),
-                    REGISTRIES,
-                    t -> fileOf(raws, t),
-                    t -> techFileOf(techs, t)));
+            problems.addAll(
+                    TemplateLint.check(result.set(), REGISTRIES, t -> fileOf(raws, t), t -> techFileOf(techs, t)));
             return result;
         }
     }

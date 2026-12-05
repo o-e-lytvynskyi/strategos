@@ -101,14 +101,8 @@ public final class TemplateLint {
                         "unknown model '" + t.model() + "'; " + t.bodyType() + " draws " + models(t.bodyType())));
             }
             if (!isAllowedSkin(t.skin())) {
-                problems.add(TemplateProblem.error(
-                        file,
-                        "/Body/skin",
-                        "unknown skin '"
-                                + t.skin()
-                                + "'; use a shipped strategos skin "
-                                + skins()
-                                + " or an external <namespace>:<path>"));
+                String msg = "unknown skin '" + t.skin() + "'; expected a shipped skin or <namespace>:<path>";
+                problems.add(TemplateProblem.error(file, "/Body/skin", msg));
             }
         }
         return problems;

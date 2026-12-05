@@ -68,10 +68,9 @@ class ContentSchemaTest {
         RawCiv civ = new RawCiv(
                 new CivId("test:republic"),
                 "republic.json",
-                JsonParser.parseString(
-                                "{\"name\":\"test.civ\","
-                                        + "\"roles\":{\"house\":\"test:unit/scout\"},"
-                                        + "\"aiProfile\":\"boom\"}")
+                JsonParser.parseString("{\"name\":\"test.civ\","
+                                + "\"roles\":{\"house\":\"test:unit/scout\"},"
+                                + "\"aiProfile\":\"boom\"}")
                         .getAsJsonObject());
 
         TemplateCompiler.Result result = TemplateCompiler.compile(
@@ -106,7 +105,8 @@ class ContentSchemaTest {
                 "scenario.json",
                 scenarioProblems);
         assertThat(migratedScenario).isNotNull();
-        assertThat(Objects.requireNonNull(migratedScenario).get("victory").getAsString()).isEqualTo("conquest");
+        assertThat(Objects.requireNonNull(migratedScenario).get("victory").getAsString())
+                .isEqualTo("conquest");
         assertThat(scenarioProblems)
                 .extracting(TemplateProblem::pointer, TemplateProblem::severity)
                 .containsExactly(Tuple.tuple("/victoryRule", TemplateProblem.Severity.WARNING));
@@ -117,9 +117,7 @@ class ContentSchemaTest {
         List<RawTemplate> raws = List.of(
                 rawTemplate("test:unit/valid", "valid.json", MIN_UNIT),
                 rawTemplate(
-                        "test:unit/future",
-                        "future.json",
-                        "{\"schemaVersion\": 2, \"Identity\": {\"name\": \"x\"}}"),
+                        "test:unit/future", "future.json", "{\"schemaVersion\": 2, \"Identity\": {\"name\": \"x\"}}"),
                 rawTemplate(
                         "test:unit/negative",
                         "negative.json",
@@ -129,9 +127,7 @@ class ContentSchemaTest {
                         "fractional.json",
                         "{\"schemaVersion\": 1.5, \"Identity\": {\"name\": \"x\"}}"),
                 rawTemplate(
-                        "test:unit/text",
-                        "text.json",
-                        "{\"schemaVersion\": \"1\", \"Identity\": {\"name\": \"x\"}}"));
+                        "test:unit/text", "text.json", "{\"schemaVersion\": \"1\", \"Identity\": {\"name\": \"x\"}}"));
 
         TemplateCompiler.Result result = TemplateCompiler.compile(raws);
 
