@@ -305,6 +305,12 @@ public final class SkirmishTests {
                     var rt = seat.match();
                     var q = core(rt).queries();
                     check(seat.slot().value() == 0, "the sender does not control slot zero");
+                    var opening = q.config().starts().getFirst();
+                    double startX = rt.space().origin().getX() + opening.x();
+                    double startZ = rt.space().origin().getZ() + opening.z();
+                    check(
+                            Math.hypot(player.player().getX() - startX, player.player().getZ() - startZ) < 20,
+                            "the initial commander view is not at the player's start");
                     check(q.config().factions() == 4 && q.config().seed() == setup.seed(), "wrong factions or seed");
                     check(q.config().rules().economy().populationMax() == POPULATION, "wrong population cap");
                     var play = q.config().rules().play();
