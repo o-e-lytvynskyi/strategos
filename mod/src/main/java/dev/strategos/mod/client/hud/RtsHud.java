@@ -56,6 +56,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.IEventBus;
@@ -567,11 +568,17 @@ public final class RtsHud {
             }
             detail = known == null
                     ? "…"
-                    : Math.round(known.health()) + " / " + Math.round(known.maxHealth()) + " · "
-                            + UnitState.ofCode(known.state()).id();
+                    : Component.translatable(
+                                    "strategos.hud.inspect.own",
+                                    Math.round(known.health()),
+                                    Math.round(known.maxHealth()),
+                                    UnitState.ofCode(known.state()).id())
+                            .getString();
         } else {
             int health = StrategosClient.model().health(Handle.index(data.handle()));
-            detail = Math.round(100.0 * health / UnitHud.WHOLE) + " %";
+            detail = Component.translatable(
+                            "strategos.hud.inspect.other", Math.round(100.0 * health / UnitHud.WHOLE))
+                    .getString();
         }
         return new Inspect(
                 HudCardPresentation.name(StrategosClient.templates(), data.templateIndex()),
@@ -613,7 +620,8 @@ public final class RtsHud {
     public static HudLayout layout() {
         Minecraft mc = Minecraft.getInstance();
         int scale = (int) Math.round(mc.getWindow().getGuiScale());
-        return HudLayout.compute(mc.getWindow().getWidth(), mc.getWindow().getHeight(), Math.max(1, scale));
+        return HudLayout.compute(
+                mc.getWindow().getWidth(), mc.getWindow().getHeight(), Math.max(1, scale), StrategosClient.hudScale());
     }
 
     private void drawSelection(GuiGraphics g, DeltaTracker delta) {
@@ -665,8 +673,15 @@ public final class RtsHud {
                         r,
                         1,
                         u.own()
-                                ? Math.round(u.health()) + " / " + Math.round(u.maxHealth()) + " HP"
-                                : Math.round(100.0 * u.health() / u.maxHealth()) + " % HP",
+                                ? Component.translatable(
+                                                "strategos.hud.unit.hp_own",
+                                                Math.round(u.health()),
+                                                Math.round(u.maxHealth()))
+                                        .getString()
+                                : Component.translatable(
+                                                "strategos.hud.unit.hp_other",
+                                                Math.round(100.0 * u.health() / u.maxHealth()))
+                                        .getString(),
                         theme.text());
                 if (u.own()) {
                     String state = UnitState.ofCode(u.state()).id();
@@ -684,7 +699,14 @@ public final class RtsHud {
                 buildingCard.building(g, font, templates, r, pad, selected);
                 MatchJoin joined = StrategosClient.match();
                 if (!selected.own() && joined != null && joined.controlsFaction(selected.faction())) {
-                    paint.text(g, font, r, 3, "Orders use allied resources", theme.dimText());
+                    paint.text(
+                            g,
+                            font,
+                            r,
+                            3,
+                            Component.translatable("strategos.hud.allied_resources")
+                                    .getString(),
+                            theme.dimText());
                 }
             }
             case DEPOSIT -> {

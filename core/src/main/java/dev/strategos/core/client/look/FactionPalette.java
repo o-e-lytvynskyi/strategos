@@ -2,6 +2,7 @@ package dev.strategos.core.client.look;
 
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.protocol.FactionPresentation;
+import dev.strategos.core.shared.CoreApi;
 import java.util.Objects;
 
 /** Selected vanilla dye palette, with exact released appearance for legacy matches. */
@@ -75,5 +76,19 @@ public record FactionPalette(FactionPresentation presentation) {
         return hasExplicitColour(faction)
                 ? Dye.of(presentation.style(faction).colour()).name
                 : UnitLook.dyeName(faction);
+    }
+
+    /** Opaque ARGB faction colour under accessibility mode {@code mode}. */
+    @CoreApi
+    public int colour(int faction, PaletteMode mode) {
+        Objects.requireNonNull(mode);
+        return mode == PaletteMode.DEFAULT ? colour(faction) : mode.faction(faction);
+    }
+
+    /** Nearest vanilla dye name for shield banners under accessibility mode {@code mode}. */
+    @CoreApi
+    public String dyeName(int faction, PaletteMode mode) {
+        Objects.requireNonNull(mode);
+        return mode == PaletteMode.DEFAULT ? dyeName(faction) : mode.dyeName(faction);
     }
 }

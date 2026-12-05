@@ -6,6 +6,7 @@ import dev.strategos.core.client.camera.CameraPose;
 import dev.strategos.core.client.camera.CameraRig;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.input.InputState;
+import dev.strategos.core.client.look.PaletteMode;
 import dev.strategos.core.client.model.ClientResume;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.pick.View;
@@ -492,7 +493,7 @@ public final class RtsMode {
             return;
         }
         if (!player.isSpectator()) {
-            player.displayClientMessage(Component.literal("[Strategos] RTS mode needs spectator mode"), true);
+            player.displayClientMessage(Component.translatable("strategos.mode.need_spectator"), true);
             return;
         }
         double yaw = player.getYRot();
@@ -647,9 +648,10 @@ public final class RtsMode {
                 UnitSpawnData data = body.spawnData();
                 if (data != null) {
                     var palette = StrategosClient.palette(data.matchId());
+                    PaletteMode mode = StrategosClient.paletteMode();
                     body.factionColourOnClient(
-                            palette.hasExplicitColour(data.faction())
-                                    ? (palette.colour(data.faction()) & 0xFFFFFF)
+                            mode != PaletteMode.DEFAULT || palette.hasExplicitColour(data.faction())
+                                    ? (palette.colour(data.faction(), mode) & 0xFFFFFF)
                                     : -1);
                 }
                 body.selectedOnClient(data != null

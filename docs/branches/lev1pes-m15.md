@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M15 Long tail, 1 of 18 tasks done (spec written); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
-- **In progress:** M15 T2 since 2026-12-05.
-- **Last finished task:** T1 (2026-12-05), claim commit `efead2a1`.
-- **Next task:** T2 · DATA-05: schema versioning, migrations and author diagnostics.
+- **Milestone:** M15 Long tail, 3 of 18 tasks done; spec [M15-long-tail.md](../milestones/M15-long-tail.md).
+- **In progress:** none.
+- **Last finished task:** T3 (2026-12-05).
+- **Next task:** T4 · UI-19: localisation externalisation and completeness check.
 - **Merged from main last:** `484b3cba` (2026-12-05).
 
 ## Depends on unfinished work
@@ -27,6 +27,16 @@ From the pre-claim dependency assessment (`strategos-dev` §2a step 0). Existing
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-05 — M15 T3
+
+- **M15 T3 · External unit packs, dynamic skin lint and authoring guide** — `DATA-05` automated AC#1–3 satisfied (`proposed` pending owner approval); added `TemplateLint.isAllowedSkin` for external `<namespace>:<path>` unit skins while rejecting unknown `strategos:` skins, wrote [content-authoring.md](../content-authoring.md) covering every content section, and verified `ExternalDataPackTest` (2/2 L2) and `contenttests.external_data_pack_unit_loads_and_plays` (L3, 0.090s) in cloud `verify.yml` run [47558729720](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47558729720) at snapshot `2c06a4cd` (4,377 tests passed, 0 failures/errors/skipped, 8m11s).
+- **Next:** T4 · UI-19: localisation externalisation and completeness check.
+
+### 2026-12-05 — M15 T2
+
+- **M15 T2 · Schema versioning, migrations and author diagnostics** — `DATA-05` (`proposed` pending owner approval); added `ContentSchema` (`schemaVersion` 0→1 migrations for templates, techs, civs, and scenarios, stripping `schemaVersion` before canonical `TemplateSet` hashing, rejecting invalid/future versions at `/schemaVersion`, and deterministic Levenshtein typo suggestions in `Fields`, `TechDef`, and `StartKit`). Cloud `verify.yml` run [47558729720](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47558729720) at snapshot `2c06a4cd` passed 4,377 XML test cases with 0 failures/errors/skipped (`ContentSchemaTest` 4/4 L1, `ContentSchemaModTest` 3/3 L2, `:core:test` 3,222, `:mod:test` 509, `archTest` 13, `soak` 200, `replayJournals` 73, `smoke` 5, GameTests 355 in 142s, total run 8m11s).
+- **Next:** T3 · DATA-05: external unit packs, dynamic skin lint and authoring guide.
 
 ### 2026-12-05 — M15 T1
 

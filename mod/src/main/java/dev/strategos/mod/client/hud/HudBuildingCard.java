@@ -39,11 +39,15 @@ final class HudBuildingCard {
         paint.text(
                 g, font, r, 0, HudCardPresentation.name(templates, b.template()), StrategosClient.colour(b.faction()));
         String state = switch (b.state()) {
-            case 0 -> "Foundation";
-            case 1 -> "Building " + b.progress() / 10 + " %";
-            default -> Math.round(100.0 * b.health() / UnitHud.WHOLE) + " % HP";
+            case 0 -> Component.translatable("strategos.building.foundation").getString();
+            case 1 -> Component.translatable("strategos.building.building", b.progress() / 10).getString();
+            default -> Component.translatable("strategos.building.hp", Math.round(100.0 * b.health() / UnitHud.WHOLE))
+                    .getString();
         };
-        paint.text(g, font, r, 1, b.rally() ? state + " · rally set" : state, theme.text());
+        String stateLine = b.rally()
+                ? Component.translatable("strategos.building.rally_set", state).getString()
+                : state;
+        paint.text(g, font, r, 1, stateLine, theme.text());
         if (!b.captureShares().isEmpty()) { // CMB-10: each faction's share of the capture points
             HudRect bar = SelectionPanel.captureBar(r, pad);
             g.fill(bar.x(), bar.y(), bar.right(), bar.bottom(), theme.border());
@@ -53,8 +57,12 @@ final class HudBuildingCard {
         }
         if (b.fieldLeft() >= 0) {
             String crop = b.fieldRipening() > 0
-                    ? "Ripening, " + (b.fieldRipening() + 19) / 20 + " s"
-                    : b.fieldLeft() > 0 ? b.fieldLeft() / 1000 + " food left" : "Empty: reseed it";
+                    ? Component.translatable("strategos.building.crop_ripening", (b.fieldRipening() + 19) / 20)
+                            .getString()
+                    : b.fieldLeft() > 0
+                            ? Component.translatable("strategos.building.crop_left", b.fieldLeft() / 1000)
+                                    .getString()
+                            : Component.translatable("strategos.building.crop_empty").getString();
             paint.text(g, font, r, 2, crop, theme.dimText());
             return;
         }
@@ -86,14 +94,9 @@ final class HudBuildingCard {
         paint.panel(g, r);
         int x = r.x() + theme.padding();
         int y = r.y() + theme.padding();
-        g.drawString(
-                font,
-                Component.translatable(p.title(StrategosClient.viewerCiv())).getString() + " — "
-                        + (p.rows().isEmpty() ? "ready" : "needs"),
-                x,
-                y,
-                0xFFFFD040,
-                false);
+        String headerKey = p.rows().isEmpty() ? "strategos.building.phase_ready" : "strategos.building.phase_needs";
+        String phaseName = Component.translatable(p.title(StrategosClient.viewerCiv())).getString();
+        g.drawString(font, Component.translatable(headerKey, phaseName).getString(), x, y, 0xFFFFD040, false);
         String tree = Component.translatable("strategos.techtree.button").getString();
         int w = font.width(tree) + 8;
         treeButton = new HudRect(r.right() - w - theme.padding(), r.y() + 2, w, font.lineHeight + 2);

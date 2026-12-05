@@ -37,18 +37,29 @@ final class HudCardPresentation {
     /** What the hovered card button does, and what it costs. */
     String describe(CommandCard.Button b, TemplateSet templates) {
         String what = switch (b.kind()) {
-            case TRAIN -> "Train " + name(templates, b.template());
-            case BUILD -> "Build " + name(templates, b.template());
-            case RESEED -> "Reseed";
-            case BUILD_PAGE -> "Build";
-            case BACK -> "Back";
-            case STOP -> "Stop";
-            case AUTO_RESEED -> b.on() ? "Auto-reseed: on (click to turn off)" : "Auto-reseed: off (click to turn on)";
-            case CANCEL_BUILDING -> "Cancel: the share not yet built comes back";
+            case TRAIN ->
+                Component.translatable("strategos.card.train", name(templates, b.template()))
+                        .getString();
+            case BUILD ->
+                Component.translatable("strategos.card.build", name(templates, b.template()))
+                        .getString();
+            case RESEED -> Component.translatable("strategos.card.reseed").getString();
+            case BUILD_PAGE -> Component.translatable("strategos.card.build_page").getString();
+            case BACK -> Component.translatable("strategos.card.back").getString();
+            case STOP -> Component.translatable("strategos.card.stop").getString();
+            case AUTO_RESEED ->
+                Component.translatable(
+                                b.on() ? "strategos.card.auto_reseed.on" : "strategos.card.auto_reseed.off")
+                        .getString();
+            case CANCEL_BUILDING ->
+                Component.translatable("strategos.card.cancel_building").getString();
             case STANCE -> stanceLabel(b);
             case RING_BELL -> Component.translatable("strategos.card.ring_bell").getString();
             case ALL_CLEAR -> Component.translatable("strategos.card.all_clear").getString();
-            case DEMOLISH -> b.on() ? "Click again to demolish, for nothing back" : "Demolish";
+            case DEMOLISH ->
+                Component.translatable(
+                                b.on() ? "strategos.card.demolish.confirm" : "strategos.card.demolish")
+                        .getString();
             case RESEARCH -> research(templates, b.template());
             case ABILITY -> ability(templates, b.template());
             case PATROL -> Component.translatable("strategos.card.patrol").getString();
@@ -57,9 +68,11 @@ final class HudCardPresentation {
                 Component.translatable("strategos.card.formation."
                                 + FormationShape.ofCode(b.template()).id())
                         .getString();
-            case CANCEL_NEXT -> "Cancel next production item";
-            case AUTO_RESEED_ENABLE -> "Enable auto-reseed";
-            case AUTO_RESEED_DISABLE -> "Disable auto-reseed";
+            case CANCEL_NEXT -> Component.translatable("strategos.card.cancel_next").getString();
+            case AUTO_RESEED_ENABLE ->
+                Component.translatable("strategos.card.auto_reseed.enable").getString();
+            case AUTO_RESEED_DISABLE ->
+                Component.translatable("strategos.card.auto_reseed.disable").getString();
         };
         List<String> resources = StrategosClient.resources();
         StringBuilder text = new StringBuilder(what);
@@ -101,13 +114,16 @@ final class HudCardPresentation {
         if (!about.equals(def.descriptionKey())) {
             text += " · " + about;
         }
-        return def.cooldown() > 0 ? text + " · rests " + plain(def.cooldown() / 20.0) + " s" : text;
+        return def.cooldown() > 0
+                ? Component.translatable("strategos.card.ability.rests", text, plain(def.cooldown() / 20.0))
+                        .getString()
+                : text;
     }
 
     private static String research(TemplateSet templates, int techIndex) {
         TechDef tech = templates.techByIndex(techIndex);
-        return "Research "
-                + (tech == null ? "?" : Component.translatable(tech.name()).getString());
+        String name = tech == null ? "?" : Component.translatable(tech.name()).getString();
+        return Component.translatable("strategos.card.research", name).getString();
     }
 
     /** A stance button's tooltip: its translated name, and that the selection holds it. */
@@ -116,7 +132,7 @@ final class HudCardPresentation {
         String name = stance == null
                 ? "?"
                 : Component.translatable(CommandCard.stanceKey(stance)).getString();
-        return b.on() ? name + " (current)" : name;
+        return b.on() ? Component.translatable("strategos.card.stance.current", name).getString() : name;
     }
 
     /** The item a stance button is drawn with. */
