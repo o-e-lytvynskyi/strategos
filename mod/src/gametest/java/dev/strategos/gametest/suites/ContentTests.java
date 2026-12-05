@@ -27,6 +27,7 @@ import dev.strategos.mod.server.content.ServerTemplates;
 import dev.strategos.mod.server.content.TemplateFiles;
 import dev.strategos.mod.server.match.MatchRuntime;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -387,15 +388,7 @@ public final class ContentTests {
             throw new IllegalStateException("failed to stage external datapack", e);
         } finally {
             if (tempDir != null) {
-                try (var walk = Files.walk(tempDir)) {
-                    walk.sorted(Comparator.reverseOrder()).forEach(path -> {
-                        try {
-                            Files.deleteIfExists(path);
-                        } catch (IOException ignored) {
-                        }
-                    });
-                } catch (IOException ignored) {
-                }
+                deleteTempDir(tempDir);
             }
         }
         raws.addAll(externalRaws);
@@ -430,6 +423,16 @@ public final class ContentTests {
                     check(server.templates().set().version().equals(before), "restored version mismatch");
                 })
                 .thenSucceed();
+    }
+
+    private static void deleteTempDir(Path dir) {
+        try (var walk = Files.walk(dir)) {
+            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("failed to clean temp datapack " + dir, e);
+        }
     }
 
     private static void stat(MatchRuntime rt, int handle, String path, double expected) {

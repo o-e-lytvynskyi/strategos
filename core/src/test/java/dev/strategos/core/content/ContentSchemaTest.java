@@ -70,7 +70,7 @@ class ContentSchemaTest {
                 "republic.json",
                 JsonParser.parseString(
                                 "{\"name\":\"test.civ\","
-                                        + "\"roles\":{\"centre\":\"test:unit/scout\"},"
+                                        + "\"roles\":{\"house\":\"test:unit/scout\"},"
                                         + "\"aiProfile\":\"boom\"}")
                         .getAsJsonObject());
 

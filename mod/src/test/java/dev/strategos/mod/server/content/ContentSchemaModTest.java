@@ -68,7 +68,7 @@ class ContentSchemaModTest {
         write(pack, "data/pack/strategos/civs/league.json", """
                 {
                   "name": "pack.civ.league",
-                  "roles": { "centre": "pack:unit/militia" },
+                  "roles": { "house": "pack:unit/militia" },
                   "aiProfile": "skirmish"
                 }
                 """);

@@ -67,7 +67,7 @@ class ExternalDataPackTest {
         UnitTemplate resolved = Objects.requireNonNull(vanguard);
         assertThat(resolved.walkSpeed()).isEqualTo(0.25);
         assertThat(resolved.skin()).isEqualTo("example_pack:units/vanguard");
-        assertThat(resolved.classes()).contains("Infantry", "Spearman", "Vanguard");
+        assertThat(resolved.classes()).contains("Infantry", "Organic", "Unit", "Vanguard");
     }
 
     @Test
