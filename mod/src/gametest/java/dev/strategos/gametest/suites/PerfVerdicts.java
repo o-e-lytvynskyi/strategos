@@ -3,6 +3,7 @@ package dev.strategos.gametest.suites;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.strategos.core.diag.AiTimers;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.testkit.AiGate;
@@ -251,9 +252,9 @@ final class PerfVerdicts {
     }
 
     /**
-     * PERF-11: the AI phase's p50, p95, p99 and largest over the sampled ticks, the think's time (the slice, M11 §1.6
-     * row 12: a think is not cut over ticks) and the work units it spends, over the window's thinks; the AI phase's p95
-     * at most 1 ms and the longest think at most 5 ms, both scaled by the CI factor, gate under {@code a}.
+     * PERF-11: the AI phase's p50, p95, p99 and largest over the sampled ticks, the slice's time (a think runs over
+     * its level's slices, one a tick, M11 §2.4) and the work units it spends, over the window's slices, and the
+     * modules' time and the worst slices; the AI phase's p95 at most 1 ms and the longest slice at most 5 ms, both scaled by the CI factor, gate under {@code a}.
      */
     private static JsonObject aiGate(SoakCosts costs, List<String> broken) {
         int ai = costs.phaseNames().indexOf("AI");
@@ -284,6 +285,33 @@ final class PerfVerdicts {
         units.addProperty("p95", report.unitsP95());
         units.addProperty("max", report.unitsMax());
         json.add("workUnitsPerThink", units);
+        JsonArray modules = new JsonArray();
+        for (AiTimers.Module m : AiTimers.summarise(costs.thinks()).modules()) {
+            JsonObject row = new JsonObject();
+            row.addProperty("module", m.name());
+            row.addProperty("runs", m.thinks());
+            row.addProperty("sumMs", m.sumNanos() / 1_000_000);
+            row.addProperty("p50", m.nanos().p50());
+            row.addProperty("p95", m.nanos().p95());
+            row.addProperty("max", m.nanos().max());
+            row.addProperty("sumUnits", m.sumUnits());
+            row.addProperty("maxUnits", m.maxUnits());
+            modules.add(row);
+        }
+        json.add("modules", modules);
+        JsonArray worst = new JsonArray();
+        for (AiTimers.Think t : AiTimers.summarise(costs.thinks()).worst()) {
+            JsonObject row = new JsonObject();
+            row.addProperty("tick", t.tick());
+            row.addProperty("faction", t.faction());
+            row.addProperty("nanos", t.nanos());
+            row.addProperty("units", t.units());
+            JsonArray runs = new JsonArray();
+            t.modules().forEach(m -> runs.add(m.module() + " " + m.nanos() / 1_000 + "us " + m.units() + "u"));
+            row.add("modules", runs);
+            worst.add(row);
+        }
+        json.add("worst", worst);
         boolean gates = gated("a");
         json.addProperty("verdict", over.isEmpty() ? "pass" : gates ? "fail" : "report-only");
         JsonArray notes = new JsonArray();

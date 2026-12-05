@@ -31,6 +31,12 @@ public final class Levels {
     /** The labelled top level (D-19, M6 spec R6, M11 §2.8): the only one that may take an open bonus. */
     public static final String TOP = "very_hard";
 
+    /** The most ticks a think is sliced over (AI-10, M11 §2.4). */
+    public static final int MAX_SLICES = 4;
+
+    /** The slices a level has when its knobs name none: its think runs whole in one tick. */
+    public static final int DEFAULT_SLICES = 1;
+
     /** The levels' names, in order of strength. */
     public static List<String> names() {
         return List.of("very_easy", "easy", "normal", "hard", "very_hard");
@@ -51,7 +57,8 @@ public final class Levels {
             boolean expansion,
             double expand,
             double defenceRatio,
-            JsonObject battle) {
+            JsonObject battle,
+            int slices) {
         private static final Codec<JsonObject> BATTLE = Codec.PASSTHROUGH.flatXmap(
                 d -> d.convert(JsonOps.INSTANCE).getValue() instanceof JsonObject o
                         ? DataResult.success(o)
@@ -78,7 +85,10 @@ public final class Levels {
                         Codec.doubleRange(0.25, 4)
                                 .optionalFieldOf("defenceRatio", 1.0)
                                 .forGetter(Knobs::defenceRatio),
-                        BATTLE.optionalFieldOf("battle", new JsonObject()).forGetter(Knobs::battle))
+                        BATTLE.optionalFieldOf("battle", new JsonObject()).forGetter(Knobs::battle),
+                        Codec.intRange(1, MAX_SLICES)
+                                .optionalFieldOf("slices", DEFAULT_SLICES)
+                                .forGetter(Knobs::slices))
                 .apply(i, Knobs::new));
     }
 
@@ -123,6 +133,9 @@ public final class Levels {
         pace.addProperty("think", k.think());
         pace.addProperty("reaction", k.reaction());
         pace.addProperty("commands", k.commands());
+        if (k.slices() > 1) { // the default is left out: a script of a level that does not slice stays what it was
+            pace.addProperty("slices", k.slices());
+        }
         if (k.handicap().any()) {
             JsonObject h = new JsonObject();
             h.addProperty("gather", k.handicap().gather());

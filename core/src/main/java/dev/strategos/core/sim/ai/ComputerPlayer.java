@@ -234,22 +234,48 @@ public final class ComputerPlayer {
         return memory.get(Slots.STARTS_SCOUTED);
     }
 
-    /** One think: every module in turn, within {@code budget}, sending through {@code sink}. */
+    /** One think in one slice: every module in turn, within {@code budget}, sending through {@code sink}. */
     public void think(AiView view, AiBudget budget, CommandSink sink) {
         think(view, budget, sink, ModuleObserver.NONE);
     }
 
     /** As above, {@code observer} told around each module with the units it spent; it never reaches a decision. */
     public void think(AiView view, AiBudget budget, CommandSink sink, ModuleObserver observer) {
-        CommandSink counted =
-                counting(view.tick(), budget, sink, strategy.level().commands());
+        slice(view, budget, sink, observer, 0, 1);
+    }
+
+    /** The slices its think runs over: its level's, or fewer where {@code period} ticks cannot fit {@code factions} of them. */
+    public int slices(int factions) {
+        return Math.max(1, Math.min(strategy.level().slices(), period() / Math.max(1, factions)));
+    }
+
+    /**
+     * Slice {@code slice} of {@code slices} of a think (M11 §2.4): the contiguous run of modules {@link
+     * Managers#sliceStart} gives it, within {@code budget} (the slice's own share of the cap), sending through {@code
+     * sink}. A slice is a think of its own over the match as it stands on its tick, so it depends on nothing but the
+     * saved state: a match saved between two slices resumes as it would have gone on. What the board hands from one
+     * module to another within a think (the defence's counter-attack offer, a house taking the think) therefore
+     * reaches only the modules of the same slice; a level's commands per think are shared out over the slices
+     * ({@code ceil(most / slices)} each). {@code observer} is told around each module with the units it spent; it
+     * never reaches a decision.
+     */
+    public void slice(AiView view, AiBudget budget, CommandSink sink, ModuleObserver observer, int slice, int slices) {
+        if (slice == 0) {
+            lastSpent = 0;
+            lastRefused = 0;
+        }
+        int most = strategy.level().commands();
+        CommandSink counted = counting(view.tick(), budget, sink, most == 0 ? 0 : (most + slices - 1) / slices);
         List<AiModule> all = modules(view);
-        Objects.requireNonNull(board).begin(view); // the board reads this think's view from here
-        Treasury treasury = Objects.requireNonNull(board).treasury();
-        for (int k = 0; k < all.size(); k++) {
+        Blackboard b = Objects.requireNonNull(board);
+        b.begin(view); // the board reads this slice's view from here
+        Treasury treasury = b.treasury();
+        int from = slices == 1 ? 0 : Managers.sliceStart(slice, slices);
+        int to = slice + 1 < slices ? Managers.sliceStart(slice + 1, slices) : all.size();
+        for (int k = from; k < to; k++) {
             AiModule m = all.get(k);
             if (budget.exhausted()) {
-                for (int rest = k; rest < all.size(); rest++) {
+                for (int rest = k; rest < to; rest++) {
                     treasury.keepAlive(rest); // the modules left out keep what they stand for
                 }
                 break;
@@ -259,9 +285,11 @@ public final class ComputerPlayer {
             m.think(view, budget, counted);
             observer.end(budget.spent() - before);
         }
-        AiJob.expire(state, view.tick());
-        lastSpent = budget.spent();
-        lastRefused = budget.refused();
+        if (slice + 1 >= slices) {
+            AiJob.expire(state, view.tick());
+        }
+        lastSpent += budget.spent();
+        lastRefused += budget.refused();
     }
 
     /**

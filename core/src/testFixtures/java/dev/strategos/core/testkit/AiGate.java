@@ -7,15 +7,15 @@ import java.util.List;
 
 /**
  * PERF-11's gate (M11 §2.10): the computers' cost over a sampled window. The AI phase's p50, p95, p99 and largest a
- * tick, the largest think (a think is one slice: the work is bounded by the cap, not cut over ticks, M11 §1.6 row 12)
- * and the work units a think spends; the bounds are the AI phase's p95 at 1 ms and a slice at 5 ms, both scaled by the
+ * tick, the largest slice (a think runs over its level's slices, one tick each, M11 §2.4; a think without slices is
+ * one) and the work units a slice spends; the bounds are the AI phase's p95 at 1 ms and a slice at 5 ms, both scaled by the
  * CI factor like the other budgets.
  */
 public final class AiGate {
     /** The AI phase's p95 bound, in nanoseconds. */
     public static final long PHASE_P95_LIMIT = 1_000_000;
 
-    /** The longest think, in nanoseconds. */
+    /** The longest slice, in nanoseconds. */
     public static final long SLICE_LIMIT = 5_000_000;
 
     private AiGate() {}

@@ -44,6 +44,9 @@ import org.jspecify.annotations.Nullable;
 final class QueriesImpl implements MatchQueries {
     private final MatchState state;
     private dev.strategos.core.content.PlacementRules.@Nullable World placementWorld;
+    private boolean @Nullable [][] standableCache;
+    private long standableBuildings;
+    private dev.strategos.core.sim.nav.@Nullable SurfaceGrid standableSurfaces;
     private int placementFaction;
     private long placementTick;
     private long placementBuildings;
@@ -195,6 +198,30 @@ final class QueriesImpl implements MatchQueries {
         return state.progress().techOf(sourceId);
     }
 
+    /**
+     * Which of node {@code id}'s work slots a unit can stand on (M11 T18.2), kept while nothing it is made of moves: the
+     * ground (the surfaces), the buildings' footprints and the nodes themselves. The AI reads every node's free slots
+     * in each of its slices, and the read of a slot's ground was the largest cost of its economy.
+     */
+    private boolean[] standableSlots(NodeStore n, int id) {
+        long buildings = state.buildings().changes();
+        if (standableCache == null
+                || standableBuildings != buildings
+                || standableSurfaces != state.surfaces()
+                || standableCache.length != n.count() + 1) {
+            standableCache = new boolean[n.count() + 1][];
+            standableBuildings = buildings;
+            standableSurfaces = state.surfaces();
+        }
+        boolean[][] cache = standableCache;
+        boolean[] marks = cache[id];
+        if (marks == null) {
+            marks = n.standableSlots(id, GatherSlots.standable(state, id));
+            cache[id] = marks;
+        }
+        return marks;
+    }
+
     @Override
     public List<NodeView> nodes() {
         NodeStore n = state.nodes();
@@ -213,7 +240,7 @@ final class QueriesImpl implements MatchQueries {
                     n.blocks(id).length,
                     n.gone(id),
                     n.slotCount(id),
-                    n.freeSlots(id, GatherSlots.standable(state, id)),
+                    n.freeSlots(id, standableSlots(n, id)),
                     n.most(id),
                     n.ripening(id),
                     n.gone(id) < n.blocks(id).length ? NodeStore.x(n.blocks(id)[n.gone(id)]) : -1,

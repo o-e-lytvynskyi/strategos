@@ -108,10 +108,11 @@ public record StrategyScript(
     /**
      * What a difficulty changes of the pace (AI-05, §2.20), the rest of it being in the script itself ({@link Levels}
      * resolves it): the ticks between thinks, the ticks a defence waits after the attack is seen, the most commands one
-     * think sends (0 for no limit) and the open handicap. {@link #NONE} is the pace every script had before.
+     * think sends (0 for no limit), the open handicap and the ticks a think is sliced over (AI-10, M11 §2.4: 1 runs it
+     * whole in one tick). {@link #NONE} is the pace every script had before.
      */
-    public record Level(String name, int think, int reaction, int commands, Handicap handicap) {
-        public static final Level NONE = new Level("", 20, 0, 0, Handicap.NONE);
+    public record Level(String name, int think, int reaction, int commands, Handicap handicap, int slices) {
+        public static final Level NONE = new Level("", 20, 0, 0, Handicap.NONE, 1);
 
         static final Codec<Level> CODEC = RecordCodecBuilder.create(i -> i.group(
                         Codec.STRING.optionalFieldOf("name", "").forGetter(Level::name),
@@ -120,7 +121,10 @@ public record StrategyScript(
                         Codec.intRange(0, 1_000).optionalFieldOf("commands", 0).forGetter(Level::commands),
                         Handicap.CODEC
                                 .optionalFieldOf("handicap", Handicap.NONE)
-                                .forGetter(Level::handicap))
+                                .forGetter(Level::handicap),
+                        Codec.intRange(1, Levels.MAX_SLICES)
+                                .optionalFieldOf("slices", 1)
+                                .forGetter(Level::slices))
                 .apply(i, Level::new));
     }
 

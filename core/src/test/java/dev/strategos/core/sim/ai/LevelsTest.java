@@ -42,13 +42,13 @@ class LevelsTest {
     void theKnobsOfTheTableAreInTheResolvedScripts() {
         StrategyScript easy = resolved("easy");
         assertThat(easy.level())
-                .isEqualTo(new StrategyScript.Level("easy", 40, 100, 8, new StrategyScript.Handicap(0.85, 1.15)));
+                .isEqualTo(new StrategyScript.Level("easy", 40, 100, 8, new StrategyScript.Handicap(0.85, 1.15), 1));
         assertThat(easy.battle().enabled())
                 .as("T17: Easy keeps the fight's tactics, or the easy mirror stalls (4 of 40 ended)")
                 .isTrue();
         StrategyScript normal = resolved("normal");
         assertThat(normal.level())
-                .isEqualTo(new StrategyScript.Level("normal", 20, 60, 16, StrategyScript.Handicap.NONE));
+                .isEqualTo(new StrategyScript.Level("normal", 20, 60, 16, StrategyScript.Handicap.NONE, 1));
         assertThat(normal.battle().enabled()).isTrue();
         assertThat(normal.battle())
                 .as("T17: Normal fights without focus, over a shorter reach, retreating earlier"
@@ -56,17 +56,41 @@ class LevelsTest {
                 .isEqualTo(new StrategyScript.Battle(
                         StrategyScript.Battle.OFF, 4, 0.3, 1200, 14, 600, 0.6, 6, 525, 3, true));
         StrategyScript hard = resolved("hard");
-        assertThat(hard.level()).isEqualTo(new StrategyScript.Level("hard", 20, 20, 32, StrategyScript.Handicap.NONE));
+        assertThat(hard.level())
+                .isEqualTo(new StrategyScript.Level("hard", 20, 20, 32, StrategyScript.Handicap.NONE, 1));
         assertThat(hard.battle())
                 .as("Hard fights as the template does")
                 .isEqualTo(StrategyScript.parse(SKIRMISH).battle());
         StrategyScript top = resolved("very_hard");
         assertThat(top.level())
-                .isEqualTo(new StrategyScript.Level("very_hard", 20, 10, 48, new StrategyScript.Handicap(3.0, 0.35)));
+                .isEqualTo(
+                        new StrategyScript.Level("very_hard", 20, 10, 48, new StrategyScript.Handicap(3.0, 0.35), 1));
         assertThat(top.battle()).as("the top plays Hard's tactics").isEqualTo(hard.battle());
         StrategyScript veryEasy = resolved("very_easy");
         assertThat(veryEasy.level())
-                .isEqualTo(new StrategyScript.Level("very_easy", 60, 160, 6, new StrategyScript.Handicap(0.7, 1.3)));
+                .isEqualTo(new StrategyScript.Level("very_easy", 60, 160, 6, new StrategyScript.Handicap(0.7, 1.3), 1));
+    }
+
+    @Test
+    void aLevelThinksInOneSliceUnlessItsKnobsSayOtherwiseAndMoreThanFourIsRefused() {
+        assertThat(StrategyScript.Level.NONE.slices())
+                .as("hand-written scripts keep one think a tick")
+                .isEqualTo(1);
+        JsonObject root = JsonParser.parseString(SKIRMISH).getAsJsonObject();
+        root.getAsJsonObject("levels").getAsJsonObject("normal").addProperty("slices", 5);
+        assertThatThrownBy(() -> Levels.resolve(root.toString(), "normal"))
+                .as("AI-10: four slices at most")
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("outside of range [1:4]");
+        root.getAsJsonObject("levels").getAsJsonObject("normal").remove("slices");
+        assertThat(Levels.resolve(root.toString(), "normal"))
+                .as("none by default: a level that does not slice resolves to the script it always did")
+                .doesNotContain("slices");
+        root.getAsJsonObject("levels").getAsJsonObject("normal").addProperty("slices", 3);
+        assertThat(StrategyScript.parse(Levels.resolve(root.toString(), "normal"))
+                        .level()
+                        .slices())
+                .isEqualTo(3);
     }
 
     @Test

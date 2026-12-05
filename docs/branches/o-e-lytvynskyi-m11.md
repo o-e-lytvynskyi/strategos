@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 17 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **Milestone:** M11 Adaptive AI, 19 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none.
-- **Last finished task:** T17 (2026-12-05).
-- **Next task:** T18.2 (R1: the think sliced over ticks).
+- **Last finished task:** T18.2 (2026-12-05).
+- **Next task:** T19 (the consent batch).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,13 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12–T18.1
+### 2026-12-05 — M11 T11 review, T12–T18.2
 
+- **M11 T18.2 · R1** — PERF-11 stays in progress, red: for the owner (item 10, spec row 27). Per-module split
+  measured; four behaviour-neutral cost fixes halved the bases module (no re-pin); slicing built and shipped dormant
+  (`slices` 1 to 4, data 1; `AiSlicesTest`). Full-length scene on the final build: AI phase p95 2.33 ms (bound 1),
+  think p50 1.79 ms, max 12.5 ms (bound 5). `verify` and `verifySlow` green (16 min); `:core:openingBalance` green
+  (1,400 matches, 12.7 min). The perf batches wait for T20's close.
 - **M11 T18.1 · The AI CPU gate, the scene** — PERF-11 in progress. T18 split in two (spec §7.2). `perftests.m_11_ai`:
   `team_skirmish`, seat 0 idle, three `very_hard` computers topped up to the 200 cap, 18,000 ticks, no victory. The
   report's `ai` block (AI phase per tick, think as the slice, work units per think) and the gate (`AiGate`, 7 L1
@@ -231,8 +236,23 @@ Newest first; one entry per session in the worklog's shape.
    Normal without a bonus. Normal against a person is therefore a little softer than before M11; setup lists the
    penalty. Veto: give Hard a bonus instead, which D-19 forbids below the top.
 
+10. **PERF-11 is red: three `very_hard` computers at 200 population cost an AI phase p95 of 2.33 ms (bound 1 ms) and
+    a worst think of 12.5 ms (bound 5 ms)** (spec row 27). R1's slicing does not reach it and is not equivalent to a
+    whole think; a longer period at the top would need about three times fewer thinks. Recommended: a follow-up task
+    that cuts the reading cost (`AiView.units()` allocates a view a unit, about 100 µs a think; `nodes()` builds every
+    node's list a view; walk and probe prices are 2–3× below their measured cost), then re-measures; and a decision on
+    the max bound, which single spikes cross (a p99.9 bound, or GC pauses left out of the AI timers). Alternatives:
+    accept a wider bound for this scene, or make slicing real (the counter offer and the house claim kept in `AiState`).
+    Until then PERF-11 is not done and M11 hands in with it open.
+
 ## Decisions taken
 
+- **T18.2, slicing ships dormant** (`slices` 1 in `skirmish.json`): on, it broke `ProbeMatchesTest` and `AiWorkCapTest`,
+  moved pinned timings and still missed the bound. Undo: set `"slices"` on a level.
+- **T18.2, no lower cap or longer period at the top** (R1's last step): it weakens very_hard without reaching the bound.
+- **T18.2, modules sliced by cost**, not §2.4's "headquarters and defence first". Undo: `Managers.sliceStart`.
+- **T18.2, the perf batches move to T20's close**: the AI gate is known red, and the close runs them anyway.
+- trial `implementer` (T18.2): pass — a measured split, behaviour-neutral fixes, and an honest red with its reasons.
 - **T17, expansion when overdue** (a rule beyond §2.5's strain): 6 minutes past `expandFrom` a seat wants its second
   centre anyway. Undo: `Headquarters.OVERDUE_MINUTES` and its condition.
 - **T17, the ladder through a weaker fight** below Hard (open, disclosed; owner item 9).
