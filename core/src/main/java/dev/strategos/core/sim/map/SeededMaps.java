@@ -136,6 +136,9 @@ public final class SeededMaps {
         List<MapObject> nodes = new ArrayList<>();
         for (Site site : sites) {
             populate(site, size, field, voxels);
+            if (request.script() != Script.FOREST) {
+                openingGroves(site.origin(), request.seed(), size, field, voxels);
+            }
             nodes.add(object(MapPopulation.DEFAULT_QUARRY, site.quarry(), field));
             nodes.add(object(MapPopulation.DEFAULT_IRON_MINE, site.mine(), field));
         }
@@ -334,6 +337,24 @@ public final class SeededMaps {
         for (int dz = -5; dz <= 5; dz += 2) {
             Point bush = site.origin().at(19, dz + site.jitter());
             put(voxels, size, bush.x(), field.groundTop(bush.x(), bush.z()) + 1, bush.z(), BERRIES);
+        }
+    }
+
+    /** Four walkable groves behind each start, rotated with its existing resource package. */
+    private static void openingGroves(OrientedStart origin, long seed, int size, HeightField field, byte[] voxels) {
+        // The rear strip lies beyond the original trunks and outside the Highlands strongpoints and River channel.
+        // The strip is at most 42 blocks back and 19 to either side, clear of the neighbouring River starts.
+        for (int grove = 0; grove < 4; grove++) {
+            int side = grove < 2 ? -1 : 1;
+            int firstRight = grove % 2 == 0 ? 3 : 13;
+            int firstRear = 31 + sample(seed, 23 + grove, 3);
+            for (int row = 0; row < 3; row++) {
+                int right = side * (firstRight + row * 3);
+                for (int column = 0; column < 4; column++) {
+                    Point at = origin.at(-firstRear - column * 3 + row % 2, right);
+                    tree(voxels, size, at.x(), field.groundTop(at.x(), at.z()), at.z());
+                }
+            }
         }
     }
 

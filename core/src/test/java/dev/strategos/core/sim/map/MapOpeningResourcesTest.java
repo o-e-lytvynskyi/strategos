@@ -45,10 +45,15 @@ final class MapOpeningResourcesTest {
                 .orElseThrow();
 
         return Stream.of(Script.values())
-                .flatMap(script -> LongStream.of(0, 17).boxed().flatMap(seed -> IntStream.of(2, 4)
-                        .mapToObj(players -> DynamicTest.dynamicTest(
-                                script.id() + " seed " + seed + ", " + players + " starts",
-                                () -> check(new MapGenerationRequest(script, 256, seed, players), templates, required)))));
+                .flatMap(script -> LongStream.of(0, 17)
+                        .boxed()
+                        .flatMap(seed -> IntStream.of(2, 4)
+                                .mapToObj(players -> DynamicTest.dynamicTest(
+                                        script.id() + " seed " + seed + ", " + players + " starts",
+                                        () -> check(
+                                                new MapGenerationRequest(script, 256, seed, players),
+                                                templates,
+                                                required)))));
     }
 
     private static void check(MapGenerationRequest request, TemplateSet templates, long required) {
@@ -60,7 +65,10 @@ final class MapOpeningResourcesTest {
         SimHarness harness = SimHarness.builder()
                 .templates(templates)
                 .size(manifest.sizeX(), manifest.sizeZ())
-                .yBand(minY, minY + manifest.height() - 1, minY + starts.getFirst().y())
+                .yBand(
+                        minY,
+                        minY + manifest.height() - 1,
+                        minY + starts.getFirst().y())
                 .seed(request.seed())
                 .factions(starts.size())
                 .starts(starts)
@@ -96,7 +104,8 @@ final class MapOpeningResourcesTest {
         }
         for (int slot = 0; slot < wood.length; slot++) {
             assertThat(wood[slot])
-                    .as("start %d native reachable wood (%s units), opening needs %s units",
+                    .as(
+                            "start %d native reachable wood (%s units), opening needs %s units",
                             slot, Amount.format(wood[slot]), Amount.format(required))
                     .isGreaterThanOrEqualTo(required);
         }
@@ -114,7 +123,8 @@ final class MapOpeningResourcesTest {
         return dx * dx + dz * dz;
     }
 
-    private static boolean hasReachableWorkCell(GeneratedMap map, MatchQueries queries, NodeView node, BitSet reachable) {
+    private static boolean hasReachableWorkCell(
+            GeneratedMap map, MatchQueries queries, NodeView node, BitSet reachable) {
         SurfaceGrid grid = queries.surfaces();
         // Generated tree trunks start one block above the height field. Surface floors are map-local sixteenths.
         int baseY = map.heightField().groundTop(node.topX(), node.topZ()) + 1;
@@ -161,12 +171,14 @@ final class MapOpeningResourcesTest {
                 planHousing += value(templates, step.building(), Population.HOUSING);
             }
         }
-        long extraHouses = (long) Math.ceil(Math.max(0, occupied - planHousing) / value(templates, house, Population.HOUSING));
+        long extraHouses =
+                (long) Math.ceil(Math.max(0, occupied - planHousing) / value(templates, house, Population.HOUSING));
         return cost + extraHouses * Amount.of(value(templates, house, WOOD_COST));
     }
 
     private static double value(TemplateSet templates, TemplateId template, String path) {
         int index = requireNonNull(templates.byId(template)).netIndex();
-        return templates.value(index, requireNonNull(templates.valuePaths().byPath(path)).id());
+        return templates.value(
+                index, requireNonNull(templates.valuePaths().byPath(path)).id());
     }
 }

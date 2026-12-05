@@ -74,7 +74,8 @@ final class MapPopulationTest {
                         manifest(new MapPopulation(List.of(new MapObject(QUARRY, 16, 32, 16)), List.of()), 1));
         assertThatIllegalArgumentException().isThrownBy(() -> new MapPopulation(List.of(NODE), List.of(NODE)));
         assertThatIllegalArgumentException().isThrownBy(() -> new MapGeneration("unknown", 1, 1));
-        assertThatIllegalArgumentException().isThrownBy(() -> new MapGeneration("mainland", 1, 2));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new MapGeneration("mainland", 1, MapGeneration.CURRENT_VERSION + 1));
 
         JsonObject json = encode(manifest(new MapPopulation(List.of(NODE), List.of()), 1));
         for (String seed : List.of("1.5", "9223372036854775808")) {

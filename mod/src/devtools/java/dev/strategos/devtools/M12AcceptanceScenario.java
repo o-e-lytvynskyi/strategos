@@ -139,6 +139,10 @@ final class M12AcceptanceScenario implements Scenario {
                 expectChoice(setup, "size", SIZE);
                 click(setup, cycle(setup, "victory"));
                 expectChoice(setup, "victory", FullSetup.Victory.CIVIC_CENTRE);
+                var victory = cycle(setup, "victory");
+                require(
+                        Minecraft.getInstance().font.width(victory.getMessage()) <= victory.getWidth() - 8,
+                        "the victory label is clipped");
                 replaceText(setup, "seed", "bad");
                 require(!button(setup, SKIRMISH + "start").active, "Start accepted an invalid seed");
                 replaceText(setup, "seed", Long.toString(SEED));

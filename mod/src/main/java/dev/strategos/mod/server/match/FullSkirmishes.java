@@ -242,6 +242,7 @@ public final class FullSkirmishes {
             PlayerSlot slot = new PlayerSlot(0);
             server.matches().join(match, launch.sender(), slot);
             server.commanders().enter(player, match);
+            aimAtOpening(player, match, slot);
             server.net().joined(match, player, slot);
             var data = match.data();
             if (data != null) data.completeLobbyLaunch();
@@ -261,6 +262,20 @@ public final class FullSkirmishes {
             return null;
         }
         return player;
+    }
+
+    private static void aimAtOpening(ServerPlayer player, MatchRuntime match, PlayerSlot slot) {
+        var core = match.core();
+        if (core == null) throw new MatchRefusedException("the configured match has no simulation");
+        var opening = core.queries().config().starts().get(slot.value());
+        var origin = match.space().origin();
+        // Use the tutorial's opening pose so the first RTS view includes the player's town.
+        player.connection.teleport(
+                origin.getX() + opening.x() - 12.0,
+                origin.getY() + opening.y() + 26.0,
+                origin.getZ() + opening.z() + 3.0,
+                270f,
+                55f);
     }
 
     private static void requireUnseated(StrategosServer server, ServerPlayer player) {

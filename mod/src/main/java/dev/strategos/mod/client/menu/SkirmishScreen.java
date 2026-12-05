@@ -73,7 +73,7 @@ public final class SkirmishScreen extends Screen {
             i++;
         }
         switch (page) {
-            case MAP -> mapPage(x, w, half);
+            case MAP -> mapPage(x, w);
             case RULES -> rulesPage(x, w);
             case SLOTS -> slotsPage(x, w, half);
             case PRESETS -> presetsPage(x, w, half);
@@ -88,7 +88,7 @@ public final class SkirmishScreen extends Screen {
         validateDraft();
     }
 
-    private void mapPage(int x, int w, int half) {
+    private void mapPage(int x, int w) {
         cycle(
                 x,
                 row(0),
@@ -115,15 +115,15 @@ public final class SkirmishScreen extends Screen {
                     value -> edit.size = value);
         }
         field(x, row(2), w, "seed", 20, edit.seed, value -> edit.seed = value);
-        cycle(x, row(3), half, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
+        cycle(x, row(3), w, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
             edit.setPlayers(value);
             slot = Math.min(slot, value - 1);
             rebuildWidgets();
         });
         cycle(
-                x + half + 4,
-                row(3),
-                half,
+                x,
+                row(4),
+                w,
                 "victory",
                 List.of(FullSetup.Victory.values()),
                 edit.victory,

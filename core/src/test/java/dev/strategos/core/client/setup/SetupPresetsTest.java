@@ -12,6 +12,7 @@ import dev.strategos.core.protocol.SkirmishSetup.Level;
 import dev.strategos.core.protocol.SkirmishSetup.StartResources;
 import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.MapGeneratorVersion;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -59,7 +60,7 @@ class SetupPresetsTest {
                 .contains(
                         "\"version\": 1",
                         "\"mapKind\": \"highlands\"",
-                        "\"generatorVersion\": 1",
+                        "\"generatorVersion\": " + MapGeneratorVersion.CURRENT,
                         "\"seed\": \"-9223372036854775808\"",
                         "civic_centre");
     }
@@ -139,6 +140,8 @@ class SetupPresetsTest {
         Path path = path(root, FIRST);
         SetupPresets.save(root, FIRST, "initial", SETUP);
         String valid = Files.readString(path);
+        String generatorVersion = "\"generatorVersion\": ";
+        String currentGenerator = generatorVersion + MapGeneratorVersion.CURRENT;
         for (String invalid : List.of(
                 valid.substring(0, valid.length() - 3),
                 valid.replace("\"version\": 1", "\"version\": 2"),
@@ -146,8 +149,9 @@ class SetupPresetsTest {
                 valid.replace("\"version\": 1", "\"version\": 2, \"version\": 1"),
                 valid.replace("\"version\": 1", "\"version\": /* comment */ 1"),
                 valid.replace("\"size\": 384", "\"size\": 385"),
-                valid.replace("\"generatorVersion\": 1", "\"generatorVersion\": 2"),
-                valid.replace("\"generatorVersion\": 1,", ""),
+                valid.replace(currentGenerator, generatorVersion + 1),
+                valid.replace(currentGenerator, generatorVersion + (MapGeneratorVersion.CURRENT + 1)),
+                valid.replace(currentGenerator + ",", ""),
                 valid.replace("\"populationCap\": 175", "\"populationCap\": 1"),
                 valid.replace("\"economic\"", "\"invalid\""),
                 valid + "{}",

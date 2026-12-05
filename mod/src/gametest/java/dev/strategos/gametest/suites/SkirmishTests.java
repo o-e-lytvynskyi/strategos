@@ -303,41 +303,54 @@ public final class SkirmishTests {
                 .thenExecute(() -> {
                     var seat = server.matches().seatOf(player.player().getUUID());
                     var rt = seat.match();
-                    var q = core(rt).queries();
-                    check(seat.slot().value() == 0, "the sender does not control slot zero");
-                    var opening = q.config().starts().getFirst();
-                    double startX = rt.space().origin().getX() + opening.x();
-                    double startZ = rt.space().origin().getZ() + opening.z();
-                    check(
-                            Math.hypot(player.player().getX() - startX, player.player().getZ() - startZ) < 20,
-                            "the initial commander view is not at the player's start");
-                    check(q.config().factions() == 4 && q.config().seed() == setup.seed(), "wrong factions or seed");
-                    check(q.config().rules().economy().populationMax() == POPULATION, "wrong population cap");
-                    var play = q.config().rules().play();
-                    check(play.explored() && !play.revealMap() && play.dayNight(), "wrong visibility or day and night");
-                    check(play.victory() == PlayRules.Victory.CIVIC_CENTRE, "wrong victory");
-                    check(q.diplomacy().teamsLocked(), "teams are not locked");
-                    var levels = new ArrayList<String>();
-                    for (TickInputs tick : core(rt).journal().nonEmptyTicks()) {
-                        for (InputEvent event : tick.events()) {
-                            if (event instanceof CommandEnvelope c && c.command() instanceof SetAi ai) {
-                                levels.add(StrategyScript.parse(ai.script())
-                                        .level()
-                                        .name());
+                    try {
+                        var q = core(rt).queries();
+                        check(seat.slot().value() == 0, "the sender does not control slot zero");
+                        var opening = q.config().starts().getFirst();
+                        double startX = rt.space().origin().getX() + opening.x();
+                        double startZ = rt.space().origin().getZ() + opening.z();
+                        check(
+                                Math.hypot(
+                                                player.player().getX() - startX,
+                                                player.player().getZ() - startZ)
+                                        < 20,
+                                "the initial commander view is not at the player's start");
+                        check(
+                                q.config().factions() == 4 && q.config().seed() == setup.seed(),
+                                "wrong factions or seed");
+                        check(q.config().rules().economy().populationMax() == POPULATION, "wrong population cap");
+                        var play = q.config().rules().play();
+                        check(
+                                play.explored() && !play.revealMap() && play.dayNight(),
+                                "wrong visibility or day and night");
+                        check(play.victory() == PlayRules.Victory.CIVIC_CENTRE, "wrong victory");
+                        check(q.diplomacy().teamsLocked(), "teams are not locked");
+                        var levels = new ArrayList<String>();
+                        for (TickInputs tick : core(rt).journal().nonEmptyTicks()) {
+                            for (InputEvent event : tick.events()) {
+                                if (event instanceof CommandEnvelope c && c.command() instanceof SetAi ai) {
+                                    levels.add(StrategyScript.parse(ai.script())
+                                            .level()
+                                            .name());
+                                }
                             }
                         }
+                        check(levels.equals(List.of("hard", "easy", "normal")), "wrong AI levels: " + levels);
+                        for (int slot = 0; slot < setup.players(); slot++) {
+                            FactionSlot faction = new FactionSlot(slot);
+                            check(
+                                    q.diplomacy().teamOf(faction)
+                                            == setup.teams().get(slot),
+                                    "wrong team in slot " + slot);
+                            long stock = q.treasury(faction).stock().stream()
+                                    .mapToLong(Long::longValue)
+                                    .sum();
+                            check(stock == 1_000_000L, "wrong starting resources in slot " + slot + ": " + stock);
+                        }
+                        check(q.buildings().size() >= 4, "the generated match has no starter centres");
+                    } finally {
+                        server.matches().dispose(rt.id());
                     }
-                    check(levels.equals(List.of("hard", "easy", "normal")), "wrong AI levels: " + levels);
-                    for (int slot = 0; slot < setup.players(); slot++) {
-                        FactionSlot faction = new FactionSlot(slot);
-                        check(q.diplomacy().teamOf(faction) == setup.teams().get(slot), "wrong team in slot " + slot);
-                        long stock = q.treasury(faction).stock().stream()
-                                .mapToLong(Long::longValue)
-                                .sum();
-                        check(stock == 1_000_000L, "wrong starting resources in slot " + slot + ": " + stock);
-                    }
-                    check(q.buildings().size() >= 4, "the generated match has no starter centres");
-                    server.matches().dispose(rt.id());
                 })
                 .thenSucceed();
     }

@@ -112,7 +112,7 @@ class FullSetupTest {
 
     @Test
     void rejectsUnsupportedGeneratorVersions() {
-        for (int version : new int[] {-1, 0, MapGeneratorVersion.CURRENT + 1, 256}) {
+        for (int version : new int[] {-1, 0, 1, MapGeneratorVersion.CURRENT + 1, 256}) {
             assertThatThrownBy(() -> new FullSetup(
                             base(List.of()), MapKind.FOREST, 512, 12, version, 4, Victory.CONQUEST, TEAMS, AI))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -197,6 +197,7 @@ class FullSetupTest {
             {1, 5}, // map kind
             {2, 3}, // size code
             {11, 0}, // generator version
+            {11, 1}, // legacy generator version
             {12, 3}, // player count
             {13, 3}, // victory
             {14, (byte) 0x81, 1}, // 129-byte map (varint)
