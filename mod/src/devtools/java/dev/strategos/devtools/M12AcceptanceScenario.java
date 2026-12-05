@@ -204,8 +204,12 @@ final class M12AcceptanceScenario implements Scenario {
         MatchJoin join = StrategosClient.match();
         MatchStateMsg state = StrategosClient.state();
         var rts = StrategosClient.rts();
-        if (join == null || state == null || state.matchId() != join.matchId()
-                || !(mc.screen instanceof RtsScreen screen) || !rts.active() || rts.view() == null) {
+        if (join == null
+                || state == null
+                || state.matchId() != join.matchId()
+                || !(mc.screen instanceof RtsScreen screen)
+                || !rts.active()
+                || rts.view() == null) {
             return false;
         }
         try {
@@ -216,7 +220,8 @@ final class M12AcceptanceScenario implements Scenario {
             if (state.lifecycle() != MatchStateMsg.Lifecycle.RUNNING) {
                 return false;
             }
-            require(join.slot().value() == 0 && join.factions() == 2 && join.sizeX() == SIZE && join.sizeZ() == SIZE,
+            require(
+                    join.slot().value() == 0 && join.factions() == 2 && join.sizeX() == SIZE && join.sizeZ() == SIZE,
                     "the client joined with the wrong seat, factions or dimensions");
             if (!inspecting) {
                 IntegratedServer server = mc.getSingleplayerServer();
@@ -248,15 +253,21 @@ final class M12AcceptanceScenario implements Scenario {
     /** Read the authoritative state on the integrated server thread, for the same match the client joined. */
     private void inspect(IntegratedServer server, int joinedMatch) {
         try {
-            var seat = StrategosServer.get().matches().seatOf(ScenarioWorld.player(server).getUUID());
+            var seat = StrategosServer.get()
+                    .matches()
+                    .seatOf(ScenarioWorld.player(server).getUUID());
             if (seat == null) {
                 throw new IllegalStateException("the server did not seat the player");
             }
             var match = seat.match();
-            require(seat.slot().value() == 0 && match.id().value() == joinedMatch
-                    && match.lifecycle() == MatchLifecycle.RUNNING, "the server seat or match lifecycle is wrong");
+            require(
+                    seat.slot().value() == 0
+                            && match.id().value() == joinedMatch
+                            && match.lifecycle() == MatchLifecycle.RUNNING,
+                    "the server seat or match lifecycle is wrong");
             var map = match.map();
-            require(map != null && map.toString().equals("strategos:generated/mainland"),
+            require(
+                    map != null && map.toString().equals("strategos:generated/mainland"),
                     "the server did not launch generated Mainland");
             var core = match.core();
             if (core == null) {
@@ -264,15 +275,24 @@ final class M12AcceptanceScenario implements Scenario {
             }
             var q = core.queries();
             var cfg = q.config();
-            require(cfg.seed() == SEED && cfg.factions() == 2
-                    && match.space().sizeX() == SIZE && match.space().sizeZ() == SIZE,
+            require(
+                    cfg.seed() == SEED
+                            && cfg.factions() == 2
+                            && match.space().sizeX() == SIZE
+                            && match.space().sizeZ() == SIZE,
                     "the server seed, faction count or dimensions are wrong");
             PlayRules rules = cfg.rules().play();
-            require(rules.victory() == PlayRules.Victory.CIVIC_CENTRE
-                    && rules.explored() && !rules.revealMap() && rules.dayNight(), "the server rules are " + rules);
-            require(q.diplomacy().teamsLocked()
-                    && q.diplomacy().teamOf(new FactionSlot(0)) == 0
-                    && q.diplomacy().teamOf(new FactionSlot(1)) == 1, "the server teams are wrong");
+            require(
+                    rules.victory() == PlayRules.Victory.CIVIC_CENTRE
+                            && rules.explored()
+                            && !rules.revealMap()
+                            && rules.dayNight(),
+                    "the server rules are " + rules);
+            require(
+                    q.diplomacy().teamsLocked()
+                            && q.diplomacy().teamOf(new FactionSlot(0)) == 0
+                            && q.diplomacy().teamOf(new FactionSlot(1)) == 1,
+                    "the server teams are wrong");
             var levels = core.journal().nonEmptyTicks().stream()
                     .flatMap(inputs -> inputs.events().stream())
                     .filter(event -> event instanceof CommandEnvelope command && command.command() instanceof SetAi)
@@ -287,7 +307,11 @@ final class M12AcceptanceScenario implements Scenario {
     }
 
     private boolean tutorialTick(
-            Minecraft mc, ScenarioContext ctx, RtsScreen screen, MatchStateMsg.Lifecycle lifecycle, CameraRig rig,
+            Minecraft mc,
+            ScenarioContext ctx,
+            RtsScreen screen,
+            MatchStateMsg.Lifecycle lifecycle,
+            CameraRig rig,
             int tick) {
         @Nullable Step step = StrategosClient.hud().tutorialStep();
         switch (guide) {
@@ -300,7 +324,8 @@ final class M12AcceptanceScenario implements Scenario {
                 guide = Guide.FIRST_HINT_CAPTURED;
             }
             case FIRST_HINT_CAPTURED -> {
-                require(lifecycle == MatchStateMsg.Lifecycle.RUNNING && step == Step.CAMERA,
+                require(
+                        lifecycle == MatchStateMsg.Lifecycle.RUNNING && step == Step.CAMERA,
                         "the initial tutorial objective changed before F9");
                 pauseKey(screen);
                 guide = Guide.PAUSING;
@@ -316,7 +341,8 @@ final class M12AcceptanceScenario implements Scenario {
                 guide = Guide.ZOOMING;
             }
             case ZOOMING -> {
-                require(lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
+                require(
+                        lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
                         "the camera objective advanced while paused");
                 if (tick - zoomTick < ZOOM_CHECK_TICKS) {
                     return false;
@@ -326,7 +352,8 @@ final class M12AcceptanceScenario implements Scenario {
                 guide = Guide.PAUSED_HINT;
             }
             case PAUSED_HINT -> {
-                require(lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
+                require(
+                        lifecycle == MatchStateMsg.Lifecycle.PAUSED && step == Step.CAMERA,
                         "the camera objective changed before Skip step");
                 skipPausedHint(mc, screen);
                 require(StrategosClient.hud().tutorialStep() == Step.SELECT, "Skip step did not open Select");
@@ -375,8 +402,11 @@ final class M12AcceptanceScenario implements Scenario {
         Component hint = Component.translatable(Step.CAMERA.hintKey());
         int top = Math.max(28, HudLayout.MARGIN + HudLayout.BAR_HEIGHT + 10 + 2 * line + 8);
         double x = (screenWidth - width) / 2 + width - pad - buttonWidth / 2.0;
-        double y = top + 3 * pad + Math.max(line, mc.font.wordWrapHeight(goal, textWidth))
-                + Math.max(line, mc.font.wordWrapHeight(hint, textWidth)) + (line + 2 * pad) / 2.0;
+        double y = top
+                + 3 * pad
+                + Math.max(line, mc.font.wordWrapHeight(goal, textWidth))
+                + Math.max(line, mc.font.wordWrapHeight(hint, textWidth))
+                + (line + 2 * pad) / 2.0;
         click(screen, x, y);
     }
 
@@ -402,7 +432,8 @@ final class M12AcceptanceScenario implements Scenario {
         for (var child : screen.children()) {
             if (child instanceof CycleButton<?> choice
                     && choice.getMessage().getContents() instanceof TranslatableContents text
-                    && text.getArgs().length > 0 && label.equals(text.getArgs()[0])) {
+                    && text.getArgs().length > 0
+                    && label.equals(text.getArgs()[0])) {
                 return choice;
             }
         }

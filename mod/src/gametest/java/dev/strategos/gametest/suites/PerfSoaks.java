@@ -7,8 +7,8 @@ import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.EconomyScene;
 import dev.strategos.core.testkit.FirstLoopScene;
-import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.GeneratedMultiplayerScene;
+import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.TerritoryScene;
@@ -269,11 +269,18 @@ final class PerfSoaks {
         var scene = new GeneratedMultiplayerScene.Config(mvp(h, scale));
         int measured = stress ? 6_000 : 24_000;
         var config = new CrowdSoak.Config(
-                stress ? "m12_workload_stress" : "m12_workload", 0, scale.population(),
-                measured + CrowdSoak.WARM_UP, true, GeneratedMultiplayerScene.FACTIONS, stress ? 54 : 53,
-                false, scene, 1);
-        CrowdSoak.startGenerated(h, config, result -> judgeSoak(h, result, window, stress),
-                window::start, window::sampleForeignLoad);
+                stress ? "m12_workload_stress" : "m12_workload",
+                0,
+                scale.population(),
+                measured + CrowdSoak.WARM_UP,
+                true,
+                GeneratedMultiplayerScene.FACTIONS,
+                stress ? 54 : 53,
+                false,
+                scene,
+                1);
+        CrowdSoak.startGenerated(
+                h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
     }
 
     static void firstLoopFast(GameTestHelper h) {

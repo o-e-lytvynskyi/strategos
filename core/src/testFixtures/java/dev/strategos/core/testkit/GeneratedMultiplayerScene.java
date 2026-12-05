@@ -50,8 +50,8 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     private static final int YARD_RADIUS = 5;
     private static final int SITE_STEP = 4;
     private static final int MAX_SITE_RADIUS = 56;
-    private static final List<TemplateId> ROSTER = List.of(
-            TemplateSet.WORKER, TemplateSet.INFANTRY, BattleScene.ARCHER, BattleScene.HORSEMAN);
+    private static final List<TemplateId> ROSTER =
+            List.of(TemplateSet.WORKER, TemplateSet.INFANTRY, BattleScene.ARCHER, BattleScene.HORSEMAN);
 
     public record Config(MvpScene.Config scale) implements SoakScene.Spec {
         @Override
@@ -151,21 +151,37 @@ public final class GeneratedMultiplayerScene implements SoakScene {
             return samples > 0 && !pending() && overshootTicks == 0 && wrongCapTicks == 0 && missedDeadlines == 0;
         }
 
-        public int samples() { return samples; }
+        public int samples() {
+            return samples;
+        }
 
-        public int minimumLiving() { return minimumLiving; }
+        public int minimumLiving() {
+            return minimumLiving;
+        }
 
-        public int maximumLiving() { return maximumLiving; }
+        public int maximumLiving() {
+            return maximumLiving;
+        }
 
-        public int deficitTicks() { return deficitTicks; }
+        public int deficitTicks() {
+            return deficitTicks;
+        }
 
-        public int longestDeficit() { return longestDeficit; }
+        public int longestDeficit() {
+            return longestDeficit;
+        }
 
-        public int overshootTicks() { return overshootTicks; }
+        public int overshootTicks() {
+            return overshootTicks;
+        }
 
-        public int wrongCapTicks() { return wrongCapTicks; }
+        public int wrongCapTicks() {
+            return wrongCapTicks;
+        }
 
-        public int missedDeadlines() { return missedDeadlines; }
+        public int missedDeadlines() {
+            return missedDeadlines;
+        }
     }
 
     private record Yard(Vec2d at, Vec2d front) {}
@@ -179,7 +195,7 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     private long setupTick;
     private long placed;
     private long refused;
-    private long attacks;
+    private int attacks;
     private boolean startedAi;
     private boolean placedInitial;
 
@@ -247,7 +263,12 @@ public final class GeneratedMultiplayerScene implements SoakScene {
         if (!startedAi) {
             startedAi = true;
             for (int i = 0; i < FACTIONS; i++) {
-                out.add(new Issue(PlayerSlot.ADMIN, new SetAi(new FactionSlot(i), Levels.PROFILE, config.scale().ai())));
+                out.add(new Issue(
+                        PlayerSlot.ADMIN,
+                        new SetAi(
+                                new FactionSlot(i),
+                                Levels.PROFILE,
+                                config.scale().ai())));
             }
         }
         if (q.tick() % REFILL_TICKS != 0) return out;
@@ -291,12 +312,21 @@ public final class GeneratedMultiplayerScene implements SoakScene {
                 SpawnBuilding placement = placement(q, i);
                 if (placement != null) {
                     construction.set(i, placement);
-                    out.add(new Issue(new PlayerSlot(i), new PlaceBuilding(
-                            placement.template(), placement.x(), placement.z(), 0, units(builders), QueueMode.REPLACE)));
+                    out.add(new Issue(
+                            new PlayerSlot(i),
+                            new PlaceBuilding(
+                                    placement.template(),
+                                    placement.x(),
+                                    placement.z(),
+                                    0,
+                                    units(builders),
+                                    QueueMode.REPLACE)));
                 }
             }
             if (attack && !combat.isEmpty()) {
-                out.add(new Issue(PlayerSlot.ADMIN, AttackMove.replace(units(combat), yards.get(i).front())));
+                out.add(new Issue(
+                        PlayerSlot.ADMIN,
+                        AttackMove.replace(units(combat), yards.get(i).front())));
                 attacks++;
             }
         }
@@ -321,10 +351,12 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     }
 
     public long completedConstruction(MatchQueries q) {
-        return q.buildings().stream().filter(b -> b.state() == BuildingStore.COMPLETE
-                        && construction.stream().anyMatch(site -> site.faction().value() == b.faction()
-                                && site.x() == b.footprint().anchorX()
-                                && site.z() == b.footprint().anchorZ()))
+        return q.buildings().stream()
+                .filter(b -> b.state() == BuildingStore.COMPLETE
+                        && construction.stream()
+                                .anyMatch(site -> site.faction().value() == b.faction()
+                                        && site.x() == b.footprint().anchorX()
+                                        && site.z() == b.footprint().anchorZ()))
                 .count();
     }
 
@@ -345,7 +377,7 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     }
 
     @Override
-    public long waves() {
+    public int waves() {
         return attacks;
     }
 
@@ -359,7 +391,8 @@ public final class GeneratedMultiplayerScene implements SoakScene {
         return true;
     }
 
-    private static int availableFloor(MatchQueries q, SurfaceGrid grid, BitSet reachable, Set<Integer> reserved, int c) {
+    private static int availableFloor(
+            MatchQueries q, SurfaceGrid grid, BitSet reachable, Set<Integer> reserved, int c) {
         int x = c >>> 16;
         int z = c & 0xffff;
         if (reserved.contains(c) || q.footprintAt(x, z)) return -1;
@@ -370,8 +403,7 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     private static int groundNode(SurfaceGrid grid, int x, int z) {
         if (grid.count(x, z) != 1) return -1;
         int surface = grid.surface(x, z, 0);
-        return Surface.kind(surface) == Surface.GROUND && Surface.headroom(surface) >= 32
-                ? grid.node(x, z, 0) : -1;
+        return Surface.kind(surface) == Surface.GROUND && Surface.headroom(surface) >= 32 ? grid.node(x, z, 0) : -1;
     }
 
     private static Vec2d yard(SurfaceGrid grid, StartSlot start, BitSet reachable, Set<Integer> reserved) {
@@ -405,8 +437,12 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     }
 
     private static SpawnBuilding site(
-            TemplateSet templates, StartSlot start, FactionSlot slot, TemplateId type,
-            IntUnaryOperator floor, Set<Integer> reserved) {
+            TemplateSet templates,
+            StartSlot start,
+            FactionSlot slot,
+            TemplateId type,
+            IntUnaryOperator floor,
+            Set<Integer> reserved) {
         Blueprint blueprint = blueprint(templates, type);
         for (int radius = SITE_STEP; radius <= MAX_SITE_RADIUS; radius += SITE_STEP) {
             for (int dz = -radius; dz <= radius; dz += SITE_STEP) {
@@ -428,7 +464,8 @@ public final class GeneratedMultiplayerScene implements SoakScene {
 
     private @org.jspecify.annotations.Nullable SpawnBuilding placement(MatchQueries q, int faction) {
         SpawnBuilding planned = construction.get(faction);
-        int template = Objects.requireNonNull(q.templates().byId(planned.template())).netIndex();
+        int template =
+                Objects.requireNonNull(q.templates().byId(planned.template())).netIndex();
         if (q.placementRefusal(template, planned.x(), planned.z(), faction) == null) return planned;
         StartSlot start = starts.get(faction);
         for (int radius = 8; radius <= 28; radius += 2) {
@@ -455,7 +492,8 @@ public final class GeneratedMultiplayerScene implements SoakScene {
     }
 
     private static Blueprint blueprint(TemplateSet templates, TemplateId type) {
-        return Objects.requireNonNull(templates.blueprint(Objects.requireNonNull(templates.byId(type)).netIndex()));
+        return Objects.requireNonNull(
+                templates.blueprint(Objects.requireNonNull(templates.byId(type)).netIndex()));
     }
 
     private int count(int part) {

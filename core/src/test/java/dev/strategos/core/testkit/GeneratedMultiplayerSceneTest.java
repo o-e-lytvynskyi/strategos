@@ -23,11 +23,9 @@ final class GeneratedMultiplayerSceneTest {
     void requiresAnEligibleLevelSurfaceAtEveryFootprintColumn() {
         assertThat(GeneratedMultiplayerScene.flatFootprint(FOOTPRINT, cell -> 13 * 16))
                 .isTrue();
-        assertThat(GeneratedMultiplayerScene.flatFootprint(
-                        FOOTPRINT, cell -> cell == FOOTPRINT[3] ? 14 * 16 : 13 * 16))
+        assertThat(GeneratedMultiplayerScene.flatFootprint(FOOTPRINT, cell -> cell == FOOTPRINT[3] ? 14 * 16 : 13 * 16))
                 .isFalse();
-        assertThat(GeneratedMultiplayerScene.flatFootprint(
-                        FOOTPRINT, cell -> cell == FOOTPRINT[0] ? -1 : 13 * 16))
+        assertThat(GeneratedMultiplayerScene.flatFootprint(FOOTPRINT, cell -> cell == FOOTPRINT[0] ? -1 : 13 * 16))
                 .isFalse();
         assertThat(GeneratedMultiplayerScene.flatFootprint(new int[0], cell -> 13 * 16))
                 .isFalse();
@@ -69,14 +67,14 @@ final class GeneratedMultiplayerSceneTest {
     @Test
     void countsOnlyUnitsThatActuallyReceivedTravelOrders() {
         var target = new Vec2d(80, 80);
-        var attack = new CommandEnvelope(PlayerSlot.ADMIN, 1, 10,
-                AttackMove.replace(UnitSet.of(101, 102, 103), target));
+        var attack =
+                new CommandEnvelope(PlayerSlot.ADMIN, 1, 10, AttackMove.replace(UnitSet.of(101, 102, 103), target));
         var partial = new CommandResult(
                 attack, "attack_move", CommandOutcome.PARTIAL, 2, 1, RejectReason.NOT_PERMITTED, List.of());
         var rejected = new CommandResult(
                 attack, "attack_move", CommandOutcome.REJECTED, 0, 3, RejectReason.NOT_PERMITTED, List.of());
-        var refill = new CommandEnvelope(PlayerSlot.ADMIN, 2, 10,
-                new SpawnUnits(TemplateSet.WORKER, new FactionSlot(0), target, 4, 4));
+        var refill = new CommandEnvelope(
+                PlayerSlot.ADMIN, 2, 10, new SpawnUnits(TemplateSet.WORKER, new FactionSlot(0), target, 4, 4));
         var spawned = new CommandResult(refill, "spawn_units", CommandOutcome.ACCEPTED, 4, 0, null, List.of());
 
         assertThat(GeneratedMultiplayerScene.acceptedTravelOrders(partial)).isEqualTo(2);

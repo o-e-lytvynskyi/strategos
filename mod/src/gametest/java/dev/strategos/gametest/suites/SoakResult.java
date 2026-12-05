@@ -51,10 +51,17 @@ final class SoakResult {
         private long buildingReplacements;
         private @Nullable GeneratedLoad generated;
 
-        void generated(String terrainHash, long[] carry, long construction, long hits, long deaths,
-                M12Workload.BaselineReceipt baseline, GeneratedMultiplayerScene.PopulationRecovery[] population,
+        void generated(
+                String terrainHash,
+                long[] carry,
+                long construction,
+                long hits,
+                long deaths,
+                M12Workload.BaselineReceipt baseline,
+                GeneratedMultiplayerScene.PopulationRecovery[] population,
                 int recoveryTailTicks) {
-            generated = new GeneratedLoad(terrainHash, carry, construction, hits, deaths, baseline, population, recoveryTailTicks);
+            generated = new GeneratedLoad(
+                    terrainHash, carry, construction, hits, deaths, baseline, population, recoveryTailTicks);
         }
 
         @Nullable GeneratedLoad generated() {
@@ -117,8 +124,13 @@ final class SoakResult {
     }
 
     record GeneratedLoad(
-            String terrainHash, long[] carry, long construction, long hits, long deaths,
-            M12Workload.BaselineReceipt baseline, GeneratedMultiplayerScene.PopulationRecovery[] population,
+            String terrainHash,
+            long[] carry,
+            long construction,
+            long hits,
+            long deaths,
+            M12Workload.BaselineReceipt baseline,
+            GeneratedMultiplayerScene.PopulationRecovery[] population,
             int recoveryTailTicks) {}
 
     SoakResult(

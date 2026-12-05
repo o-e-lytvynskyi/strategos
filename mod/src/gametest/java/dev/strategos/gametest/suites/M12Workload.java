@@ -58,20 +58,29 @@ final class M12Workload {
         int factions = GeneratedMultiplayerScene.FACTIONS;
         var map = GeneratedMapPackage.prepare(
                         new MapGenerationRequest(Script.MAINLAND, SIZE, SEED, factions),
-                        server.templates().set(), server.blockClasses(), server.materials(), server.economy())
+                        server.templates().set(),
+                        server.blockClasses(),
+                        server.materials(),
+                        server.economy())
                 .build();
         var manifest = map.manifest();
         BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(lane * 2_048, 0, 0);
-        MatchSpace space = new MatchSpace(h.getLevel().dimension(), origin, SIZE, SIZE,
-                origin.getY(), origin.getY() + manifest.height() - 1);
+        MatchSpace space = new MatchSpace(
+                h.getLevel().dimension(), origin, SIZE, SIZE, origin.getY(), origin.getY() + manifest.height() - 1);
         return new Terrain(map, space);
     }
 
     private static Arena create(ServerLevel level, Terrain terrain, boolean revealed) {
         var manifest = terrain.map().manifest();
         var space = terrain.space();
-        var options = new MatchOptions(SEED, GeneratedMultiplayerScene.FACTIONS, true, MatchSource.GAMETEST,
-                null, MetricsSink.none(), space.minY() + manifest.startSlots().getFirst().y(),
+        var options = new MatchOptions(
+                SEED,
+                GeneratedMultiplayerScene.FACTIONS,
+                true,
+                MatchSource.GAMETEST,
+                null,
+                MetricsSink.none(),
+                space.minY() + manifest.startSlots().getFirst().y(),
                 Objects.requireNonNull(ResourceLocation.tryParse(manifest.id())),
                 new PlayRules(PlayRules.Victory.NONE, revealed, false, false));
         return new Arena(StrategosServer.get().matches().create(level, space, options, terrain.map()), manifest);
@@ -123,8 +132,8 @@ final class M12Workload {
                 }
             }
             var server = StrategosServer.get();
-            importer = server.mapImports().start(new MapImporter(level, terrain.map(), terrain.space().origin(),
-                    0, server.writer()));
+            importer = server.mapImports()
+                    .start(new MapImporter(level, terrain.map(), terrain.space().origin(), 0, server.writer()));
         }
 
         boolean tick() {
@@ -205,7 +214,8 @@ final class M12Workload {
             FactionSlot slot = new FactionSlot(i);
             int scale = config.scale().population();
             check(q.populationCap(slot) == scale, "PERF-12 faction " + i + " needs full housing and cap " + scale);
-            check(q.populationUsed(slot) == scale && q.unitHandlesOf(slot).length == scale,
+            check(
+                    q.populationUsed(slot) == scale && q.unitHandlesOf(slot).length == scale,
                     "PERF-12 faction " + i + " does not have " + scale + " units and population");
         }
     }

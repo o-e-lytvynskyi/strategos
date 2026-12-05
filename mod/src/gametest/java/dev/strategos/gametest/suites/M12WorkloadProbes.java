@@ -66,7 +66,8 @@ final class M12WorkloadProbes {
                     spawn(runtime, scattered, west.x() + .5, west.z() + .5, SCATTERED, 6);
                     spawn(runtime, group, east.x() + .5, east.z() + .5, GROUP, 6);
                 })
-                .thenWaitUntil(() -> check(core(runtime).queries().unitCount() == SCATTERED + GROUP, "path probe units"))
+                .thenWaitUntil(
+                        () -> check(core(runtime).queries().unitCount() == SCATTERED + GROUP, "path probe units"))
                 .thenIdle(CrowdSoak.WARM_UP)
                 .thenExecute(() -> {
                     window.start();
@@ -74,13 +75,16 @@ final class M12WorkloadProbes {
                         Units.move(runtime, handle, east.x() + .5, east.z() + .5);
                     }
                 })
-                .thenWaitUntil(() -> check(core(runtime).queries().pathStats().requests() >= SCATTERED, "queued path orders"))
+                .thenWaitUntil(
+                        () -> check(core(runtime).queries().pathStats().requests() >= SCATTERED, "queued path orders"))
                 .thenExecute(() -> {
                     MatchQueries q = core(runtime).queries();
                     int queued = q.pathStats().waiting() + q.pathStats().inFlight();
                     check(queued >= SCATTERED, "D: fewer than 200 outstanding real terrain requests, got " + queued);
                     int[] ordered = q.unitHandlesOf(group);
-                    runtime.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(ordered), new Vec2d(west.x() + .5, west.z() + .5)));
+                    runtime.submit(
+                            PlayerSlot.ADMIN,
+                            Move.replace(UnitSet.of(ordered), new Vec2d(west.x() + .5, west.z() + .5)));
                     long orderedAt = q.tick() + 1;
                     h.startSequence()
                             .thenWaitUntil(() -> {
@@ -93,10 +97,14 @@ final class M12WorkloadProbes {
                                 }
                                 for (int i = 0; i < ordered.length; i++) {
                                     var path = q.path(ordered[i]);
-                                    if (latency[i] == Long.MAX_VALUE && path != null && path.request() == 0
-                                            && path.lastRequest() != PathStore.NEVER && path.status() != PathStatus.BUSY) {
+                                    if (latency[i] == Long.MAX_VALUE
+                                            && path != null
+                                            && path.request() == 0
+                                            && path.lastRequest() != PathStore.NEVER
+                                            && path.status() != PathStatus.BUSY) {
                                         latency[i] = tick;
-                                        routed[i] = path.status() == PathStatus.OK || path.status() == PathStatus.PARTIAL;
+                                        routed[i] =
+                                                path.status() == PathStatus.OK || path.status() == PathStatus.PARTIAL;
                                     }
                                 }
                                 check(tick >= PATH_SAMPLES - 1, "sampling generated path work");
@@ -106,8 +114,11 @@ final class M12WorkloadProbes {
                                 try {
                                     JsonObject extra = new JsonObject();
                                     long p95 = Percentiles.percentile(latency, .95);
-                                    long answered = Arrays.stream(latency).filter(value -> value != Long.MAX_VALUE).count();
-                                    extra.addProperty("terrainHash", arena.manifest().terrainHash());
+                                    long answered = Arrays.stream(latency)
+                                            .filter(value -> value != Long.MAX_VALUE)
+                                            .count();
+                                    extra.addProperty(
+                                            "terrainHash", arena.manifest().terrainHash());
                                     extra.addProperty("requestsAhead", queued);
                                     extra.addProperty("groupResults", answered);
                                     extra.addProperty("groupP95Ticks", p95);
@@ -128,8 +139,11 @@ final class M12WorkloadProbes {
                                     extra.addProperty("positiveWorkSamples", positive);
                                     extra.addProperty("routesReturned", routes);
                                     window.addTo(extra);
-                                    boolean pass = answered == GROUP && routes == GROUP && p95 <= PATH_TICKS
-                                            && samples == PATH_SAMPLES && positive == PATH_SAMPLES
+                                    boolean pass = answered == GROUP
+                                            && routes == GROUP
+                                            && p95 <= PATH_TICKS
+                                            && samples == PATH_SAMPLES
+                                            && positive == PATH_SAMPLES
                                             && workP99 <= PATH_NANOS;
                                     boolean invalid = window.gateInvalid();
                                     extra.addProperty("verdict", invalid ? "invalid" : pass ? "pass" : "fail");
@@ -182,10 +196,13 @@ final class M12WorkloadProbes {
             }
             MockViewer client = viewer;
             if (client == null) {
-                client = MockViewer.join(h.getLevel(), "m12-network",
+                client = MockViewer.join(
+                        h.getLevel(),
+                        "m12-network",
                         runtime.space().worldX(ground.x() + (WIDTH + STRIDE) / 2.0),
                         runtime.space().minY() + ground.floor() / 16.0 + 22,
-                        runtime.space().worldZ(ground.z() + DEPTH / 2.0), 12);
+                        runtime.space().worldZ(ground.z() + DEPTH / 2.0),
+                        12);
                 viewer = client;
                 client.capture().keep(false);
                 StrategosServer.get().matches().join(runtime, client.player().getUUID(), new PlayerSlot(0));
@@ -221,8 +238,9 @@ final class M12WorkloadProbes {
 
         private void measureExposure(MatchRuntime runtime, MatchQueries q, MockViewer client) {
             int[] handles = q.unitHandles();
-            var paired = new HashSet<>(StrategosServer.get().interest().handles(
-                    client.player().getUUID(), runtime.id().value()));
+            var paired = new HashSet<>(StrategosServer.get()
+                    .interest()
+                    .handles(client.player().getUUID(), runtime.id().value()));
             int moving = 0;
             for (int i = 0; i < EXPOSURE; i++) {
                 double x = position(q, handles[i]);
@@ -257,9 +275,12 @@ final class M12WorkloadProbes {
                 }
                 report.add("qualifyingBytesPerSecond", measured);
                 report.addProperty("allEncodedBytes", client.bytes().bytes());
-                report.addProperty("unencodablePackets", client.bytes().failures().size());
+                report.addProperty(
+                        "unencodablePackets", client.bytes().failures().size());
                 window.addTo(report);
-                boolean pass = exposureSeconds >= 5 && maximum > 0 && maximum <= NETWORK_LIMIT
+                boolean pass = exposureSeconds >= 5
+                        && maximum > 0
+                        && maximum <= NETWORK_LIMIT
                         && client.bytes().failures().isEmpty();
                 boolean invalid = window.gateInvalid();
                 report.addProperty("verdict", invalid ? "invalid" : pass ? "pass" : "fail");
@@ -301,6 +322,7 @@ final class M12WorkloadProbes {
     }
 
     private static void spawn(MatchRuntime runtime, FactionSlot slot, double x, double z, int count, int spread) {
-        runtime.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.DEBUG_WALKER, slot, new Vec2d(x, z), count, spread));
+        runtime.submit(
+                PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.DEBUG_WALKER, slot, new Vec2d(x, z), count, spread));
     }
 }

@@ -33,9 +33,9 @@ import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.testkit.BattleScene;
+import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.JournalFiles;
 import dev.strategos.core.testkit.M10Scene;
-import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.ProvingGround;
@@ -60,7 +60,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -245,13 +244,20 @@ final class CrowdSoak {
     private long saveNanos = -1;
 
     private CrowdSoak(
-            GameTestHelper h, Config config, Consumer<SoakResult> done, Runnable windowStarts, Runnable everySecond,
-            M12Workload.@Nullable Arena arena, M12Workload.@Nullable BaselineReceipt generatedBaseline) {
+            GameTestHelper h,
+            Config config,
+            Consumer<SoakResult> done,
+            Runnable windowStarts,
+            Runnable everySecond,
+            M12Workload.@Nullable Arena arena,
+            M12Workload.@Nullable BaselineReceipt generatedBaseline) {
         this.h = h;
         this.config = config;
         this.generatedBaseline = generatedBaseline;
         this.generated = arena != null;
-        this.seed = generated ? M12Workload.SEED : Seeds.set("soak").skip(config.seedLine()).findFirst().orElseThrow();
+        this.seed = generated
+                ? M12Workload.SEED
+                : Seeds.set("soak").skip(config.seedLine()).findFirst().orElseThrow();
         boolean territoryScene = config.scene() instanceof TerritoryScene.Config;
         boolean m10Scene = config.scene() instanceof M10Scene.Config;
         // PERF-09, PERF-16 and PERF-17 play MAP-02, not the proving ground
@@ -259,12 +265,17 @@ final class CrowdSoak {
         this.multiplayer = generated || config.scene() instanceof MultiplayerScene.Config;
         this.fogEdge = config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
         this.multiplayerLoad = multiplayer ? new SoakResult.MultiplayerLoad() : null;
-        this.rt = arena != null ? arena.runtime() : multiplayer
-                ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
-                : skirmish
-                        ? MapTests.firstSkirmish(
-                                h, config.lane(), true, territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
-                        : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
+        this.rt = arena != null
+                ? arena.runtime()
+                : multiplayer
+                        ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
+                        : skirmish
+                                ? MapTests.firstSkirmish(
+                                        h,
+                                        config.lane(),
+                                        true,
+                                        territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
+                                : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
         if (this.fogEdge) {
             this.rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(MultiplayerScene.FACTIONS)
                     .withTeam(new FactionSlot(1), 0)
@@ -272,7 +283,8 @@ final class CrowdSoak {
                     .lockTeams()
                     .snapshot()));
         }
-        this.manifest = arena != null ? arena.manifest() : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
+        this.manifest =
+                arena != null ? arena.manifest() : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
         this.orders = new SoakOrders(seed, ProvingGround.generate());
         this.done = done;
         this.windowStarts = windowStarts;
@@ -286,8 +298,10 @@ final class CrowdSoak {
         this.scene = sc == null ? null : sc.create(manifest.startSlots());
         if (sc instanceof GeneratedMultiplayerScene.Config gen) {
             populationRecovery = new GeneratedMultiplayerScene.PopulationRecovery[GeneratedMultiplayerScene.FACTIONS];
-            Arrays.setAll(populationRecovery,
-                    unused -> new GeneratedMultiplayerScene.PopulationRecovery(gen.scale().population()));
+            Arrays.setAll(
+                    populationRecovery,
+                    unused -> new GeneratedMultiplayerScene.PopulationRecovery(
+                            gen.scale().population()));
         } else {
             populationRecovery = null;
         }
@@ -331,13 +345,22 @@ final class CrowdSoak {
                     current.tick();
                 } else if (control.tick()) {
                     var arena = control.createMatch();
-                    current = new CrowdSoak(h, config, result -> {
-                        try {
-                            done.accept(result);
-                        } finally {
-                            StrategosServer.get().matches().dispose(arena.runtime().id());
-                        }
-                    }, windowStarts, everySecond, arena, control.receipt());
+                    current = new CrowdSoak(
+                            h,
+                            config,
+                            result -> {
+                                try {
+                                    done.accept(result);
+                                } finally {
+                                    StrategosServer.get()
+                                            .matches()
+                                            .dispose(arena.runtime().id());
+                                }
+                            },
+                            windowStarts,
+                            everySecond,
+                            arena,
+                            control.receipt());
                     current.viewers.addAll(control.viewers());
                     current.watchCombat();
                     soak = current;
@@ -469,10 +492,12 @@ final class CrowdSoak {
         if (t >= config.ticks()) {
             if (generated && t == config.ticks()) {
                 // The last measured tick's packets have been polled. Recovery ticks belong outside Budget E.
-                generatedViewerBytes = viewers.stream().mapToLong(v -> v.bytes().bytes()).toArray();
+                generatedViewerBytes =
+                        viewers.stream().mapToLong(v -> v.bytes().bytes()).toArray();
             }
             if (populationRecovery != null && t < config.ticks() + GeneratedMultiplayerScene.REFILL_TICKS) {
-                // Close the recovery deadlines of losses on the last measured ticks without sampling another budget tick.
+                // Close the recovery deadlines of losses on the last measured ticks without sampling another budget
+                // tick.
                 recoveryTailTicks++;
                 observePopulation(q, false);
                 if (Arrays.stream(populationRecovery).anyMatch(GeneratedMultiplayerScene.PopulationRecovery::pending)) {
@@ -625,8 +650,12 @@ final class CrowdSoak {
         if (populationRecovery == null) return;
         for (int f = 0; f < populationRecovery.length; f++) {
             FactionSlot faction = new FactionSlot(f);
-            populationRecovery[f].observe(q.tick(), q.unitHandlesOf(faction).length,
-                    q.populationUsed(faction), q.populationCap(faction), measured);
+            populationRecovery[f].observe(
+                    q.tick(),
+                    q.unitHandlesOf(faction).length,
+                    q.populationUsed(faction),
+                    q.populationCap(faction),
+                    measured);
         }
     }
 
@@ -668,9 +697,14 @@ final class CrowdSoak {
                     loadScene.buildingReplacements() - buildingReplacementsBefore);
         }
         if (multiplayerLoad != null && scene instanceof GeneratedMultiplayerScene gen) {
-            multiplayerLoad.generated(manifest.terrainHash(), gen.carrySamples(), gen.completedConstruction(q),
-                    hits - hitsBefore, deaths - deathsBefore,
-                    Objects.requireNonNull(generatedBaseline), Objects.requireNonNull(populationRecovery),
+            multiplayerLoad.generated(
+                    manifest.terrainHash(),
+                    gen.carrySamples(),
+                    gen.completedConstruction(q),
+                    hits - hitsBefore,
+                    deaths - deathsBefore,
+                    Objects.requireNonNull(generatedBaseline),
+                    Objects.requireNonNull(populationRecovery),
                     recoveryTailTicks);
         }
         if (fogEdge) {
@@ -884,7 +918,8 @@ final class CrowdSoak {
         if (scene != null) {
             MatchQueries queries = core(rt).queries();
             List<SoakScene.Issue> setup = scene instanceof GeneratedMultiplayerScene gen
-                    ? gen.setup(queries) : scene.setup(queries.templates());
+                    ? gen.setup(queries)
+                    : scene.setup(queries.templates());
             for (SoakScene.Issue issue : setup) {
                 rt.submit(issue.issuer(), issue.command(), result -> {
                     if (result.outcome() != CommandOutcome.ACCEPTED) {

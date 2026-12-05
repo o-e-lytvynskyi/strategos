@@ -127,21 +127,6 @@ jobs:
           cd build/reports/central-endpoint
           echo 'fe8d312e5310946775e6ba35053b6358f166336accd944b02ee82a0064d2c3f8  formatter.pom' | sha256sum --check
           echo '8074d7e21832edcad422f8dbf6002d296551963bec410daad97317210a55b5c1  formatter.jar' | sha256sum --check
-      - name: Derive formatter patch for this source
-        run: ./gradlew --console=plain --max-workers=2 spotlessApply
-      - name: Preserve exact formatting delta in private diagnostic log
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import base64, hashlib, subprocess
-          patch = subprocess.check_output(['git', 'diff', '--binary'])
-          print('M12_FORMAT_PATCH_SHA256=' + hashlib.sha256(patch).hexdigest())
-          print('M12_FORMAT_PATCH_BEGIN')
-          encoded = base64.b64encode(patch).decode()
-          for offset in range(0, len(encoded), 120):
-              print(encoded[offset:offset + 120])
-          print('M12_FORMAT_PATCH_END')
-          PY
       - name: verify
         env:
           PINNED_FORMATTER: ${{ github.event_name == 'workflow_dispatch' && inputs.formatter_cache_run != '' }}

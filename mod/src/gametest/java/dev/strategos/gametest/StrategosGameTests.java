@@ -1,9 +1,9 @@
 package dev.strategos.gametest;
 
 import dev.strategos.gametest.net.MockViewer;
-import dev.strategos.gametest.suites.PerfTests;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
+import dev.strategos.gametest.suites.PerfTests;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
