@@ -59,7 +59,8 @@ final class HudCardPresentation {
             case PATROL -> tr("strategos.card.patrol");
             case GUARD -> tr("strategos.card.guard");
             case FORMATION ->
-                tr("strategos.card.formation." + FormationShape.ofCode(b.template()).id());
+                tr("strategos.card.formation."
+                        + FormationShape.ofCode(b.template()).id());
             case CANCEL_NEXT -> tr("strategos.card.cancel_next");
             case AUTO_RESEED_ENABLE -> tr("strategos.card.auto_reseed.enable");
             case AUTO_RESEED_DISABLE -> tr("strategos.card.auto_reseed.disable");
