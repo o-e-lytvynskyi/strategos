@@ -57,6 +57,11 @@ public record PlanRecord(
         return state == STAGING;
     }
 
+    /** Whether the plan has not left home: forming, staging or announced (states 0 to 2 of the attack manager's {@code PlanState}). */
+    public boolean atHome() {
+        return state <= 2;
+    }
+
     long mix(long h) {
         h = Hasher.mix(h, id);
         h = Hasher.mix(h, type);

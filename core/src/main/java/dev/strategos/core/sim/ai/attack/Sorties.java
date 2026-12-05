@@ -148,7 +148,7 @@ final class Sorties {
         if (!raids || !mayLeave() || board.treasury().phase() != null) {
             return null;
         }
-        List<UnitView> idle = available(view, base, waveHeld(board.state().plans()), new TreeSet<>());
+        List<UnitView> idle = available(view, base, waveHeld(board.state().plans()), board.defenders());
         budget.spend(idle.size());
         if (idle.size() >= raid.min()) {
             Vec2d at = economy(view, base, true);
@@ -228,6 +228,11 @@ final class Sorties {
         return best;
     }
 
+    /** AI-13: a defence army that beat its threat off becomes the raid at {@code at}: staged and announced as any raid. */
+    void counter(AiView view, AiBudget budget, CommandSink sink, Base base, List<UnitView> group, Vec2d at) {
+        send(view, budget, sink, base, PlanType.RAID, group, at);
+    }
+
     private void send(
             AiView view, AiBudget budget, CommandSink sink, Base base, PlanType type, List<UnitView> group, Vec2d at) {
         double dx = at.x() - base.x();
@@ -268,6 +273,7 @@ final class Sorties {
             return;
         }
         Set<Integer> members = new TreeSet<>(plan.members());
+        members.removeAll(board.defenders()); // a defence army holds these now
         List<UnitView> alive = new ArrayList<>();
         for (UnitView u : view.units()) {
             if (members.contains(u.handle()) && u.state() != UnitState.GARRISONED) {

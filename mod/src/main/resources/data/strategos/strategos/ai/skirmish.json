@@ -105,6 +105,12 @@
   "camp": {
     "minDistance": 40
   },
+  "defence": {
+    "ratio": 2.0,
+    "allyRatio": 1.4,
+    "raidSoldiers": 4,
+    "counter": 1.5
+  },
   "plans": {
     "raid": {
       "min": 4,

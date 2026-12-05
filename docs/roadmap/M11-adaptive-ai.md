@@ -82,7 +82,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Defenders are committed by the configured ratio (L1).
   2. Workers garrison during raids (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, BLD-10 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### AI-14 · Personalities and openings
 - **Value:** Every AI match feels different (P5).

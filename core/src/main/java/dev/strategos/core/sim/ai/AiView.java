@@ -117,7 +117,8 @@ public final class AiView {
         return faction;
     }
 
-    boolean hostileFaction(int candidate) {
+    /** Whether faction {@code candidate} is an enemy (not this faction nor an ally). */
+    public boolean hostileFaction(int candidate) {
         return candidate >= 0 && candidate <= FactionSlot.MAX && (hostileFactions & (1 << candidate)) != 0;
     }
 
@@ -735,6 +736,13 @@ public final class AiView {
             }
         }
         return false;
+    }
+
+    /** Whether unit {@code u}'s current order is a fight: it attacks a target or engages one met on its way (AI-13). */
+    public boolean fighting(UnitView u) {
+        List<OrderQueues.Order> orders = ownOrders(u);
+        return !orders.isEmpty()
+                && (orders.get(0).kind() == OrderKind.ATTACK || orders.get(0).kind() == OrderKind.ENGAGE);
     }
 
     /** Whether unit {@code u}'s current order is to go into a building (BLD-16). */

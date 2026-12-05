@@ -28,6 +28,7 @@ import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.Tactics;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.CounterOffer;
 import dev.strategos.core.sim.ai.board.PlanRecord;
 import dev.strategos.core.sim.build.BuildingView;
 import java.util.ArrayList;
@@ -95,6 +96,7 @@ public final class AttackManager implements AiModule {
         aim = null;
         Base base = Base.of(view);
         if (base != null && !budget.exhausted()) {
+            counterAttack(view, budget, sink, base);
             run(view, budget, sink, base);
             sorties.think(view, budget, sink, base);
         }
@@ -127,6 +129,7 @@ public final class AttackManager implements AiModule {
         StrategyScript.Battle battle = script.battle();
         PlanType type = waveType();
         Set<Integer> sortied = Sorties.held(board.state().plans());
+        Set<Integer> defending = board.defenders(); // the defence armies' units are theirs while the threat stands
         List<Integer> army = new ArrayList<>();
         List<UnitView> soldiers = new ArrayList<>();
         Depth.Veterans veterans = script.depth().veterans();
@@ -135,6 +138,7 @@ public final class AttackManager implements AiModule {
             // stays out (AI-09); the active start scout finishes scouting before joining a wave (AI-07)
             if (u.handle() != scout
                     && !sortied.contains(u.handle())
+                    && !defending.contains(u.handle())
                     && u.state() != UnitState.GARRISONED
                     && (battle.enabled() ? view.role(u) != AiView.ROLE_NONE : view.is(u.template(), "Infantry"))
                     && !(veterans.on() && board.resting(u, veterans))) {
@@ -269,6 +273,30 @@ public final class AttackManager implements AiModule {
                 memory.set(Slots.FIGHT, 1);
                 memory.set(Slots.FOCUS, 0);
             }
+        }
+    }
+
+    /**
+     * AI-13: a defence army that beat its threat off is offered for a counter-attack: when no raid is out and the
+     * planner holds fewer than two plans, it becomes the raid, staged and telegraphed like any (the level's warning
+     * holds); else the offer lapses and the units are free.
+     */
+    private void counterAttack(AiView view, AiBudget budget, CommandSink sink, Base base) {
+        CounterOffer offer = board.counterOffer();
+        if (offer == null
+                || Sorties.out(board.state().plans()) != null
+                || board.state().plans().size() >= AttackPlan.MOST_AT_ONCE) {
+            return;
+        }
+        Set<Integer> members = new java.util.TreeSet<>(offer.members());
+        List<UnitView> group = new ArrayList<>();
+        for (UnitView u : view.units()) {
+            if (members.contains(u.handle()) && u.state() != UnitState.GARRISONED) {
+                group.add(u);
+            }
+        }
+        if (!group.isEmpty()) {
+            sorties.counter(view, budget, sink, base, group, new Vec2d(offer.targetX() + 0.5, offer.targetZ() + 0.5));
         }
     }
 
@@ -410,7 +438,7 @@ public final class AttackManager implements AiModule {
             return;
         }
         AttackPlan plan = was != null && staged == null
-                ? was
+                ? released(was)
                 : new AttackPlan(
                         startsAs, now, 0, 0, 0, 0, tick, 0, List.of(), AttackPlan.permille(retreatFor(startsAs)));
         List<Integer> unitsStaged = staged;
@@ -435,6 +463,17 @@ public final class AttackManager implements AiModule {
             }
             state.putPlan(next);
         }
+    }
+
+    /** {@code plan} without the units a defence army holds. */
+    private AttackPlan released(AttackPlan plan) {
+        Set<Integer> defending = board.defenders();
+        if (defending.isEmpty() || plan.members().stream().noneMatch(defending::contains)) {
+            return plan;
+        }
+        List<Integer> rest = new ArrayList<>(plan.members());
+        rest.removeIf(defending::contains);
+        return plan.holding(rest);
     }
 
     /**

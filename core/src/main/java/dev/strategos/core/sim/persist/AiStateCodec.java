@@ -41,7 +41,13 @@ final class AiStateCodec {
                     Codec.INT.fieldOf("threatX").forGetter(ArmyRecord::threatX),
                     Codec.INT.fieldOf("threatZ").forGetter(ArmyRecord::threatZ),
                     Codec.LONG.fieldOf("threat").forGetter(ArmyRecord::threat),
-                    Codec.INT.listOf(0, ArmyRecord.MEMBERS).fieldOf("members").forGetter(ArmyRecord::members))
+                    Codec.INT.listOf(0, ArmyRecord.MEMBERS).fieldOf("members").forGetter(ArmyRecord::members),
+                    Codec.LONG.optionalFieldOf("since", 0L).forGetter(ArmyRecord::since),
+                    Codec.LONG.optionalFieldOf("seen", 0L).forGetter(ArmyRecord::seen),
+                    Codec.INT
+                            .listOf(0, ArmyRecord.MEMBERS)
+                            .optionalFieldOf("foes", List.of())
+                            .forGetter(ArmyRecord::foes))
             .apply(i, ArmyRecord::new));
 
     private static final Codec<RequestRecord> REQUEST = RecordCodecBuilder.create(i -> i.group(

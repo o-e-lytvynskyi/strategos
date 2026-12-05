@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 11 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** none (session paused by the owner's word, 2026-12-04). T11 still needs its review and `verifySoak`.
-- **Last finished task:** T11 (2026-12-04).
-- **Next task:** T11's review and soak, then T12 (defence armies).
-- **Merged from main last:** 171e6114 (2026-12-04).
+- **Milestone:** M11 Adaptive AI, 12 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** none; `verifySoak` at aa197bcb (T11) running, then one at T12's commit.
+- **Last finished task:** T12 (2026-12-05).
+- **Next task:** T13 (the depth block shipped).
+- **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
 
@@ -22,6 +22,26 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-05 — M11 T11 review, T12
+
+- **M11 T12 · Defence armies** — AI-13 in progress (done once its `verifySoak` is green). `sim.ai.defence`: `ThreatJob`
+  (fog-fair clusters every think); the home base's defence unchanged since M3; `DefenceArmy`, ratio armies (2.0 at
+  another own centre's door, 1.4 in an ally's land) for threats away from home; the raid bell at non-home centres; the
+  counter-attack as a raid (spec §1.6 row 22). Two ratio-first versions failed the slow gates (first-loop bots stalling,
+  then five slow tests and QA-12 rush-boom 59) and were replaced. `DefenceRatioTest` 10, `RaidGarrisonTest` 4 (real
+  garrisons), `CounterAttackTest` 5, `ThreatJobTest` 7; `DefenceTest` unchanged; no hash pin moved, the attack journal
+  golden unchanged. `:core:openingBalance` holds and barely moved: conquest 77.3 %, median 35:54; rush-boom 65,
+  rush-balanced 77, boom-balanced 72, hard-normal 145, normal-easy 152. `verify verifySlow` green.
+- **M11 T11 · review** — `reviewer`: no blocker; four should-fix, all fixed in b0945b66: a raid's camp was torn down a
+  tick after it rose (`mustering()` read only the wave's slot), a retreat that cannot get home now ends after two
+  minutes, a rush due as an all-in is aimed and guarded as one from its first think, and a fogged plan scene proves the
+  raid and the all-in use only what was seen. Each new test fails without its fix. Nits: the devtools raid demo's 30 s,
+  stale Javadoc, spec row 21's wording, two kb entries. Left: `Sorties`' dead parameters (after T12's own use of
+  `send`) and a separate protocol floor for raids (not needed: `Attack.announce` keeps waves at 30 s or more). The
+  `warn`-less path the review feared does not ship: only `skirmish.json` has a raid block, and it always goes through
+  `Levels`. `verify` 2 min 19 s.
+- **Next:** `verifySoak` at T12's commit (also covers the T11 fixes); T13.
 
 ### 2026-12-04 — M11 T1
 
@@ -123,9 +143,25 @@ Newest first; one entry per session in the worklog's shape.
    ahead of soldiers fixed the timing but broke the opening balance (M11 §1.6 row 13). T15 (personalities) and T17
    (ladder tuning) are where the economy is meant to pay for both. If expansion is more important to you than
    QA-12's current bounds, say so.
+6. **AI-13 at home is M3's defence.** The ratio commit and the raid bell apply away from the home base; at home every
+   soldier near still answers, because both ratio-first versions broke the seeded matches (spec §1.6 row 22). If you
+   want the ratio at home too, it belongs with T17's ladder tuning.
 
 ## Decisions taken
 
+- **T12, the home base's defence stays as since M3; ratio armies answer only threats away from home** (spec §1.6
+  row 22). Two ratio-first versions failed: bots stalling (`HeadlessMatchesTest`), then five slow tests and QA-12
+  rush-boom 59. Undo: let `DefenceArmy` take threats within 64 of home, and re-run `verifySlow` and QA-12.
+- **T12, the raid bell rings only at a non-home centre**: at home the two-hit-workers bell answers a raid.
+- **T12, `ThreatJob` runs whole every think, without a cursor** (ADR-0033 dated bullet): a threat must be current.
+- **T12, the counter-attack is taken by `AttackManager`, not Headquarters**: it owns the plans; one bell at a time.
+- **T11 review, a stuck retreat ends after two minutes** (`Sorties.RETREAT_FOR`): its units are freed where they stand.
+- trial `implementer` (T12): pass after three rounds. It reported honestly, corrected two wrong facts in my brief (the
+  manager count, the `SetAi` cap) and found the real cause of the stall by measurement. Its first two designs passed the
+  runs it was given but not `verifySlow` or QA-12; the third, on my redesign, is green. Lesson: an AI behaviour change
+  goes to `verifySlow` in the implementer's own gate, not only `verify`.
+- trial `reviewer` (T11): pass — four real defects, three of them reproduced by new tests; one feared gap checked and
+  not shipped.
 - 2026-12-04 · AI-11.1's documented time is moved to T17, as a refinement (roadmap-changes §8). Why: a centre funded
   ahead of soldiers is founded on time but breaks QA-12, and funded after them it is founded late. Undo: fix a time
   now and fund the centre ahead of soldiers.
@@ -179,6 +215,7 @@ Newest first; one entry per session in the worklog's shape.
 ## Pitfalls
 
 - [The sim spends in the think's tick, after the think](../kb/rts-sim-economy.md) — the auto-reseed race (T8).
+- [A sim effect keyed on one AI slot](../kb/rts-sim-economy.md) and [a worker inside is not spare](../kb/rts-sim-economy.md) — T11 review.
 
 ## Review
 

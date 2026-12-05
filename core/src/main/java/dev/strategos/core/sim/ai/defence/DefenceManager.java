@@ -1,4 +1,4 @@
-package dev.strategos.core.sim.ai.manager;
+package dev.strategos.core.sim.ai.defence;
 
 import dev.strategos.core.protocol.AllClear;
 import dev.strategos.core.protocol.Attack;
@@ -20,27 +20,36 @@ import dev.strategos.core.sim.ai.Base;
 import dev.strategos.core.sim.ai.CommandSink;
 import dev.strategos.core.sim.ai.ScoutKnowledge;
 import dev.strategos.core.sim.ai.Slots;
+import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.board.Alerts;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.board.Threat;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.garrison.Bell;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The base's defence (AI-04, 04 §14): a computer player attacked (a blow on a unit or building of the last
- * {@value Alerts#ATTACK} ticks, or an enemy soldier within {@value Alerts#NEAR} blocks of its centre) commits every soldier within
- * {@value #REACH} blocks of the centre that is not wounded: at the enemy army if any stands near, else at its workers,
- * else at its buildings (army, economy, civic centre). Soldiers under {@value Alerts#WOUNDED_PERCENT} per cent health
- * walk back to the centre instead. When two distinct workers are hit within {@value #BELL_WINDOW} ticks the bell is
- * rung at the civic centre (BLD-16); {@value #QUIET} ticks with no enemy within {@value Alerts#NEAR} blocks end it with the all
- * clear. The think after an attack runs at once ({@code AiSlots.wake}), so the commit follows within the cadence;
- * a level's {@code reaction} (AI-05) holds the commit back that many ticks from the fight's first sight.
+ * The base's defence (AI-04, 04 §14; M11 AI-13). The home base is defended as it always was: a computer player attacked
+ * (a blow on a unit or building of the last {@value Alerts#ATTACK} ticks, or an enemy soldier within {@value Alerts#NEAR}
+ * blocks of its centre) commits every soldier within {@value #REACH} blocks of the centre that is not wounded, at the
+ * enemy army if any stands near, else its workers, else its buildings; the wounded walk back to the centre. Two distinct
+ * workers hit within {@value #BELL_WINDOW} ticks ring the bell at the civic centre (BLD-16), and {@value #QUIET} ticks with
+ * no enemy near end it with the all clear. A level's {@code reaction} (AI-05) holds the commit back that many ticks from
+ * the fight's first sight. A blow on an own tower or house sends units in to garrison it (AI-08).
+ *
+ * <p>The defence armies ({@link DefenceArmy}) cover what the home defence never did: each think finds the threats
+ * ({@link ThreatJob}) and answers those in an ally's land, or at the door of another own civic centre, with the soldiers
+ * nearest them until their strength is {@code defence.ratio} times the threat's (the ally ratio in an ally's land). A
+ * threat of {@code defence.raidSoldiers} enemy soldiers within {@link Bell#REACH} blocks of such a centre rings its bell
+ * (AI-13.2); that bell ends {@value #QUIET} ticks after the last threat within {@link Bell#REACH} of it.
  */
-final class DefenceManager implements AiModule {
+public final class DefenceManager implements AiModule {
     /** Soldiers farther than this from the centre are out on a wave, not at home. */
     static final double REACH = 64;
 
@@ -53,12 +62,17 @@ final class DefenceManager implements AiModule {
     /** A blow on one of its own at home: where, when, and whether on a worker. */
     private record Hit(int handle, long tick, double x, double z, boolean worker) {}
 
+    /** A civic centre: its handle and middle. */
+    private record Centre(int handle, double x, double z) {}
+
+    private final StrategyScript script;
     private final AiMemory memory;
     private final Blackboard board;
     private final int reaction;
 
-    /** A defence that commits {@code reaction} ticks after it first sees the attack (a level's reaction, AI-05). */
-    DefenceManager(AiMemory memory, int reaction, Blackboard board) {
+    /** A defence playing {@code script} that commits {@code reaction} ticks after it first sees the threat (a level's reaction, AI-05). */
+    public DefenceManager(StrategyScript script, AiMemory memory, int reaction, Blackboard board) {
+        this.script = script;
         this.memory = memory;
         this.board = board;
         this.reaction = reaction;
@@ -87,18 +101,93 @@ final class DefenceManager implements AiModule {
         for (Hit b : blows) {
             hit |= tick - b.tick() <= Alerts.ATTACK;
         }
+        Set<Integer> held = new TreeSet<>();
         if (hit || soldierNear) {
             if (!board.defending()) {
                 memory.set(Slots.ALERT_SINCE, tick + 1); // a new fight: the reaction delay runs from here
             }
             memory.set(Slots.THREAT, tick + 1);
             if (tick - (memory.get(Slots.ALERT_SINCE) - 1) >= reaction) {
-                Set<Integer> held = garrison(view, budget, sink, tick);
+                held = garrison(view, budget, sink, tick);
                 defend(view, budget, sink, base, blows, enemies, held);
             }
             bell(budget, sink, base, blows, tick);
         }
-        allClear(budget, sink, base, enemies, tick);
+        // the armies: what the home defence above never met (an ally's land, the door of another centre of ours)
+        List<Threat> threats = ThreatJob.run(view, budget);
+        board.publishThreats(threats);
+        DefenceArmy.Outcome armies = new DefenceArmy(
+                        view,
+                        budget,
+                        sink,
+                        board,
+                        script,
+                        reaction,
+                        board.defending() ? memory.get(Slots.ALERT_SINCE) - 1 : 0,
+                        base.centre().handle())
+                .run(threats, held);
+        if (!armies.wounded().isEmpty()) {
+            sendHome(view, budget, sink, armies.wounded(), held);
+        }
+        raidBell(budget, sink, view, base, armies.committed(), tick);
+        allClear(view, budget, sink, base, enemies, threats, tick);
+    }
+
+    /** The civic centres of the player that stand finished, by handle. */
+    private static List<Centre> centres(AiView view) {
+        List<Centre> out = new ArrayList<>();
+        for (BuildingView b : view.buildings()) {
+            if (b.state() == 2 && view.isCentre(b)) {
+                out.add(new Centre(
+                        b.handle(),
+                        b.footprint().anchorX() + b.footprint().spanX() / 2.0,
+                        b.footprint().anchorZ() + b.footprint().spanZ() / 2.0));
+            }
+        }
+        out.sort(Comparator.comparingInt(Centre::handle));
+        return out;
+    }
+
+    /** The centre nearest ({@code x}, {@code z}), the lower handle on a tie; null with none. */
+    private static @Nullable Centre nearest(List<Centre> centres, double x, double z) {
+        Centre best = null;
+        double bestD = Double.POSITIVE_INFINITY;
+        for (Centre c : centres) {
+            double d = DetMath.length(c.x() - x, c.z() - z);
+            if (d < bestD) {
+                bestD = d;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    /** Sends the soldiers that left an army wounded to the nearest civic centre. */
+    private void sendHome(AiView view, AiBudget budget, CommandSink sink, Set<Integer> left, Set<Integer> held) {
+        List<Centre> centres = centres(view);
+        TreeMap<Integer, List<Integer>> bound = new TreeMap<>();
+        for (UnitView u : view.units()) {
+            if (!left.contains(u.handle()) || held.contains(u.handle()) || u.state() == UnitState.GARRISONED) {
+                continue;
+            }
+            Centre c = nearest(centres, u.x(), u.z());
+            if (c == null) {
+                continue;
+            }
+            Vec2d t = u.target();
+            if (DetMath.length(u.x() - c.x(), u.z() - c.z()) > 6
+                    && (t == null || DetMath.length(t.x() - c.x(), t.z() - c.z()) > 6)) {
+                bound.computeIfAbsent(c.handle(), k -> new ArrayList<>())
+                        .add(u.handle()); // else already there or on its way
+            }
+        }
+        for (Centre c : centres) {
+            List<Integer> go = bound.get(c.handle());
+            if (go != null && budget.spend(10)) {
+                sink.send(Move.replace(
+                        UnitSet.of(go.stream().mapToInt(Integer::intValue).toArray()), new Vec2d(c.x(), c.z())));
+            }
+        }
     }
 
     /** Commits the soldiers and sends the wounded home. */
@@ -113,10 +202,12 @@ final class DefenceManager implements AiModule {
         Vec2d centre = new Vec2d(base.x(), base.z());
         Vec2d at = scene(base, blows);
         int scout = board.scoutHandle();
+        Set<Integer> army = board.defenders();
         List<Integer> go = new ArrayList<>();
         List<Integer> home = new ArrayList<>();
         for (UnitView u : view.units()) {
             if (view.role(u) == AiView.ROLE_NONE
+                    || army.contains(u.handle())
                     || held.contains(u.handle())
                     || u.state() == UnitState.GARRISONED
                     || DetMath.length(u.x() - base.x(), u.z() - base.z()) > REACH) {
@@ -142,12 +233,12 @@ final class DefenceManager implements AiModule {
             return;
         }
         UnitSet set = UnitSet.of(go.stream().mapToInt(Integer::intValue).toArray());
-        ScoutKnowledge.Target target = nearest(view, enemies, at, true);
+        ScoutKnowledge.Target target = nearestEnemy(view, enemies, at, true);
         if (target != null) { // the army in range: attack-move, so each soldier takes the nearest of it
             sink.send(AttackMove.replace(set, new Vec2d(target.x(), target.z())));
             return;
         }
-        target = nearest(view, enemies, at, false);
+        target = nearestEnemy(view, enemies, at, false);
         if (target != null) { // then the economy
             sink.send(Attack.replace(set, target.handle()));
             return;
@@ -279,7 +370,7 @@ final class DefenceManager implements AiModule {
     }
 
     /** The enemy nearest {@code at}: a soldier when {@code army}, else one that is none, ties by handle. */
-    private static ScoutKnowledge.@Nullable Target nearest(
+    private static ScoutKnowledge.@Nullable Target nearestEnemy(
             AiView view, List<ScoutKnowledge.Target> enemies, Vec2d at, boolean army) {
         ScoutKnowledge.Target best = null;
         double bestD = Double.POSITIVE_INFINITY;
@@ -313,16 +404,79 @@ final class DefenceManager implements AiModule {
         }
     }
 
-    /** Ends the bell {@value #QUIET} ticks after the last enemy near. */
-    private void allClear(AiBudget budget, CommandSink sink, Base base, List<ScoutKnowledge.Target> near, long tick) {
+    /**
+     * AI-13.2: a threat of {@code raidSoldiers} enemy soldiers within {@link Bell#REACH} of a civic centre, once its army
+     * is past the reaction, rings that centre's bell (the nearest to the threat); not while a bell rings already, and
+     * not for a threat in an ally's land.
+     */
+    private void raidBell(
+            AiBudget budget, CommandSink sink, AiView view, Base base, List<Threat> committed, long tick) {
+        int size = script.defence().raidSoldiers();
+        if (size <= 0 || memory.get(Slots.BELL) != 0) {
+            return;
+        }
+        List<Centre> centres = centres(view);
+        for (Threat t : committed) {
+            Centre c = t.ally() || t.soldiers() < size ? null : nearest(centres, t.x(), t.z());
+            if (c != null
+                    && c.handle() != base.centre().handle()
+                    && DetMath.length(c.x() - t.x(), c.z() - t.z()) <= Bell.REACH
+                    && budget.spend(10)) {
+                sink.send(new RingBell(c.handle()));
+                memory.set(Slots.BELL, tick + 1);
+                memory.set(Slots.BELL_CENTRE, c.handle() + 1L);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Ends the bell {@value #QUIET} ticks after the last enemy within {@value Alerts#NEAR} blocks of the rung centre (the
+     * main one, until another rings) or, at another centre, the last threat within {@link Bell#REACH} of it.
+     */
+    private void allClear(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            Base base,
+            List<ScoutKnowledge.Target> near,
+            List<Threat> threats,
+            long tick) {
         long bell = memory.get(Slots.BELL);
-        if (bell == 0 || !near.isEmpty()) {
+        if (bell == 0) {
+            return;
+        }
+        double cx = base.x();
+        double cz = base.z();
+        int handle = base.centre().handle();
+        boolean away = memory.get(Slots.BELL_CENTRE) != 0;
+        if (away) {
+            for (Centre c : centres(view)) {
+                if (c.handle() == memory.get(Slots.BELL_CENTRE) - 1) {
+                    cx = c.x();
+                    cz = c.z();
+                    handle = c.handle();
+                }
+            }
+            boolean any = false;
+            for (ScoutKnowledge.Target e : view.enemyUnits()) {
+                any |= DetMath.length(e.x() - cx, e.z() - cz) <= Alerts.NEAR;
+            }
+            for (Threat t : threats) {
+                any |= DetMath.length(t.x() - cx, t.z() - cz) <= Bell.REACH;
+            }
+            if (any) {
+                memory.set(Slots.NEAR, tick + 1);
+                return;
+            }
+        } else if (!near.isEmpty()) {
             return;
         }
         long last = Math.max(bell, memory.get(Slots.NEAR));
         if (tick - (last - 1) >= QUIET && budget.spend(10)) {
-            sink.send(new AllClear(base.centre().handle()));
+            sink.send(new AllClear(handle));
             memory.set(Slots.BELL, 0);
+            memory.set(Slots.BELL_CENTRE, 0);
         }
     }
 }

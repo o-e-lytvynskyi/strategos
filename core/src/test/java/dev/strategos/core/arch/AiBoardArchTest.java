@@ -61,13 +61,13 @@ class AiBoardArchTest {
     }
 
     @Test
-    void theSevenManagersOfTheManagerPackageAreSeen() {
+    void theSixManagersOfTheManagerPackageAreSeen() {
         long managers = CORE.stream()
                 .filter(c -> c.getPackageName().equals("dev.strategos.core.sim.ai.manager"))
                 .filter(c -> c.getEnclosingClass().isEmpty())
                 .filter(c -> c.isAssignableTo(AiModule.class))
                 .count();
-        assertTrue(managers == 7, managers + " managers implement AiModule in sim.ai.manager, not 7");
+        assertTrue(managers == 6, managers + " managers implement AiModule in sim.ai.manager, not 6");
     }
 
     @Test
@@ -91,6 +91,16 @@ class AiBoardArchTest {
                 .filter(c -> c.isAssignableTo(AiModule.class))
                 .count();
         assertTrue(base == 1, "BaseManager is not seen as a manager in sim.ai.base");
+    }
+
+    @Test
+    void theDefenceManagerIsAManagerTheRuleBinds() {
+        long defence = CORE.stream()
+                .filter(c -> c.getPackageName().equals("dev.strategos.core.sim.ai.defence"))
+                .filter(c -> c.getEnclosingClass().isEmpty())
+                .filter(c -> c.isAssignableTo(AiModule.class))
+                .count();
+        assertTrue(defence == 1, "DefenceManager is not seen as a manager in sim.ai.defence");
     }
 
     @Test

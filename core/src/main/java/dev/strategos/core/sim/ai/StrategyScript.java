@@ -32,7 +32,8 @@ import java.util.TreeMap;
  * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}). M11 AI-11's
  * {@code expandFrom} is the game minute from which a second civic centre may be founded (0: as soon as the rules and
  * the economy ask; a personality sets it from T15). AI-12's {@code plans} block holds the plan types' triggers and the counter
- * weight ({@link Plans}).
+ * weight ({@link Plans}). AI-13's {@code defence} block holds the defence armies' ratios, the raid size that rings the bell
+ * and the counter-attack's margin ({@link Defence}).
  */
 public record StrategyScript(
         String worker,
@@ -56,7 +57,8 @@ public record StrategyScript(
         int early,
         Depth depth,
         int expandFrom,
-        Plans plans) {
+        Plans plans,
+        Defence defence) {
     /**
      * A build order step: the building, once the population reaches {@code population}, by {@code near} when it names
      * one: a resource's nearest node, or an own building of that template id; "" for no preference. A research step
@@ -361,6 +363,42 @@ public record StrategyScript(
     }
 
     /**
+     * The defence armies (M11 AI-13, §2.6): {@code ratio}: the strength committed against a threat in our own land, a
+     * multiple of its worth times health; {@code allyRatio}: the same for a threat in an ally's land; {@code
+     * raidSoldiers}: how many enemy soldiers in a base ring its bell (0: only two hit workers do); {@code counter}: how
+     * many times the threat's remainder an army that beat it off must be to counter-attack (0: it never does).
+     */
+    public record Defence(double ratio, double allyRatio, int raidSoldiers, double counter) {
+        public static final Defence DEFAULT = new Defence(2.0, 1.4, 4, 1.5);
+
+        static final Codec<Defence> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        positive("defence.ratio").optionalFieldOf("ratio", 2.0).forGetter(Defence::ratio),
+                        positive("defence.allyRatio")
+                                .optionalFieldOf("allyRatio", 1.4)
+                                .forGetter(Defence::allyRatio),
+                        Codec.INT
+                                .validate(v -> v >= 0 && v <= 64
+                                        ? DataResult.success(v)
+                                        : DataResult.<Integer>error(
+                                                () -> "defence.raidSoldiers is 0 (off) to 64, not " + v))
+                                .optionalFieldOf("raidSoldiers", 4)
+                                .forGetter(Defence::raidSoldiers),
+                        Codec.DOUBLE
+                                .validate(v -> v >= 0 && v <= 100
+                                        ? DataResult.success(v)
+                                        : DataResult.<Double>error(() -> "defence.counter is 0 (off) to 100, not " + v))
+                                .optionalFieldOf("counter", 1.5)
+                                .forGetter(Defence::counter))
+                .apply(i, Defence::new));
+
+        private static Codec<Double> positive(String field) {
+            return Codec.DOUBLE.validate(v -> v > 0 && v <= 20
+                    ? DataResult.success(v)
+                    : DataResult.<Double>error(() -> field + " is above 0 and at most 20, not " + v));
+        }
+    }
+
+    /**
      * Where a wave musters (AI-04): at least {@code minDistance} blocks from the base's centre; 0 keeps the attack's own
      * {@code muster} distance on the line to the enemy, as M3 to M5 scripts played.
      */
@@ -422,7 +460,8 @@ public record StrategyScript(
                 o.early() >= 0 ? o.early() : early,
                 depth,
                 expandFrom,
-                plans);
+                plans,
+                defence);
     }
 
     /**
@@ -482,7 +521,8 @@ public record StrategyScript(
                             script.early(),
                             script.depth(),
                             script.expandFrom(),
-                            script.plans())))
+                            script.plans(),
+                            script.defence())))
             .apply(
                     i,
                     (worker,
@@ -522,10 +562,19 @@ public record StrategyScript(
                             tail.early(),
                             tail.depth(),
                             tail.expandFrom(),
-                            tail.plans())));
+                            tail.plans(),
+                            tail.defence())));
 
-    /** The last seven fields, grouped: a record codec takes at most 16 fields. */
-    private record Tail(Camp camp, Level level, String opening, int early, Depth depth, int expandFrom, Plans plans) {
+    /** The last eight fields, grouped: a record codec takes at most 16 fields. */
+    private record Tail(
+            Camp camp,
+            Level level,
+            String opening,
+            int early,
+            Depth depth,
+            int expandFrom,
+            Plans plans,
+            Defence defence) {
         static final com.mojang.serialization.MapCodec<Tail> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                         Camp.CODEC.optionalFieldOf("camp", Camp.DEFAULT).forGetter(Tail::camp),
                         Level.CODEC.optionalFieldOf("level", Level.NONE).forGetter(Tail::level),
@@ -539,7 +588,10 @@ public record StrategyScript(
                                                 () -> "expandFrom is game minutes from 0 to 240, not " + m))
                                 .optionalFieldOf("expandFrom", 0)
                                 .forGetter(Tail::expandFrom),
-                        Plans.CODEC.optionalFieldOf("plans", Plans.NONE).forGetter(Tail::plans))
+                        Plans.CODEC.optionalFieldOf("plans", Plans.NONE).forGetter(Tail::plans),
+                        Defence.CODEC
+                                .optionalFieldOf("defence", Defence.DEFAULT)
+                                .forGetter(Tail::defence))
                 .apply(i, Tail::new));
     }
 

@@ -47,6 +47,8 @@ computers, against ≤ 1 ms p95 and ≤ 5 ms per think.
   - A job is a pure function of the view and a saved cursor.
   - It advances a bounded number of steps a think, charged in work units.
   - It delivers its result on the think it completes, so the timing is a count of thinks, never of time.
+  - A search whose answer must be current every think runs whole and priced, with no cursor. Threat clustering is
+    one (M11 T12, spec §1.6 row 22): a threat found over several thinks would be stale when the defence meets it.
 - **The work cap is priced by measurement.** M11 T3 measured each kind of work: a list entry costs about 120 ns, and a
   placement probe about 13 µs. Each kind is charged in proportion, and the cap is derived so that a think at the cap
   costs about 2 ms. Work is still counted in units, never in time (architecture §4.6). `AiTimers` measure

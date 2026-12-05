@@ -112,5 +112,11 @@ public final class Slots {
     /** AI-12: one more than the tick the last raid or rush left or fell back; 0 before any. */
     public static final int LAST_SORTIE = 40;
 
+    /**
+     * AI-13: one more than the handle of the civic centre whose bell is rung (the all clear goes there); 0 while none
+     * rings, or for a bell an old save rang at the main centre ({@link #BELL} set, this 0).
+     */
+    public static final int BELL_CENTRE = 41;
+
     private Slots() {}
 }

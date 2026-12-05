@@ -33,6 +33,8 @@ public final class Blackboard {
     private final java.util.Set<Integer> commanded =
             new java.util.TreeSet<>(); // this think's: units already given an order
     private boolean houseTookThink; // this think's: set by Headquarters, read by the build order's manager
+    private List<Threat> threats = List.of(); // this think's: published by the defence
+    private @Nullable CounterOffer counterOffer; // this think's: published by the defence, taken by the attack manager
 
     /** The board of a player playing {@code script}, over its {@code memory}. */
     public Blackboard(StrategyScript script, AiMemory memory) {
@@ -88,6 +90,55 @@ public final class Blackboard {
         return commanded.contains(handle);
     }
 
+    /** The threats the defence found this think, strongest first; empty before it has run. */
+    public List<Threat> threats() {
+        return threats;
+    }
+
+    /** The defence publishes this think's threats. */
+    public void publishThreats(List<Threat> found) {
+        threats = List.copyOf(found);
+    }
+
+    /** The units the defence armies hold now, by handle: no attack plan takes them. A function of the planner's records. */
+    public java.util.SortedSet<Integer> defenders() {
+        java.util.SortedSet<Integer> out = new java.util.TreeSet<>();
+        for (ArmyRecord a : state.armies()) {
+            out.addAll(a.members());
+        }
+        return out;
+    }
+
+    /** The units every attack plan holds, by handle. */
+    public java.util.SortedSet<Integer> planned() {
+        java.util.SortedSet<Integer> out = new java.util.TreeSet<>();
+        for (PlanRecord p : state.plans()) {
+            out.addAll(p.members());
+        }
+        return out;
+    }
+
+    /** The units of the attack plans that have not left home (forming, staging, announced), by handle. */
+    public java.util.SortedSet<Integer> plannedAtHome() {
+        java.util.SortedSet<Integer> out = new java.util.TreeSet<>();
+        for (PlanRecord p : state.plans()) {
+            if (p.atHome()) {
+                out.addAll(p.members());
+            }
+        }
+        return out;
+    }
+
+    /** The defence offers an army that beat its threat off for a counter-attack (one offer a think). */
+    public void offerCounter(CounterOffer offer) {
+        counterOffer = offer;
+    }
+
+    /** This think's counter-attack offer, null when none. */
+    public @Nullable CounterOffer counterOffer() {
+        return counterOffer;
+    }
+
     /** The records the planner keeps between thinks. */
     public AiState state() {
         return state;
@@ -102,6 +153,8 @@ public final class Blackboard {
     public void begin(AiView view) {
         perception = new Perception(view);
         houseTookThink = false;
+        threats = List.of();
+        counterOffer = null;
         commanded.clear();
         prices.clear();
         techPrices.clear();

@@ -151,6 +151,28 @@ class AiStateTest {
         assertThat(repeated.problem()).contains("jobs");
     }
 
+    /** M11 T12: an army with no age and no foes hashes as it did before they were kept. */
+    @Test
+    void anArmyWithoutAgeOrFoesHashesAsItAlwaysDid() {
+        long old = 1;
+        for (long v : new long[] {1, 1, 2, 3, UNITS.size(), 4, 5, 6}) {
+            old = dev.strategos.core.shared.Hasher.mix(old, v);
+        }
+        assertThat(army(1).mix(1)).isEqualTo(old);
+        assertThat(new ArmyRecord(1, 2, 3, 4, UNITS, 5, 6, List.of(7)).mix(1))
+                .isNotEqualTo(new ArmyRecord(1, 2, 3, 4, UNITS).mix(1));
+    }
+
+    @Test
+    void anArmyKeepsAtMostThreeHundredFoes() {
+        List<Integer> many = new ArrayList<>();
+        for (int k = 0; k <= ArmyRecord.MEMBERS; k++) {
+            many.add(k);
+        }
+        assertThatThrownBy(() -> new ArmyRecord(1, 1, 1, 1, UNITS, 1, 1, many))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void theHashChangesWithEveryField() {
         long base = filled().mix(1);
@@ -177,6 +199,9 @@ class AiStateTest {
                 s -> s.putArmy(new ArmyRecord(1, 1, 9, 3, UNITS)),
                 s -> s.putArmy(new ArmyRecord(1, 1, 2, 9, UNITS)),
                 s -> s.putArmy(new ArmyRecord(1, 1, 2, 3, List.of(4, 5, 7))),
+                s -> s.putArmy(new ArmyRecord(1, 1, 2, 3, UNITS, 9, 0, List.of())),
+                s -> s.putArmy(new ArmyRecord(1, 1, 2, 3, UNITS, 0, 9, List.of())),
+                s -> s.putArmy(new ArmyRecord(1, 1, 2, 3, UNITS, 0, 0, List.of(8))),
                 s -> s.setRequest(0, new RequestRecord(9, 1, 2, "strategos:building/house", 3, 4, 5, 6)),
                 s -> s.setRequest(0, new RequestRecord(1, 9, 2, "strategos:building/house", 3, 4, 5, 6)),
                 s -> s.setRequest(0, new RequestRecord(1, 1, 9, "strategos:building/house", 3, 4, 5, 6)),

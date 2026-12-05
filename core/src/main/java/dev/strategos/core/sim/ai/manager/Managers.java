@@ -6,6 +6,7 @@ import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.ai.attack.AttackManager;
 import dev.strategos.core.sim.ai.base.BaseManager;
 import dev.strategos.core.sim.ai.board.Blackboard;
+import dev.strategos.core.sim.ai.defence.DefenceManager;
 import dev.strategos.core.sim.ai.hq.Headquarters;
 import java.util.List;
 
@@ -32,7 +33,7 @@ public final class Managers {
      */
     public static List<AiModule> create(StrategyScript script, AiMemory memory, int reaction, Blackboard board) {
         return List.of(
-                new DefenceManager(memory, reaction, board),
+                new DefenceManager(script, memory, reaction, board),
                 new ScoutManager(memory, board),
                 new BaseManager(script, memory, board, BASES),
                 new ProductionManager(script, memory, board),

@@ -84,6 +84,34 @@ class AiStatePersistenceTest {
     }
 
     @Test
+    void anArmysAgeAndFoesRoundTripAndAnOldArmyDecodesWithNone() {
+        SimHarness h = aiMatch();
+        List<Integer> units = List.of(11, 12, 13);
+        ArmyRecord aged = new ArmyRecord(2, 4, 5, 6_000, units, 900, 1_000, List.of(31, 32));
+        AiState.Saved withAge = new AiState.Saved(
+                List.of(), List.of(), List.of(new ArmyRecord(1, 4, 5, 6_000, units), aged), List.of(), List.of());
+        inject(h, withAge);
+        MatchSnapshot snapshot = h.core().snapshot();
+        assertThat(roundTrip(snapshot).play().ai().get(0).plans()).isEqualTo(withAge);
+
+        JsonObject json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, snapshot).getAsJsonObject();
+        JsonObject plans = json.getAsJsonObject("play")
+                .getAsJsonArray("ai")
+                .get(0)
+                .getAsJsonObject()
+                .getAsJsonObject("plans");
+        for (var army : plans.getAsJsonArray("armies")) {
+            JsonObject o = army.getAsJsonObject();
+            o.remove("since"); // a save from before the armies were kept by age
+            o.remove("seen");
+            o.remove("foes");
+        }
+        var old = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
+                .getOrThrow();
+        assertThat(old.play().ai().get(0).plans().armies().get(1)).isEqualTo(new ArmyRecord(2, 4, 5, 6_000, units));
+    }
+
+    @Test
     void anOversizedListFailsDecodingWithAClearMessage() {
         SimHarness h = aiMatch();
         List<BaseRecord> nine = new ArrayList<>();
