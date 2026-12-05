@@ -158,7 +158,7 @@ jobs:
             *) echo 'Unknown compatibility profile' >&2; exit 1 ;;
           esac
           python3 -m unittest discover -s tools/tests -p test_map_bias_reports.py -v
-          ./gradlew --init-script tools/validation-runtime-cache.init.gradle --console=plain --max-workers=2 "${options[@]}" :core:testClasses :mod:testClasses :mod:prepareScenarioRun :mod:devtoolsClasses :mod:gametestClasses :core:jmhClasses :mod:archTestClasses :core:spotlessJavaCheck :mod:spotlessJavaCheck :core:resolveValidationRuntimeCache :mod:resolveValidationRuntimeCache
+          ./gradlew --init-script tools/validation-runtime-cache.init.gradle --console=plain --max-workers=2 --continue "${options[@]}" :core:testClasses :mod:testClasses :mod:prepareScenarioRun :mod:devtoolsClasses :mod:gametestClasses :core:jmhClasses :mod:archTestClasses :core:spotlessJavaCheck :mod:spotlessJavaCheck :core:resolveValidationRuntimeCache :mod:resolveValidationRuntimeCache
           ./gradlew --offline --console=plain --max-workers=2 --init-script tools/validation-runtime-cache.init.gradle :core:resolveValidationRuntimeCache :mod:resolveValidationRuntimeCache :core:spotlessJavaCheck :mod:spotlessJavaCheck
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''

@@ -279,8 +279,8 @@ public final class TutorialTests {
     @StrategosTest(batch = "map_tutorial_launch", solo = true, timeoutTicks = 40_000)
     public static void tutorialLaunchSeatsOnlyAfterSetup(GameTestHelper h) {
         BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(32_768, 0, 0);
-        MockViewer viewer = MockViewer.join(
-                h.getLevel(), "m12-tutorial", origin.getX(), origin.getY() + 16, origin.getZ(), 2);
+        MockViewer viewer =
+                MockViewer.join(h.getLevel(), "m12-tutorial", origin.getX(), origin.getY() + 16, origin.getZ(), 2);
         StrategosServer server = StrategosServer.get();
         MatchRuntime rt = server.tutorials().start(server, viewer.player(), (map, options) -> {
             check(TUTORIAL_PLAY.equals(options.play()), "headless tutorial rules differ from production");
