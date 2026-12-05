@@ -1,0 +1,21 @@
+gradle.projectsEvaluated {
+    def required = [
+        ':core': ['testRuntimeClasspath', 'jmhRuntimeClasspath'],
+        ':mod': ['testRuntimeClasspath', 'archTestRuntimeClasspath', 'devtoolsRuntimeClasspath', 'gametestRuntimeClasspath']
+    ]
+    required.each { projectPath, names ->
+        def target = gradle.rootProject.project(projectPath)
+        target.tasks.register('resolveValidationRuntimeCache') {
+            doLast {
+                names.each { name ->
+                    def configuration = target.configurations.getByName(name)
+                    if (!configuration.canBeResolved) {
+                        throw new GradleException("Required runtime configuration is not resolvable: ${projectPath}:${name}")
+                    }
+                    def resolved = configuration.resolve()
+                    println("Validated runtime configuration ${projectPath}:${name}: ${resolved.size()} files")
+                }
+            }
+        }
+    }
+}
