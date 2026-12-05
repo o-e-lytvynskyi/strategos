@@ -119,14 +119,17 @@ final class GeneratedMultiplayerSceneTest {
         h.publishAll(map.voxels());
         h.step();
         FactionSlot faction = new FactionSlot(0);
-        Vec2d at = new Vec2d(map.startSlots().getFirst().x() + 0.5, map.startSlots().getFirst().z() + 0.5);
+        Vec2d at = new Vec2d(
+                map.startSlots().getFirst().x() + 0.5,
+                map.startSlots().getFirst().z() + 0.5);
         h.submit(PlayerSlot.ADMIN, new SpawnUnits(MvpScene.RAM, faction, at, 1, 0));
         h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, faction, at, 1, 0));
         h.step();
         var q = h.core().queries();
         assertThat(q.unitHandlesOf(faction)).hasSize(2);
         assertThat(GeneratedMultiplayerScene.unitPopulation(q, MvpScene.RAM)).isEqualTo(3);
-        assertThat(GeneratedMultiplayerScene.unitPopulation(q, TemplateSet.INFANTRY)).isEqualTo(1);
+        assertThat(GeneratedMultiplayerScene.unitPopulation(q, TemplateSet.INFANTRY))
+                .isEqualTo(1);
         assertThat(GeneratedMultiplayerScene.livingPopulation(q, faction)).isEqualTo(4);
     }
 }

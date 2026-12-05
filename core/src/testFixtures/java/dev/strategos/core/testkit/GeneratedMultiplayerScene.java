@@ -23,7 +23,6 @@ import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SpawnBuilding;
-import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
@@ -444,7 +443,9 @@ public final class GeneratedMultiplayerScene implements SoakScene {
             List<Integer> queue = b.queue();
             for (int idx = queue.size() - 1; idx >= 0; idx--) {
                 int entry = queue.get(idx);
-                if (entry >= 0 && templates.has(entry) && !templates.byIndex(entry).isBuilding()) {
+                if (entry >= 0
+                        && templates.has(entry)
+                        && !templates.byIndex(entry).isBuilding()) {
                     out.add(new Issue(PlayerSlot.ADMIN, new CancelTrain(b.handle(), idx)));
                 }
             }
