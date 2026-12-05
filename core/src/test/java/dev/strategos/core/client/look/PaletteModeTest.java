@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.client.hud.HudTheme;
+import dev.strategos.core.client.territory.BorderGeometry;
 import dev.strategos.core.protocol.FactionPresentation;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -96,5 +97,19 @@ class PaletteModeTest {
         assertThat(PaletteMode.byId("DEUTERANOPIA")).isEqualTo(PaletteMode.DEUTERANOPIA);
         assertThat(PaletteMode.byId("high_contrast")).isEqualTo(PaletteMode.HIGH_CONTRAST);
         assertThatThrownBy(() -> PaletteMode.byId("unknown")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void borderColoursPreserveDefaultAndStayDistinctPerMode() {
+        assertThat(PaletteMode.DEFAULT.ownBorder()).isEqualTo(BorderGeometry.OWN);
+        assertThat(PaletteMode.DEFAULT.allyBorder()).isEqualTo(BorderGeometry.ALLY);
+        assertThat(PaletteMode.DEFAULT.enemyBorder()).isEqualTo(BorderGeometry.ENEMY);
+        for (PaletteMode mode : PaletteMode.values()) {
+            assertThat(mode.ownBorder() >>> 24).isEqualTo(0xD0);
+            assertThat(mode.allyBorder() >>> 24).isEqualTo(0xD0);
+            assertThat(mode.enemyBorder() >>> 24).isEqualTo(0xD0);
+            assertThat(List.of(mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()))
+                    .doesNotHaveDuplicates();
+        }
     }
 }

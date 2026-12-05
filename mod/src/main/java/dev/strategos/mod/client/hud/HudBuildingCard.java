@@ -52,7 +52,7 @@ final class HudBuildingCard {
             HudRect bar = SelectionPanel.captureBar(r, pad);
             g.fill(bar.x(), bar.y(), bar.right(), bar.bottom(), theme.border());
             for (int[] seg : SelectionPanel.captureSegments(bar, b)) {
-                g.fill(seg[1], bar.y(), seg[1] + seg[2], bar.bottom(), theme.faction(seg[0]));
+                g.fill(seg[1], bar.y(), seg[1] + seg[2], bar.bottom(), StrategosClient.colour(seg[0]));
             }
         }
         if (b.fieldLeft() >= 0) {

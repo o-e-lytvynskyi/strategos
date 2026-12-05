@@ -40,19 +40,16 @@ public enum PaletteMode {
     }
 
     /** Stable config identifier. */
-    @CoreApi
     public String id() {
         return id;
     }
 
     /** Translation key under {@code strategos.accessibility.palette.*}. */
-    @CoreApi
     public String langKey() {
         return "strategos.accessibility.palette." + id;
     }
 
     /** Opaque ARGB faction colour in this mode; factions beyond seven use white. */
-    @CoreApi
     public int faction(int faction) {
         if (this == DEFAULT) {
             return HudTheme.DEFAULT.faction(faction);
@@ -64,7 +61,6 @@ public enum PaletteMode {
     }
 
     /** Nearest vanilla dye name for banner patterns and item tinting in this mode. */
-    @CoreApi
     public String dyeName(int faction) {
         if (this == DEFAULT) {
             return UnitLook.dyeName(faction);
@@ -75,8 +71,22 @@ public enum PaletteMode {
         return "white";
     }
 
+    /** ARGB colour for own-territory borders on terrain ({@code 0xD0} alpha). */
+    public int ownBorder() {
+        return this == DEFAULT ? 0xD03B82F6 : (0xD0000000 | (faction(0) & 0xFFFFFF));
+    }
+
+    /** ARGB colour for allied-territory borders on terrain ({@code 0xD0} alpha). */
+    public int allyBorder() {
+        return this == DEFAULT ? 0xD022C55E : (0xD0000000 | (faction(2) & 0xFFFFFF));
+    }
+
+    /** ARGB colour for enemy-territory borders on terrain ({@code 0xD0} alpha). */
+    public int enemyBorder() {
+        return this == DEFAULT ? 0xD0EF4444 : (0xD0000000 | (faction(1) & 0xFFFFFF));
+    }
+
     /** Look up a palette mode by its {@link #id()}, case-insensitively. */
-    @CoreApi
     public static PaletteMode byId(String id) {
         String normalized = Objects.requireNonNull(id).toLowerCase(Locale.ROOT);
         for (PaletteMode mode : values()) {
