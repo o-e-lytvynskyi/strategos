@@ -211,7 +211,7 @@ jobs:
           java -version 2> build/m12-measurement/java.txt
       - name: Run generation, startup, workloads and focused D/E
         run: >-
-          ./gradlew --offline --console=plain --max-workers=2 :mod:runGameTestPerf
+          ./gradlew --console=plain --max-workers=2 :mod:runGameTestPerf
           '-Pperf.filter=m_12_(startup|workload|workload_stress|path_latency|network)$'
           -Pperf.gates=a,b,c,d,e,g -Pperf.ciFactor=1
       - name: Check budget G for core state
