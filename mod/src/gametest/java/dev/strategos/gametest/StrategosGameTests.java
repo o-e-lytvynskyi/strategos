@@ -425,6 +425,11 @@ public final class StrategosGameTests {
         afterBatch(level, "content_used_building");
     }
 
+    @AfterBatch(batch = "content_external_pack")
+    public static void afterContentExternalPack(ServerLevel level) {
+        afterBatch(level, "content_external_pack");
+    }
+
     @AfterBatch(batch = "eco_nodes")
     public static void afterEcoNodes(ServerLevel level) {
         afterBatch(level, "eco_nodes");
