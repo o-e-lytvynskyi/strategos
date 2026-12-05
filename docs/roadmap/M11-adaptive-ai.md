@@ -82,7 +82,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Defenders are committed by the configured ratio (L1).
   2. Workers garrison during raids (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, BLD-10 · **Size:** M · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-05 — M11 T12: `DefenceRatioTest` (ratio armies at another centre's door and in ally land), `RaidGarrisonTest` (the raid bell at non-home centres), `CounterAttackTest`, `ThreatJobTest`, `DefenceScene`; `verifySoak` green at de65c671 (3 h 15 min).
 
 #### AI-14 · Personalities and openings
 - **Value:** Every AI match feels different (P5).
@@ -93,7 +94,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Each personality produces measurably different timings across seeds (L1).
   2. Openings load from data, and invalid ones fail with clear errors (L2).
 - **Tests:** L0, L1, L2 · **Depends on:** AI-11, AI-12 · **Size:** M · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-05 — M11 T14 (`AiDataTest`, `AiDataLoadTest` with invalid fixtures) and T15 (`PersonalityTimingTest`: median first attack 12:36 / 15:08 / 18:37 / 21:16 (aggressive, balanced, defensive, economic), every pair ≥ 2:32 apart; `PersonalityTest`); `:core:openingBalance` green (opening pairings as the balanced personality, spec row 24).
 
 #### AI-15 · Difficulty ladder
 - **Value:** A level for every player, from first-timer to veteran, all honest below the top (P5).

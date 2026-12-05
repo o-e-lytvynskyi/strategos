@@ -28,6 +28,9 @@ public final class ComputerPlayer {
     private final String profile;
     private final String script;
     private final StrategyScript strategy;
+    /** The script as played: the drawn opening and personality applied, once the first think has drawn them. */
+    private StrategyScript played;
+
     private final AiMemory memory = new AiMemory();
     private final AiState state = new AiState();
     private @Nullable List<AiModule> modules;
@@ -41,28 +44,98 @@ public final class ComputerPlayer {
         this.profile = profile;
         this.script = script;
         this.strategy = StrategyScript.parse(script);
+        this.played = strategy;
     }
 
     /**
-     * The modules, made once the opening is known (AI-04): drawn by weight (or pinned by the script) from {@code Rng(seed, OPENING, 0, faction,
-     * 0)} at the first think and kept in memory, so a resumed player takes up the same one without drawing.
+     * The modules, made once the personality and the opening are known (AI-14, AI-04): the personality is pinned by the
+     * script or drawn from {@code Rng(seed, PERSONALITY, 0, faction, 0)} (uniformly, or by its likelihood of a pinned
+     * opening), then the opening is pinned or drawn
+     * by the personality's weights (the script's own with none) from {@code Rng(seed, OPENING, 0, faction, 0)}; both are
+     * kept in memory, so a resumed player takes up the same ones without drawing.
      */
     private List<AiModule> modules(AiView view) {
         List<AiModule> m = modules;
         if (m == null) {
+            List<StrategyScript.Personality> temperaments = strategy.personalities();
+            if (memory.get(Slots.PERSONALITY) == 0 && !temperaments.isEmpty()) {
+                int pinned = pinnedPersonality();
+                int k = pinned >= 0
+                        ? pinned
+                        : strategy.pinned() >= 0
+                                ? byOpening(view, temperaments, strategy.pinned())
+                                : Rng.below(view.seed(), Streams.PERSONALITY, 0, faction, 0, temperaments.size());
+                memory.set(Slots.PERSONALITY, k + 1L);
+            }
+            StrategyScript.Personality personality = personality();
             if (memory.get(Slots.OPENING) == 0 && strategy.pinned() >= 0) {
                 memory.set(Slots.OPENING, strategy.pinned() + 1L); // pinned: no draw
             } else if (memory.get(Slots.OPENING) == 0 && !strategy.openings().isEmpty()) {
-                int roll = Rng.below(view.seed(), Streams.OPENING, 0, faction, 0, strategy.totalWeight());
-                memory.set(Slots.OPENING, strategy.pick(roll) + 1L);
+                int byPersonality = strategy.totalWeight(personality);
+                int k = -1;
+                if (byPersonality > 0) {
+                    k = strategy.pick(
+                            personality, Rng.below(view.seed(), Streams.OPENING, 0, faction, 0, byPersonality));
+                } else {
+                    k = strategy.pick(Rng.below(view.seed(), Streams.OPENING, 0, faction, 0, strategy.totalWeight()));
+                }
+                memory.set(Slots.OPENING, k + 1L);
             }
             StrategyScript s = strategy.opened((int) memory.get(Slots.OPENING) - 1);
+            if (memory.get(Slots.PERSONALITY) != 0) {
+                s = s.personified(personality);
+            }
+            played = s;
             Blackboard b = new Blackboard(s, memory, state, period());
             m = Managers.create(s, memory, strategy.level().reaction(), b);
             board = b;
             modules = m;
         }
         return m;
+    }
+
+    /**
+     * A personality drawn for a pinned opening: each weighted by how likely it is to draw that opening itself, so a
+     * pinned rush is played by the personalities that play rushes, as in a match where nothing is pinned; uniform when
+     * none would draw it.
+     */
+    private int byOpening(AiView view, List<StrategyScript.Personality> temperaments, int opening) {
+        int total = 0;
+        for (StrategyScript.Personality p : temperaments) {
+            total += strategy.share(p, opening);
+        }
+        if (total == 0) {
+            return Rng.below(view.seed(), Streams.PERSONALITY, 0, faction, 0, temperaments.size());
+        }
+        int roll = Rng.below(view.seed(), Streams.PERSONALITY, 0, faction, 0, total);
+        for (int k = 0; k < temperaments.size(); k++) {
+            roll -= strategy.share(temperaments.get(k), opening);
+            if (roll < 0) {
+                return k;
+            }
+        }
+        return temperaments.size() - 1;
+    }
+
+    private int pinnedPersonality() {
+        for (int k = 0; k < strategy.personalities().size(); k++) {
+            if (strategy.personalities().get(k).name().equals(strategy.personality())) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    private StrategyScript.Personality personality() {
+        int k = (int) memory.get(Slots.PERSONALITY) - 1;
+        return k >= 0 && k < strategy.personalities().size()
+                ? strategy.personalities().get(k)
+                : StrategyScript.Personality.NEUTRAL;
+    }
+
+    /** The name of the personality it plays, or "" for none (before the draw, or a script without personalities). */
+    public String personalityName() {
+        return personality().name();
     }
 
     /** The opening it plays, by its index in the script's {@code openings}; -1 before the draw or with none. */
@@ -237,7 +310,7 @@ public final class ComputerPlayer {
     /** Nominal departure of a matching wave, or the issued departure once its muster has begun. */
     public long projectedWaveLaunch(long wave) {
         if (wave != waves()) return 0;
-        var attack = strategy.attack();
+        var attack = played.attack();
         long mustered = memory.get(Slots.MUSTER);
         long at = mustered == 0 ? Waves.nominalMuster(attack, wave) : mustered - 1;
         return at + 20L * attack.announce();

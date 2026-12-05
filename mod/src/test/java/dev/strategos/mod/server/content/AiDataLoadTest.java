@@ -67,15 +67,21 @@ class AiDataLoadTest {
     void balancedComposesToTodaysScriptAndItsPersonalityIsNeutral() {
         JsonObject composed = JsonParser.parseString(compose(resourceRoot(), "skirmish", "balanced"))
                 .getAsJsonObject();
-        JsonObject block = composed.getAsJsonObject("personality");
+        JsonObject block = null;
+        for (var e : composed.getAsJsonArray("personalities")) {
+            if (e.getAsJsonObject().get("name").getAsString().equals("balanced")) {
+                block = e.getAsJsonObject();
+            }
+        }
+        composed.remove("personalities");
         composed.remove("personality");
 
         assertThat(composed)
                 .as("the script of before AI-14, openings inline")
                 .isEqualTo(JsonParser.parseString(fixture("skirmish-before-t14.json")));
         assertThat(compose(resourceRoot(), "skirmish", ""))
-                .as("the profile pins balanced")
-                .contains("\"personality\":{\"name\":\"balanced\"");
+                .as("no setup pins: the core draws")
+                .doesNotContain("\"personality\":");
         assertThat(block.getAsJsonObject("openings"))
                 .as("today's opening weights")
                 .isEqualTo(JsonParser.parseString("{\"rush\":2,\"boom\":2,\"balanced\":3}"));
@@ -106,8 +112,8 @@ class AiDataLoadTest {
     void everyShippedPersonalityComposesAndParses() {
         for (String personality : List.of("balanced", "aggressive", "defensive", "economic")) {
             String script = compose(resourceRoot(), "skirmish", personality);
-            assertThat(script).contains("\"personality\":{\"name\":\"" + personality + "\"");
-            StrategyScript.parse(Levels.resolve(script, "hard")); // the core reads it, the block ignored until T15
+            assertThat(script).contains("\"personality\":\"" + personality + "\"");
+            StrategyScript.parse(Levels.resolve(script, "hard"));
         }
     }
 

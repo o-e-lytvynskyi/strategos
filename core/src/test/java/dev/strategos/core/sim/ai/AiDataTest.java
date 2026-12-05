@@ -69,24 +69,29 @@ class AiDataTest {
     }
 
     @Test
-    void theOpeningsComeInlineAndThePinnedPersonalityIsABlock() {
+    void theOpeningsAndEveryPersonalityComeInlineAndNoneIsPinnedUnlessAsked() {
         JsonObject script = JsonParser.parseString(compose(RUSH)).getAsJsonObject();
 
         JsonArray openings = script.getAsJsonArray("openings");
         assertThat(openings).hasSize(2);
         assertThat(openings.get(0)).isEqualTo(JsonParser.parseString(RUSH));
         assertThat(openings.get(1)).isEqualTo(JsonParser.parseString(CALM));
-        assertThat(script.getAsJsonObject("personality")).isEqualTo(JsonParser.parseString(EVEN));
-        assertThat(script.has("personalities")).isFalse();
+        JsonArray personalities = script.getAsJsonArray("personalities");
+        assertThat(personalities).hasSize(2);
+        assertThat(personalities.get(0)).isEqualTo(JsonParser.parseString(EVEN));
+        assertThat(personalities.get(1)).isEqualTo(JsonParser.parseString(BOLD));
+        assertThat(script.has("personality"))
+                .as("nothing pinned: the core draws")
+                .isFalse();
         assertThat(script.has("defaultPersonality")).isFalse();
     }
 
     @Test
-    void theProfilesDefaultIsPinnedUnlessTheCallerNamesAnotherItLists() {
+    void aPersonalityIsPinnedOnlyWhenTheCallerNamesOneTheProfileLists() {
         Map<String, String> o = files("rush", RUSH, "calm", CALM);
         Map<String, String> p = files("even", EVEN, "bold", BOLD);
 
-        assertThat(pinned(compose(PROFILE, o, p))).isEqualTo("even");
+        assertThat(compose(PROFILE, o, p)).doesNotContain("\"personality\"");
         assertThat(pinned(compose(PROFILE, o, p, "bold"))).isEqualTo("bold");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> compose(PROFILE.replace("\"even\"}", "\"calm\"}"), o, p))
@@ -97,8 +102,7 @@ class AiDataTest {
     private static String pinned(String script) {
         return JsonParser.parseString(script)
                 .getAsJsonObject()
-                .getAsJsonObject("personality")
-                .get("name")
+                .get("personality")
                 .getAsString();
     }
 
@@ -152,6 +156,7 @@ class AiDataTest {
                 "12.0 is outside 0..10");
         rejects(EVEN.replace("\"counter\":1.0}", "\"counter\":1.5}"), "ai/personalities/even.json", "counter");
         rejects(EVEN.replace("\"share\":1.0", "\"share\":0.0"), "ai/personalities/even.json", "expand.share");
+        rejects(EVEN.replace("\"share\":1.0", "\"share\":1.3"), "ai/personalities/even.json", "expand.share");
         rejects(EVEN.replace("\"worker\":1.0", "\"worker\":50"), "ai/personalities/even.json", "priorities.worker");
     }
 

@@ -6,28 +6,28 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** M11 T12: the memory grew by the rung centre's slot; a save from before it pads with zero. */
+/** M11 T12 and T15: the memory grew by the rung centre's slot and the personality's; a save from before pads with zero. */
 class AiMemorySlotsTest {
     @Test
-    void theBellCentreIsTheLastSlotAndTheMemoryHoldsIt() {
-        assertThat(Slots.BELL_CENTRE).isEqualTo(AiMemory.SIZE - 1).isEqualTo(41);
+    void thePersonalityIsTheLastSlotAndTheMemoryHoldsIt() {
+        assertThat(Slots.PERSONALITY).isEqualTo(AiMemory.SIZE - 1).isEqualTo(42);
+        assertThat(Slots.BELL_CENTRE).isEqualTo(41);
         AiMemory memory = new AiMemory();
-        memory.set(Slots.BELL_CENTRE, 7);
+        memory.set(Slots.PERSONALITY, 3);
         assertThat(memory.save()).hasSize(AiMemory.SIZE);
-        assertThat(memory.save().get(Slots.BELL_CENTRE)).isEqualTo(7L);
+        assertThat(memory.save().get(Slots.PERSONALITY)).isEqualTo(3L);
     }
 
     @Test
-    void aSaveOfFortyOneSlotsRestoresWithTheNewOneZero() {
+    void aSaveOfFortyTwoSlotsRestoresWithTheNewOneZero() {
         List<Long> old = new ArrayList<>();
-        for (int k = 0; k < 41; k++) {
+        for (int k = 0; k < 42; k++) {
             old.add(100L + k);
         }
         AiMemory memory = new AiMemory();
         memory.restore(old);
         assertThat(memory.get(Slots.LAST_SORTIE)).isEqualTo(140L);
-        assertThat(memory.get(Slots.BELL_CENTRE))
-                .as("padded: no bell centre known")
-                .isZero();
+        assertThat(memory.get(Slots.BELL_CENTRE)).as("kept").isEqualTo(141L);
+        assertThat(memory.get(Slots.PERSONALITY)).as("padded: none drawn yet").isZero();
     }
 }

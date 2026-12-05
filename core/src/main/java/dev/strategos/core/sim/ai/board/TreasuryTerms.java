@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.ai.board;
 
+import dev.strategos.core.sim.ai.AiData;
 import dev.strategos.core.sim.ai.StrategyScript;
 import java.util.Arrays;
 
@@ -23,13 +24,67 @@ public record TreasuryTerms(int[] priority, long[] patience, boolean reserve) {
     /** After it lapses the centre is not asked for again for 2 game minutes, and then only if the bases are still strained. */
     public static final long CENTRE_COOLDOWN = 2 * 1_200L;
 
+    /** The name the data gives {@code category} ({@link AiData#categories}); the step held is the step's. */
+    private static String name(int category) {
+        return switch (category) {
+            case Treasury.DROPSITE -> "dropsite";
+            case Treasury.STEP, Treasury.STEP_HELD -> "step";
+            case Treasury.RESEARCH -> "research";
+            case Treasury.PHASE -> "phase";
+            case Treasury.TECH -> "tech";
+            case Treasury.WORKER -> "worker";
+            case Treasury.HOUSE -> "house";
+            case Treasury.REBUILD -> "rebuild";
+            case Treasury.FIELD -> "field";
+            case Treasury.CENTRE -> "centre";
+            case Treasury.HEALER -> "healer";
+            case Treasury.RAM -> "ram";
+            case Treasury.SOLDIER -> "soldier";
+            default -> "";
+        };
+    }
+
     /** The defaults: reserve on, no depth block. */
     public static final TreasuryTerms DEFAULT = of(0, 0, 0, true);
 
-    /** The terms of {@code script}: its {@code reserve} and its depth block's holds. */
+    /**
+     * The terms of {@code script}: its {@code reserve} and its depth block's holds, the priorities scaled by its
+     * personality ({@link #scaled}).
+     */
     public static TreasuryTerms of(StrategyScript script) {
-        return of(
+        TreasuryTerms base = of(
                 script.depth().hold(), script.depth().techHold(), script.depth().phaseHold(), script.reserve());
+        return scaled(base, script.active());
+    }
+
+    /**
+     * {@code terms} with each category's priority scaled by {@code personality} (AI-14), the number changed and never the
+     * rules: the result stays within 1 to 999 (the cooldown marker ranks above every request), and the due categories
+     * (dropsite to tech) keep M10's order of precedence, each staying strictly between its nearest due neighbours of
+     * a different priority.
+     */
+    static TreasuryTerms scaled(TreasuryTerms terms, StrategyScript.Personality personality) {
+        int[] base = terms.priority();
+        int[] out = base.clone();
+        for (int category = 0; category < Treasury.COOLDOWN; category++) {
+            double scale = personality.priority(name(category));
+            if (scale == 1.0) {
+                continue;
+            }
+            int lo = 0;
+            int hi = COOLDOWN_PRIORITY;
+            if (due(category)) {
+                for (int other = 0; other <= Treasury.TECH; other++) {
+                    if (base[other] < base[category]) {
+                        lo = Math.max(lo, base[other]);
+                    } else if (base[other] > base[category]) {
+                        hi = Math.min(hi, base[other]);
+                    }
+                }
+            }
+            out[category] = Math.max(lo + 1, Math.min(hi - 1, (int) Math.round(base[category] * scale)));
+        }
+        return new TreasuryTerms(out, terms.patience(), terms.reserve());
     }
 
     /** The terms for the depth holds (0: the default). */

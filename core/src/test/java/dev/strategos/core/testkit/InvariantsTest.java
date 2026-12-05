@@ -253,6 +253,11 @@ class InvariantsTest {
         }
 
         @Override
+        public dev.strategos.core.sim.ComputerStyle computerStyle(FactionSlot faction) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public boolean factionDefeated(FactionSlot faction) {
             throw new UnsupportedOperationException();
         }

@@ -33,7 +33,7 @@ public final class BaseRoster {
     /** How far from its centre a field is a base's own. */
     public static final double OWN_FIELD = 32;
 
-    /** The personality's share of the fair split a base is owed (§2.5), until personalities are data (T15). */
+    /** The personality's share of the fair split a base is owed (§2.5), (a personality's scale replaces it, AI-14). */
     public static final double SHARE = 1.0;
 
     /** A finished base: its row's id, its centre and the middle of it. */
@@ -208,7 +208,12 @@ public final class BaseRoster {
      * workers} among the {@code bases}. The floors of all the bases never add to more than the workers there are.
      */
     public static int floor(Reach reach, int workers, int bases) {
-        return Math.min(reach.slots(), (int) (SHARE * workers / bases));
+        return floor(reach, workers, bases, SHARE);
+    }
+
+    /** As above under a personality's {@code share} of the fair split (AI-14; 1.0 is the even split). */
+    public static int floor(Reach reach, int workers, int bases, double share) {
+        return Math.min(reach.slots(), (int) (share * workers / bases));
     }
 
     /** Whether a base owning {@code owned} workers is starving: below its floor with a free slot to put one in. */

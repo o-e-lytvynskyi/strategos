@@ -16,7 +16,7 @@
     },
     "attack": {
       "weight": 0.8,
-      "time": 1.2
+      "time": 1.8
     },
     "allIn": {
       "weight": 0.8,
@@ -30,7 +30,7 @@
   "defence": {
     "ratio": 1.3,
     "allyRatio": 1.3,
-    "counter": 0.6
+    "counter": 1.3
   },
   "priorities": {
     "worker": 1.0,

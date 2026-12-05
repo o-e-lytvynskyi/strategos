@@ -19,6 +19,11 @@ public final class AiProfileFiles {
 
     /** Profile {@code profile} ({@code skirmish} for {@code ai/skirmish.json}) of the data folder {@code strategosData}. */
     public static String script(Path strategosData, String profile) {
+        return script(strategosData, profile, "");
+    }
+
+    /** As above with personality {@code personality} pinned ("" leaves the draw to the match, as in play). */
+    public static String script(Path strategosData, String profile, String personality) {
         Path ai = strategosData.resolve("ai");
         String file = "ai/" + profile + ".json";
         return AiData.compose(
@@ -27,7 +32,7 @@ public final class AiProfileFiles {
                 id -> readOrNull(ai.resolve("openings").resolve(id + ".json")),
                 id -> readOrNull(ai.resolve("personalities").resolve(id + ".json")),
                 TemplateSet.builtin(),
-                "");
+                personality);
     }
 
     private static String read(Path file) {

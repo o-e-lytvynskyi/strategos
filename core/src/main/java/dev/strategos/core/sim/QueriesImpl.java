@@ -13,6 +13,7 @@ import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.ai.ComputerPlayer;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.capture.CaptureSystem;
@@ -497,6 +498,12 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public boolean computerControlled(FactionSlot faction) {
         return state.aiSlots().get(faction.value()) != null;
+    }
+
+    @Override
+    public ComputerStyle computerStyle(FactionSlot faction) {
+        ComputerPlayer player = state.aiSlots().get(faction.value());
+        return player == null ? ComputerStyle.NONE : new ComputerStyle(player.personalityName(), player.openingName());
     }
 
     @Override

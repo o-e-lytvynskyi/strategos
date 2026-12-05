@@ -382,7 +382,11 @@ public final class Headquarters implements AiModule {
         for (BaseRoster.Active a : bases) {
             BaseRoster.Reach reach = BaseRoster.reach(view, rules, home, a);
             int have = owned.getOrDefault(a.id(), 0);
-            int floor = BaseRoster.floor(reach, unitBase.size(), bases.size());
+            int floor = BaseRoster.floor(
+                    reach,
+                    unitBase.size(),
+                    bases.size(),
+                    script.active().expand().share());
             if (BaseRoster.starving(reach, have, floor) && floor - have > deficit) {
                 deficit = floor - have;
                 to = a;

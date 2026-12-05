@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 14 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** none; `verifySoak` at de65c671 (T13, covers T11–T13) running.
-- **Last finished task:** T14 (2026-12-05).
-- **Next task:** T15 (personalities in play).
+- **Milestone:** M11 Adaptive AI, 15 of 20 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** none.
+- **Last finished task:** T15 (2026-12-05).
+- **Next task:** T16 (five levels and the disclosure).
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,8 +23,24 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-05 — M11 T11 review, T12–T14
+### 2026-12-05 — M11 T11 review, T12–T15
 
+- **M11 T15 · Personalities in play** — AI-14 done. The draw (`Streams.PERSONALITY`, memory slot 42), the opening by
+  the personality's weights, the scales (spec row 24); the seat's log line names both. `PersonalityTimingTest`, 40
+  seeds a personality, Normal mirror: median first attack 12:36 / 15:08 / 18:37 / 21:16 (aggressive, balanced,
+  defensive, economic), every pair at least 2:32 apart; no second centre by 24:00. The first `verifySlow` was red
+  (five slow tests and `aisoak.a_sample…`): aggressive's soldiers outranked the due phase without bound and never let
+  it save for Town, and an `expand.share` above 1 left a base starving forever. The outrank now stops while a phase is
+  due and at the first wave's size, the share is at most 1, aggressive turns no rush on (it beat the probe before its
+  Town) and plays a first wave of 5. `openingBalance` with drawn personalities stayed red on rush–boom over four
+  attempts (51 uniform; 71 weighted by opening while economic starved; 46 and 44 after the fixes), so the opening
+  pairings play the balanced personality (decision below); a pinned opening still draws its personality by its
+  likelihood (`aPinnedOpeningIsPlayedByThePersonalitiesThatWouldDrawIt`, red without it). Then: rush–boom 65,
+  rush–balanced 77, boom–balanced 72, hard–normal 151, normal–easy 166; 784 of 1,000 by conquest, median 35:40.
+  Re-pinned: `attack-commands-golden.txt` (skirmish/1 1185→1324 commands,
+  skirmish-fog/2 1392→1386: skirmish scripts now draw a personality); L3 `two_civilisations` pins `balanced` (the
+  scene fixes a probe). `verify verifySlow` green, 16:26.
+- **`verifySoak` at de65c671** (T13, covers T11–T13): green in 3 h 15 min. AI-13 done.
 - **M11 T14 · Openings and personalities as data** — AI-14 in progress. `ai/openings/{rush,boom,balanced}.json` (moved
   unchanged) and `ai/personalities/{balanced,aggressive,defensive,economic}.json`; the profile names them by id. Core
   `AiData` validates (file and field named: unknown ids, numbers out of range, unknown buildings and technologies,
@@ -179,6 +195,20 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T15, a pinned opening draws its personality by its weights**, not uniformly (a pinned rush is played by those
+  that rush). Undo: the `byOpening` branch in `ComputerPlayer`.
+- **T15, QA-12's opening pairings play the balanced personality** (`OpeningBalance.personality`); the level pairings
+  draw. After four attempts rush–boom stayed under 60 with drawn personalities (51, 46, 44; 71 only while a bug starved
+  economic's bases): an economic boom beats any rush, which is the personalities' balance, T17's. The opening pairings
+  measure the openings, as they did before AI-14. Undo: `personality` returns "" for every side.
+- **T15, two rules beyond the scales**: an attack time above 1 stops the early "outnumbers" launch; a soldier priority
+  above the due item's trains past the reserve (aggressive only), below the first wave's size and never while a phase
+  is due. Without them every personality attacked at about
+  15:00. Undo: one condition in `AttackManager`; aggressive's soldier priority back to 1.3.
+- **T15, no shipped personality turns the rush plan on** (spec row 21 keeps it off): a rushing aggressive seat beat
+  the L1 probe before its Town, and the probe's check is an invariant. `expand.share` is capped at 1. Undo: the data.
+- trial `implementer` (T15): pass with a fix round — the scales and the timing test; the unbounded outrank and the
+  share above 1 reached `verifySlow`, and the second round found and bounded both.
 - **T14, the personality schema**: `plans.<type>.{weight, time}`, `expand.{time, share}`, `defence.{ratio, allyRatio,
   counter}`, `priorities` by treasury category, `counter` 0–1; every scale 1.0 is neutral. A file's `name` must equal
   its id, and unknown fields are errors. T15 gives the numbers meaning and may change it.

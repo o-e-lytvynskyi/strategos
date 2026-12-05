@@ -175,6 +175,9 @@ final class ProductionManager implements AiModule {
                     Request r = request(Treasury.SOLDIER, unit);
                     if ((due == null
                                     || (cheap != null && unit.equals(cheap))
+                                    || (early(script.attack().min(), have)
+                                            && treasury.outranksDue(
+                                                    Treasury.SOLDIER)) // a personality prizes soldiers (AI-14)
                                     || (late
                                             ? treasury.fits(r.cost(), TreasuryMode.LACKING, due)
                                                     && (phase == null

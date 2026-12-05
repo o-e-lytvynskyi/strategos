@@ -20,8 +20,9 @@ import org.jspecify.annotations.Nullable;
  * The computer player's openings and personalities as data (AI-14, M11 §2.7): a profile such as {@code ai/skirmish.json}
  * names its openings ({@code ai/openings/<id>.json}) and personalities ({@code ai/personalities/<id>.json}) by id, and
  * {@link #compose} reads them through the caller's file source into the one self-contained script {@code SetAi} carries,
- * so a journal replays it alone: the openings inline as {@link StrategyScript} reads them, and the pinned
- * personality's block (its numbers; the core acts on them from T15). Pure and deterministic; reading files is the
+ * so a journal replays it alone: the openings inline as {@link StrategyScript} reads them, and every listed
+ * personality as a block, with the pinned one's id when the setup pins it (otherwise the core draws one a match, AI-14).
+ * Pure and deterministic; reading files is the
  * mod's job.
  *
  * <p>Every check names the file and the field: {@code ai/personalities/aggressive.json: plans.raid.weight: 12 is
@@ -83,7 +84,8 @@ public final class AiData {
 
     /**
      * The script of {@code profile} (file name {@code profileFile}, JSON {@code profileJson}) with the personality
-     * {@code personality} pinned: compact JSON, {@code openings} inline, {@code personality} a block. A profile that
+     * {@code personality} pinned ("" leaves the draw to the core): compact JSON, {@code openings} and {@code
+     * personalities} inline, {@code personality} the pinned id. A profile that
      * names no openings or personalities (an inline script) passes through unchanged. {@code templates} is what a build
      * step's building and technology are checked against.
      */
@@ -105,28 +107,28 @@ public final class AiData {
             }
             script.add("openings", inline);
         }
-        JsonObject block = null;
+        JsonArray blocks = new JsonArray();
         if (!personalityIds.isEmpty()) {
             String defaultId = defaultPersonality(profileFile, script);
             if (!personalityIds.contains(defaultId)) {
                 throw problem(
                         profileFile, "defaultPersonality", "the profile does not list personality '" + defaultId + "'");
             }
-            String pinned = personality.isEmpty() ? defaultId : personality;
-            if (!personalityIds.contains(pinned)) {
-                throw problem(profileFile, "personalities", "the profile does not list personality '" + pinned + "'");
+            if (!personality.isEmpty() && !personalityIds.contains(personality)) {
+                throw problem(
+                        profileFile, "personalities", "the profile does not list personality '" + personality + "'");
             }
             for (String id : personalityIds) {
-                JsonObject p = personality(file(PERSONALITIES_DIR, id), id, personalityFiles, openingIds);
-                if (id.equals(pinned)) {
-                    block = p;
-                }
+                blocks.add(personality(file(PERSONALITIES_DIR, id), id, personalityFiles, openingIds));
             }
         }
         script.remove("personalities");
         script.remove("defaultPersonality");
-        if (block != null) {
-            script.add("personality", block);
+        if (blocks.size() > 0) {
+            script.add("personalities", blocks);
+            if (!personality.isEmpty()) {
+                script.addProperty("personality", personality);
+            }
         }
         return script.toString();
     }
@@ -321,7 +323,7 @@ public final class AiData {
                 block(file, at, e.getValue(), List.of(new Range("weight", 0, 10), new Range("time", 0.1, 10)));
             }
         }
-        block(p, file, "expand", List.of(new Range("time", 0.1, 10), new Range("share", 0.1, 10)));
+        block(p, file, "expand", List.of(new Range("time", 0.1, 10), new Range("share", 0.1, 1)));
         block(
                 p,
                 file,

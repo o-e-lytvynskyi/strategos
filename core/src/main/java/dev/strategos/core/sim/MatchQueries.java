@@ -37,6 +37,9 @@ public interface MatchQueries {
     /** Whether a persistent computer controller currently owns this faction. */
     boolean computerControlled(FactionSlot faction);
 
+    /** The personality and opening a computer player drew; {@link ComputerStyle#NONE} for a faction none plays. */
+    ComputerStyle computerStyle(FactionSlot faction);
+
     /** Detached public faction presentation at this completed tick. */
     FactionPresentation presentation();
 

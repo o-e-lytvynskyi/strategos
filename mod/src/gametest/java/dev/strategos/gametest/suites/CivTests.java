@@ -147,7 +147,9 @@ public final class CivTests {
                         new Scenario.Slot("ai:probe", Map.of(), List.of(), CivId.DEFAULT, true)));
         String skirmish = Levels.resolve(
                 Objects.requireNonNull(Scenarios.script(h.getLevel().getServer(), "skirmish"), "the skirmish script"),
-                "normal");
+                "normal",
+                "",
+                "balanced"); // this scene pins the default civilisation's play: no drawn temperament (AI-14)
         String probe = Levels.resolve(text("ai/probe.json"), "normal");
         TemplateSet templates = Objects.requireNonNull(core(rt).queries().templates());
         for (Command c : ScenarioSetup.commands(

@@ -118,5 +118,8 @@ public final class Slots {
      */
     public static final int BELL_CENTRE = 41;
 
+    /** AI-14: one more than the index of the personality it plays in the script's {@code personalities}; 0 before the draw. */
+    public static final int PERSONALITY = 42;
+
     private Slots() {}
 }

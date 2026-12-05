@@ -31,9 +31,10 @@ import java.util.TreeMap;
  * step may research a tech or a phase instead of placing a building. AI-09's {@code depth} block is the late game: the
  * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}). M11 AI-11's
  * {@code expandFrom} is the game minute from which a second civic centre may be founded (0: as soon as the rules and
- * the economy ask; a personality sets it from T15). AI-12's {@code plans} block holds the plan types' triggers and the counter
+ * the economy ask; a personality scales it). AI-12's {@code plans} block holds the plan types' triggers and the counter
  * weight ({@link Plans}). AI-13's {@code defence} block holds the defence armies' ratios, the raid size that rings the bell
- * and the counter-attack's margin ({@link Defence}).
+ * and the counter-attack's margin ({@link Defence}). AI-14's {@code personalities} are the temperaments a player may
+ * draw (or the one {@code personality} pins), scales on the numbers above ({@link Personality}).
  */
 public record StrategyScript(
         String worker,
@@ -58,7 +59,9 @@ public record StrategyScript(
         Depth depth,
         int expandFrom,
         Plans plans,
-        Defence defence) {
+        Defence defence,
+        List<Personality> personalities,
+        String personality) {
     /**
      * A build order step: the building, once the population reaches {@code population}, by {@code near} when it names
      * one: a resource's nearest node, or an own building of that template id; "" for no preference. A research step
@@ -461,7 +464,9 @@ public record StrategyScript(
                 depth,
                 expandFrom,
                 plans,
-                defence);
+                defence,
+                personalities,
+                personality);
     }
 
     /**
@@ -485,10 +490,253 @@ public record StrategyScript(
             throw new IllegalArgumentException("a strategy script with a depth block takes a build order of at most "
                     + BuildOrder.SKIPPABLE + " steps, not " + build.size());
         }
+        if (!personality.isEmpty()
+                && personalities.stream().noneMatch(p -> p.name().equals(personality))) {
+            throw new IllegalArgumentException(
+                    "a strategy script pins the personality '" + personality + "', which it lacks");
+        }
+        personalities = List.copyOf(personalities);
         openings = List.copyOf(openings);
         ratio = Collections.unmodifiableSortedMap(new TreeMap<>(ratio));
         build = List.copyOf(build);
         sites = sites.stream().map(List::copyOf).toList();
+    }
+
+    /**
+     * A computer player's temperament (AI-14, M11 §2.7): scales on the numbers of the script it plays, 1.0 being the
+     * script's own. {@code openings} are weights by opening name (the draw; absent names weigh 0), {@code plans} a
+     * weight and a time scale by plan type, {@code expand} a time scale on {@code expandFrom} and a share scale on the
+     * workers a new base is owed, {@code defence} scales on its ratios and on how readily a won defence turns to a
+     * counter-attack, {@code priorities} a scale on a treasury category's priority, {@code counter} the weight of the
+     * composition's counter (0 to 1).
+     */
+    public record Personality(
+            String name,
+            Map<String, Double> openings,
+            Map<String, PlanScale> plans,
+            Expand expand,
+            DefenceScale defence,
+            Map<String, Double> priorities,
+            double counter) {
+        public static final Personality NEUTRAL = new Personality(
+                "",
+                Collections.emptyMap(),
+                Collections.emptyMap(),
+                Expand.NEUTRAL,
+                DefenceScale.NEUTRAL,
+                Collections.emptyMap(),
+                1.0);
+
+        /** A plan type's scales: {@code weight} how eagerly it is played (size, readiness), {@code time} its timings. */
+        public record PlanScale(double weight, double time) {
+            public static final PlanScale NEUTRAL = new PlanScale(1, 1);
+
+            static final Codec<PlanScale> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.doubleRange(0, 10)
+                                    .optionalFieldOf("weight", 1.0)
+                                    .forGetter(PlanScale::weight),
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("time", 1.0)
+                                    .forGetter(PlanScale::time))
+                    .apply(i, PlanScale::new));
+        }
+
+        public record Expand(double time, double share) {
+            public static final Expand NEUTRAL = new Expand(1, 1);
+
+            static final Codec<Expand> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("time", 1.0)
+                                    .forGetter(Expand::time),
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("share", 1.0)
+                                    .forGetter(Expand::share))
+                    .apply(i, Expand::new));
+        }
+
+        public record DefenceScale(double ratio, double allyRatio, double counter) {
+            public static final DefenceScale NEUTRAL = new DefenceScale(1, 1, 1);
+
+            static final Codec<DefenceScale> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("ratio", 1.0)
+                                    .forGetter(DefenceScale::ratio),
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("allyRatio", 1.0)
+                                    .forGetter(DefenceScale::allyRatio),
+                            Codec.doubleRange(0, 10)
+                                    .optionalFieldOf("counter", 1.0)
+                                    .forGetter(DefenceScale::counter))
+                    .apply(i, DefenceScale::new));
+        }
+
+        static final Codec<Personality> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        Codec.STRING.fieldOf("name").forGetter(Personality::name),
+                        Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
+                                .optionalFieldOf("openings", Collections.emptyMap())
+                                .forGetter(Personality::openings),
+                        Codec.unboundedMap(Codec.STRING, PlanScale.CODEC)
+                                .optionalFieldOf("plans", Collections.emptyMap())
+                                .forGetter(Personality::plans),
+                        Expand.CODEC.optionalFieldOf("expand", Expand.NEUTRAL).forGetter(Personality::expand),
+                        DefenceScale.CODEC
+                                .optionalFieldOf("defence", DefenceScale.NEUTRAL)
+                                .forGetter(Personality::defence),
+                        Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
+                                .optionalFieldOf("priorities", Collections.emptyMap())
+                                .forGetter(Personality::priorities),
+                        Codec.doubleRange(0, 1).optionalFieldOf("counter", 1.0).forGetter(Personality::counter))
+                .apply(i, Personality::new));
+
+        public PlanScale plan(String type) {
+            return plans.getOrDefault(type, PlanScale.NEUTRAL);
+        }
+
+        /** The scale of treasury category {@code category} (by name), 1.0 when the personality names none. */
+        public double priority(String category) {
+            return priorities.getOrDefault(category, 1.0);
+        }
+    }
+
+    /** The personality {@link #personality} names (the one pinned, or drawn and set by {@link #personified}). */
+    public Personality active() {
+        for (Personality p : personalities) {
+            if (p.name().equals(personality)) {
+                return p;
+            }
+        }
+        return Personality.NEUTRAL;
+    }
+
+    /**
+     * The opening drawn by personality {@code p}'s weights: the index in {@code openings} for {@code roll} below
+     * {@link #totalWeight(Personality)}, or -1 when it weighs none of this script's openings (the script's own weights
+     * then draw: {@link #pick}).
+     */
+    public int pick(Personality p, int roll) {
+        int left = roll;
+        for (int k = 0; k < openings.size(); k++) {
+            left -= weight(p, openings.get(k));
+            if (left < 0) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    /** The sum of the openings' weights under {@code p}, in hundredths. */
+    public int totalWeight(Personality p) {
+        int sum = 0;
+        for (Opening o : openings) {
+            sum += weight(p, o);
+        }
+        return sum;
+    }
+
+    /**
+     * In thousandths, how likely personality {@code p} is to draw opening {@code opening} (an index into
+     * {@link #openings}) by its weights: 0 when it weighs none.
+     */
+    public int share(Personality p, int opening) {
+        int total = totalWeight(p);
+        return total == 0 ? 0 : (int) Math.round(1000.0 * weight(p, openings.get(opening)) / total);
+    }
+
+    private static int weight(Personality p, Opening o) {
+        return (int) Math.round(100 * p.openings().getOrDefault(o.name(), 0.0));
+    }
+
+    /**
+     * The script as personality {@code p} (one of {@link #personalities}) plays it: its timings, sizes, ratios and
+     * counter weights scaled (the attack's {@code launch} gate too: a plan weighed above 1 leaves on less strength; the script's chosen opening already merged in: call this after {@link #opened}),
+     * {@link #personality} set to its name. Scales of 1 leave a number as it is, so the balanced
+     * personality plays the script unchanged. A rush plays only where the script has sorties (a raid block), and when
+     * the personality weighs it above 1.
+     */
+    public StrategyScript personified(Personality p) {
+        Personality.PlanScale attackScale = p.plan("attack");
+        Personality.PlanScale raidScale = p.plan("raid");
+        Personality.PlanScale allInScale = p.plan("allIn");
+        Personality.PlanScale rushScale = p.plan("rush");
+        Attack a = new Attack(
+                scaled(attack.first(), attackScale.time(), 0),
+                scaled(attack.every(), attackScale.time(), 1),
+                attackScale.weight() > 0 ? scaled(attack.min(), 1 / attackScale.weight(), 1) : attack.min(),
+                attack.muster(),
+                attack.announce());
+        Battle scaledBattle = battle;
+        if (battle.launch() > 0 && attackScale.weight() > 0) { // the launch gate: an eager attacker leaves on less
+            scaledBattle = new Battle(
+                    battle.focus(),
+                    battle.behind(),
+                    battle.retreat(),
+                    battle.replan(),
+                    battle.reach(),
+                    battle.defence(),
+                    Math.min(10, battle.launch() / attackScale.weight()),
+                    battle.spears(),
+                    battle.line(),
+                    battle.rams(),
+                    battle.finish());
+        }
+        Plans.Raid raid = plans.raid();
+        if (plans.raids()) {
+            int min = scaled(raid.min(), raidScale.weight(), 1);
+            int max = Math.max(min, scaled(raid.max(), raidScale.weight(), 1));
+            raid = new Plans.Raid(
+                    min, max, raid.announce(), scaled(raid.every(), raidScale.time(), 10), raid.retreat());
+        }
+        Plans.AllIn allIn = plans.allIn();
+        if (allIn.ahead() > 0) {
+            allIn = new Plans.AllIn(
+                    allInScale.weight() > 0
+                            ? Math.min(10, Math.max(1, allIn.ahead() / allInScale.weight()))
+                            : allIn.ahead(),
+                    allInScale.weight() > 0 ? scaled(allIn.min(), 1 / allInScale.weight(), 1) : allIn.min(),
+                    scaled(allIn.stall(), allInScale.time(), 30),
+                    allIn.guard(),
+                    allIn.retreat());
+        }
+        Plans.Rush rush = plans.rush();
+        if (!rush.on() && plans.raids() && rushScale.weight() > 1) {
+            rush = new Plans.Rush(0.5);
+        }
+        Plans scaledPlans = new Plans(rush, raid, allIn, plans.counter() * p.counter(), plans.warn());
+        Defence d = new Defence(
+                Math.min(20, defence.ratio() * p.defence().ratio()),
+                Math.min(20, defence.allyRatio() * p.defence().allyRatio()),
+                defence.raidSoldiers(),
+                p.defence().counter() > 0 ? defence.counter() / p.defence().counter() : 0);
+        return new StrategyScript(
+                worker,
+                maxWorkers,
+                ratio,
+                build,
+                housingMargin,
+                soldier,
+                soldierQueue,
+                a,
+                sites,
+                livestock,
+                balance,
+                reserve,
+                dropsite,
+                scaledBattle,
+                openings,
+                camp,
+                level,
+                opening,
+                early,
+                depth,
+                (int) Math.round(expandFrom * p.expand().time()),
+                scaledPlans,
+                d,
+                personalities,
+                p.name());
+    }
+
+    private static int scaled(int value, double scale, int least) {
+        return Math.max(least, (int) Math.round(value * scale));
     }
 
     public static final Codec<StrategyScript> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -522,7 +770,9 @@ public record StrategyScript(
                             script.depth(),
                             script.expandFrom(),
                             script.plans(),
-                            script.defence())))
+                            script.defence(),
+                            script.personalities(),
+                            script.personality())))
             .apply(
                     i,
                     (worker,
@@ -563,7 +813,9 @@ public record StrategyScript(
                             tail.depth(),
                             tail.expandFrom(),
                             tail.plans(),
-                            tail.defence())));
+                            tail.defence(),
+                            tail.personalities(),
+                            tail.personality())));
 
     /** The last eight fields, grouped: a record codec takes at most 16 fields. */
     private record Tail(
@@ -574,7 +826,9 @@ public record StrategyScript(
             Depth depth,
             int expandFrom,
             Plans plans,
-            Defence defence) {
+            Defence defence,
+            List<Personality> personalities,
+            String personality) {
         static final com.mojang.serialization.MapCodec<Tail> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                         Camp.CODEC.optionalFieldOf("camp", Camp.DEFAULT).forGetter(Tail::camp),
                         Level.CODEC.optionalFieldOf("level", Level.NONE).forGetter(Tail::level),
@@ -591,7 +845,12 @@ public record StrategyScript(
                         Plans.CODEC.optionalFieldOf("plans", Plans.NONE).forGetter(Tail::plans),
                         Defence.CODEC
                                 .optionalFieldOf("defence", Defence.DEFAULT)
-                                .forGetter(Tail::defence))
+                                .forGetter(Tail::defence),
+                        Personality.CODEC
+                                .listOf()
+                                .optionalFieldOf("personalities", List.of())
+                                .forGetter(Tail::personalities),
+                        Codec.STRING.optionalFieldOf("personality", "").forGetter(Tail::personality))
                 .apply(i, Tail::new));
     }
 

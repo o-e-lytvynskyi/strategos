@@ -83,6 +83,11 @@ public final class Levels {
 
     /** As {@link #resolve(String, String)}, with the opening {@code opening} pinned ("" draws by weight, as in play). */
     public static String resolve(String skirmishJson, String level, String opening) {
+        return resolve(skirmishJson, level, opening, "");
+    }
+
+    /** As above, with the personality {@code personality} pinned too ("" draws it, as in play). */
+    public static String resolve(String skirmishJson, String level, String opening, String personality) {
         Knobs k = knobs(skirmishJson, level);
         JsonObject script = JsonParser.parseString(skirmishJson).getAsJsonObject();
         script.remove("levels");
@@ -100,6 +105,9 @@ public final class Levels {
         script.add("level", pace);
         if (!opening.isEmpty()) {
             script.addProperty("opening", opening);
+        }
+        if (!personality.isEmpty()) {
+            script.addProperty("personality", personality);
         }
         if (!k.tactics()) {
             // the tree, the healers, charges, marches and spared veterans are tactics (AI-09), and so are focus, the

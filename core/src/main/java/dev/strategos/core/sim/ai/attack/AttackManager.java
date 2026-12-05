@@ -196,6 +196,7 @@ public final class AttackManager implements AiModule {
             } else {
                 waveDue = tick >= due && army.size() >= a.min() && strongEnough(view, battle, soldiers);
                 waveDue |= battle.finish()
+                        && (tick >= due || script.active().plan("attack").time() <= 1) // AI-14: a cautious one waits
                         && outnumbers(memory, army.size(), tick)
                         && strongEnough(view, battle, soldiers);
             }

@@ -316,6 +316,29 @@ public final class Treasury {
         return best < 0 ? null : costs.get(best);
     }
 
+    /**
+     * Whether {@code category}'s priority is above that of the item the stock is kept for ({@link #due}): a personality
+     * that prizes soldiers (AI-14) trains them past the reserve; false with nothing due and while a phase is due
+     * (every seat reaches its phases). The caller bounds how many soldiers it trains this way. M10's priorities leave every
+     * category below its due items that can be asked of the stock, so the neutral script is never outranked.
+     */
+    public boolean outranksDue(int category) {
+        if (!terms.reserve()) {
+            return false;
+        }
+        int best = -1;
+        for (int i = 0; i < state.requests().size(); i++) {
+            RequestRecord rec = state.requests().get(i);
+            if (TreasuryTerms.due(rec.category()) && patient(rec)) {
+                if (rec.category() == PHASE) {
+                    return false; // a phase due is always saved for, whoever prizes what
+                }
+                best = Math.max(best, rec.priority());
+            }
+        }
+        return best >= 0 && terms.priority()[category] > best;
+    }
+
     /** The build order's due step's price (a step, a held step or a research step within its patience); null for none. */
     public long @Nullable [] step() {
         return priceOf(STEP, STEP_HELD, RESEARCH);
