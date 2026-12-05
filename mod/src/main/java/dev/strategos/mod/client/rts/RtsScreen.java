@@ -43,7 +43,7 @@ public final class RtsScreen extends Screen {
     private boolean hudPress;
 
     RtsScreen(RtsMode mode) {
-        super(Component.literal("Strategos"));
+        super(Component.translatable("strategos.screen.rts"));
         this.mode = mode;
     }
 

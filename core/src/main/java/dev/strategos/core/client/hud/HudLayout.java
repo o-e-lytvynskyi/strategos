@@ -23,33 +23,47 @@ public record HudLayout(
     public static final int MARGIN = 4;
     public static final int GAP = 4;
     public static final int BAR_HEIGHT = 12;
+    public static final double MIN_HUD_SCALE = 0.75;
+    public static final double MAX_HUD_SCALE = 1.50;
     static final int ROW_MIN = 48;
     static final int ROW_MAX = 120;
     static final int SELECTION_MAX = 360;
     static final int RESOURCES_MAX = 300;
 
     public static HudLayout compute(int screenWidth, int screenHeight, int guiScale) {
-        if (screenWidth <= 0 || screenHeight <= 0 || guiScale <= 0) {
-            throw new IllegalArgumentException(screenWidth + " x " + screenHeight + " at scale " + guiScale);
+        return compute(screenWidth, screenHeight, guiScale, 1.0);
+    }
+
+    /** Compute the HUD layout at window size {@code screenWidth} x {@code screenHeight}, GUI scale and HUD scale. */
+    public static HudLayout compute(int screenWidth, int screenHeight, int guiScale, double hudScale) {
+        if (screenWidth <= 0 || screenHeight <= 0 || guiScale <= 0 || !Double.isFinite(hudScale) || hudScale <= 0) {
+            throw new IllegalArgumentException(
+                    screenWidth + " x " + screenHeight + " at scale " + guiScale + " (hud " + hudScale + ")");
         }
+        double scale = Math.max(MIN_HUD_SCALE, Math.min(MAX_HUD_SCALE, hudScale));
         int w = ceilDiv(screenWidth, guiScale);
         int h = ceilDiv(screenHeight, guiScale);
         HudRect safe = new HudRect(MARGIN, MARGIN, w - 2 * MARGIN, h - 2 * MARGIN);
-        int row = clamp(Math.round(h * 0.24f), ROW_MIN, ROW_MAX);
+        int barHeight = scale == 1.0 ? BAR_HEIGHT : clamp((int) Math.round(BAR_HEIGHT * scale), 9, 18);
+        int rowMin = scale == 1.0 ? ROW_MIN : (int) Math.round(ROW_MIN * scale);
+        int rowMax = scale == 1.0 ? ROW_MAX : (int) Math.round(ROW_MAX * scale);
+        int selectionMax = scale == 1.0 ? SELECTION_MAX : (int) Math.round(SELECTION_MAX * scale);
+        int resourcesMax = scale == 1.0 ? RESOURCES_MAX : (int) Math.round(RESOURCES_MAX * scale);
+        int row = clamp((int) Math.round(h * 0.24 * scale), rowMin, rowMax);
         int bottom = safe.bottom() - row;
         HudRect minimap = new HudRect(safe.x(), bottom, row, row);
         int cardWidth = Math.round(row * 1.6f);
         HudRect card = new HudRect(safe.right() - cardWidth, bottom, cardWidth, row);
         int between = card.x() - GAP - (minimap.right() + GAP);
-        int selectionWidth = Math.min(between, SELECTION_MAX);
-        int selectionHeight = row - BAR_HEIGHT - GAP;
+        int selectionWidth = Math.min(between, selectionMax);
+        int selectionHeight = row - barHeight - GAP;
         int selectionX = minimap.right() + GAP + (between - selectionWidth) / 2;
         HudRect selection = new HudRect(selectionX, safe.bottom() - selectionHeight, selectionWidth, selectionHeight);
-        HudRect groups = new HudRect(selectionX, selection.y() - GAP - BAR_HEIGHT, selectionWidth, BAR_HEIGHT);
-        int resourceWidth = Math.min(RESOURCES_MAX, Math.max(Math.round(safe.width() * 0.45f), safe.width() - 100));
-        HudRect resources = new HudRect(safe.x(), safe.y(), resourceWidth, BAR_HEIGHT);
+        HudRect groups = new HudRect(selectionX, selection.y() - GAP - barHeight, selectionWidth, barHeight);
+        int resourceWidth = Math.min(resourcesMax, Math.max(Math.round(safe.width() * 0.45f), safe.width() - 100));
+        HudRect resources = new HudRect(safe.x(), safe.y(), resourceWidth, barHeight);
         HudRect notices =
-                new HudRect(resources.right() + GAP, safe.y(), safe.right() - resources.right() - GAP, BAR_HEIGHT);
+                new HudRect(resources.right() + GAP, safe.y(), safe.right() - resources.right() - GAP, barHeight);
         return new HudLayout(w, h, safe, resources, notices, minimap, groups, selection, card);
     }
 

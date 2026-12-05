@@ -74,8 +74,12 @@ public final class UnitRenderer extends LivingEntityRenderer<UnitEntity, PlayerM
         UnitSpawnData data = entity.spawnData();
         if (data != null) {
             var palette = StrategosClient.palette(data.matchId());
+            var mode = StrategosClient.paletteMode();
             entity.factionColourOnClient(
-                    palette.hasExplicitColour(data.faction()) ? (palette.colour(data.faction()) & 0xFFFFFF) : -1);
+                    mode != dev.strategos.core.client.look.PaletteMode.DEFAULT
+                                    || palette.hasExplicitColour(data.faction())
+                            ? (palette.colour(data.faction(), mode) & 0xFFFFFF)
+                            : -1);
         }
         int tiers = data == null ? 0 : tiers(StrategosClient.looks(data.faction()));
         int appearance = isRoman(data) ? tiers | ROMAN_LOOK : tiers;
@@ -140,8 +144,10 @@ public final class UnitRenderer extends LivingEntityRenderer<UnitEntity, PlayerM
         UnitLook look = UnitLook.of(
                 templates.byIndex(data.templateIndex()).classes(), data.faction(), tiers & 15, tiers >> 4 & 15);
         var palette = StrategosClient.palette(data.matchId());
-        if (palette.hasExplicitColour(data.faction()))
-            look = look.tinted(palette.colour(data.faction()), palette.dyeName(data.faction()));
+        var mode = StrategosClient.paletteMode();
+        if (mode != dev.strategos.core.client.look.PaletteMode.DEFAULT || palette.hasExplicitColour(data.faction())) {
+            look = look.tinted(palette.colour(data.faction(), mode), palette.dyeName(data.faction(), mode));
+        }
         ItemStack shield = item(look.shield(), look);
         if ((tiers & ROMAN_LOOK) != 0 && shield.is(Items.SHIELD)) {
             var patterns = entity.level().registryAccess().lookupOrThrow(Registries.BANNER_PATTERN);

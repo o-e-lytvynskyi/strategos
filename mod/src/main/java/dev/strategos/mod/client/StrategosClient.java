@@ -3,6 +3,7 @@ package dev.strategos.mod.client;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.client.look.FactionPalette;
+import dev.strategos.core.client.look.PaletteMode;
 import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.client.model.ClientPresentation;
 import dev.strategos.core.content.CivDef;
@@ -259,8 +260,20 @@ public final class StrategosClient {
         PRESENTATION.accept(frame);
     }
 
+    /** Accessibility palette mode from {@link StrategosClientConfig}, defaulting before config loads. */
+    public static PaletteMode paletteMode() {
+        return StrategosClientConfig.SPEC.isLoaded()
+                ? StrategosClientConfig.INSTANCE.paletteMode.get()
+                : PaletteMode.DEFAULT;
+    }
+
+    /** HUD scale factor from {@link StrategosClientConfig}, defaulting to {@code 1.0} before config loads. */
+    public static double hudScale() {
+        return StrategosClientConfig.SPEC.isLoaded() ? StrategosClientConfig.INSTANCE.hudScale.get() : 1.0;
+    }
+
     public static int colour(int faction) {
-        return PRESENTATION.palette().colour(faction);
+        return PRESENTATION.palette().colour(faction, paletteMode());
     }
 
     public static FactionPalette palette(int matchId) {

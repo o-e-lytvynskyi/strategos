@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M15 Long tail, 3 of 18 tasks done; spec [M15-long-tail.md](../milestones/M15-long-tail.md).
+- **Milestone:** M15 Long tail, 5 of 18 tasks done; spec [M15-long-tail.md](../milestones/M15-long-tail.md).
 - **In progress:** none.
-- **Last finished task:** T3 (2026-12-05).
-- **Next task:** T4 · UI-19: localisation externalisation and completeness check.
+- **Last finished task:** T5 (2026-12-06).
+- **Next task:** T6 · NET-07: observer slots, team/all scopes and command denial.
 - **Merged from main last:** `484b3cba` (2026-12-05).
 
 ## Depends on unfinished work
@@ -27,6 +27,11 @@ From the pre-claim dependency assessment (`strategos-dev` §2a step 0). Existing
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-06 — M15 T4–T5
+
+- **M15 T4–T5 · UI-19 localisation, colour-blind palettes and HUD scale** — `UI-19` (`proposed` pending owner approval); added 67 `strategos.*` entries to `en_us.json` (344 total, duplicate-free), externalised client UI strings via shared `HudCardPresentation.tr` in `HudBanners`, `HudBuildingCard`, `HudCardPresentation`, `ResourceBarSegments`, `RtsHud`, `RtsMode`, and `RtsScreen`, added `LocalisationCompletenessTest` (2/2 L2), added `PaletteMode` (`DEFAULT`, `DEUTERANOPIA`, `PROTANOPIA`, `TRITANOPIA`, `HIGH_CONTRAST` with Viénot 1999 separation in `PaletteModeTest` 5/5 L1) wired across `StrategosClient`, `FactionPalette`, `UnitRenderer`, `HudBuildingCard`, `RtsMinimap`/`MinimapImage`, and `BorderRenderer`/`BorderGeometry`, and added `paletteMode` + `hudScale` (`0.75..1.50`) in `StrategosClientConfig` and `HudLayout` (`HudLayoutTest` 6/6 L1). Cloud `verify.yml` run [47579656331](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47579656331) at snapshot `f40ecb5e` passed 4,385 XML tests with 0 failures/errors/skipped (`:core:test` 3,228, `:mod:test` 511, `archTest` 13, `soak` 200, `replayJournals` 73, `smoke` 5, GameTests 355).
+- **Next:** T6 · NET-07: observer slots, team/all scopes and command denial.
 
 ### 2026-12-05 — M15 T3
 

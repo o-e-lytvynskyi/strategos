@@ -565,13 +565,17 @@ public final class RtsHud {
                     known = u;
                 }
             }
-            detail = known == null
-                    ? "…"
-                    : Math.round(known.health()) + " / " + Math.round(known.maxHealth()) + " · "
-                            + UnitState.ofCode(known.state()).id();
+            if (known == null) {
+                detail = "…";
+            } else {
+                String state = UnitState.ofCode(known.state()).id();
+                detail = HudCardPresentation.tr(
+                        "strategos.hud.inspect.own", Math.round(known.health()), Math.round(known.maxHealth()), state);
+            }
         } else {
             int health = StrategosClient.model().health(Handle.index(data.handle()));
-            detail = Math.round(100.0 * health / UnitHud.WHOLE) + " %";
+            long pct = Math.round(100.0 * health / UnitHud.WHOLE);
+            detail = HudCardPresentation.tr("strategos.hud.inspect.other", pct);
         }
         return new Inspect(
                 HudCardPresentation.name(StrategosClient.templates(), data.templateIndex()),
@@ -613,7 +617,8 @@ public final class RtsHud {
     public static HudLayout layout() {
         Minecraft mc = Minecraft.getInstance();
         int scale = (int) Math.round(mc.getWindow().getGuiScale());
-        return HudLayout.compute(mc.getWindow().getWidth(), mc.getWindow().getHeight(), Math.max(1, scale));
+        return HudLayout.compute(
+                mc.getWindow().getWidth(), mc.getWindow().getHeight(), Math.max(1, scale), StrategosClient.hudScale());
     }
 
     private void drawSelection(GuiGraphics g, DeltaTracker delta) {
@@ -659,15 +664,12 @@ public final class RtsHud {
                         0,
                         HudCardPresentation.name(templates, u.template()),
                         StrategosClient.colour(u.faction()));
-                paint.text(
-                        g,
-                        font,
-                        r,
-                        1,
-                        u.own()
-                                ? Math.round(u.health()) + " / " + Math.round(u.maxHealth()) + " HP"
-                                : Math.round(100.0 * u.health() / u.maxHealth()) + " % HP",
-                        theme.text());
+                String hp = u.own()
+                        ? HudCardPresentation.tr(
+                                "strategos.hud.unit.hp_own", Math.round(u.health()), Math.round(u.maxHealth()))
+                        : HudCardPresentation.tr(
+                                "strategos.hud.unit.hp_other", Math.round(100.0 * u.health() / u.maxHealth()));
+                paint.text(g, font, r, 1, hp, theme.text());
                 if (u.own()) {
                     String state = UnitState.ofCode(u.state()).id();
                     List<String> resources = StrategosClient.resources();
@@ -684,7 +686,8 @@ public final class RtsHud {
                 buildingCard.building(g, font, templates, r, pad, selected);
                 MatchJoin joined = StrategosClient.match();
                 if (!selected.own() && joined != null && joined.controlsFaction(selected.faction())) {
-                    paint.text(g, font, r, 3, "Orders use allied resources", theme.dimText());
+                    String note = HudCardPresentation.tr("strategos.hud.allied_resources");
+                    paint.text(g, font, r, 3, note, theme.dimText());
                 }
             }
             case DEPOSIT -> {

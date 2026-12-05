@@ -76,4 +76,16 @@ public record FactionPalette(FactionPresentation presentation) {
                 ? Dye.of(presentation.style(faction).colour()).name
                 : UnitLook.dyeName(faction);
     }
+
+    /** Opaque ARGB faction colour under accessibility mode {@code mode}. */
+    public int colour(int faction, PaletteMode mode) {
+        Objects.requireNonNull(mode);
+        return mode == PaletteMode.DEFAULT ? colour(faction) : mode.faction(faction);
+    }
+
+    /** Nearest vanilla dye name for shield banners under accessibility mode {@code mode}. */
+    public String dyeName(int faction, PaletteMode mode) {
+        Objects.requireNonNull(mode);
+        return mode == PaletteMode.DEFAULT ? dyeName(faction) : mode.dyeName(faction);
+    }
 }
