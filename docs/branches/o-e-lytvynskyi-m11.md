@@ -29,7 +29,7 @@ Newest first; one entry per session in the worklog's shape.
   on `m_11_ai` (AI phase p95 2.43 ms, slice max 12.24; PERF-11 `changed`), `m_10_soak` C p95 9.72 ms (M10 9.05);
   `runGameTestPerf` 28 of 28 pass, `economy_stress` invalid on foreign load (12.4 %) in the batch and green alone
   (load 1.3 %); `jmhCompare` invalid on foreign load for four benches in the first run, green in the second
-  (`AiThinkBench.think` 89.2 µs/op). Spec §10 complete, §8 ticked where it holds.
+  (`AiThinkBench.think` 89.2 µs/op). Spec §10 complete, §8 ticked where it holds. The hand-in: [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75).
 - **Gates at T19's commit:** `verify verifySlow verifySoak` green in 3 h 25 min.
 - **AI-11.1 found unmet** (spec row 29): AI-11 and PERF-11 `changed`, for the owner (items 10 and 12). Kept: the
   centre request stands afresh when its search starts; `verify verifySlow` green (17 min 32 s), `:core:openingBalance`
