@@ -43,7 +43,8 @@ tasks.named('test', Test) {
 
 // [M4 T28] QA-02's slow L1 tests: M4's economy matches (AI-02's and QA-11's on M4, PERF-07's scene), minutes on CI's
 // two cores, past the commit gate's five; they run in verifySlow, nightly, and with every task locally. From
-// core-test-budget (2026-12-02) also the whole matches and perf scenes of M6–M10 that pushed :core:test past it.
+// core-test-budget (2026-12-02) also the whole matches and perf scenes of M6–M10 that pushed :core:test past it, and
+// four of M11's (the owner, 2026-12-06; M11 spec §1.6 row 30).
 tasks.register('slowTest', Test) {
     group = 'verification'
     description = 'The L1 tests tagged slow: long seeded matches.'
@@ -92,6 +93,24 @@ tasks.register('openingBalance', JavaExec) {
             providers.gradleProperty('seeds').getOrElse('200'),
             providers.gradleProperty('pairings').getOrElse(''),
             providers.gradleProperty('threads').getOrElse(Runtime.runtime.availableProcessors().toString()))
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
+// [M11 T3] The AI's time: whole fogged AI-versus-AI matches played one at a time on a real clock (-Pseeds=<n per level, 10>
+// or a..b, -Plimit=<game minutes, 45>, -Pwarmup=<minutes of an unmeasured match first, 10>); the report is in
+// build/reports/ai-cost.md. Run it on a quiet machine: nothing else may compete for the cores.
+tasks.register('aiCostReport', JavaExec) {
+    group = 'verification'
+    description = 'M11 T3: the cost of the AI thinks, per module and per think, over 20 matches on a real clock.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.ai.AiCostReport'
+    workingDir = projectDir
+    maxHeapSize = '4g'
+    args(layout.buildDirectory.file('reports/ai-cost.md').get().asFile.absolutePath,
+            providers.gradleProperty('seeds').getOrElse('10'),
+            providers.gradleProperty('limit').getOrElse('45'),
+            providers.gradleProperty('warmup').getOrElse('10'))
     inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
     outputs.upToDateWhen { false }
 }

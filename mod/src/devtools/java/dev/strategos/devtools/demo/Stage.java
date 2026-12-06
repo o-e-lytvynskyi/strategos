@@ -98,6 +98,12 @@ public interface Stage {
 
     MinecraftServer server();
 
+    /**
+     * The shipped skirmish strategy at {@code level} (very_easy .. very_hard), as a match sends it: its openings and
+     * personalities composed in, {@code opening} and {@code personality} pinned ("" draws them).
+     */
+    String skirmishScript(String level, String opening, String personality);
+
     /** The watching player. */
     ServerPlayer player();
 

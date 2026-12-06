@@ -19,6 +19,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.AgentUpdate;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.core.sim.ComputerStyle;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.ExternalDamage;
@@ -90,6 +91,10 @@ public final class MatchRuntime {
     private final GateDoorBlocks doors = new GateDoorBlocks();
     private final SpawnBudget spawnBudget;
     private final MatchLog log;
+    /** The tick from which the match's computer seats are named in the log (AI-14). */
+    private static final long STYLE_LOGGED_AT = 200;
+
+    private boolean styleLogged;
     private final @Nullable ResourceLocation map;
     private final PageJobs pages;
     private final MatchRoster roster;
@@ -559,6 +564,21 @@ public final class MatchRuntime {
             data.setDirty(); // a flag only: autosave and the stop encode the snapshot at a tick boundary
         }
         c.timers().recordAdapter(System.nanoTime() - start);
+        if (!styleLogged && next >= STYLE_LOGGED_AT) {
+            styleLogged = true; // every computer has thought by now, so each has drawn its personality and opening
+            for (int faction = 0; faction < c.queries().factionLooks().size(); faction++) {
+                FactionSlot slot = new FactionSlot(faction);
+                if (c.queries().computerControlled(slot)) {
+                    ComputerStyle style = c.queries().computerStyle(slot);
+                    log.info(
+                            next,
+                            "computer seat {} plays personality '{}' with opening '{}'",
+                            faction,
+                            style.personality(),
+                            style.opening());
+                }
+            }
+        }
         for (Consumer<TickOutputs> listener : listeners) {
             listener.accept(out);
         }

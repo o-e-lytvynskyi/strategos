@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.net;
 
+import dev.strategos.mod.server.content.AiDisclosures;
 import dev.strategos.mod.server.match.LobbyService;
 import dev.strategos.mod.server.match.MatchLobby;
 import java.util.ArrayList;
@@ -63,6 +64,7 @@ public final class LobbyViews {
                 lobby.revision(),
                 lobby.configurationRevision(),
                 phase,
-                snapshot.message());
+                snapshot.message(),
+                AiDisclosures.of(snapshot.setup().level()));
     }
 }

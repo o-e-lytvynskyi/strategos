@@ -18,14 +18,14 @@ import java.util.TreeSet;
  * leave the formation's members alone until the wave nears the enemy ({@link #holding}); the attack orders they are
  * given then dissolve the formation.
  */
-final class March {
+public final class March {
     /** The fewest soldiers that march in formation: a handful walks as it is. */
-    static final int FEWEST = 4;
+    public static final int FEWEST = 4;
 
     private March() {}
 
     /** The order that sends {@code handles}, the army, to {@code front}: a box formation on a long march, else an attack-move. */
-    static Command order(StrategyScript script, List<UnitView> soldiers, int[] handles, Vec2d front) {
+    public static Command order(StrategyScript script, List<UnitView> soldiers, int[] handles, Vec2d front) {
         UnitSet set = UnitSet.of(handles);
         int far = script.depth().march();
         if (far > 0 && handles.length >= FEWEST && distance(ordered(soldiers, handles), front) >= far) {

@@ -9,12 +9,12 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.FirstSkirmish;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.SoakScene;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,8 +62,10 @@ final class PlacementWorldCacheTest {
     @Test
     void theCachedReadFollowsNodesThatLoseBlocksWithinATick() throws IOException {
         FirstSkirmish map = FirstSkirmish.generate();
-        String skirmish = Files.readString(Path.of(System.getProperty("strategos.repoRoot"))
-                .resolve("mod/src/main/resources/data/strategos/strategos/ai/skirmish.json"));
+        String skirmish = AiProfileFiles.script(
+                Path.of(System.getProperty("strategos.repoRoot"))
+                        .resolve("mod/src/main/resources/data/strategos/strategos"),
+                "skirmish");
         SimHarness h = SimHarness.builder()
                 .size(FirstSkirmish.SIZE, FirstSkirmish.SIZE)
                 .yBand(0, FirstSkirmish.HEIGHT, 16)

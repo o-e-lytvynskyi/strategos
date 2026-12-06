@@ -32,6 +32,7 @@ import dev.strategos.core.sim.combat.CombatTimes;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.journal.JournalExport;
+import dev.strategos.core.testkit.AiGate;
 import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.JournalFiles;
@@ -245,6 +246,7 @@ final class CrowdSoak {
     private long fxBefore;
     private boolean placing;
     private long saveNanos = -1;
+    private long windowStartTick;
 
     private CrowdSoak(
             GameTestHelper h,
@@ -264,7 +266,8 @@ final class CrowdSoak {
         boolean territoryScene = config.scene() instanceof TerritoryScene.Config;
         boolean m10Scene = config.scene() instanceof M10Scene.Config;
         // PERF-09, PERF-16 and PERF-17 play MAP-02, not the proving ground
-        boolean skirmish = territoryScene || m10Scene || config.scene() instanceof MvpScene.Config;
+        boolean m11Scene = config.scene() instanceof M11Scene.Config;
+        boolean skirmish = territoryScene || m10Scene || m11Scene || config.scene() instanceof MvpScene.Config;
         this.multiplayer = generated || config.scene() instanceof MultiplayerScene.Config;
         this.fogEdge = config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
         this.multiplayerLoad = multiplayer ? new SoakResult.MultiplayerLoad() : null;
@@ -272,13 +275,15 @@ final class CrowdSoak {
                 ? arena.runtime()
                 : multiplayer
                         ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
-                        : skirmish
-                                ? MapTests.firstSkirmish(
-                                        h,
-                                        config.lane(),
-                                        true,
-                                        territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
-                                : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
+                        : m11Scene
+                                ? MapTests.teamSkirmish(h, config.lane(), true)
+                                : skirmish
+                                        ? MapTests.firstSkirmish(
+                                                h,
+                                                config.lane(),
+                                                true,
+                                                territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
+                                        : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
         if (this.fogEdge) {
             this.rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(MultiplayerScene.FACTIONS)
                     .withTeam(new FactionSlot(1), 0)
@@ -286,8 +291,11 @@ final class CrowdSoak {
                     .lockTeams()
                     .snapshot()));
         }
-        this.manifest =
-                arena != null ? arena.manifest() : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
+        this.manifest = arena != null
+                ? arena.manifest()
+                : m11Scene
+                        ? MapTests.teamSkirmishManifest(h)
+                        : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
         this.orders = new SoakOrders(seed, ProvingGround.generate());
         this.done = done;
         this.windowStarts = windowStarts;
@@ -312,6 +320,7 @@ final class CrowdSoak {
         this.mvp = scene instanceof MvpScene
                 || scene instanceof TerritoryScene
                 || scene instanceof M10Scene
+                || scene instanceof M11Scene
                 || multiplayer; // the computer's matches
         this.trackers = new long[mvp ? samples : 0];
         this.vision = new long[multiplayer ? samples : 0];
@@ -537,6 +546,7 @@ final class CrowdSoak {
             if (scene instanceof M10Scene m10) {
                 m10.startWindow();
             }
+            windowStartTick = q.tick();
             shotsBefore = shots;
             hitsBefore = hits;
             deathsBefore = deaths;
@@ -838,7 +848,8 @@ final class CrowdSoak {
                                 m10.charges(),
                                 m10.researches(),
                                 m10.phaseNames(q)),
-                multiplayer ? new SoakCosts.Fog(vision, trackers, paired) : null);
+                multiplayer ? new SoakCosts.Fog(vision, trackers, paired) : null,
+                sc instanceof M11Scene ? AiGate.window(q.aiTimes().recent(), windowStartTick) : null);
     }
 
     /** Budget G in the window: one save of the match's blob, as an autosave would make it. */

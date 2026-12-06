@@ -17,7 +17,6 @@ import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,8 +40,10 @@ final class MvpSceneTest {
     @BeforeAll
     static void load() throws IOException {
         map = FirstSkirmish.generate();
-        skirmish = Files.readString(Path.of(System.getProperty("strategos.repoRoot"))
-                .resolve("mod/src/main/resources/data/strategos/strategos/ai/skirmish.json"));
+        skirmish = AiProfileFiles.script(
+                Path.of(System.getProperty("strategos.repoRoot"))
+                        .resolve("mod/src/main/resources/data/strategos/strategos"),
+                "skirmish");
     }
 
     private record Run(SimHarness h, List<CommandResult> results) {}

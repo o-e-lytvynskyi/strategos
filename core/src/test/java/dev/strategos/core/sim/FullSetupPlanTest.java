@@ -58,41 +58,48 @@ class FullSetupPlanTest {
             new StartSlot(40, 14, 320, 0),
             new StartSlot(320, 14, 40, 180));
     private static final String SKIRMISH_SCRIPT = """
-            {
-              "ratio": {"food": 2, "wood": 2},
-              "build": [],
-              "attack": {"first": 600, "every": 150, "min": 10},
-              "levels": {
-                "easy": {
-                  "think": 40,
-                  "reaction": 100,
-                  "commands": 8,
-                  "wave": 0.6,
-                  "tactics": false,
-                  "handicap": {"gather": 0.85, "train": 1.15}
-                },
-                "normal": {
-                  "think": 20,
-                  "reaction": 60,
-                  "commands": 16,
-                  "wave": 1.0,
-                  "tactics": true
-                },
-                "hard": {
-                  "think": 20,
-                  "reaction": 20,
-                  "commands": 32,
-                  "wave": 1.0,
-                  "tactics": true,
-                  "handicap": {"gather": 1.25, "train": 0.85}
-                }
-              }
+        {
+          "ratio": {"food": 2, "wood": 2},
+          "build": [],
+          "attack": {"first": 600, "every": 150, "min": 10},
+          "levels": {
+            "easy": {
+              "think": 40,
+              "reaction": 100,
+              "commands": 8,
+              "wave": 0.6,
+              "tactics": false,
+              "handicap": {"gather": 0.85, "train": 1.15}
+            },
+            "normal": {
+              "think": 20,
+              "reaction": 60,
+              "commands": 16,
+              "wave": 1.0,
+              "tactics": true
+            },
+            "hard": {
+              "think": 20,
+              "reaction": 20,
+              "commands": 32,
+              "wave": 1.0,
+              "tactics": true
+            },
+            "very_hard": {
+              "think": 20,
+              "reaction": 20,
+              "commands": 32,
+              "wave": 1.0,
+              "tactics": true,
+              "handicap": {"gather": 1.25, "train": 0.85}
             }
-            """;
+          }
+        }
+        """;
     private static final String CUSTOM_SCRIPT = """
-            {"ratio":{"food":3,"wood":1},"build":[],"attack":{"first":480,"every":120,"min":8},
-             "level":{"name":"normal"}}
-            """;
+        {"ratio":{"food":3,"wood":1},"build":[],"attack":{"first":480,"every":120,"min":8},
+         "level":{"name":"normal"}}
+        """;
 
     @Test
     void appliesSelectedRulesAndLockedTeamsToTheActualAuthoredMatch() {
@@ -191,8 +198,8 @@ class FullSetupPlanTest {
 
     @Test
     void initializesAuthoredSlotsWithSelectedVictoryAndExactlyOneResourceScale() {
-        List<AiChoice> choices =
-                List.of(new AiChoice(Level.EASY, Optional.of("defensive")), choice(Level.NORMAL), choice(Level.HARD));
+        List<AiChoice> choices = List.of(
+                new AiChoice(Level.EASY, Optional.of("defensive")), choice(Level.NORMAL), choice(Level.VERY_HARD));
         FullSetup selection = new FullSetup(
                 base(Level.EASY, Visibility.FOG, false, List.of()),
                 MapKind.AUTHORED,
@@ -234,7 +241,7 @@ class FullSetupPlanTest {
                 .containsExactly(
                         new SetAi(new FactionSlot(1), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "easy")),
                         new SetAi(new FactionSlot(2), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "normal")),
-                        new SetAi(new FactionSlot(3), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "hard")));
+                        new SetAi(new FactionSlot(3), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "very_hard")));
     }
 
     @Test

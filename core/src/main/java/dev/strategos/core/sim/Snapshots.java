@@ -82,7 +82,7 @@ final class Snapshots {
                         }),
                 ledger(s),
                 s.carry().empty() ? List.of() : s.carry().save(entities.highWater(), entities::handleAt),
-                new MatchSnapshot.Play(
+                new PlaySnapshot(
                         s.outcome().save(),
                         s.aiSlots().save(),
                         s.aiSlots().wakeMask(),
@@ -99,7 +99,7 @@ final class Snapshots {
                         s.play().capture().save(),
                         s.play().gates().save(),
                         s.play().breaches().save(entities::isAlive),
-                        new MatchSnapshot.Play.Depth(
+                        new PlaySnapshot.Depth(
                                 s.play().abilities().save(s),
                                 ranked,
                                 s.play().formations().save(),

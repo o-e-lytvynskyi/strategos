@@ -259,7 +259,11 @@ public final class PerfTests {
         return json;
     }
 
-    /** Budget A (PERF-01.1, QA-07.2): one match's tick with 600 walking units, p50 <= 5 ms and p99 <= 10 ms. */
+    /**
+     * Budget A (PERF-01.1, QA-07.2): one match's tick with 600 walking units, p50 <= 5 ms and p99 <= 10 ms. Paced at
+     * 20 ticks a second: unpaced, the {@value #SAMPLES} samples took about 0.4 s, shorter than the foreign-load
+     * sampler's one-second interval (M10 follow-up 4); paced they span {@value #SAMPLES} x 50 ms = 30 s.
+     */
     @StrategosTest(batch = "perf_walk", arena = "arena_flat_48", timeoutTicks = 1_200)
     public static void walk600BudgetA(GameTestHelper h) {
         MatchRuntime rt = MatchFixture.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
@@ -274,6 +278,7 @@ public final class PerfTests {
             long[] total = new long[SAMPLES];
         };
         h.startSequence()
+                .thenExecute(() -> TickPacer.pace(true))
                 .thenWaitUntil(() -> check(
                         core(rt).queries().unitCount() == 600 && rt.bodies().count() == 600,
                         "the 600 units and bodies are not there yet"))
@@ -299,6 +304,7 @@ public final class PerfTests {
                     check(state.samples >= SAMPLES, "sampling: " + state.samples + " of " + SAMPLES);
                 })
                 .thenExecute(() -> {
+                    TickPacer.pace(false);
                     long[] mspt = Arrays.stream(h.getLevel().getServer().getTickTimesNanos())
                             .filter(n -> n > 0)
                             .toArray();
@@ -1115,6 +1121,18 @@ public final class PerfTests {
     @StrategosTest(batch = "perf_m10_stress", arena = "arena_flat_48", timeoutTicks = 20_000)
     public static void m10Stress(GameTestHelper h) {
         PerfSoaks.m10Stress(h);
+    }
+
+    /**
+     * PERF-11 (M11 spec §2.10): three computers at {@code very_hard} on the team skirmish map, each at the population
+     * cap (200), the fourth seat idle, for 18,000 ticks, 15 game minutes paced at 20 a second, two viewers seated. Budgets
+     * A-C and E gate as in the territory soak (D and G are reported), and so do the AI phase's p95 at most 1 ms and the
+     * longest think at most 5 ms. The report adds {@code ai}: the phase's p50, p95, p99 and largest, the think's time
+     * (the slice) and the work units a think spends. Writes {@code m_11_ai.json}.
+     */
+    @StrategosTest(batch = "perf_m11_ai", arena = "arena_flat_48", timeoutTicks = 60_000)
+    public static void m11Ai(GameTestHelper h) {
+        PerfSoaks.m11Ai(h);
     }
 
     /**

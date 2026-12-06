@@ -4,7 +4,9 @@ import dev.strategos.core.content.CivDef;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.sim.ai.AiDisclosure;
 import dev.strategos.mod.client.StrategosClient;
+import dev.strategos.mod.server.content.AiDisclosures;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -190,7 +192,7 @@ public final class SkirmishScreen extends Screen {
             addRenderableWidget(CycleButton.<SkirmishSetup.Level>builder(value -> label("level." + key(value)))
                     .withValues(SkirmishSetup.Level.values())
                     .withInitialValue(edit.ai(slot).level())
-                    .withTooltip(value -> Tooltip.create(label("level." + key(value) + ".handicaps")))
+                    .withTooltip(SkirmishScreen::levelTooltip)
                     .create(
                             x,
                             row(2),
@@ -390,6 +392,42 @@ public final class SkirmishScreen extends Screen {
         boolean hasValidation = !validation.getString().isEmpty();
         graphics.drawCenteredString(
                 font, hasValidation ? validation : status, width / 2, height - 39, hasValidation ? 0xff7777 : 0xffffff);
+    }
+
+    private static Tooltip levelTooltip(SkirmishSetup.Level level) {
+        var text = label("level." + key(level) + ".handicaps").copy();
+        for (Component line : disclosureLines(level)) {
+            text.append("\n").append(line);
+        }
+        return Tooltip.create(text);
+    }
+
+    /** What the chosen level is denied or given, one line each (AI-15): {@link AiDisclosures}'s records, as text. */
+    static List<Component> disclosureLines(SkirmishSetup.Level level) {
+        List<Component> lines = new ArrayList<>();
+        for (AiDisclosure.Entry e : AiDisclosures.of(level)) {
+            switch (e.kind()) {
+                case HANDICAP -> lines.add(Component.translatable("strategos.skirmish.disclosure.handicap", what(e)));
+                case BONUS -> lines.add(Component.translatable("strategos.skirmish.disclosure.bonus", what(e)));
+                case FOG -> lines.add(Component.translatable("strategos.skirmish.disclosure.fog"));
+                case PERSONALITY ->
+                    lines.add(Component.translatable("strategos.skirmish.disclosure.personality", e.what()));
+            }
+        }
+        if (lines.isEmpty()) {
+            lines.add(Component.translatable("strategos.skirmish.disclosure.none"));
+        }
+        return lines;
+    }
+
+    private static Component what(AiDisclosure.Entry e) {
+        return Component.translatable("strategos.skirmish.disclosure.what." + e.what(), trimmed(e.value()));
+    }
+
+    private static String trimmed(double value) {
+        return value == Math.rint(value) && Math.abs(value) < 1_000_000
+                ? Long.toString((long) value)
+                : Double.toString(value);
     }
 
     @Override

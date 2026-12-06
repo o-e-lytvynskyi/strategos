@@ -282,6 +282,28 @@ public final class NodeStore {
         return free;
     }
 
+    /** Node {@code id}'s free slots among those {@code standable} marks (a mark a slot, as {@link GatherSlots#standable} gives them). */
+    public int freeSlots(int id, boolean[] standable) {
+        int k = at(id);
+        int free = 0;
+        for (int s = 0; s < slots[k].length; s++) {
+            if (claims[k][s] == 0 && standable[s]) {
+                free++;
+            }
+        }
+        return free;
+    }
+
+    /** Which of node {@code id}'s slots pass {@code standable}, a mark a slot. */
+    public boolean[] standableSlots(int id, IntPredicate standable) {
+        int k = at(id);
+        boolean[] out = new boolean[slots[k].length];
+        for (int s = 0; s < out.length; s++) {
+            out[s] = standable.test(slots[k][s]);
+        }
+        return out;
+    }
+
     /** The free slots. */
     public int freeSlots(int id) {
         int free = 0;

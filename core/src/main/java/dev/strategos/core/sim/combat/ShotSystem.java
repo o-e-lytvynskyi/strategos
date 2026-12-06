@@ -54,9 +54,9 @@ public final class ShotSystem implements MatchSystem {
 
     @Override
     public void run(MatchState state) {
-        long start = state.combatTimes().start();
+        long start = state.scratch().combatTimes().start();
         step(state);
-        state.combatTimes().shots(start);
+        state.scratch().combatTimes().shots(start);
     }
 
     private void step(MatchState state) {

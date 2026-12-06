@@ -10,14 +10,14 @@ import dev.strategos.core.shared.DetMath;
  * on the line from {@code want} blocks out, else the reached cell nearest the point at {@code want}. {@code want} is at
  * most three quarters of the way to the enemy.
  */
-final class CampSite {
+public final class CampSite {
     /** How far beside and beyond the line the flood covers. */
     private static final int MARGIN = 28;
 
     private CampSite() {}
 
     /** The camp's column {x, z}. */
-    static int[] find(AiView view, AiBudget budget, Base base, int muster, int minDistance) {
+    public static int[] find(AiView view, AiBudget budget, Base base, int muster, int minDistance) {
         double dx = base.enemyX() - base.x();
         double dz = base.enemyZ() - base.z();
         double d = Math.max(1, DetMath.length(dx, dz));

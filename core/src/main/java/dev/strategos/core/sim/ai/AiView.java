@@ -117,15 +117,16 @@ public final class AiView {
         return faction;
     }
 
-    boolean hostileFaction(int candidate) {
+    /** Whether faction {@code candidate} is an enemy (not this faction nor an ally). */
+    public boolean hostileFaction(int candidate) {
         return candidate >= 0 && candidate <= FactionSlot.MAX && (hostileFactions & (1 << candidate)) != 0;
     }
 
-    boolean hasAlliedFaction() {
+    public boolean hasAlliedFaction() {
         return Integer.bitCount(hostileFactions) < q.config().factions() - 1;
     }
 
-    long latestAlliedLaunch(long wave) {
+    public long latestAlliedLaunch(long wave) {
         long latest = 0;
         for (int ally = 0; ally < q.config().factions(); ally++) {
             if (ally != faction && !hostileFaction(ally)) {
@@ -175,7 +176,12 @@ public final class AiView {
 
     /** Whether building {@code b} is a centre of its owner: it has the class its owner's civilisation names (CIV-01). */
     public boolean isCentre(BuildingView b) {
-        return is(b.template(), q.centreClass(new FactionSlot(b.faction())));
+        return isCentre(b.template(), b.faction());
+    }
+
+    /** Whether a building of {@code template} owned by faction {@code owner} is one of its centres. */
+    public boolean isCentre(TemplateId template, int owner) {
+        return is(template, q.centreClass(new FactionSlot(owner)));
     }
 
     /**
@@ -302,7 +308,7 @@ public final class AiView {
     }
 
     /** A remembered enemy building coordinate, never a building handle to attack (AI-07). */
-    @Nullable Vec2d rememberedDestination(double x, double z) {
+    public @Nullable Vec2d rememberedDestination(double x, double z) {
         if (soughtRememberedDestination && rememberedFromX == x && rememberedFromZ == z) {
             return rememberedDestination;
         }
@@ -326,6 +332,18 @@ public final class AiView {
             }
         }
         return rememberedDestination;
+    }
+
+    /** The enemy buildings this faction has seen and remembers, in handle order: coordinates and templates, never handles to attack (AI-12). */
+    public List<dev.strategos.core.sim.replicate.BuildingMemory.Seen> rememberedEnemyBuildings() {
+        List<dev.strategos.core.sim.replicate.BuildingMemory.Seen> out = new ArrayList<>();
+        for (var building : memory.buildings()) {
+            if (!budget.spend(1)) break;
+            if (hostileFaction(building.owner())) {
+                out.add(building);
+            }
+        }
+        return out;
     }
 
     /** Its own buildings. */
@@ -410,7 +428,7 @@ public final class AiView {
     /** Why a building of {@code id} at corner ({@code x}, {@code z}) breaks a rule of the ground, or null (AI-02). */
     public @Nullable String placementRefusal(TemplateId id, int x, int z) {
         UnitTemplate t = q.templates().byId(id);
-        budget.spend(1);
+        budget.spend(AiBudget.PROBE);
         return t == null ? "UNKNOWN_TEMPLATE" : q.placementRefusal(t.netIndex(), x, z, faction);
     }
 
@@ -579,7 +597,7 @@ public final class AiView {
         return roleOf(u.templateIndex());
     }
 
-    int role(ScoutKnowledge.Target target) {
+    public int role(ScoutKnowledge.Target target) {
         return roleOf(templateIndex(target.template()));
     }
 
@@ -593,7 +611,7 @@ public final class AiView {
         return worth(u.template(), u.templateIndex());
     }
 
-    double worth(ScoutKnowledge.Target target) {
+    public double worth(ScoutKnowledge.Target target) {
         return worth(target.template(), templateIndex(target.template()));
     }
 
@@ -622,7 +640,7 @@ public final class AiView {
         return owns(u) ? currentHealth(u.handle()) : 1;
     }
 
-    double health(ScoutKnowledge.Target target) {
+    public double health(ScoutKnowledge.Target target) {
         return scoutKnowledge().observedAt() == tick() ? observedHealth.getOrDefault(target.handle(), 1) : 1;
     }
 
@@ -718,6 +736,13 @@ public final class AiView {
             }
         }
         return false;
+    }
+
+    /** Whether unit {@code u}'s current order is a fight: it attacks a target or engages one met on its way (AI-13). */
+    public boolean fighting(UnitView u) {
+        List<OrderQueues.Order> orders = ownOrders(u);
+        return !orders.isEmpty()
+                && (orders.get(0).kind() == OrderKind.ATTACK || orders.get(0).kind() == OrderKind.ENGAGE);
     }
 
     /** Whether unit {@code u}'s current order is to go into a building (BLD-16). */

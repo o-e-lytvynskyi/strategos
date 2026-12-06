@@ -60,7 +60,7 @@ final class AiCityTest {
 
     /**
      * The opponent's script: the shipped one at Normal, the balanced opening; no wave ever leaves: its first attack is
-     * out of the match, its size out of reach, and the decisive wave ({@code battle.finish}) off.
+     * out of the match, its size out of reach, the decisive wave ({@code battle.finish}) off and no other plan type (rush, raid, all-in).
      */
     static String peaceful(String skirmish) {
         JsonObject script = JsonParser.parseString(Levels.resolve(skirmish, "normal", "balanced"))
@@ -68,6 +68,7 @@ final class AiCityTest {
         script.getAsJsonObject("attack").addProperty("first", 10 * LIMIT);
         script.getAsJsonObject("attack").addProperty("min", 1_000_000);
         script.getAsJsonObject("battle").addProperty("finish", false); // no decisive wave on seeing a weaker army
+        script.remove("plans"); // and no rush, raid or all-in either (M11 AI-12): none of its plans leaves
         return script.toString();
     }
 

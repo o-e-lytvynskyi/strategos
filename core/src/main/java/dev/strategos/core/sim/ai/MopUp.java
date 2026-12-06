@@ -11,6 +11,7 @@ import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.nav.MaterialKind;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ import java.util.TreeMap;
  * go one to a building too. A pure function of the match in a think: no squad is remembered, a squad is whoever stands
  * idle. Without it the winner's army stood idle at the fallen centre for the rest of the match.
  */
-final class MopUp {
+public final class MopUp {
     /** Soldiers to a squad. */
     static final int SQUAD = 4;
 
@@ -36,10 +37,13 @@ final class MopUp {
 
     static final long SWEEP_STAY = 400;
 
+    /** The grid of the unexplored-land sweep, blocks. */
+    static final int CELL = 32;
+
     private MopUp() {}
 
     /** Thinks the mop-up; true when it gave orders (the think is done). */
-    static boolean run(AiView view, AiBudget budget, CommandSink sink, Base base, List<UnitView> soldiers) {
+    public static boolean run(AiView view, AiBudget budget, CommandSink sink, Base base, List<UnitView> soldiers) {
         List<BuildingView> buildings = new ArrayList<>();
         for (BuildingView b : view.enemyBuildings()) {
             if (!view.is(b.template(), "Field") && !view.is(b.template(), "Decoration")) {
@@ -89,7 +93,7 @@ final class MopUp {
             sink.send(Attack.replace(UnitSet.of(ram.handle()), b.handle()));
             sent = true;
         }
-        List<NodeView> places = null;
+        List<Vec2d> places = null;
         List<UnitView> left = new ArrayList<>(idle);
         for (int squad = 0; !left.isEmpty(); squad++) {
             if (budget.exhausted()) {
@@ -125,7 +129,7 @@ final class MopUp {
                 burners.merge(b.handle(), group.size(), Integer::sum);
             } else {
                 if (places == null) {
-                    places = sweepPlaces(view, base);
+                    places = sweepPlaces(view, budget, base);
                 }
                 Vec2d at = sweepAt(places, base, view.tick(), squad);
                 sink.send(AttackMove.replace(handles(group), at));
@@ -274,7 +278,7 @@ final class MopUp {
     }
 
     /** The live nodes near the enemy's start a worker could be at, nearest first. */
-    private static List<NodeView> sweepPlaces(AiView view, Base base) {
+    static List<Vec2d> sweepPlaces(AiView view, AiBudget budget, Base base) {
         List<NodeView> out = new ArrayList<>();
         for (NodeView n : view.nodes()) {
             if (n.amount() > 0
@@ -287,15 +291,50 @@ final class MopUp {
         out.sort(Comparator.comparingDouble(
                         (NodeView n) -> DetMath.length(n.anchorX() - base.enemyX(), n.anchorZ() - base.enemyZ()))
                 .thenComparingInt(NodeView::id));
-        return out.size() > SWEEP_PLACES ? new ArrayList<>(out.subList(0, SWEEP_PLACES)) : out;
+        List<Vec2d> places = new ArrayList<>();
+        for (NodeView n : out.size() > SWEEP_PLACES ? out.subList(0, SWEEP_PLACES) : out) {
+            places.add(new Vec2d(n.anchorX(), n.anchorZ()));
+        }
+        places.addAll(unexplored(view, budget, base));
+        return places;
+    }
+
+    /**
+     * M11 T8: the cells of a {@value #CELL}-block grid this faction has not explored, nearest the enemy's start first
+     * (ties by x, then z), at most {@value #SWEEP_PLACES}: where an enemy centre founded out of sight can stand. The
+     * finish is found by looking; the fog is never read through. Each cell costs a unit.
+     */
+    static List<Vec2d> unexplored(AiView view, AiBudget budget, Base base) {
+        int sx = view.bounds().sizeX();
+        int sz = view.bounds().sizeZ();
+        if (!budget.spend((sx / CELL + 1) * (sz / CELL + 1))) {
+            return new ArrayList<>(); // the think has no work left for the sweep: it waits for one that has
+        }
+        long[] keys =
+                new long[(sx / CELL + 1) * (sz / CELL + 1)]; // distance squared, then x, then z: sorts as the cells do
+        int n = 0;
+        for (int x = CELL / 2; x < sx; x += CELL) {
+            for (int z = CELL / 2; z < sz; z += CELL) {
+                if (!view.explored(x, z)) {
+                    long d = Math.round(
+                            (x - base.enemyX()) * (x - base.enemyX()) + (z - base.enemyZ()) * (z - base.enemyZ()));
+                    keys[n++] = (d << 32) | ((long) x << 16) | z;
+                }
+            }
+        }
+        Arrays.sort(keys, 0, n);
+        List<Vec2d> cells = new ArrayList<>(Math.min(n, SWEEP_PLACES));
+        for (int i = 0; i < n && i < SWEEP_PLACES; i++) {
+            cells.add(new Vec2d((keys[i] >>> 16) & 0xFFFF, keys[i] & 0xFFFF));
+        }
+        return cells;
     }
 
     /** Where squad {@code squad} sweeps at {@code tick}: a different place each, the next after {@value #SWEEP_STAY} ticks. */
-    private static Vec2d sweepAt(List<NodeView> places, Base base, long tick, int squad) {
+    private static Vec2d sweepAt(List<Vec2d> places, Base base, long tick, int squad) {
         if (places.isEmpty()) {
             return new Vec2d(base.enemyX(), base.enemyZ());
         }
-        NodeView n = places.get((int) ((tick / SWEEP_STAY + squad) % places.size()));
-        return new Vec2d(n.anchorX(), n.anchorZ());
+        return places.get((int) ((tick / SWEEP_STAY + squad) % places.size()));
     }
 }

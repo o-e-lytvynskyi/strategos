@@ -11,14 +11,14 @@ import dev.strategos.core.sim.capture.CaptureMaths;
  * Capture or burn (AI-08, M9 §2.12): a building that can be captured is, instead of burnt, when the squad's capture
  * effect at the building's health beats its owner's regeneration, garrison included, by half. Pure reads of the view.
  */
-final class Seize {
+public final class Seize {
     /** The effect must exceed the regeneration by this factor: 3 over 2, half as much again. */
     private static final long MARGIN_NUM = 3;
 
     private static final long MARGIN_DEN = 2;
 
     /** How long a capture of one building may last before the wave burns it instead: a minute and a half. */
-    static final long GIVE_UP = 1_800;
+    public static final long GIVE_UP = 1_800;
 
     private Seize() {}
 
@@ -46,12 +46,12 @@ final class Seize {
     }
 
     /** Whether {@code handles} take {@code b} by half faster than it holds. */
-    static boolean beats(AiView view, int[] handles, BuildingView b) {
+    public static boolean beats(AiView view, int[] handles, BuildingView b) {
         return beats(view, strength(view, handles), b);
     }
 
     /** The order that sends {@code handles} at {@code b}: a capture when {@code capture}, else an attack. */
-    static Command order(int[] handles, BuildingView b, boolean capture) {
+    public static Command order(int[] handles, BuildingView b, boolean capture) {
         UnitSet set = UnitSet.of(handles);
         return capture ? new Capture(set, b.handle()) : Attack.replace(set, b.handle());
     }

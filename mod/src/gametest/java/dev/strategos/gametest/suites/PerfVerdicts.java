@@ -3,8 +3,10 @@ package dev.strategos.gametest.suites;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.strategos.core.diag.AiTimers;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.territory.TerritorySystem;
+import dev.strategos.core.testkit.AiGate;
 import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.BudgetCheck;
 import dev.strategos.core.testkit.EconomyScene;
@@ -82,7 +84,9 @@ final class PerfVerdicts {
         boolean fast = r.config().speed() > 1;
         // PERF-16 and PERF-17 (the M10 scene): four computer factions on MAP-02, A-C and E gate, D and G are reported
         boolean m10Scene = r.config().scene() instanceof M10Scene.Config;
-        boolean territoryScene = r.config().scene() instanceof TerritoryScene.Config || m10Scene;
+        // PERF-11 (the M11 scene): three computers at the top level and an idle seat, gated as the territory soak is
+        boolean m11Scene = r.config().scene() instanceof M11Scene.Config;
+        boolean territoryScene = r.config().scene() instanceof TerritoryScene.Config || m10Scene || m11Scene;
         SoakResult.GeneratedLoad generatedLoad = generated
                 ? Objects.requireNonNull(
                         Objects.requireNonNull(r.multiplayerLoad()).generated())
@@ -259,16 +263,21 @@ final class PerfVerdicts {
                             ? "multiplayer"
                             : r.config().scene() instanceof MvpScene.Config
                                     ? "mvp"
-                                    : m10Scene
-                                            ? "m10"
-                                            : territoryScene
-                                                    ? "territory"
-                                                    : r.config().scene() instanceof BattleScene.Config
-                                                            ? "battle"
-                                                            : r.config().scene() instanceof EconomyScene.Config
-                                                                    ? "economy"
-                                                                    : "firstLoop",
+                                    : m11Scene
+                                            ? "m11"
+                                            : m10Scene
+                                                    ? "m10"
+                                                    : territoryScene
+                                                            ? "territory"
+                                                            : r.config().scene() instanceof BattleScene.Config
+                                                                    ? "battle"
+                                                                    : r.config().scene() instanceof EconomyScene.Config
+                                                                            ? "economy"
+                                                                            : "firstLoop",
                     firstLoop(r, costs, b, broken, !stress && !fast && !territoryScene));
+            if (m11Scene && costs.thinks() != null) {
+                json.add("ai", aiGate(costs, broken));
+            }
             if (costs.territory() != null) {
                 json.add("systems", systems(costs.territory(), broken));
             }
@@ -340,6 +349,78 @@ final class PerfVerdicts {
             factions.add(row);
         }
         return factions;
+    }
+
+    /**
+     * PERF-11: the AI phase's p50, p95, p99 and largest over the sampled ticks, the slice's time (a think runs over
+     * its level's slices, one a tick, M11 §2.4) and the work units it spends, over the window's slices, and the
+     * modules' time and the worst slices; the AI phase's p95 at most 1 ms and the longest slice at most 5 ms, both scaled by the CI factor, gate under {@code a}.
+     */
+    private static JsonObject aiGate(SoakCosts costs, List<String> broken) {
+        int ai = costs.phaseNames().indexOf("AI");
+        long[] phase = new long[costs.phases().length];
+        for (int i = 0; i < phase.length; i++) {
+            phase[i] = costs.phases()[i] == null || ai < 0 ? 0 : costs.phases()[i][ai];
+        }
+        AiGate.Report report = AiGate.measure(phase, Objects.requireNonNull(costs.thinks()));
+        List<String> over = AiGate.violations(report, ciFactor());
+        JsonObject json = new JsonObject();
+        JsonObject phaseJson = new JsonObject();
+        phaseJson.addProperty("samples", report.ticks());
+        phaseJson.addProperty("p50", report.phaseP50());
+        phaseJson.addProperty("p95", report.phaseP95());
+        phaseJson.addProperty("p99", report.phaseP99());
+        phaseJson.addProperty("max", report.phaseMax());
+        phaseJson.addProperty("limitP95", Math.round(AiGate.PHASE_P95_LIMIT * ciFactor()));
+        json.add("phasePerTick", phaseJson);
+        JsonObject slice = new JsonObject();
+        slice.addProperty("thinks", report.thinks());
+        slice.addProperty("p50", report.sliceP50());
+        slice.addProperty("p95", report.sliceP95());
+        slice.addProperty("max", report.sliceMax());
+        slice.addProperty("limitMax", Math.round(AiGate.SLICE_LIMIT * ciFactor()));
+        json.add("slice", slice);
+        JsonObject units = new JsonObject();
+        units.addProperty("p50", report.unitsP50());
+        units.addProperty("p95", report.unitsP95());
+        units.addProperty("max", report.unitsMax());
+        json.add("workUnitsPerThink", units);
+        JsonArray modules = new JsonArray();
+        for (AiTimers.Module m : AiTimers.summarise(costs.thinks()).modules()) {
+            JsonObject row = new JsonObject();
+            row.addProperty("module", m.name());
+            row.addProperty("runs", m.thinks());
+            row.addProperty("sumMs", m.sumNanos() / 1_000_000);
+            row.addProperty("p50", m.nanos().p50());
+            row.addProperty("p95", m.nanos().p95());
+            row.addProperty("max", m.nanos().max());
+            row.addProperty("sumUnits", m.sumUnits());
+            row.addProperty("maxUnits", m.maxUnits());
+            modules.add(row);
+        }
+        json.add("modules", modules);
+        JsonArray worst = new JsonArray();
+        for (AiTimers.Think t : AiTimers.summarise(costs.thinks()).worst()) {
+            JsonObject row = new JsonObject();
+            row.addProperty("tick", t.tick());
+            row.addProperty("faction", t.faction());
+            row.addProperty("nanos", t.nanos());
+            row.addProperty("units", t.units());
+            JsonArray runs = new JsonArray();
+            t.modules().forEach(m -> runs.add(m.module() + " " + m.nanos() / 1_000 + "us " + m.units() + "u"));
+            row.add("modules", runs);
+            worst.add(row);
+        }
+        json.add("worst", worst);
+        boolean gates = gated("a");
+        json.addProperty("verdict", over.isEmpty() ? "pass" : gates ? "fail" : "report-only");
+        JsonArray notes = new JsonArray();
+        over.forEach(notes::add);
+        json.add("violations", notes);
+        if (gates) {
+            broken.addAll(over);
+        }
+        return json;
     }
 
     private static JsonObject multiplayerLoad(
@@ -528,8 +609,8 @@ final class PerfVerdicts {
         systems.add("trackersRefresh", trackers);
         systems.addProperty(
                 "note",
-                "vision is the WORLD phase (vision, then terrain edits, gear and alerts); the trackers' refresh runs one"
-                        + " tick in five, so read its meanPerTick");
+                "vision is the WORLD phase (vision, then terrain edits, gear and alerts); the trackers' refresh runs"
+                        + " one tick in five, so read its meanPerTick");
         json.add("systemsPerTick", systems);
         int units = r.config().expectedUnits();
         int ai = costs.phaseNames().indexOf("AI");

@@ -111,9 +111,12 @@ final class DifficultyTest {
         assertThat(Levels.knobs(skirmish, "normal").handicap().any())
                 .as("Normal's handicap")
                 .isFalse();
-        StrategyScript.Handicap hard = Levels.knobs(skirmish, "hard").handicap();
-        assertThat(hard.gather()).as("Hard's gathering bonus").isGreaterThan(1);
-        assertThat(hard.train()).as("Hard's training bonus").isLessThan(1);
+        assertThat(Levels.knobs(skirmish, "hard").handicap().any())
+                .as("Hard's handicap")
+                .isFalse();
+        StrategyScript.Handicap top = Levels.knobs(skirmish, "very_hard").handicap();
+        assertThat(top.gather()).as("the top's gathering bonus").isGreaterThan(1);
+        assertThat(top.train()).as("the top's training bonus").isLessThan(1);
         assertThat(Levels.knobs(skirmish, "easy").handicap().any())
                 .as("Easy's handicap is open")
                 .isTrue();

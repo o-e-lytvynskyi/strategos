@@ -58,7 +58,20 @@ class WireCodecSizeTest {
                 .max()
                 .orElseThrow();
         assertThat(COMMANDS.maxSize()).isEqualTo(2 + widestKind);
-        assertThat(CommandEnvelope.WIRE.maxSize()).isLessThan(Limits.BATCH_BYTES);
+        assertThat(widestKind)
+                .as("SetAi (admin only, once a match, never in a player's batch) is the widest kind by far: its script")
+                .isEqualTo(SetAi.WIRE.maxSize());
+        assertThat(SetAi.WIRE.maxSize())
+                .as("a faction slot, two lengths, the profile's and the script's bytes (AI-14: 12,000)")
+                .isEqualTo(WireCodecs.FACTION_SLOT.maxSize() + 2 * 5 + SetAi.PROFILE_BYTES + 12_000);
+        int widestBatched = CommandKinds.DEFAULT.all().stream()
+                .filter(k -> k.type() != SetAi.class)
+                .mapToInt(k -> k.wire().maxSize())
+                .max()
+                .orElseThrow();
+        assertThat(2 + widestBatched + (CommandEnvelope.WIRE.maxSize() - COMMANDS.maxSize()))
+                .as("every command a player sends fits the batch")
+                .isLessThan(Limits.BATCH_BYTES);
     }
 
     @Test

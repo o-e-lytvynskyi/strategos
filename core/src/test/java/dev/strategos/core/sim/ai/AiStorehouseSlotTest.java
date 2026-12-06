@@ -129,7 +129,9 @@ final class AiStorehouseSlotTest {
                 });
         AiBudget budget = new AiBudget(AiBudget.CAP);
         AiView view = new AiView(q, DepthScene.OWN.value(), budget);
-        int[] site = SiteFinder.find(view, budget, Base.of(view), DepthScene.STOREHOUSE, mx + 0.5, mz + 0.5, -1, true);
+        int[] site = SiteJob.site(
+                        SiteJob.KIND_REMOTE, Base.of(view), DepthScene.STOREHOUSE, mx + 0.5, mz + 0.5, -1, true)
+                .complete(view, budget);
         assertThat(site).as("a site near " + mx + "," + mz).isNotNull();
         return site;
     }

@@ -23,8 +23,10 @@ import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.PageRef;
+import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.UnitRecord;
 import dev.strategos.core.sim.ability.AbilityStore;
+import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
@@ -416,7 +418,10 @@ public final class MatchSnapshotCodec {
                     Codec.INT.fieldOf("faction").forGetter(AiSlots.Saved::faction),
                     Codec.STRING.fieldOf("profile").forGetter(AiSlots.Saved::profile),
                     Codec.STRING.fieldOf("script").forGetter(AiSlots.Saved::script),
-                    Codec.LONG.listOf().fieldOf("memory").forGetter(AiSlots.Saved::memory))
+                    Codec.LONG.listOf().fieldOf("memory").forGetter(AiSlots.Saved::memory),
+                    AiStateCodec.SAVED
+                            .optionalFieldOf("plans", AiState.Saved.EMPTY)
+                            .forGetter(AiSlots.Saved::plans))
             .apply(i, AiSlots.Saved::new));
 
     private static final Codec<Damage.Bonus> SHOT_BONUS = RecordCodecBuilder.create(i -> i.group(
@@ -524,21 +529,21 @@ public final class MatchSnapshotCodec {
     private static final Codec<FormationStore.Saved> FORMATIONS =
             FORMATION_ROW.listOf().xmap(FormationStore.Saved::new, FormationStore.Saved::formations);
 
-    /** The M10 parts of a play, as fields of the play itself (see {@link MatchSnapshot.Play.Depth}). */
-    private static final MapCodec<MatchSnapshot.Play.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
+    /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
+    private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
                             .optionalFieldOf("abilities", AbilityStore.Saved.EMPTY)
-                            .forGetter(MatchSnapshot.Play.Depth::abilities),
+                            .forGetter(PlaySnapshot.Depth::abilities),
                     EXPERIENCE
                             .optionalFieldOf("experience", ExperienceStore.Saved.EMPTY)
-                            .forGetter(MatchSnapshot.Play.Depth::experience),
+                            .forGetter(PlaySnapshot.Depth::experience),
                     FORMATIONS
                             .optionalFieldOf("formations", FormationStore.Saved.EMPTY)
-                            .forGetter(MatchSnapshot.Play.Depth::formations),
+                            .forGetter(PlaySnapshot.Depth::formations),
                     TreasureCodec.SAVED
                             .optionalFieldOf("treasures", TreasureStore.Saved.EMPTY)
-                            .forGetter(MatchSnapshot.Play.Depth::treasures))
-            .apply(i, MatchSnapshot.Play.Depth::new));
+                            .forGetter(PlaySnapshot.Depth::treasures))
+            .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */
     private record Authority(DiplomacyState diplomacy, FactionPresentation presentation, FogSnapshot fog) {}
@@ -549,28 +554,22 @@ public final class MatchSnapshotCodec {
                     FOG.optionalFieldOf("fog", FogSnapshot.EMPTY).forGetter(Authority::fog))
             .apply(i, Authority::new));
 
-    static final Codec<MatchSnapshot.Play> PLAY = RecordCodecBuilder.create(i -> i.group(
-                    Codec.LONG.listOf().optionalFieldOf("outcome", List.of()).forGetter(MatchSnapshot.Play::outcome),
-                    COMPUTER.listOf().optionalFieldOf("ai", List.of()).forGetter(MatchSnapshot.Play::ai),
-                    Codec.LONG.optionalFieldOf("aiWake", 0L).forGetter(MatchSnapshot.Play::aiWake),
-                    Codec.LONG.listOf().optionalFieldOf("alerts", List.of()).forGetter(MatchSnapshot.Play::alerts),
-                    TECH_IDS.listOf().optionalFieldOf("progress", List.of()).forGetter(MatchSnapshot.Play::progress),
-                    Codec.LONG
-                            .listOf()
-                            .optionalFieldOf("matchStats", List.of())
-                            .forGetter(MatchSnapshot.Play::matchStats),
-                    Codec.LONG.listOf().optionalFieldOf("vision", List.of()).forGetter(MatchSnapshot.Play::vision),
-                    SHOTS.optionalFieldOf("shots", ShotStore.Snapshot.EMPTY).forGetter(MatchSnapshot.Play::shots),
-                    STANCE.listOf().optionalFieldOf("stances", List.of()).forGetter(MatchSnapshot.Play::stances),
-                    GARRISON.listOf().optionalFieldOf("garrisons", List.of()).forGetter(MatchSnapshot.Play::garrisons),
-                    Codec.LONG
-                            .listOf()
-                            .optionalFieldOf("territory", List.of())
-                            .forGetter(MatchSnapshot.Play::territory),
-                    Codec.LONG.listOf().optionalFieldOf("capture", List.of()).forGetter(MatchSnapshot.Play::capture),
-                    Codec.LONG.listOf().optionalFieldOf("gates", List.of()).forGetter(MatchSnapshot.Play::gates),
-                    Codec.LONG.listOf().optionalFieldOf("breaches", List.of()).forGetter(MatchSnapshot.Play::breaches),
-                    DEPTH.forGetter(MatchSnapshot.Play::depth),
+    static final Codec<PlaySnapshot> PLAY = RecordCodecBuilder.create(i -> i.group(
+                    Codec.LONG.listOf().optionalFieldOf("outcome", List.of()).forGetter(PlaySnapshot::outcome),
+                    COMPUTER.listOf().optionalFieldOf("ai", List.of()).forGetter(PlaySnapshot::ai),
+                    Codec.LONG.optionalFieldOf("aiWake", 0L).forGetter(PlaySnapshot::aiWake),
+                    Codec.LONG.listOf().optionalFieldOf("alerts", List.of()).forGetter(PlaySnapshot::alerts),
+                    TECH_IDS.listOf().optionalFieldOf("progress", List.of()).forGetter(PlaySnapshot::progress),
+                    Codec.LONG.listOf().optionalFieldOf("matchStats", List.of()).forGetter(PlaySnapshot::matchStats),
+                    Codec.LONG.listOf().optionalFieldOf("vision", List.of()).forGetter(PlaySnapshot::vision),
+                    SHOTS.optionalFieldOf("shots", ShotStore.Snapshot.EMPTY).forGetter(PlaySnapshot::shots),
+                    STANCE.listOf().optionalFieldOf("stances", List.of()).forGetter(PlaySnapshot::stances),
+                    GARRISON.listOf().optionalFieldOf("garrisons", List.of()).forGetter(PlaySnapshot::garrisons),
+                    Codec.LONG.listOf().optionalFieldOf("territory", List.of()).forGetter(PlaySnapshot::territory),
+                    Codec.LONG.listOf().optionalFieldOf("capture", List.of()).forGetter(PlaySnapshot::capture),
+                    Codec.LONG.listOf().optionalFieldOf("gates", List.of()).forGetter(PlaySnapshot::gates),
+                    Codec.LONG.listOf().optionalFieldOf("breaches", List.of()).forGetter(PlaySnapshot::breaches),
+                    DEPTH.forGetter(PlaySnapshot::depth),
                     AUTHORITY.forGetter(p -> new Authority(
                             java.util.Objects.requireNonNull(p.diplomacy()),
                             java.util.Objects.requireNonNull(p.presentation()),
@@ -592,7 +591,7 @@ public final class MatchSnapshotCodec {
                             gates,
                             breaches,
                             depth,
-                            authority) -> new MatchSnapshot.Play(
+                            authority) -> new PlaySnapshot(
                             outcome,
                             ai,
                             aiWake,
@@ -617,10 +616,10 @@ public final class MatchSnapshotCodec {
                     TemplateId.CODEC.fieldOf("id").forGetter(MatchSnapshot.TemplateBinding::id))
             .apply(i, MatchSnapshot.TemplateBinding::new));
 
-    private record Tail(MatchSnapshot.Play play, List<MatchSnapshot.TemplateBinding> bindings) {}
+    private record Tail(PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings) {}
 
     private static final MapCodec<Tail> TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
-                    PLAY.optionalFieldOf("play", MatchSnapshot.Play.EMPTY).forGetter(Tail::play),
+                    PLAY.optionalFieldOf("play", PlaySnapshot.EMPTY).forGetter(Tail::play),
                     BINDING.listOf()
                             .optionalFieldOf("templateBindings", List.of())
                             .forGetter(Tail::bindings))

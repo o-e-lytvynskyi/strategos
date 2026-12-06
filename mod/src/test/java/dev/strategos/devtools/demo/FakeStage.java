@@ -14,17 +14,18 @@ import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.TickOutputs;
+import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.map.GeneratedMap;
 import dev.strategos.core.sim.map.SeededMaps;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.TreeFixtures;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
 import dev.strategos.mod.server.match.MatchRuntime;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,7 @@ final class FakeStage implements Stage {
     private final TemplateSet templates = TemplateSet.builtin();
     private final List<Consumer<TickOutputs>> listeners = new ArrayList<>();
     private final List<String> commands = new ArrayList<>();
+    private final List<int[]> trees = new ArrayList<>();
     private int blocks;
     private int size = DemoStage.SIZE;
     private int floorY = FLOOR;
@@ -154,6 +156,7 @@ final class FakeStage implements Stage {
     @Override
     public void oak(int dx, int dz, int trunk) {
         blocks += trunk + 9;
+        trees.add(new int[] {dx, dz});
     }
 
     @Override
@@ -203,7 +206,7 @@ final class FakeStage implements Stage {
                 .build();
         h.publishAll(riverTerrain(river));
         h.step();
-        String script = skirmishScript();
+        String script = skirmishProfile("");
         var scripts = FullSetupPlan.levelScripts(templates, profile -> script);
         for (Command command : plan.commands(null, manifest, templates, scripts)) {
             h.submit(PlayerSlot.ADMIN, command);
@@ -240,15 +243,6 @@ final class FakeStage implements Stage {
         return world;
     }
 
-    private static String skirmishScript() {
-        try (var input = Objects.requireNonNull(
-                FakeStage.class.getClassLoader().getResourceAsStream("data/strategos/strategos/ai/skirmish.json"))) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
     private void make(int side, boolean fog) {
         if (harness != null) {
             throw new IllegalStateException("the chapter made its match twice");
@@ -261,7 +255,11 @@ final class FakeStage implements Stage {
                 .templates(templates)
                 .rules(MatchRules.DEFAULTS.withPlay(DemoStage.rules(fog)))
                 .build();
-        h.publishAll(VoxelFixtures.flat(side, side, 32, FLOOR));
+        VoxelWorld ground = VoxelFixtures.flat(side, side, 32, FLOOR);
+        for (int[] tree : trees) { // the oaks the script stood before its match: real wood for the computer to find
+            TreeFixtures.draw(ground, TreeFixtures.Species.OAK, (int) x(tree[0]), FLOOR, (int) z(tree[1]));
+        }
+        h.publishAll(ground);
         harness = h;
     }
 
@@ -325,6 +323,23 @@ final class FakeStage implements Stage {
     @Override
     public MinecraftServer server() {
         throw new UnsupportedOperationException("not in the fake");
+    }
+
+    @Override
+    public String skirmishScript(String level, String opening, String personality) {
+        return Levels.resolve(skirmishProfile(personality), level, opening, personality);
+    }
+
+    private static String skirmishProfile(String personality) {
+        var skirmish = Objects.requireNonNull(
+                FakeStage.class.getResource("/data/strategos/strategos/ai/skirmish.json"), "the shipped skirmish");
+        Path data;
+        try {
+            data = Path.of(skirmish.toURI()).getParent().getParent(); // ai, then the strategy folder
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+        return AiProfileFiles.script(data, Levels.PROFILE, personality);
     }
 
     @Override

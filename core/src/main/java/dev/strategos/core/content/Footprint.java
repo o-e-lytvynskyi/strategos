@@ -1,9 +1,7 @@
 package dev.strategos.core.content;
 
 import dev.strategos.core.shared.CoreApi;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 /**
  * Where a blueprint stands (BLD-01): its anchor, the match-local cell of its corner (0, 0), and a rotation in quarter
@@ -53,15 +51,17 @@ public record Footprint(int anchorX, int anchorZ, int rotation, int sizeX, int s
 
     /** The match-local columns the blueprint covers, each {@code x << 16 | z}, ascending. */
     public int[] columns(Blueprint b) {
-        List<Integer> cells = new ArrayList<>();
-        for (int k = 0; k < b.count(); k++) {
-            int cell = (worldX(b.x(k), b.z(k)) << 16) | worldZ(b.x(k), b.z(k));
-            if (!cells.contains(cell)) {
-                cells.add(cell);
+        int[] cells = new int[b.count()];
+        for (int k = 0; k < cells.length; k++) {
+            cells[k] = (worldX(b.x(k), b.z(k)) << 16) | worldZ(b.x(k), b.z(k));
+        }
+        Arrays.sort(cells); // M11 T18.2: sorted and thinned in place; a list's contains() was quadratic in the blocks
+        int n = 0;
+        for (int k = 0; k < cells.length; k++) {
+            if (k == 0 || cells[k] != cells[k - 1]) {
+                cells[n++] = cells[k];
             }
         }
-        int[] out = cells.stream().mapToInt(Integer::intValue).toArray();
-        Arrays.sort(out);
-        return out;
+        return n == cells.length ? cells : Arrays.copyOf(cells, n);
     }
 }

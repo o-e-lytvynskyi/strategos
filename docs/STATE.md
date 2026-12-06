@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-04 · **Owner last seen:** 2026-12-04 · **Milestones done:** M0–M10 (M0 accepted) · **Open for claims:** none
+**Last update:** 2026-12-06 · **Owner last seen:** 2026-12-06 · **Milestones done:** M0–M11 (M0 accepted) · **Open for claims:** none
 
 ## For the owner
 
@@ -134,7 +134,7 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
 
 ## Since the owner's last visit
 
-Nothing yet: the owner was here on 2026-12-04.
+Nothing yet: the owner was here on 2026-12-06.
 
 ## Milestones
 
@@ -151,7 +151,8 @@ Nothing yet: the owner was here on 2026-12-04.
 | M8 Fog of war | Done 2026-12-04 | `lev1pes` | [M8](milestones/M8-fog-of-war.md) | 12 tasks; T1–T6 assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31) (hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), contained in #66); the whole milestone approved by the owner on 2026-12-03, after the work (as for M7); delivered by [PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66) after the review of 2026-12-03 and the re-review of 2026-12-04, merged by the owner 2026-12-04; FOW-02, FOW-05 and AI-07 done, FOW-03 and PERF-15 wait for the GPU consent batch; Accepted waits for the L7 playtest (item 37) |
 | M9 Territory, capture and defence | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M9](milestones/M9-territory-capture-and-defence.md) | 21 tasks, ten cards done; claim [PR #56](https://github.com/o-e-lytvynskyi/strategos/pull/56); delivered by [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58), merged by the owner 2026-12-02 without a separate maintainer review; T21 after M7; Accepted waits for the playtest (item 28) |
 | M10 Civilisations and depth | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M10](milestones/M10-civilisations-and-depth.md) | 34 tasks; claim [PR #59](https://github.com/o-e-lytvynskyi/strategos/pull/59), reshaped on the owner's word (one default civilisation and a civilisation foundation; CIV-02 and ART-04 to M14); delivered by [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60), merged by the owner 2026-12-02 without a separate maintainer review; T32 after M7; Accepted waits for the playtest (item 28) |
-| M11–M15 | proposed | — | — | Approved by the owner closer to their time |
+| M11 Adaptive AI | Done 2026-12-06 | the owner's sessions (`o-e-lytvynskyi`) | [M11](milestones/M11-adaptive-ai.md) | Delivered by [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75), merged by the owner 2026-12-06; its records are a follow-up (Known follow-ups) |
+| M12–M15 | see the branch files | `python3 tools/claims.py list` | — | M13 in progress (`o-e-lytvynskyi`); rows filled at their merges |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
 
@@ -174,6 +175,8 @@ goes here with its date and its end («до вечера», «до конца M5
 Decisions taken on a recommendation and merged into `main` (from the branch files at each merge, marked with the
 branch), and the maintainer's own: what, why, how to undo. The owner vetoes by answering here; a veto becomes a
 `fix-…` claim. The list is cleared once the owner has seen it.
+
+- (dev/o-e-lytvynskyi/t3-orchestration) 2026-12-06 · In T3 Code, workers spend Antigravity's quota first, then the Claude subscription; Hydrogen works at `high`, reviews at `xhigh`; a reviewer of another family than the implementer's; `implementer`, `reviewer`, `runner` stable. Undo: `tools/t3_routing.json`, docs/agents.md "Role status" (the branch file lists each).
 
 - (dev/o-e-lytvynskyi/perf-validity-b) 2026-10-30 · The mean limit is `0.9 / N`, not round 4's `0.75 / N`: with `0.75 / N` a simulated desktop failed one JMH benchmark of 27 (6.44 %); `0.9 / N` stays 1.6 points under the lowest busy-CPU reading. Undo: `ForeignLoad.meanLimit`.
 - (dev/o-e-lytvynskyi/perf-validity-b) 2026-10-30 · The JMH profiler reads the JDK's `OperatingSystemMXBean.getCpuLoad()` instead of the GameTest sampler's Mach/`/proc` counters, so core's JMH needs no JNA. Undo: share `CpuCounters` with core.
@@ -471,6 +474,9 @@ Details are in [worklog.md](worklog.md).
 
 ## Known follow-ups (not blocking)
 
+- M11's merge records (2026-12-06): PR #75 was merged without folding its branch file; its status was set `merged` with
+  the t3-orchestration merge so the records gate passes. Its Log into worklog.md and its Decisions and "For the
+  owner" items into STATE are the next maintainer session's.
 - fix-main review (2026-10-27, minor): a differential test of the rest shortcut (state hashes with it on and off in a
   dense settled scene); `RestingGround`'s reliance on `SurfaceGrid.version()` rising with every change, unstated and
   untested, and its slot reuse after a unit's removal; `IdleBench` does not assert its units settled; UNIT-05 and the

@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * first one when the start is unknown), the nearest enemy civic centre (or the enemy start when none is visible,
  * AI-18), and which way its sites mirror (the second start slot of a point-mirrored map turns them round).
  */
-record Base(
+public record Base(
         BuildingView centre,
         double x,
         double z,
@@ -23,8 +23,11 @@ record Base(
         double aimX,
         double aimZ,
         boolean fallen) {
+    /** The economy's reach from a centre, blocks: farther than this no node is gathered at (QA-12), and no base's resources lie. */
+    public static final double REACH = 128;
+
     /** The base in {@code view}, or null while the player holds no finished centre. */
-    static @Nullable Base of(AiView view) {
+    public static @Nullable Base of(AiView view) {
         BuildingView own = homeCentre(view);
         if (own == null) {
             return null;
@@ -130,7 +133,7 @@ record Base(
      * The opposing start to approach when no enemy building is visible (AI-06, AI-18). A scenario without indexed
      * starts keeps the legacy distant fallback only where there are no allied factions.
      */
-    static @Nullable StartSlot enemyStart(AiView view, double x, double z) {
+    public static @Nullable StartSlot enemyStart(AiView view, double x, double z) {
         List<StartSlot> starts = view.startPositions();
         if (starts.isEmpty()) {
             return null;
@@ -165,19 +168,27 @@ record Base(
         return best;
     }
 
+    /**
+     * This base aimed at ({@code x}, {@code z}) in place of the enemy's centre: no enemy building to burn, the front
+     * short of the point. A rush goes at the enemy's economy this way (M11 AI-12).
+     */
+    public Base aimedAt(double x, double z) {
+        return new Base(centre, this.x, this.z, null, mirror, x, z, false);
+    }
+
     /** How near the enemy's centre a node is its, not to be gathered or built by (AI-02). */
     static final double ENEMY_HOME = 64;
 
     /** Whether (x, z) lies within {@value #ENEMY_HOME} blocks of the enemy's centre. */
-    boolean enemyHome(double x, double z) {
+    public boolean enemyHome(double x, double z) {
         return enemy != null && DetMath.length(x - enemyX(), z - enemyZ()) < ENEMY_HOME;
     }
 
-    double enemyX() {
+    public double enemyX() {
         return aimX;
     }
 
-    double enemyZ() {
+    public double enemyZ() {
         return aimZ;
     }
 }

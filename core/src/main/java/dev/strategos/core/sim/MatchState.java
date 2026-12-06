@@ -23,7 +23,6 @@ import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.Costs;
 import dev.strategos.core.sim.econ.EconomyChecks;
 import dev.strategos.core.sim.econ.EconomyRules;
-import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.econ.GatherRates;
 import dev.strategos.core.sim.econ.Ledger;
 import dev.strategos.core.sim.econ.NodeIndex;
@@ -42,7 +41,6 @@ import dev.strategos.core.sim.prod.Population;
 import dev.strategos.core.sim.replicate.BuildingMemories;
 import dev.strategos.core.sim.spatial.SpatialQueries;
 import dev.strategos.core.sim.stats.StatService;
-import dev.strategos.core.sim.unitai.ActivityTiers;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -61,6 +59,7 @@ public final class MatchState {
     private long tick;
     private MatchConfig config;
     private final PlayState play;
+    private final MatchScratch scratch = new MatchScratch();
     private DiplomacyState diplomacy;
     private FactionPresentation presentation;
     private boolean presentationConfigured;
@@ -90,7 +89,6 @@ public final class MatchState {
     private final MatchBus bus = new MatchBus();
     private final StatService stats;
     private @Nullable VisionSystem visionSystem;
-    private boolean nightApplied;
     /** The map's start slots (AI-18); not saved — a restored match sets them from the map again. */
     private final SpatialQueries spatial;
 
@@ -100,11 +98,6 @@ public final class MatchState {
     private BodyFrame.Builder frame = BodyFrame.builder(0);
     private TickInputs input;
     private int nextGroup = FIRST_GROUP;
-    private final long[] rungs = new long[Stuck.GIVE_UP + 1]; // the stuck ladder's rungs reached in this run, by rung
-    private final List<Agent> agents = new ArrayList<>();
-    private final Leaders leaders = new Leaders();
-    private final ActivityTiers tiers = new ActivityTiers();
-    private final List<JobDelivery> deliveries = new ArrayList<>();
     private final MatchTerrain terrain;
     private final RuleCatalogue catalogue;
     private FactionCivs civs;
@@ -113,12 +106,7 @@ public final class MatchState {
     private final BuildingStore buildings = new BuildingStore();
     private final BuildingMemories buildingMemories;
     private final Alerts alerts = new Alerts(); // UI-12's live alerts, saved (MATCH-04)
-    private final DamageRankCache damageRanks = new DamageRankCache();
     private final NodeIndexCache nodeIndex = new NodeIndexCache(this);
-    private final EconomyTimes economyTimes = new EconomyTimes();
-    private final dev.strategos.core.sim.combat.CombatTimes combatTimes =
-            new dev.strategos.core.sim.combat.CombatTimes();
-    private final dev.strategos.core.diag.SystemTimes systemTimes = new dev.strategos.core.diag.SystemTimes();
 
     MatchState(MatchConfig config, TemplateSet templates, EntityStore entities, MatchLog log) {
         this(config, templates, RuleCatalogue.DEFAULT, entities, log);
@@ -297,11 +285,6 @@ public final class MatchState {
         }
     }
 
-    /** Blueprint {@code b}'s damage ranks (BLD-05), worked out once a match: derived, neither hashed nor saved. */
-    public int[] damageRanks(Blueprint b) {
-        return damageRanks.of(b);
-    }
-
     /** Where building {@code handle} stands. */
     public Footprint footprintOf(int handle) {
         Blueprint b = blueprintOf(handle);
@@ -347,21 +330,6 @@ public final class MatchState {
         int id = nodes.add(kind, resource, subtype, perBlock, amount, anchorX, anchorZ, baseY, blocks, slots);
         nodeIndex.invalidate();
         return id;
-    }
-
-    /** PERF-07.4's times of the node index and the dropsite queries; measured, never saved or hashed. */
-    public EconomyTimes economyTimes() {
-        return economyTimes;
-    }
-
-    /** PERF-08's times of the combat systems; measured, never saved or hashed. */
-    public dev.strategos.core.sim.combat.CombatTimes combatTimes() {
-        return combatTimes;
-    }
-
-    /** PERF-16's times of the territory, garrison and capture systems; measured, never saved or hashed. */
-    public dev.strategos.core.diag.SystemTimes systemTimes() {
-        return systemTimes;
     }
 
     /** Where the nodes are, built on first use after discovery or a restore. */
@@ -445,9 +413,7 @@ public final class MatchState {
         outputs.clear();
         terrain.beginTick();
         frame = BodyFrame.builder(entities.aliveCount());
-        agents.clear();
-        leaders.clear();
-        deliveries.clear();
+        scratch.beginTick();
     }
 
     void setTick(long tick) {
@@ -531,6 +497,11 @@ public final class MatchState {
      */
     public int gaia() {
         return config.factions();
+    }
+
+    /** What the match derives or measures as it runs, neither hashed nor saved. */
+    public MatchScratch scratch() {
+        return scratch;
     }
 
     /** The territory, capture, gate and breach state of the match. */
@@ -653,15 +624,6 @@ public final class MatchState {
 
     public MatchConfig config() {
         return config;
-    }
-
-    /** Whether {@link NightFactor}'s modifiers are in the stats now: derived, never saved. */
-    boolean nightApplied() {
-        return nightApplied;
-    }
-
-    void setNightApplied(boolean applied) {
-        nightApplied = applied;
     }
 
     /** A journaled rule change's rules (MATCH-01): the config carries them, and the population takes its maximum. */
@@ -790,16 +752,6 @@ public final class MatchState {
         return frame;
     }
 
-    /** Counts a rung of the stuck ladder reached (PATH-07): statistics for the overlay and the soak, not state. */
-    public void countRung(int rung) {
-        rungs[rung]++;
-    }
-
-    /** How often each rung of the stuck ladder was reached in this run, by rung; index 0 is unused. */
-    public long[] rungs() {
-        return rungs.clone();
-    }
-
     /** A new group id for the orders of one command to several units (ORD-02); ids are never reused. */
     public int newGroup() {
         return nextGroup++;
@@ -812,25 +764,6 @@ public final class MatchState {
 
     void setNextGroup(int next) {
         this.nextGroup = next;
-    }
-
-    /** This tick's agents, from its {@link AgentUpdate}s in order; none on a tick without one. */
-    public List<Agent> agents() {
-        return agents;
-    }
-
-    void addAgents(List<Agent> more) {
-        agents.addAll(more);
-    }
-
-    /** When each unit was last ordered, for its activity tier (UNIT-05): a statistic, not state. */
-    public ActivityTiers tiers() {
-        return tiers;
-    }
-
-    /** This tick's commanders in first person (CAM-07). */
-    public Leaders leaders() {
-        return leaders;
     }
 
     /**
@@ -855,20 +788,6 @@ public final class MatchState {
     /** One guard for both the server reload and INGEST, before any template-dependent state changes. */
     public @Nullable String templateSwapProblem(TemplateSet next) {
         return TemplateSwap.problem(this, next);
-    }
-
-    /** Whether this tick's {@link JobDelivery} inputs list path request {@code id}; none on a tick without one. */
-    public boolean delivered(int id) {
-        for (JobDelivery delivery : deliveries) {
-            if (delivery.contains(id)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    void addDelivery(JobDelivery delivery) {
-        deliveries.add(delivery);
     }
 
     /** This tick's inputs, which INGEST reads. */

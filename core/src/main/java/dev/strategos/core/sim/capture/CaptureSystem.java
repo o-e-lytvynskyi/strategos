@@ -43,9 +43,9 @@ public final class CaptureSystem implements MatchSystem {
 
     @Override
     public void run(MatchState s) {
-        long start = s.systemTimes().start();
+        long start = s.scratch().systemTimes().start();
         step(s);
-        s.systemTimes().capture(start);
+        s.scratch().systemTimes().capture(start);
     }
 
     private void step(MatchState s) {

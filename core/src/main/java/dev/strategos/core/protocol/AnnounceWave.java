@@ -7,12 +7,12 @@ import dev.strategos.core.shared.Hasher;
 
 /**
  * A computer player announces its next wave (AI-17): it musters at match-local ({@code x}, {@code z}) and leaves in
- * {@code ticks} ticks, at least 30 seconds; the other factions' players hear it. Only a faction a computer plays sends
+ * {@code ticks} ticks, at least 15 seconds (a raid's telegraph; a wave's is the script's, 30 or more); the other factions' players hear it. Only a faction a computer plays sends
  * one.
  */
 public record AnnounceWave(int x, int z, int ticks) implements Command {
-    /** The least warning: 30 seconds. */
-    public static final int LEAST = 600;
+    /** The least warning: 15 seconds. */
+    public static final int LEAST = 300;
 
     static final MapCodec<AnnounceWave> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                     Codec.INT.fieldOf("x").forGetter(AnnounceWave::x),

@@ -211,3 +211,13 @@ downloads the immutable reports and calls the unchanged :core:jmhCompare on thei
 bytes. It never repeats timing, rewrites measurements, changes the 15%/allocation gates or
 reinterprets a genuine prior performance failure. Keep the original runner/VM telemetry
 and report hashes, and report the measured commit rather than the later tooling commit.
+
+## A building's COMPLETE is not its blocks in the world (M11, 2026-12-04)
+
+The core sets a building `COMPLETE` when its build progress is full; the adapter's `BlockWriter` lands the blocks
+later, from one queue shared by every match on the server (64 writes a tick). In a busy GameTest batch the last layer
+(a field's wheat, a roof) can still be queued 20 ticks after `COMPLETE`, and a check of the world reads air
+(`constructiontests.field_is_built_and_equals_its_blueprint`, about one full run in three). A test that compares
+world blocks after a core-side state change waits for the writer first:
+`StrategosServer.get().writer().pendingIn(level, matchId, min, max).isEmpty()` (`ConstructionTests.writesLanded`).
+Forcing the budget to 1 reproduces it deterministically but starves the whole batch, so it is no permanent test.

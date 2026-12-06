@@ -26,15 +26,15 @@ import org.jspecify.annotations.Nullable;
  * stand {@code behind} blocks behind the melee line's middle toward the base, and shoot at the target when it is in
  * their range (an archer's own stance shoots whatever else comes near).
  */
-final class Tactics {
+public final class Tactics {
     /** Blocks from the enemy centre inside which its arrows count as defenders. */
-    static final double ARROWS = 40;
+    public static final double ARROWS = 40;
 
     /** Farther than this from the target an archer holding the line does not take it up. */
     static final double SHOT = 18;
 
     /** Within this many blocks of its base a reserved spearman counts as home. */
-    static final double HOME_RESERVE = 30;
+    public static final double HOME_RESERVE = 30;
 
     private static final double SLACK = 1.5;
     private static final double SETTLED = 2.5;
@@ -42,7 +42,7 @@ final class Tactics {
     private Tactics() {}
 
     /** How near its base a soldier is not in a wave: it stands at home. */
-    static double home(StrategyScript.Attack attack) {
+    public static double home(StrategyScript.Attack attack) {
         return Math.min(12, attack.muster() / 2.0);
     }
 
@@ -52,7 +52,7 @@ final class Tactics {
      */
     private static final double ARROWS_FRONT = 16;
 
-    static boolean fight(
+    public static boolean fight(
             AiView view,
             AiBudget budget,
             CommandSink sink,
@@ -60,6 +60,27 @@ final class Tactics {
             Base base,
             StrategyScript script,
             List<UnitView> soldiers) {
+        return fight(
+                view,
+                budget,
+                sink,
+                memory,
+                base,
+                script,
+                soldiers,
+                script.battle().retreat());
+    }
+
+    /** As {@link #fight}, the wave falling back below {@code retreat} (its plan type's threshold) of the enemy's strength. */
+    public static boolean fight(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            AiMemory memory,
+            Base base,
+            StrategyScript script,
+            List<UnitView> soldiers,
+            double retreat) {
         StrategyScript.Battle battle = script.battle();
         double home = home(script.attack());
         List<UnitView> wave = new ArrayList<>();
@@ -101,7 +122,7 @@ final class Tactics {
         }
         long state = memory.get(Slots.FIGHT);
         memory.set(Slots.CLEAR, state != 2 && arrived && near.isEmpty() ? 1 : 0);
-        if (state == 2 || (battle.retreat() > 0 && enemy > 0 && own < battle.retreat() * enemy)) {
+        if (state == 2 || (retreat > 0 && enemy > 0 && own < retreat * enemy)) {
             retreat(view, budget, sink, memory, base, script.depth().veterans(), wave, state != 2);
             return true;
         }
@@ -157,25 +178,40 @@ final class Tactics {
             Depth.Veterans veterans,
             List<UnitView> wave,
             boolean first) {
+        retreat(view, budget, sink, base, veterans, wave, first);
+        memory.set(Slots.FIGHT, 2);
+        memory.set(Slots.FOCUS, 0);
+        if (first) {
+            memory.set(Slots.RETREATS, memory.get(Slots.RETREATS) + 1);
+        }
+    }
+
+    /**
+     * Orders {@code group} home, veterans first as above ({@code first}: this is the first think of the retreat). Every
+     * plan type falls back through this (AI-12); the wave keeps its own state in the memory.
+     */
+    public static void retreat(
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            Base base,
+            Depth.Veterans veterans,
+            List<UnitView> group,
+            boolean first) {
         Vec2d home = new Vec2d(base.x(), base.z());
         List<Integer> going = new ArrayList<>();
         boolean ranked = false;
         if (first && veterans.on()) {
-            for (UnitView u : wave) {
+            for (UnitView u : group) {
                 ranked |= veterans.veteran(view.rank(u));
             }
         }
-        for (UnitView u : wave) {
+        for (UnitView u : group) {
             Vec2d t = u.target();
             if ((!first || !ranked || veterans.veteran(view.rank(u)))
                     && (t == null || DetMath.length(t.x() - home.x(), t.z() - home.z()) > SETTLED)) {
                 going.add(u.handle());
             }
-        }
-        memory.set(Slots.FIGHT, 2);
-        memory.set(Slots.FOCUS, 0);
-        if (first) {
-            memory.set(Slots.RETREATS, memory.get(Slots.RETREATS) + 1);
         }
         if (!going.isEmpty()) {
             budget.spend(10);
@@ -402,7 +438,7 @@ final class Tactics {
     }
 
     /** Where a wave attack-moves to: {@value #ARROWS_FRONT} blocks from the enemy centre, toward our own. */
-    static Vec2d front(Base base) {
+    public static Vec2d front(Base base) {
         double dx = base.x() - base.enemyX();
         double dz = base.z() - base.enemyZ();
         double d = Math.max(1, DetMath.length(dx, dz));

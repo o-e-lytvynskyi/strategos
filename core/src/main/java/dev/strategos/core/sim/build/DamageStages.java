@@ -97,7 +97,7 @@ public final class DamageStages {
             return;
         }
         Blueprint b = s.blueprintOf(handle);
-        int[] ranks = s.damageRanks(b);
+        int[] ranks = s.scratch().damageRanks(b);
         int from = fallen(now, ranks.length, t1, t2, t3);
         int to = fallen(want, ranks.length, t1, t2, t3);
         Footprint at = s.footprintOf(handle);

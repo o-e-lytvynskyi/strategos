@@ -42,6 +42,7 @@ push your branch, repeat until a stop condition; then report.
 | Roles, feature lifecycle, statuses and evidence, autonomous sessions | [docs/03-design-process.md](docs/03-design-process.md) |
 | Engine, toolchain and simulation pitfalls already paid for | [docs/kb/README.md](docs/kb/README.md) |
 | Delegating to smaller models: roles, briefs, the roster | [docs/agents.md](docs/agents.md) |
+| Working in T3 Code: Antigravity's quota first, then Claude | [docs/agents.md](docs/agents.md#t3-code-two-providers-one-roster-demo), [t3-orchestrate](.claude/skills/t3-orchestrate/SKILL.md) |
 | Joining the project: tools, approach, claim to merge, reports — for any AI tool or none | [docs/onboarding.md](docs/onboarding.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Untrusted input, untrusted code, dependencies, privacy | [docs/security.md](docs/security.md) |
 | Setting up your tool (Claude Code, Codex) | [docs/developer-setup.md](docs/developer-setup.md) |

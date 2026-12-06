@@ -238,6 +238,7 @@ public final class ConstructionTests {
                     state.committed = true;
                 })
                 .thenWaitUntil(() -> check(houses(rt).get(0).state() == BuildingStore.COMPLETE, "not finished"))
+                .thenWaitUntil(() -> check(writesLanded(h, rt), "the writer has not landed the blocks"))
                 .thenExecuteAfter(20, () -> equalsBlueprint(h, rt, houses(rt).get(0)))
                 .thenSucceed();
     }
@@ -262,6 +263,7 @@ public final class ConstructionTests {
                                     UnitSet.of(handles(rt)), houses(rt).get(0).handle()));
                 })
                 .thenWaitUntil(() -> check(houses(rt).get(0).state() == BuildingStore.COMPLETE, "not finished"))
+                .thenWaitUntil(() -> check(writesLanded(h, rt), "the writer has not landed the blocks"))
                 .thenExecuteAfter(20, () -> equalsBlueprint(h, rt, houses(rt).get(0)))
                 .thenSucceed();
     }
@@ -732,6 +734,7 @@ public final class ConstructionTests {
                         rt.submit(P0, new PlaceBuilding(TOWER, 20, 20, 0, UnitSet.of(handles(rt)), QueueMode.REPLACE)))
                 .thenWaitUntil(() -> check(!towers(rt).isEmpty(), "no foundation"))
                 .thenWaitUntil(() -> check(towers(rt).get(0).state() == BuildingStore.COMPLETE, "not finished"))
+                .thenWaitUntil(() -> check(writesLanded(h, rt), "the writer has not landed the blocks"))
                 .thenExecuteAfter(20, () -> equalsBlueprint(h, rt, towers(rt).get(0)))
                 .thenSucceed();
     }
@@ -802,6 +805,21 @@ public final class ConstructionTests {
                 .toList();
     }
 
+    /**
+     * Whether the writer has landed every block of match {@code rt}: the core's COMPLETE does not wait for it, and
+     * under a shared budget a finished building's last layer may still be queued.
+     */
+    private static boolean writesLanded(GameTestHelper h, MatchRuntime rt) {
+        return StrategosServer.get()
+                .writer()
+                .pendingIn(
+                        h.getLevel(),
+                        rt.id().value(),
+                        new BlockPos(Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE),
+                        new BlockPos(Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE))
+                .isEmpty();
+    }
+
     /** Four workers raise {@code id} at (20, 20) on 1,000 wood and 200 stone; finished, it equals its blueprint. */
     private static void builtEqualsBlueprint(GameTestHelper h, TemplateId id, boolean cropAgeFree) {
         builtEqualsBlueprint(h, id, cropAgeFree, false);
@@ -826,6 +844,7 @@ public final class ConstructionTests {
                         rt.submit(P0, new PlaceBuilding(id, 20, 20, 0, UnitSet.of(handles(rt)), QueueMode.REPLACE)))
                 .thenWaitUntil(() -> check(!of(rt, id).isEmpty(), "no foundation"))
                 .thenWaitUntil(() -> check(of(rt, id).get(0).state() == BuildingStore.COMPLETE, "not finished"))
+                .thenWaitUntil(() -> check(writesLanded(h, rt), "the writer has not landed the blocks"))
                 .thenExecuteAfter(20, () -> equalsBlueprint(h, rt, of(rt, id).get(0), cropAgeFree))
                 .thenSucceed();
     }

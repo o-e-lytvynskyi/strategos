@@ -118,7 +118,7 @@ final class Avoidance {
         selfY = motion.y(i);
         selfZ = motion.z(i);
         nearCount = 0;
-        List<Agent> agents = s.agents();
+        List<Agent> agents = s.scratch().agents();
         double range = Separation.RANGE * Separation.RANGE;
         int agentCrowd = 0;
         for (int k = 0; k < agents.size(); k++) {
