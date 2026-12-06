@@ -10,7 +10,7 @@
 - **In progress:** none — paused 2026-12-06 to move to another environment. T5 is split into T5.1 (core residency) and T5.2 (the store). T5.1's design is decided (spec §1.6 row 10, T5.1's design detail), and no code is written.
 - **Last finished task:** T4 (2026-12-06).
 - **Next task:** T5.1 (residency and summaries, core), then T5.2, then T6. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
-- **Merged from main last:** 37d710fe (2026-12-06, M11 merged).
+- **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
 
