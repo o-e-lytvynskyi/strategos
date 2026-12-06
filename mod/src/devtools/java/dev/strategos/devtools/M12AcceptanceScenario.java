@@ -53,6 +53,7 @@ final class M12AcceptanceScenario implements Scenario {
     private static final int TERRAIN_SETTLE_TICKS = 10;
     /** Two complete 256-square minimap sweeps and its throttled texture upload. */
     private static final int MINIMAP_SETTLE_TICKS = 160;
+
     private static final int ZOOM_SETTLE_TICKS = 32;
     private static final long EXPECTED_TUTORIAL_SEED = 42L;
     private static final long FIRST_CAPTURE_TICK = 80;
