@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
 """Plan limits and the provider route for T3 Code sessions (demo, 2026-12-06).
 
-The architect asks this script which provider each tier should run on. The rule
-(docs/agents.md "T3 Code"): spend Antigravity's quota first, and fall back to the
-Claude subscription when Antigravity is out (or near out) for that tier's model.
+The architect asks this script where each tier's worker should run. The rule
+(docs/agents.md "T3 Code"): spend Antigravity's quota first; fall back to the Claude
+subscription when the Antigravity window a model draws on is spent.
 
-    python3 tools/t3_limits.py                 # summary: readings + the route per tier
+    python3 tools/t3_limits.py                 # the windows, any marks, the route per tier
     python3 tools/t3_limits.py --json          # the same, machine-readable
-    python3 tools/t3_limits.py route [tier]    # one line per tier: tier provider model-hint
-    python3 tools/t3_limits.py --no-antigravity route   # when T3 cannot run Antigravity
-    python3 tools/t3_limits.py exhausted antigravity [--match sonnet] [--hours 5 | --until ISO]
+    python3 tools/t3_limits.py route [tier]    # one line per tier
+    python3 tools/t3_limits.py --no-antigravity route   # as if Antigravity were absent
+    python3 tools/t3_limits.py exhausted antigravity [--match hydrogen] [--hours 5 | --until ISO]
     python3 tools/t3_limits.py clear [provider]
 
-Readings:
-- Claude: `claude -p /usage --no-session-persistence` (prints the plan limits without
-  calling a model, ~4 s); cached for `cache_seconds` in the state directory.
-- Antigravity, the first that answers:
-  1. `$STRATEGOS_AG_QUOTA_CMD` — any command printing the adapter JSON
-     {"models": [{"name": "...", "remaining": 0.0-1.0, "resets": "..."}]};
-  2. the local Antigravity language server's GetUserStatus (the IDE must be running);
-  3. otherwise "unknown": the route still tries Antigravity, and a quota error from a
-     child is recorded with `exhausted`, which holds until the given reset.
+Exit status of the default and `route` commands: 0 every tier has a provider, 1 some
+tier must WAIT, 2 no reading at all.
 
-State (cache, exhausted marks) lives outside the repository, shared by all worktrees:
+Readings come from T3 Code's provider caches, `<cache>/<provider>.json` → `usageLimits`
+{checkedAt, windows: [{id, label, usedPercent, resetsAt}], unavailable?}; the cache
+directory is $T3_CACHE_DIR, else ~/.t3/caches. T3 refreshes them while it runs. When
+Claude's cache is missing or older than `cache_max_age_minutes`, Claude is read with
+`claude -p /usage --no-session-persistence` instead (no model call, ~4 s). Antigravity
+windows T3 cannot read are "unknown": the route still tries Antigravity, and a quota error
+from a child is recorded with `exhausted` until its reset.
+
+Marks live outside the repository, shared by all worktrees and threads:
 $STRATEGOS_T3_STATE, else $XDG_STATE_HOME/strategos, else ~/.local/state/strategos.
 Standard library only.
 """
@@ -35,10 +36,8 @@ import json
 import os
 import re
 import shutil
-import ssl
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -49,16 +48,7 @@ USAGE_LINE = re.compile(
 )
 
 
-# ---------------------------------------------------------------- state
-
-
-def state_dir() -> Path:
-    env = os.environ.get("STRATEGOS_T3_STATE")
-    if env:
-        return Path(env)
-    xdg = os.environ.get("XDG_STATE_HOME")
-    base = Path(xdg) if xdg else Path.home() / ".local" / "state"
-    return base / "strategos"
+# ---------------------------------------------------------------- time, state, config
 
 
 def now() -> dt.datetime:
@@ -75,283 +65,236 @@ def parse_time(text: str | None) -> dt.datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
 
 
+def iso(t: dt.datetime) -> str:
+    return t.isoformat(timespec="seconds")
+
+
+def state_path() -> Path:
+    env = os.environ.get("STRATEGOS_T3_STATE")
+    if env:
+        return Path(env) / "t3-limits.json"
+    xdg = os.environ.get("XDG_STATE_HOME")
+    return (Path(xdg) if xdg else Path.home() / ".local" / "state") / "strategos" / "t3-limits.json"
+
+
 def load_state() -> dict:
-    path = state_dir() / "t3-limits.json"
     try:
-        return json.loads(path.read_text())
+        return json.loads(state_path().read_text())
     except (OSError, ValueError):
         return {}
 
 
 def save_state(state: dict) -> None:
-    d = state_dir()
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "t3-limits.json").write_text(json.dumps(state, indent=2, sort_keys=True) + "\n")
+    p = state_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 def load_config() -> dict:
     return json.loads(CONFIG.read_text())
 
 
-# ---------------------------------------------------------------- Claude
+def cache_dir() -> Path:
+    env = os.environ.get("T3_CACHE_DIR")
+    return Path(env) if env else Path.home() / ".t3" / "caches"
 
 
-def parse_claude_usage(text: str) -> dict:
-    """`/usage` text -> {"session": {...}, "week": {...}, "models": {label: {...}}}."""
-    out: dict = {"models": {}}
+# ---------------------------------------------------------------- readings
+
+
+def reading_from_t3_cache(payload: dict) -> dict:
+    """A T3 provider cache → {status, checked_at, windows, message?}."""
+    usage = payload.get("usageLimits") or {}
+    windows = [
+        {"id": w["id"], "label": w.get("label", w["id"]), "used": float(w.get("usedPercent", 0)) / 100.0,
+         "resets": w.get("resetsAt")}
+        for w in usage.get("windows", [])
+        if "id" in w
+    ]
+    out = {"checked_at": usage.get("checkedAt"), "windows": windows, "source": "t3-cache"}
+    if windows:
+        return {"status": "ok", **out}
+    reason = (usage.get("unavailable") or {}).get("message") or "no usage windows in the T3 cache"
+    return {"status": "unknown", "error": reason, **out}
+
+
+def read_t3_cache(provider_file: str) -> dict:
+    path = cache_dir() / f"{provider_file}.json"
+    try:
+        payload = json.loads(path.read_text())
+    except OSError:
+        return {"status": "missing", "error": f"no T3 cache {path.name}"}
+    except ValueError as e:
+        return {"status": "missing", "error": f"unreadable T3 cache {path.name}: {e}"}
+    if payload.get("installed") is False or payload.get("enabled") is False:
+        return {"status": "missing", "error": f"{provider_file} is not enabled/installed in T3"}
+    return reading_from_t3_cache(payload)
+
+
+def parse_claude_usage(text: str) -> list[dict]:
+    """`claude -p /usage` text → windows with the ids T3 uses (five_hour, seven_day, seven_day_<m>)."""
+    windows = []
     for raw in text.splitlines():
         m = USAGE_LINE.match(raw.strip())
         if not m:
             continue
-        entry = {"used": float(m["pct"]) / 100.0, "resets": (m["reset"] or "").strip() or None}
-        label = m["label"].strip().lower()
-        if "session" in label:
-            out["session"] = entry
-        elif "week" in label and "all models" in label:
-            out["week"] = entry
-        elif "week" in label:
-            inner = re.search(r"\(([^)]+)\)", label)
-            out["models"][inner.group(1) if inner else label] = entry
-    return out
+        label = m["label"].strip()
+        low = label.lower()
+        if "session" in low:
+            wid = "five_hour"
+        elif "week" in low and "all models" in low:
+            wid = "seven_day"
+        elif "week" in low:
+            inner = re.search(r"\(([^)]+)\)", low)
+            wid = "seven_day_" + (inner.group(1) if inner else "other").replace(" ", "_")
+        else:
+            continue
+        windows.append({"id": wid, "label": label, "used": float(m["pct"]) / 100.0,
+                        "resets": (m["reset"] or "").strip() or None})
+    return windows
 
 
-def find_claude() -> str | None:
-    found = shutil.which("claude")
-    if found:
-        return found
-    for cand in (Path.home() / ".local/bin/claude", Path("/opt/homebrew/bin/claude")):
-        if cand.exists():
-            return str(cand)
-    return None
-
-
-def read_claude(cache_seconds: int, state: dict, refresh: bool) -> dict:
-    cached = state.get("claude_cache")
-    if cached and not refresh:
-        at = parse_time(cached.get("read_at"))
-        if at and (now() - at).total_seconds() < cache_seconds:
-            return {**cached["reading"], "source": "cache", "read_at": cached["read_at"]}
-    exe = find_claude()
+def read_claude_cli() -> dict:
+    exe = shutil.which("claude") or next(
+        (str(p) for p in (Path.home() / ".local/bin/claude", Path("/opt/homebrew/bin/claude")) if p.exists()), None
+    )
     if not exe:
-        return {"status": "unknown", "error": "claude CLI not found"}
-    d = state_dir()
+        return {"status": "missing", "error": "claude CLI not found"}
+    d = state_path().parent
     d.mkdir(parents=True, exist_ok=True)
     try:
-        proc = subprocess.run(
-            [exe, "-p", "/usage", "--no-session-persistence"],
-            cwd=d,  # Claude Code keeps a project entry per cwd; keep it out of the repo
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+        proc = subprocess.run([exe, "-p", "/usage", "--no-session-persistence"], cwd=d,  # keep the
+                              capture_output=True, text=True, timeout=60)  # project entry out of the repo
     except (OSError, subprocess.TimeoutExpired) as e:
-        return {"status": "unknown", "error": f"claude /usage failed: {e}"}
-    reading = parse_claude_usage(proc.stdout + "\n" + proc.stderr)
-    if "session" not in reading and "week" not in reading:
-        return {"status": "unknown", "error": "no limits in /usage output", "raw": proc.stdout[-400:]}
-    reading["status"] = "ok"
-    stamp = now().isoformat(timespec="seconds")
-    state["claude_cache"] = {"read_at": stamp, "reading": reading}
-    return {**reading, "source": "cli", "read_at": stamp}
+        return {"status": "missing", "error": f"claude /usage failed: {e}"}
+    windows = parse_claude_usage(proc.stdout + "\n" + proc.stderr)
+    if not windows:
+        return {"status": "missing", "error": "no limits in claude /usage output"}
+    return {"status": "ok", "source": "claude-cli", "checked_at": iso(now()), "windows": windows}
 
 
-# ---------------------------------------------------------------- Antigravity
-
-
-def parse_ag_user_status(payload: dict) -> dict:
-    """GetUserStatus JSON -> adapter form {"models": [{name, remaining, resets}]}."""
-    user = payload.get("userStatus", payload)
-    configs = (user.get("cascadeModelConfigData") or {}).get("clientModelConfigs") or []
-    models = []
-    for c in configs:
-        q = c.get("quotaInfo")
-        if q is None:
-            continue
-        name = c.get("label") or (c.get("modelOrAlias") or {}).get("model") or "?"
-        # An exhausted model reports a reset time and no remainingFraction.
-        remaining = q.get("remainingFraction", 0.0 if q.get("resetTime") else None)
-        models.append({"name": name, "remaining": remaining, "resets": q.get("resetTime")})
-    return {"models": models}
-
-
-def _ag_from_command(cmd: str) -> dict:
-    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60)
-    if proc.returncode != 0:
-        raise RuntimeError(f"STRATEGOS_AG_QUOTA_CMD exit {proc.returncode}: {proc.stderr.strip()[:200]}")
-    data = json.loads(proc.stdout)
-    if "models" not in data:
-        data = parse_ag_user_status(data)
-    return data
-
-
-def _ag_language_servers() -> list[tuple[int, str]]:
-    """(pid, csrf token) of running Antigravity language servers."""
-    try:
-        ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    found = []
-    for line in ps.stdout.splitlines():
-        low = line.lower()
-        if "language_server" not in low or "antigravity" not in low:
-            continue
-        tok = re.search(r"--csrf_token[ =](\S+)", line)
-        pid = line.strip().split(None, 1)[0]
-        if tok and pid.isdigit():
-            found.append((int(pid), tok.group(1)))
-    return found
-
-
-def _listening_ports(pid: int) -> list[int]:
-    try:
-        out = subprocess.run(
-            ["lsof", "-nP", "-a", "-iTCP", "-sTCP:LISTEN", "-p", str(pid)],
-            capture_output=True, text=True, timeout=10,
-        ).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return sorted({int(m) for m in re.findall(r":(\d+) \(LISTEN\)", out)})
-
-
-def _ag_from_language_server() -> dict | None:
-    path = "/exa.language_server_pb.LanguageServerService/GetUserStatus"
-    body = json.dumps({"metadata": {"ideName": "antigravity", "extensionName": "antigravity", "locale": "en"}}).encode()
-    insecure = ssl.create_default_context()
-    insecure.check_hostname = False
-    insecure.verify_mode = ssl.CERT_NONE  # a localhost self-signed certificate
-    for pid, token in _ag_language_servers():
-        for port in _listening_ports(pid):
-            for scheme in ("https", "http"):
-                req = urllib.request.Request(
-                    f"{scheme}://127.0.0.1:{port}{path}",
-                    data=body,
-                    headers={
-                        "Content-Type": "application/json",
-                        "Connect-Protocol-Version": "1",
-                        "X-Codeium-Csrf-Token": token,
-                    },
-                )
-                try:
-                    with urllib.request.urlopen(req, timeout=3, context=insecure if scheme == "https" else None) as r:
-                        return parse_ag_user_status(json.loads(r.read()))
-                except Exception:  # noqa: BLE001 — probing; any failure means "next port"
-                    continue
-    return None
-
-
-def read_antigravity() -> dict:
-    cmd = os.environ.get("STRATEGOS_AG_QUOTA_CMD")
-    if cmd:
-        try:
-            return {"status": "ok", "source": "command", **_ag_from_command(cmd)}
-        except Exception as e:  # noqa: BLE001
-            return {"status": "unknown", "error": str(e)}
-    data = _ag_from_language_server()
-    if data and data["models"]:
-        return {"status": "ok", "source": "language-server", **data}
-    return {"status": "unknown", "error": "no quota source (set STRATEGOS_AG_QUOTA_CMD or run the Antigravity IDE)"}
+def read_provider(name: str, cfg: dict, refresh: bool) -> dict:
+    pcfg = cfg["providers"][name]
+    r = read_t3_cache(pcfg["t3_cache"])
+    max_age = cfg.get("cache_max_age_minutes", 30)
+    at = parse_time(r.get("checked_at"))
+    stale = at is None or (now() - at).total_seconds() > max_age * 60
+    if pcfg.get("cli_fallback") and (refresh or r["status"] != "ok" or stale):
+        cli = read_claude_cli()
+        if cli["status"] == "ok":
+            return cli
+    if r["status"] == "ok" and stale:
+        r["note"] = f"T3 cache is {int((now() - at).total_seconds() // 60)} min old" if at else "T3 cache has no time"
+    return r
 
 
 # ---------------------------------------------------------------- route
 
 
-def active_marks(state: dict, provider: str) -> list[dict]:
+def _window_matches(wid: str, patterns: list[str]) -> bool:
+    return any(wid.startswith(p[:-1]) if p.endswith("*") else wid == p for p in patterns)
+
+
+def _mark_applies(mark: dict, cand: dict) -> bool:
+    if mark["provider"] != cand["provider"]:
+        return False
+    pat = (mark.get("match") or "*").lower()
+    return pat == "*" or pat in cand["model"].lower()
+
+
+def check_candidate(cand: dict, reading: dict, cfg: dict, marks: list[dict]) -> tuple[str, str]:
+    """→ ("ok" | "try" | "skip", why)."""
+    if reading.get("status") == "missing":
+        return "skip", f"{cand['provider']}: {reading.get('error')}"
     t = now()
-    return [m for m in state.get("exhausted", []) if m["provider"] == provider and (parse_time(m.get("until")) or t) > t]
+    for m in marks:
+        until = parse_time(m.get("until"))
+        if (until is None or until > t) and _mark_applies(m, cand):
+            return "skip", f"{cand['provider']} {cand['model']} marked exhausted until {m.get('until')}"
+    if reading.get("status") != "ok":
+        return "try", f"quota unknown ({reading.get('error')}): try; on a quota error run `exhausted`"
+    limit = cfg["providers"][cand["provider"]]["max_used"]
+    windows = [w for w in reading["windows"] if _window_matches(w["id"], cand.get("windows", []))]
+    for w in windows:
+        cap = limit.get(w["id"], limit.get("*", 1.0)) if isinstance(limit, dict) else limit
+        if w["used"] >= cap:
+            return "skip", f"{cand['provider']} {w['label']} at {w['used']:.0%} (max {cap:.0%}), resets {w['resets']}"
+    if cand.get("windows") and not windows:
+        if cand["provider"] == "antigravity":  # a window T3 does not list is not known to be spent
+            return "try", f"no {cand['windows']} window in the reading: try; on a quota error run `exhausted`"
+    return "ok", ", ".join(f"{w['label']} {w['used']:.0%}" for w in windows)
 
 
-def _matches(name: str, patterns: list[str]) -> bool:
-    low = name.lower()
-    return any(p.lower() in low for p in patterns)
-
-
-def route_tier(tier: str, cfg: dict, claude: dict, ag: dict, state: dict) -> dict:
-    spec = cfg["tiers"][tier]
-    th = cfg["thresholds"]
-    ag_spec = spec.get("antigravity")
+def route_tier(tier: str, cfg: dict, readings: dict, marks: list[dict]) -> dict:
     reasons = []
-    if ag_spec and cfg.get("antigravity_enabled", True):
-        patterns = ag_spec["match"]
-        marks = [m for m in active_marks(state, "antigravity") if m.get("match") in (None, "*") or _matches(m["match"], patterns) or any(_matches(p, [m["match"]]) for p in patterns)]
-        if marks:
-            reasons.append(f"antigravity marked exhausted until {marks[0].get('until')}")
-        elif ag.get("status") == "ok":
-            cands = [m for m in ag["models"] if _matches(m["name"], patterns) and m.get("remaining") is not None]
-            best = max(cands, key=lambda m: m["remaining"], default=None)
-            if best and best["remaining"] >= th["antigravity_min_remaining"]:
-                return {"tier": tier, "provider": "antigravity", "model": best["name"], "remaining": best["remaining"], "resets": best.get("resets")}
-            reasons.append(
-                f"antigravity {best['name']} at {best['remaining']:.0%}, resets {best.get('resets')}" if best
-                else f"antigravity has no model matching {patterns}"
-            )
-        else:
-            return {"tier": tier, "provider": "antigravity", "model": f"match {patterns}", "remaining": None,
-                    "note": "quota unknown: try it; on a quota error run `exhausted` and fall back"}
-    c = spec["claude"]
-    sess, week = claude.get("session"), claude.get("week")
-    if sess and sess["used"] >= th["claude_session_max_used"]:
-        return {"tier": tier, "provider": "wait", "reasons": reasons + [f"claude session {sess['used']:.0%}, resets {sess['resets']}"]}
-    if week and week["used"] >= th["claude_week_max_used"]:
-        return {"tier": tier, "provider": "wait", "reasons": reasons + [f"claude week {week['used']:.0%}, resets {week['resets']}"]}
-    return {"tier": tier, "provider": "claude", "model": c["model"], "effort": c.get("effort"), "agent": c.get("agent"), "reasons": reasons}
+    for cand in cfg["tiers"][tier]["candidates"]:
+        if not cfg["providers"].get(cand["provider"], {}).get("enabled", True):
+            continue
+        verdict, why = check_candidate(cand, readings.get(cand["provider"], {"status": "missing", "error": "not read"}), cfg, marks)
+        if verdict in ("ok", "try"):
+            return {"tier": tier, **cand, "verdict": verdict, "why": why, "passed_over": reasons}
+        reasons.append(why)
+    return {"tier": tier, "provider": "wait", "verdict": "wait", "passed_over": reasons}
 
 
-def build_report(refresh: bool = False, skip_claude: bool = False, no_antigravity: bool = False) -> dict:
+def build_report(refresh: bool = False, no_antigravity: bool = False) -> dict:
     cfg = load_config()
     if no_antigravity or os.environ.get("STRATEGOS_AG") == "off":
-        cfg["antigravity_enabled"] = False
-    state = load_state()
-    claude = {"status": "skipped"} if skip_claude else read_claude(cfg.get("cache_seconds", 300), state, refresh)
-    ag = read_antigravity() if cfg.get("antigravity_enabled", True) else {"status": "disabled"}
-    save_state(state)
-    routes = [route_tier(t, cfg, claude, ag, state) for t in cfg["tiers"]]
-    return {"read_at": now().isoformat(timespec="seconds"), "claude": claude, "antigravity": ag,
-            "marks": state.get("exhausted", []), "route": routes, "roles": cfg["roles"]}
+        cfg["providers"]["antigravity"]["enabled"] = False
+    readings = {name: read_provider(name, cfg, refresh) for name, p in cfg["providers"].items() if p.get("enabled", True)}
+    marks = load_state().get("exhausted", [])
+    routes = [route_tier(t, cfg, readings, marks) for t in cfg["tiers"]]
+    return {"read_at": iso(now()), "readings": readings, "marks": marks, "route": routes, "roles": cfg["roles"]}
 
 
-def _fmt_route(r: dict) -> str:
-    if r["provider"] == "antigravity":
-        rem = "?" if r.get("remaining") is None else f"{r['remaining']:.0%} left"
-        return f"{r['tier']:<10} antigravity  {r['model']}  ({rem}){'  — ' + r['note'] if r.get('note') else ''}"
-    if r["provider"] == "claude":
-        why = f"  — {'; '.join(r['reasons'])}" if r.get("reasons") else ""
-        return f"{r['tier']:<10} claude       {r['model']} effort={r.get('effort')}{why}"
-    return f"{r['tier']:<10} WAIT         {'; '.join(r['reasons'])}"
+# ---------------------------------------------------------------- output
+
+
+def fmt_route(r: dict) -> str:
+    if r["provider"] == "wait":
+        return f"{r['tier']:<10} WAIT — " + "; ".join(r["passed_over"])
+    opts = " ".join(f"{k}={v}" for k, v in (r.get("options") or {}).items())
+    agent = f" agent={r['agent']}" if r.get("agent") else ""
+    line = f"{r['tier']:<10} {r['provider']:<12} {r['model']} {opts}{agent}"
+    if r["verdict"] == "try":
+        line += f"  (? {r['why']})"
+    if r["passed_over"]:
+        line += "  — passed over: " + "; ".join(r["passed_over"])
+    return line
 
 
 def print_summary(rep: dict) -> None:
-    c = rep["claude"]
-    if c.get("status") == "ok":
-        parts = [f"{k} {v['used']:.0%} (resets {v['resets']})" for k, v in (("session", c.get("session")), ("week", c.get("week"))) if v]
-        print("Claude:      " + "; ".join(parts) + f"  [{c.get('source')}]")
-    else:
-        print(f"Claude:      {c.get('status')} — {c.get('error', '')}")
-    a = rep["antigravity"]
-    if a.get("status") == "ok":
-        models = ", ".join(f"{m['name']} {('?' if m['remaining'] is None else format(m['remaining'], '.0%'))}" for m in a["models"])
-        print(f"Antigravity: {models}  [{a.get('source')}]")
-    else:
-        print(f"Antigravity: {a.get('status')} — {a.get('error', '')}")
+    for name, r in rep["readings"].items():
+        if r.get("status") == "ok":
+            ws = "; ".join(f"{w['label']} {w['used']:.0%} (resets {w['resets']})" for w in r["windows"])
+            extra = f" — {r['note']}" if r.get("note") else ""
+            print(f"{name:<12} {ws}  [{r['source']}, {r.get('checked_at')}]{extra}")
+        else:
+            print(f"{name:<12} {r.get('status')} — {r.get('error')}")
     for m in rep["marks"]:
-        print(f"Mark:        {m['provider']} {m.get('match') or '*'} exhausted until {m.get('until')}")
-    print("Route:")
+        print(f"mark         {m['provider']} {m.get('match') or '*'} exhausted until {m.get('until')}")
+    print("route:")
     for r in rep["route"]:
-        print("  " + _fmt_route(r))
+        print("  " + fmt_route(r))
+
+
+def exit_code(rep: dict) -> int:
+    if not any(r.get("status") in ("ok", "unknown") for r in rep["readings"].values()):
+        return 2
+    return 1 if any(r["provider"] == "wait" for r in rep["route"]) else 0
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description="Plan limits and the provider route for T3 Code sessions.")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--refresh", action="store_true", help="ignore the Claude cache")
-    ap.add_argument("--no-claude", action="store_true", help="skip the Claude CLI reading")
-    ap.add_argument("--no-antigravity", action="store_true",
-                    help="route as if Antigravity were absent (T3 cannot run it; also STRATEGOS_AG=off)")
+    ap.add_argument("--refresh", action="store_true", help="read Claude with the CLI even if T3's cache is fresh")
+    ap.add_argument("--no-antigravity", action="store_true", help="route as if Antigravity were absent (also STRATEGOS_AG=off)")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("route")
     r.add_argument("tier", nargs="?")
     e = sub.add_parser("exhausted", help="record a quota error until its reset")
     e.add_argument("provider", choices=["antigravity", "claude"])
-    e.add_argument("--match", help="model substring (default: the whole provider)")
+    e.add_argument("--match", help="model substring, e.g. hydrogen, sonnet (default: the whole provider)")
     g = e.add_mutually_exclusive_group()
     g.add_argument("--until", help="ISO time of the reset")
     g.add_argument("--hours", type=float, help="hours from now (default 5)")
@@ -364,11 +307,11 @@ def main(argv: list[str]) -> int:
         if until is None:
             ap.error(f"bad --until: {args.until}")
         state = load_state()
-        state.setdefault("exhausted", []).append(
-            {"provider": args.provider, "match": args.match, "until": until.isoformat(timespec="seconds"), "at": now().isoformat(timespec="seconds")}
-        )
+        live = [m for m in state.get("exhausted", []) if (parse_time(m.get("until")) or now()) > now()]
+        live.append({"provider": args.provider, "match": args.match, "until": iso(until), "at": iso(now())})
+        state["exhausted"] = live
         save_state(state)
-        print(f"{args.provider} {args.match or '*'} exhausted until {until.isoformat(timespec='seconds')}")
+        print(f"{args.provider} {args.match or '*'} exhausted until {iso(until)}")
         return 0
     if args.cmd == "clear":
         state = load_state()
@@ -377,20 +320,15 @@ def main(argv: list[str]) -> int:
         print("cleared")
         return 0
 
-    rep = build_report(refresh=args.refresh, skip_claude=args.no_claude, no_antigravity=args.no_antigravity)
+    rep = build_report(refresh=args.refresh, no_antigravity=args.no_antigravity)
     if args.cmd == "route":
         rows = [x for x in rep["route"] if not args.tier or x["tier"] == args.tier]
-        if args.json:
-            print(json.dumps(rows, indent=2))
-        else:
-            for x in rows:
-                print(_fmt_route(x))
-        return 0
-    if args.json:
+        print(json.dumps(rows, indent=2) if args.json else "\n".join(fmt_route(x) for x in rows))
+    elif args.json:
         print(json.dumps(rep, indent=2))
     else:
         print_summary(rep)
-    return 0
+    return exit_code(rep)
 
 
 if __name__ == "__main__":

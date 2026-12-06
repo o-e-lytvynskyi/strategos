@@ -9,7 +9,7 @@
 - **Work:** the T3 Code orchestration, demo.
 - **In progress:** trials on real work (M13 continues in T3).
 - **Last finished task:** the skill, the limits/route script, the docs (2026-12-06).
-- **Next task:** install Antigravity's ACP runtime in T3, read its model ids, run the first trials, tune `tools/t3_routing.json`.
+- **Next task:** the first trials (M13 continues in its own T3 thread), then tune `tools/t3_routing.json`.
 - **Merged from main last:** 37d710fe (2026-12-06).
 
 ## Depends on unfinished work

@@ -110,12 +110,13 @@ provider. The tiers, the roster, the brief and the gates above do not change; on
 runs does:
 
 - **Antigravity's quota is spent first, then the Claude subscription.** `python3
-  tools/t3_limits.py` reads both (Claude's `/usage`; Antigravity's quota from
-  `$STRATEGOS_AG_QUOTA_CMD` or the local IDE) and prints the route per tier; the tiers, model hints
-  and thresholds are in `tools/t3_routing.json`.
+  tools/t3_limits.py` reads both from T3 Code's provider caches (Claude's `/usage` as a fallback)
+  and prints the route per tier; the candidates per tier and the limits (Gemini: 80 %) are in
+  `tools/t3_routing.json`.
 - **Tier A — the architect** is the thread itself, started on Opus. **Tier B** (`implementer`,
-  `reviewer`) runs on Antigravity's Sonnet/Hydrogen class, else Claude Sonnet. **Tier C**
-  (`runner`, `api-lookup`, `recorder`) on Antigravity's Flash class, else Claude Haiku.
+  `reviewer`) runs on Antigravity's Gemini 4 Hydrogen or Claude Sonnet, else Claude Sonnet on the
+  subscription. **Tier C** (`runner`, `api-lookup`, `recorder`) on Hydrogen at low thinking, else
+  Claude Haiku.
 - An Antigravity worker does not load `.claude/agents/`: its task opens by pointing it at AGENTS.md
   and its role file, which stays the single contract for both providers (as for Codex, R2 in
   [developer-setup.md](developer-setup.md)).

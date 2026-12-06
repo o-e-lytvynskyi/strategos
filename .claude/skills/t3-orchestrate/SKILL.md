@@ -1,6 +1,6 @@
 ---
 name: t3-orchestrate
-description: How the architect of a Strategos session in T3 Code splits work across providers — Antigravity's quota first, the Claude subscription when it runs out — with the same tiers as docs/agents.md (Opus architect; Sonnet/Hydrogen workers; Flash/Haiku for fast, simple runs). Use at the start of every Strategos session in T3 Code and before every delegation in it; it overlays strategos-dev §10 and strategos-maintain §4, it does not replace them. Demo (2026-12-06).
+description: How the architect of a Strategos session in T3 Code splits work across providers — Antigravity's quota first, the Claude subscription when it runs out — with the tiers of docs/agents.md (Opus architect; Gemini 4 Hydrogen / Sonnet workers; the smallest settings for fast, simple runs). Use at the start of every Strategos session in T3 Code and before every delegation in it; it overlays strategos-dev §10 and strategos-maintain §4, it does not replace them. Demo (2026-12-06).
 ---
 
 # Strategos in T3 Code: the architect and the quota route
@@ -10,52 +10,52 @@ description: How the architect of a Strategos session in T3 Code splits work acr
 > roster"). Trials are logged as in docs/agents.md "Role status".
 
 The thread you are in is the **architect** (tier A). It starts on the top model — Opus — and keeps
-the tier A duties of docs/agents.md: the design, the briefs, reading every diff, the final gate,
-the records, commits, pushes, the report. This skill only decides **where each worker runs**.
+tier A's duties from docs/agents.md: the design, the briefs, reading every diff, the final gate,
+the records, commits, pushes, the report. This skill decides **where each worker runs**.
 
-**The rule:** spend Antigravity's quota first; when a tier's Antigravity model is out (or below
-the threshold in `tools/t3_routing.json`), that tier runs on the Claude subscription — the
-"full Claude" setup of docs/agents.md, unchanged. Claude's own limits are watched too: when both
-are spent the route says `WAIT`, and the session stops with its report (strategos-dev §8).
+**The rule:** spend Antigravity's quota first; when the Antigravity window a model draws on is at
+its limit (`tools/t3_routing.json`, 80 % for Gemini), the tier moves to its next candidate and, last,
+to the Claude subscription — the "full Claude" setup of docs/agents.md, unchanged. Claude's own
+windows are watched too: when every candidate of a tier is spent the route says `WAIT`, and the
+session stops with its report (strategos-dev §8).
 
 ## 1. At the start of the session
 
-1. **Providers T3 can run:** call `orchestrator_capabilities` once. Note whether the
-   `antigravity` provider has `canRunChildTask: true` and which model ids it lists.
-2. **The route:** `python3 tools/t3_limits.py` (add `--no-antigravity` if T3 cannot run
-   Antigravity). It prints Claude's session and weekly use, Antigravity's per-model quota when a
-   source answers, any exhausted marks, and one line per tier:
+1. **Providers:** call `orchestrator_capabilities` once; note whether `antigravity` has
+   `canRunChildTask: true`. If it has not, add `--no-antigravity` to every call below.
+2. **The route:** `python3 tools/t3_limits.py`. It reads the usage windows T3 Code keeps for each
+   provider (`~/.t3/caches/<provider>.json`; Claude's `claude -p /usage` when that is missing or
+   stale), the exhausted marks, and prints one line per tier — the first candidate with room:
 
    ```
-   architect  antigravity  Claude Opus (Thinking)  (64% left)
-   worker     antigravity  Claude Sonnet (Thinking)  (64% left)
-   reviewer   antigravity  …
-   fast       claude       claude-haiku-5-5 effort=low  — antigravity Gemini Flash at 4%, resets …
+   architect  antigravity  claude-opus-5-5 thought_level=high
+   worker     antigravity  gemini-4-hydrogen thought_level=medium
+   reviewer   antigravity  claude-sonnet-5-5 thought_level=high
+   fast       claude       claude-haiku-5-5 effort=low agent=runner  — passed over: antigravity Gemini at 81% …
    ```
 
-   `match [...]` with `(?)` means Antigravity's quota could not be read: try Antigravity, and
-   treat its first quota error as the reading (§3).
-3. **The architect's own provider** is set when the thread starts and never switched mid-thread.
-   The project's default is Claude Opus. If the route's `architect` line says Antigravity and the
-   owner wants it, the next session's thread is started on Antigravity's Opus; otherwise stay.
-   A thread whose architect runs out mid-work ends with its stop report (strategos-dev §8); the
-   next one starts on what the route says.
+   `(? quota unknown …)` means T3 could not read that window (today Antigravity's limits are not
+   shown for a personal Google sign-in): use the candidate, and treat its first quota error as the
+   reading (§3). Exit status 1 means some tier must `WAIT`.
+3. **The architect's own provider** is chosen when the thread starts and never switched mid-thread.
+   The project's default is Claude Opus. When the route's `architect` line says Antigravity and the
+   owner wants it, the next thread is started on Antigravity's `claude-opus-5-5`; otherwise stay.
+   A thread whose architect runs out mid-work ends with its stop report; the next one starts on what
+   the route says then.
 
 ## 2. Delegating a brief
 
-Briefs are exactly docs/agents.md "The brief"; the contracts are the role files in
-`.claude/agents/*.md`. The tier of a role is in `tools/t3_routing.json` → `roles`
-(`implementer` → worker, `reviewer` → reviewer, `runner` / `api-lookup` / `recorder` → fast).
-Before each batch of delegations: `python3 tools/t3_limits.py route` (Claude's reading is cached
-for 5 minutes, so it is cheap).
+Briefs are exactly docs/agents.md "The brief"; the contracts are the role files
+`.claude/agents/*.md`. A role's tier is in `tools/t3_routing.json` → `roles` (`implementer` →
+worker, `reviewer` → reviewer, `runner` / `api-lookup` / `recorder` → fast). Before each batch of
+delegations run `python3 tools/t3_limits.py route` (it reads files; no model is called).
 
 **Route says `antigravity`** — a T3 child thread:
 
-- `delegate_task` with `target: {providerInstanceId: "antigravity", model: <the id from
-  orchestrator_capabilities whose label matches the route's model>}`, `role` (`implementation`,
-  `review`, `test`, `research`), and `mode: "async"`; follow the result's `next`, never poll.
-- The child gets nothing but `task`, and it does not load Claude's agent files, so the task
-  begins with:
+- `delegate_task` with `target: {providerInstanceId: "antigravity", model: <route model>,
+  options: <route options, e.g. {thought_level: "medium"}>}`, a `role` (`implementation`,
+  `review`, `test`, `research`) and `mode: "async"`; follow the result's `next`, never poll.
+- The child gets nothing but `task` and does not load Claude's agent files, so the task starts:
 
   ```
   You are the <role> worker of the Strategos repository. First read AGENTS.md (the hard
@@ -68,50 +68,49 @@ for 5 minutes, so it is cheap).
   `isolation: "shared"` (the architect's checkout). Parallel workers on disjoint files:
   `isolation: "worktree"` — T3 cuts it from the parent's commit (unlike Claude's
   `isolation: worktree`, which cuts from `main`), so commit first; carry the diff back with
-  `git diff --binary` / `git apply --index`, and remove the worktree when its diff is in.
+  `git diff --binary` / `git apply --index`, and let T3 remove the worktree when its diff is in.
 
-**Route says `claude`** — the existing roster, unchanged: when the architect itself runs on Claude,
-the native `Agent` tool with `subagent_type` = the role (`implementer`, `reviewer`, `runner`,
-`api-lookup`, `recorder`; their models are in their frontmatter), `run_in_background: false`.
-An architect on Antigravity reaches Claude with `delegate_task` and `target: {providerInstanceId:
-"claudeAgent", model: <the route's model>, options: {effort: <the route's effort>}}`, with the same
-preamble as above.
+**Route says `claude`** — the existing roster, unchanged. An architect on Claude uses the native
+`Agent` tool with `subagent_type` = the role (`implementer`, `reviewer`, `runner`, `api-lookup`,
+`recorder`; their models are in their frontmatter), `run_in_background: false`. An architect on
+Antigravity reaches Claude with `delegate_task`, `target: {providerInstanceId: "claudeAgent", model:
+<route model>, options: {effort: <route effort>}}` and the preamble above.
 
-**Route says `WAIT`** — no delegation; finish what is already in the architect's hands, record,
-commit, push, and stop with the report, naming the reset time.
+**Route says `WAIT`** — no delegation; finish what is in the architect's hands, record, commit,
+push, and stop with the report, naming the reset time.
 
 ## 3. When a child hits a quota
 
 A child that fails with a quota, rate-limit or "resource exhausted" error:
 
-1. Record it, with the reset time if the error gives one (else the default 5 hours):
-   `python3 tools/t3_limits.py exhausted antigravity --match <sonnet|opus|flash|…> --until <ISO>`
+1. Record it, with the reset time if the error gives one (else 5 hours):
+   `python3 tools/t3_limits.py exhausted antigravity --match <hydrogen|sonnet|opus> --until <ISO>`
    (no `--match` for the whole provider).
-2. Re-send the **same brief** on the route's next answer (Claude). Never shrink the brief or a
-   gate because of the switch.
-3. When the reset has passed, the mark lapses on its own; `python3 tools/t3_limits.py clear
-   antigravity` drops marks early.
+2. Re-send the **same brief** on the route's next answer. Never shrink the brief or a gate because
+   of the switch.
+3. A mark lapses at its time; `python3 tools/t3_limits.py clear antigravity` drops marks early.
 
 ## 4. The architect checks and helps
 
 Unchanged from docs/agents.md, whichever provider a worker ran on:
 
-- Read `git diff` of every worker change before committing it; re-run the gate (a runner may run
-  it, the architect reads the verdict).
-- A worker that fails a brief twice hands back: the architect rewrites the brief, moves it up a
-  tier (fast → worker → architect), or takes it over. Prefer a better brief over a bigger model.
-- The `reviewer` gates (risky changes, milestone close, branch validation) run as before. A
-  reviewer from the other provider's model family is welcome as a second opinion, never as a
-  replacement for the gate.
-- Note in the branch file's "Decisions taken" which provider ran each trial:
-  `trial implementer (antigravity Sonnet): pass — …`. That is the evidence for tuning
+- Read `git diff` of every worker change before committing it; the gate is re-run (a runner may
+  run it, the architect reads the verdict).
+- A worker that fails a brief twice hands back: the architect rewrites the brief, moves it up a tier
+  (fast → worker → architect), or takes it over. Prefer a better brief over a bigger model.
+- The `reviewer` gates (risky changes, a milestone close, branch validation) run as before. A
+  reviewer from another model family than the implementer's is the default here (Sonnet reviews
+  Hydrogen's code) — a second opinion, never a replacement for the gate.
+- Trials name the provider and model in the branch file's "Decisions taken":
+  `trial implementer (antigravity gemini-4-hydrogen): pass — …`. That is the evidence for tuning
   `tools/t3_routing.json`.
 
-## 5. Antigravity's quota source
+## 5. Readings and state
 
-`tools/t3_limits.py` reads, in order: the command in `$STRATEGOS_AG_QUOTA_CMD` (any script that
-prints `{"models": [{"name", "remaining" 0..1, "resets"}]}` — the place to plug a quota script
-kept outside the repository), then the local Antigravity IDE's language server (when the IDE is
-running), else "unknown" (try, and learn from the first quota error). The state — Claude's cached
-reading and the exhausted marks — lives outside the repository (`~/.local/state/strategos/`), so
-every worktree and thread sees the same marks.
+- **Windows:** T3 Code's provider caches, `usageLimits.windows[]` (`id`, `usedPercent`,
+  `resetsAt`). A candidate names the windows it draws on (`gemini*` — Antigravity's Gemini quota;
+  `five_hour`, `seven_day` — Claude's). Antigravity's window for its Claude models is not yet seen
+  in T3: `claude*` is a guess; fix it in `t3_routing.json` when T3 shows it.
+- **Marks** (`exhausted`) live outside the repository (`~/.local/state/strategos/`), so every
+  worktree and thread sees the same ones.
+- Overrides: `T3_CACHE_DIR`, `STRATEGOS_T3_STATE`, `STRATEGOS_AG=off`.

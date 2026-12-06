@@ -1,9 +1,11 @@
-"""Tests for tools/t3_limits.py: the readings' parsers and the route."""
+"""Tests for tools/t3_limits.py: the readings and the route."""
 
 import datetime as dt
+import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 
 import t3_limits as L
 
@@ -18,72 +20,95 @@ Last 24h · 1068 requests · 6 sessions
   68%  Start fresh when you switch tasks · run /clear
 """
 
-AG_STATUS = {
-    "userStatus": {
-        "cascadeModelConfigData": {
-            "clientModelConfigs": [
-                {"label": "Claude Sonnet (Thinking)", "quotaInfo": {"remainingFraction": 0.6, "resetTime": "2026-12-06T20:00:00Z"}},
-                {"label": "Claude Opus (Thinking)", "quotaInfo": {"resetTime": "2026-12-06T21:00:00Z"}},
-                {"label": "Gemini Flash", "quotaInfo": {"remainingFraction": 0.05, "resetTime": "2026-12-06T19:00:00Z"}},
-                {"label": "No quota model"},
-            ]
-        }
-    }
-}
 
-CLAUDE_OK = {"status": "ok", "session": {"used": 0.2, "resets": "8pm"}, "week": {"used": 0.5, "resets": "Dec 10"}}
+def cache(windows, unavailable=None, checked=None):
+    usage = {"checkedAt": checked or L.iso(L.now()), "windows": windows}
+    if unavailable:
+        usage["unavailable"] = {"reason": "unsupported", "message": unavailable}
+    return {"installed": True, "enabled": True, "usageLimits": usage}
 
 
-class ParseTest(unittest.TestCase):
-    def test_claude_usage(self):
-        r = L.parse_claude_usage(USAGE)
-        self.assertAlmostEqual(r["session"]["used"], 0.17)
-        self.assertEqual(r["session"]["resets"], "Dec 6 at 8pm (Europe/Kiev)")
-        self.assertAlmostEqual(r["week"]["used"], 0.48)
-        self.assertEqual(r["models"], {"fable": {"used": 0.0, "resets": "Dec 10 at 12pm (Europe/Kiev)"}})
+def win(wid, pct, label=None):
+    return {"id": wid, "label": label or wid, "usedPercent": pct, "resetsAt": "2026-12-06T20:00:00Z"}
 
-    def test_ag_status_exhausted_model_reads_zero(self):
-        models = {m["name"]: m["remaining"] for m in L.parse_ag_user_status(AG_STATUS)["models"]}
-        self.assertEqual(models, {"Claude Sonnet (Thinking)": 0.6, "Claude Opus (Thinking)": 0.0, "Gemini Flash": 0.05})
+
+CLAUDE_OK = cache([win("five_hour", 17, "Session"), win("seven_day", 49, "Weekly"), win("seven_day_fable", 0)])
+
+
+class ReadingTest(unittest.TestCase):
+    def test_claude_cli_text_maps_to_t3_ids(self):
+        ws = {w["id"]: w for w in L.parse_claude_usage(USAGE)}
+        self.assertEqual(set(ws), {"five_hour", "seven_day", "seven_day_fable"})
+        self.assertAlmostEqual(ws["five_hour"]["used"], 0.17)
+        self.assertEqual(ws["seven_day"]["resets"], "Dec 10 at 12pm (Europe/Kiev)")
+
+    def test_t3_cache_without_windows_is_unknown(self):
+        r = L.reading_from_t3_cache(cache([], "Sign in with Google to see Antigravity limits."))
+        self.assertEqual(r["status"], "unknown")
+        self.assertIn("Sign in", r["error"])
 
 
 class RouteTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.env = {k: os.environ.get(k) for k in ("T3_CACHE_DIR", "STRATEGOS_T3_STATE", "STRATEGOS_AG")}
+        os.environ["T3_CACHE_DIR"] = self.tmp.name
         os.environ["STRATEGOS_T3_STATE"] = self.tmp.name
+        os.environ.pop("STRATEGOS_AG", None)
         self.cfg = L.load_config()
-        self.ag = {"status": "ok", **L.parse_ag_user_status(AG_STATUS)}
+        self.cfg["providers"]["claude"]["cli_fallback"] = False  # tests never start the CLI
 
     def tearDown(self):
-        del os.environ["STRATEGOS_T3_STATE"]
+        for k, v in self.env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
         self.tmp.cleanup()
 
-    def test_antigravity_first_while_quota_lasts(self):
-        r = L.route_tier("worker", self.cfg, CLAUDE_OK, self.ag, {})
-        self.assertEqual((r["provider"], r["model"]), ("antigravity", "Claude Sonnet (Thinking)"))
+    def write(self, name, payload):
+        Path(self.tmp.name, f"{name}.json").write_text(json.dumps(payload))
 
-    def test_claude_when_antigravity_out_or_low(self):
-        self.assertEqual(L.route_tier("architect", self.cfg, CLAUDE_OK, self.ag, {})["model"], "claude-opus-5-5")
-        fast = L.route_tier("fast", self.cfg, CLAUDE_OK, self.ag, {})
+    def route(self, tier, marks=()):
+        readings = {n: L.read_provider(n, self.cfg, False) for n in self.cfg["providers"]}
+        return L.route_tier(tier, self.cfg, readings, list(marks))
+
+    def test_antigravity_first_while_gemini_window_has_room(self):
+        self.write("antigravity", cache([win("gemini-pro", 40)]))
+        self.write("claudeAgent", CLAUDE_OK)
+        r = self.route("worker")
+        self.assertEqual((r["provider"], r["model"], r["verdict"]), ("antigravity", "gemini-4-hydrogen", "ok"))
+
+    def test_gemini_at_80_percent_falls_through(self):
+        self.write("antigravity", cache([win("gemini-pro", 80), win("claude-models", 10)]))
+        self.write("claudeAgent", CLAUDE_OK)
+        self.assertEqual(self.route("worker")["model"], "claude-sonnet-5-5")
+        fast = self.route("fast")
         self.assertEqual((fast["provider"], fast["agent"]), ("claude", "runner"))
 
-    def test_unknown_quota_still_tries_antigravity(self):
-        r = L.route_tier("worker", self.cfg, CLAUDE_OK, {"status": "unknown"}, {})
-        self.assertEqual(r["provider"], "antigravity")
-        self.assertIsNone(r["remaining"])
+    def test_unknown_antigravity_quota_still_tries_it(self):
+        self.write("antigravity", cache([], "Sign in with Google to see Antigravity limits."))
+        self.write("claudeAgent", CLAUDE_OK)
+        r = self.route("worker")
+        self.assertEqual((r["provider"], r["verdict"]), ("antigravity", "try"))
 
-    def test_mark_holds_until_reset(self):
-        later = (L.now() + dt.timedelta(hours=1)).isoformat()
-        earlier = (L.now() - dt.timedelta(hours=1)).isoformat()
-        state = {"exhausted": [{"provider": "antigravity", "match": "sonnet", "until": later}]}
-        self.assertEqual(L.route_tier("worker", self.cfg, CLAUDE_OK, {"status": "unknown"}, state)["provider"], "claude")
-        state = {"exhausted": [{"provider": "antigravity", "match": None, "until": earlier}]}
-        self.assertEqual(L.route_tier("worker", self.cfg, CLAUDE_OK, {"status": "unknown"}, state)["provider"], "antigravity")
+    def test_mark_holds_until_its_reset(self):
+        self.write("antigravity", cache([]))
+        self.write("claudeAgent", CLAUDE_OK)
+        later = L.iso(L.now() + dt.timedelta(hours=1))
+        earlier = L.iso(L.now() - dt.timedelta(hours=1))
+        self.assertEqual(self.route("fast", [{"provider": "antigravity", "match": "hydrogen", "until": later}])["provider"], "claude")
+        self.assertEqual(self.route("fast", [{"provider": "antigravity", "match": None, "until": earlier}])["provider"], "antigravity")
 
-    def test_wait_when_claude_is_spent_too(self):
-        spent = {"status": "ok", "session": {"used": 0.95, "resets": "8pm"}, "week": {"used": 0.5, "resets": "x"}}
-        r = L.route_tier("architect", self.cfg, spent, self.ag, {})
-        self.assertEqual(r["provider"], "wait")
+    def test_missing_antigravity_means_claude(self):
+        self.write("claudeAgent", CLAUDE_OK)
+        r = self.route("architect")
+        self.assertEqual((r["provider"], r["model"]), ("claude", "claude-opus-5-5"))
+
+    def test_wait_when_everything_is_spent(self):
+        self.write("antigravity", cache([win("gemini-pro", 95), win("claude-models", 99)]))
+        self.write("claudeAgent", cache([win("five_hour", 93), win("seven_day", 50)]))
+        self.assertEqual(self.route("worker")["provider"], "wait")
 
     def test_every_role_has_a_tier(self):
         self.assertTrue(set(self.cfg["roles"].values()) <= set(self.cfg["tiers"]))
