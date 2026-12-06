@@ -1,6 +1,5 @@
 package dev.strategos.mod.server.match;
 
-import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.port.JobExecutor;
@@ -22,17 +21,15 @@ import dev.strategos.mod.StrategosConfig;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.MapPackage;
-import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.Quarantine;
 import dev.strategos.mod.server.persist.RegistryData;
 import dev.strategos.mod.server.world.ArenaPolicy;
-import dev.strategos.mod.server.world.ArenaTickets;
-import dev.strategos.mod.server.world.ArenaWorld;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.BlockWriter;
 import dev.strategos.mod.server.world.MaterialTable;
+import dev.strategos.mod.server.world.SpacePolicy;
 import dev.strategos.mod.server.world.WorldReconciler;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -124,7 +121,7 @@ public final class MatchRegistry {
         }
         check(level, space);
         ResourceLocation mapId = options.map();
-        MapPackage map = mapId == null ? null : loadMap(mapId, space);
+        MapPackage map = mapId == null ? null : MatchMaps.load(server, mapId, space);
         MatchBounds bounds;
         try {
             bounds = space.toBounds(options.flatFloorY());
@@ -181,8 +178,9 @@ public final class MatchRegistry {
                 settings.reconnect().timeoutNanos());
         rt.onLifecycleChange(() -> recordChanged(rt));
         rt.transition(MatchLifecycle.PREPARING);
-        if (holdsTickets(rt)) {
-            ArenaTickets.force(level, id, space);
+        SpacePolicy spacePolicy = spacePolicy(rt);
+        if (spacePolicy.holdsTickets()) {
+            spacePolicy.prepare(level, id, space);
         }
         register(rt);
         if (map != null) {
@@ -248,26 +246,9 @@ public final class MatchRegistry {
         rt.transition(MatchLifecycle.RUNNING);
     }
 
-    /** An arena match, or one on a map, holds tickets over its whole space until it is disposed. */
-    private boolean holdsTickets(MatchRuntime rt) {
-        return rt.map() != null || ArenaPolicy.governs(server, rt.space(), rt.source());
-    }
-
-    /** The package, checked against the space: the same size, and a band as high as the map. */
-    private MapPackage loadMap(ResourceLocation id, MatchSpace space) {
-        MapPackage map;
-        try {
-            map = MapPackageLoader.load(server, id);
-        } catch (IllegalArgumentException e) {
-            throw new MatchRefusedException(String.valueOf(e.getMessage()));
-        }
-        MapManifest m = map.manifest();
-        int height = space.maxY() - space.minY() + 1;
-        if (m.sizeX() != space.sizeX() || m.sizeZ() != space.sizeZ() || m.height() != height) {
-            throw new MatchRefusedException("map " + id + " is " + m.sizeX() + " x " + m.sizeZ() + " x " + m.height()
-                    + ", the space " + space.sizeX() + " x " + space.sizeZ() + " x " + height);
-        }
-        return map;
+    /** The match's space policy: an arena match, or one on a map, holds tickets over its whole space (M13 T3). */
+    private SpacePolicy spacePolicy(MatchRuntime rt) {
+        return SpacePolicy.of(server, rt.space(), rt.source(), rt.map() != null);
     }
 
     /**
@@ -275,32 +256,17 @@ public final class MatchRegistry {
      * MatchRefusedException} outside an arena world and when the registry blob cannot count the slot.
      */
     public MatchRuntime createInArena(int sizeX, int sizeZ, MatchOptions options) {
-        if (!ArenaWorld.isArena(server)) {
-            throw new MatchRefusedException("this world is not a Strategos arena");
-        }
-        int slot = usableRegistry().allocateArenaSlot();
-        return create(server.overworld(), ArenaPolicy.slotSpace(slot, sizeX, sizeZ), options);
+        return ArenaMatches.create(this, server, sizeX, sizeZ, options);
     }
 
-    /**
-     * A match on map package {@code map} in the arena's next slot: the map's size, its band from its {@code minY}, its
-     * units standing at its first start slot until movement follows the terrain (T9).
-     */
+    /** A match on map package {@code map} in the arena's next slot ({@link ArenaMatches#create}). */
     public MatchRuntime createInArena(ResourceLocation map, MatchOptions options) {
-        if (!ArenaWorld.isArena(server)) {
-            throw new MatchRefusedException("this world is not a Strategos arena");
-        }
-        MapManifest m;
-        try {
-            m = MapPackageLoader.manifest(server, map);
-        } catch (IllegalArgumentException e) {
-            throw new MatchRefusedException(String.valueOf(e.getMessage()));
-        }
-        int slot = usableRegistry().allocateArenaSlot();
-        MatchSpace space = ArenaPolicy.slotSpace(slot, m.sizeX(), m.sizeZ(), m.minY(), m.minY() + m.height() - 1);
-        double floor =
-                m.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
-        return create(server.overworld(), space, options.withMap(map, floor));
+        return ArenaMatches.create(this, server, map, options);
+    }
+
+    /** The next arena slot, counted in the registry blob. */
+    int allocateArenaSlot() {
+        return usableRegistry().allocateArenaSlot();
     }
 
     /** The registry blob as loaded on server start, quarantined or not; null before. */
@@ -412,8 +378,9 @@ public final class MatchRegistry {
         ServerLevel level = server.getLevel(rt.space().level());
         if (level != null) {
             writer.forget(level, id.value());
-            if (holdsTickets(rt) && !settings.leakTickets()) {
-                ArenaTickets.release(level, id, rt.space());
+            SpacePolicy spacePolicy = spacePolicy(rt);
+            if (spacePolicy.holdsTickets() && !settings.leakTickets()) {
+                spacePolicy.release(level, id, rt.space());
             }
         }
     }

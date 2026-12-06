@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** M13 T3 since 2026-12-06.
-- **Last finished task:** T1 (2026-12-06).
-- **Next task:** T4 (a band per page).
+- **In progress:** M13 T4 since 2026-12-06.
+- **Last finished task:** T3 (2026-12-06).
+- **Next task:** T5 (residency, summaries and the store).
 - **Merged from main last:** 37d710fe (2026-12-06, M11 merged).
 
 ## Depends on unfinished work
@@ -27,7 +27,12 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-06 — M13 spec, T1, T2
+### 2026-12-06 — M13 spec, T1, T2, T3
+
+- **M13 T3 · MAP-06 · `SpacePolicy`** — `ArenaPolicy` and `RegionPolicy` (M0's development match) behind one
+  interface; `MatchRegistry` asks the match's policy for its tickets. The arena's slot creators moved to
+  `ArenaMatches`, and map loading to `MatchMaps`: `MatchRegistry` 816 → 798 lines. No behaviour change; `verify
+  verifySlow` green.
 
 - **M13 T1 · PERF-11's follow-up** — the AI's reading cost cut with no change of decision. Headless AI phase p95
   358 → 245 µs and `BaseManager` 307 → 180 ms (`:core:aiLoadProfile`, new). Server `m_11_ai`: AI phase p95 2.43 →
