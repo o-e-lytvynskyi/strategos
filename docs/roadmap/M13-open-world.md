@@ -44,7 +44,7 @@ has built it.
   2. Two areas in one world run independently (L3).
   3. Releasing an area restores normal play, and no gamerule was changed (L3).
 - **Tests:** L0, L1, L3, L5 · **Depends on:** CORE-01, MATCH-01, MAP-07 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### CORE-09 · Virtualised units and abstract travel
 - **Value:** Armies and traders keep moving even where no chunk is loaded.

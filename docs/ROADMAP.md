@@ -592,7 +592,7 @@ Cards: [roadmap/M13-open-world.md](roadmap/M13-open-world.md#cards). 6 cards, at
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| MAP-06 | Open-world match areas | L | CORE-01, MATCH-01, MAP-07 | specified |
+| MAP-06 | Open-world match areas | L | CORE-01, MATCH-01, MAP-07 | in_progress |
 | CORE-09 | Virtualised units and abstract travel | L | CORE-06, PATH-13 | specified |
 | PATH-13 | On-demand navigation for open worlds | L | PATH-15, PATH-08 | specified |
 | MATCH-09 | Coexistence with survival play | M | MAP-06, BLD-07, D-08 | specified |

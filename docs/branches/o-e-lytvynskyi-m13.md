@@ -8,8 +8,8 @@
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
 - **In progress:** M13 T1 since 2026-12-06.
-- **Last finished task:** the spec.
-- **Next task:** T2 (`SpaceShape`).
+- **Last finished task:** T2 (2026-12-06).
+- **Next task:** T1 (in progress: PERF-11's follow-up), then T3 (`SpacePolicy`).
 - **Merged from main last:** 37d710fe (2026-12-06, M11 merged).
 
 ## Depends on unfinished work
@@ -27,7 +27,13 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-06 — M13 spec
+### 2026-12-06 — M13 spec, T2
+
+- **M13 T2 · The shape** — MAP-06 in progress. `ChunkMask` (`sim.space`) and an optional mask on `MatchBounds`:
+  `contains` and `clamp` follow the mask, and the hash and codec carry it only for an area, so arena hashes and configs
+  are unchanged. `ChunkMaskTest` (5), `AreaOrdersTest` (2: a target outside the mask is `OUT_OF_BOUNDS`).
+  `verify` green (3,450 core tests). Spec §1.6 row 9: the shape is `MatchBounds` + mask, not a new record, and no new
+  refusal.
 
 - **M13 · spec** — `docs/milestones/M13-open-world.md`: 18 tasks, ADR-0034 Proposed. The six cards are `specified` on the
   owner's word of 2026-12-06 («Разработку автономно веди, принимай все рекомендуемые решения»). Engine names

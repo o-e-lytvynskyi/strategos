@@ -50,7 +50,7 @@ M11 §0.3 holds. Additions:
 
 | Topic | Rule |
 |---|---|
-| Packages | Core: `sim.space` (`SpaceShape`, `ChunkMask`, `PageResidency`); `sim.nav` gains `PageSummary`, `Clusters` (the second HPA\* level), `AbstractTravel`. Mod: `server.area` (`AreaRegistry`, `AreaRecord`, `Pregeneration`, `AreaCommands`, `AreaTerrainStore`); `server.world` gains `SpacePolicy`, `OpenWorldPolicy`, `FollowTickets`; `ArenaPolicy` becomes an instance implementing `SpacePolicy`. |
+| Packages | Core: `sim.space` (`ChunkMask`, `PageResidency`); `sim.nav` gains `PageSummary`, `Clusters` (the second HPA\* level), `AbstractTravel`. Mod: `server.area` (`AreaRegistry`, `AreaRecord`, `Pregeneration`, `AreaCommands`, `AreaTerrainStore`); `server.world` gains `SpacePolicy`, `OpenWorldPolicy`, `FollowTickets`; `ArenaPolicy` becomes an instance implementing `SpacePolicy`. |
 | Boundaries | `core` never sees chunks, tickets or loading. It sees pages (`PageCoord`), which in an open-world area are chunk-aligned. It sees residency as journaled inputs (`TerrainPage`, `PageEvicted`), and it asks for pages through one output, `PageWanted`. ArchUnit `CHUNK_LOADS_ONLY_THROUGH_TICKETS` (mod): only `Pregeneration` and `FollowTickets` may call ticket APIs and `getChunkFuture`. |
 | Coordinates | Match-local as today. An area's bounding box is at most 2,048 × 2,048 blocks (the packed-int limit, §3.1), chunk-aligned. Y is absolute. A page carries its own band base; `Surface`'s floor stays relative to that base (12 bits of 1/16). |
 | Persistence | The match blob gains optional fields (`shape`, `residency`, `abstract`), written only for open-world matches. `SchemaVersion` stays 9, because optional fields need no migration. An area's pages and summaries live in `AreaTerrainStore`, never in the match blob (§2.5). |
@@ -160,6 +160,7 @@ Done-gate item 2 ("armies crossing unloaded chunks arrive on time with no duplic
 | 6 | MAP-06 | Releasing an area restores normal play | Release ends and disposes the area's match, removes tickets, protection and spawn rules, and deletes the area's store. Built blocks stay as ordinary blocks | A rollback needs the reset journal, deferred since M0 (§3.1). The owner may ask for it as a proposal |
 | 7 | MATCH-09, D-08 | Survival rules for survival players | Gamemodes are never changed in an open-world area: commanders keep theirs, and the observer rules of D-08 (no vision, units pass through) still hold for members in first person. Non-members are survival players: units never target them and ignore their damage; their damage to buildings is blocked by BLD-07's protection | D-08 chose the observer. "Survival rules (open world only)" was the alternative the owner did not take. Not switching gamemodes keeps the world's rules untouched |
 | 8 | AI-16 | 10 captured vanilla terrains | Ten 256² squares from S8's seed and biomes (plains, forest, taiga, desert, savanna, swamp, jungle, windswept hills, badlands, river), captured by a spike task (T8). They are stored as class runs for L1 and as map packages for L3 | S8's squares are documented and reproducible. Beaches are left out: a 256² beach is mostly sea |
+| 9 | This spec, §2.1 (T2) | A `SpaceShape` record and a new `OUTSIDE_AREA` refusal | `MatchBounds` gains an optional `ChunkMask`, and the existing `OUT_OF_BOUNDS` covers targets outside the mask | Every caller already holds a `MatchBounds`, and its `contains` is the one check. The refusal already means "outside the match's space" on the wire and in the UI |
 
 ### 1.7 Consent plan
 
@@ -171,12 +172,12 @@ No restriction stands. The windows of T17, run back to back:
 
 ### 2.1 Space and policy (MAP-06; T2, T3)
 
-- **`SpaceShape`** (core, `sim.space`) is a record of `sizeX`, `sizeZ` (multiples of 16), `minY`, `maxY` and a
-  `ChunkMask`. `ChunkMask` is a `long[]` bitset over the bounding box's chunks. `MatchBounds` keeps its constructor
-  for arenas (full mask) and gains `shape()`.
-  - `contains(x, z)` tests the box, then the mask.
-  - Every core caller of `MatchBounds#contains` and of the page grid's dimensions goes through the shape. The order
-    validators reject targets outside the mask (`OUTSIDE_AREA`, a new `Refusal`).
+- **The shape** is `MatchBounds` with an optional `ChunkMask` (core, `sim.space`): a `long[]` bitset over the
+  bounding box's chunks. The box must be chunk-aligned when a mask is set. An arena has no mask, so its config encodes,
+  and its state hashes, as before. "`SpaceShape`" in this spec and in ADR-0034 means exactly this pair (§1.6 row 9).
+  - `contains(x, z)` tests the box, then the mask, and `clamp` moves a point into the nearest chunk inside.
+  - Every core caller of `MatchBounds#contains` therefore refuses targets outside the mask with the existing
+    `OUT_OF_BOUNDS`. No new wire code is needed.
 - **`SpacePolicy`** (mod, `server.world`) is an interface with one instance per match. It takes the arena-only
   statics of `ArenaPolicy`, `ArenaTickets`, `MatchRegistry.holdsTickets` and `createInArena`.
   - `prepare(level, space)`: tickets and prewarm.
@@ -405,9 +406,9 @@ probe prices are set to their measured cost. `Sorties`' unread parameters are re
 the 5 ms bound's treatment of single spikes is settled (a p99.9 bound, or GC pauses left out of the AI timers): the
 measured option goes to "Decisions taken". Verify: `verify`, `:core:openingBalance`, `perftests.m_11_ai`. Size: 600.
 
-#### T2 · MAP-06 · `SpaceShape`
-`sim.space` with `SpaceShape` and `ChunkMask`. `MatchBounds.shape()`. The mask check is added to the core's bounds
-callers and validators (`OUTSIDE_AREA`). Arena hashes are unchanged. Verify: `verify`. Size: 600.
+#### T2 · MAP-06 · The shape
+`sim.space.ChunkMask` and `MatchBounds.mask()`, with `contains` and `clamp` by mask, the hash and the codec. Tests:
+`ChunkMaskTest` and `AreaOrdersTest`. Arena hashes are unchanged. Verify: `verify`. Size: 400.
 
 #### T3 · MAP-06 · `SpacePolicy`
 The interface and `ArenaPolicy` as its instance. `MatchRegistry`, `MatchCommands`, `Skirmishes`, `LobbyPreparation` and
@@ -482,7 +483,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 ### 7.3 Progress
 
 - [ ] T1
-- [ ] T2
+- [x] T2 (2026-12-06)
 - [ ] T3
 - [ ] T4
 - [ ] T5

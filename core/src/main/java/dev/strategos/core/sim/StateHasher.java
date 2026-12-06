@@ -9,6 +9,7 @@ import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
+import dev.strategos.core.sim.space.ChunkMask;
 import java.util.ArrayDeque;
 
 /**
@@ -42,6 +43,10 @@ public final class StateHasher {
         h = Hasher.mix(h, bounds.minY());
         h = Hasher.mix(h, bounds.maxY());
         h = Hasher.mix(h, Double.doubleToLongBits(bounds.flatFloorY()));
+        ChunkMask mask = bounds.mask();
+        if (mask != null) { // an area's mask only: arena hashes stay as they were (M13 §0.3)
+            h = mask.mix(h);
+        }
 
         EntityStore entities = s.entities();
         IdentityStore identity = s.identity();
