@@ -379,6 +379,38 @@ The perf batch gains `m13`.
 - T6: search times with level 2 on a 2,048² fixture mosaic (the ten fixtures tiled), against budget D.
 - T14: the AI's placement failures per terrain, by rule.
 
+### 5.1 Measured (T1, 2026-12-06): the AI's reading cost
+
+`:core:aiLoadProfile` is new. It is a headless copy of `m_11_ai` (three `very_hard` computers filled to 200 on the
+team skirmish, 18,000 ticks after a 6,000-tick warm-up, the real clock). It reads the AI phase per tick as PERF-11's
+gate does, and every phase besides. `M11Scene` moved to the core's testkit so both runs share it.
+
+| Where (M4 Pro) | Before T1 | After T1 |
+|---|---|---|
+| Headless, AI phase p95 / p99 over all ticks | 358 / 759 µs | 241–249 / 570 µs |
+| Headless, `BaseManager` total and p95 | 307 ms, 510 µs | 180 ms, 146 µs |
+| Headless, all modules' total | about 760 ms | 583 ms |
+| Server `m_11_ai`, AI phase p95 | 2.43 ms (M11 T20) | 2.00 ms (bound 1 ms: red) |
+| Server `m_11_ai`, longest slice | 12.24 ms | 16.96 ms (bound 5 ms: red) |
+| Server budgets A p50 / A p99 / C p95 | 1.59 / 9.29 / 9.07 ms | 1.70 / 8.84 / 9.16 ms (all pass) |
+
+**The cuts** change no decision: `verify`'s pinned hashes and `:core:openingBalance` are unchanged.
+- `BaseManager.nearest` keeps each think's node candidates per resource, base and centres.
+- `adopt` keeps each base's gatherers until a worker changes owner. Before, it rebuilt them per stranded worker and
+  base, and scanned every node for each pair.
+- `NodeViews` rebuilds only the node views whose node changed (`NodeStore.stamp`) or whose standing marks were dropped.
+  It also takes `QueriesImpl` further below 800 lines.
+- `AiView.gathering` reads its node by id, `MopUp` keeps a set of handles, and `TemplateSet.byId` uses a map.
+
+**What the server adds.** Every phase runs 4–15 times slower in the paced server than in the headless loop at a
+similar population: UNIT_AI p50 243 against 20 µs, MOVEMENT 642 against 148, ECONOMY 33 against 2.2, a think 1.63 ms
+against 0.2. The gap is the environment's and the AI's alike. The headless figures rank the costs; only the server
+judges the bound.
+
+**The spikes.** The five longest slices were 17.0, 12.6, 9.0, 8.8 and 8.3 ms. The run's G1 pauses reached 95 ms, and
+deoptimisations numbered 2,402. No single statistic (p99.9 is about the third worst) brings the 5 ms bound green, so
+T1 does not choose one. The bound stays the owner's (branch file "For the owner" item 2).
+
 ## 6. Risks and fallbacks
 
 | Risk | Fallback |
@@ -411,9 +443,11 @@ measured option goes to "Decisions taken". Verify: `verify`, `:core:openingBalan
 `ChunkMaskTest` and `AreaOrdersTest`. Arena hashes are unchanged. Verify: `verify`. Size: 400.
 
 #### T3 · MAP-06 · `SpacePolicy`
-The interface and `ArenaPolicy` as its instance. `MatchRegistry`, `MatchCommands`, `Skirmishes`, `LobbyPreparation` and
-`MatchSky` ask the policy. `MatchRegionIndex` works by mask. Behaviour is unchanged, and `MatchRegistry` drops below
-800 lines. Verify: `verify verifySlow`. Size: 700.
+The interface, with `ArenaPolicy` and `RegionPolicy` (M0's development match in any world) as its instances, one-to-one
+with today's ticket rule. `MatchRegistry` asks the match's policy. The arena's slot creators move to `ArenaMatches`,
+and map loading to `MatchMaps`, which takes `MatchRegistry` below 800 lines. `MatchCommands` and `MatchSky` keep asking
+which world they are in until T9 gives the open world its own answers. Behaviour is unchanged. Verify: `verify
+verifySlow`. Size: 300.
 
 #### T4 · PATH-13 · A band per page
 `baseY` on pages and slices. Capture's band rule. Absolute floors across edges. `PageBandTest` (a synthetic ridge of
@@ -482,7 +516,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 
 ### 7.3 Progress
 
-- [ ] T1
+- [x] T1 (2026-12-06)
 - [x] T2 (2026-12-06)
 - [ ] T3
 - [ ] T4

@@ -41,6 +41,9 @@ public final class NodeStore {
     private int[] growth = new int[16];
     private int[] template = new int[16]; // a deposit's or an animal's template net index (ECO-08, -16); -1 for none
     private int[] unit = new int[16]; // the live animal a meat node belongs to (ECO-16); 0 for none
+    // not saved or hashed: when each node last changed, a cache's key for its view (M13 T1)
+    private long[] stamp = new long[16];
+    private long version;
 
     /** A position packed as nodes store it: match-local x and z, absolute y. */
     public static long pack(int x, int y, int z) {
@@ -96,6 +99,7 @@ public final class NodeStore {
             this.growth = Arrays.copyOf(this.growth, n);
             this.template = Arrays.copyOf(this.template, n);
             this.unit = Arrays.copyOf(this.unit, n);
+            this.stamp = Arrays.copyOf(this.stamp, n);
         }
         blockChanges++;
         int k = count++;
@@ -115,6 +119,7 @@ public final class NodeStore {
         this.growth[k] = 0;
         this.template[k] = -1;
         this.unit[k] = 0;
+        touch(k);
         return k + 1;
     }
 
@@ -129,6 +134,7 @@ public final class NodeStore {
 
     public void setTemplate(int id, int netIndex) {
         template[at(id)] = netIndex;
+        touch(at(id));
     }
 
     /** The animal a meat node belongs to (ECO-16), its handle, or 0: stale once it died. */
@@ -235,13 +241,17 @@ public final class NodeStore {
     public long grow(int id) {
         int k = at(id);
         if (regrow[k] == 0 || amount[k] <= 0 || amount[k] >= most[k]) {
-            growth[k] = 0;
+            if (growth[k] != 0) {
+                growth[k] = 0;
+                touch(k);
+            }
             return 0;
         }
         long acc = growth[k] + regrow[k];
         long gained = Math.min(acc / TICKS_PER_SECOND, most[k] - amount[k]);
         growth[k] = (int) (acc - (acc / TICKS_PER_SECOND) * TICKS_PER_SECOND);
         amount[k] += gained;
+        touch(k);
         return gained;
     }
 
@@ -260,11 +270,13 @@ public final class NodeStore {
     /** Field node {@code id} ripens for {@code ticks} more. */
     public void setRipening(int id, long ticks) {
         growth[at(id)] = (int) Math.max(0, ticks);
+        touch(at(id));
     }
 
     /** A ripe field holds {@code value} thousandths again. */
     public void refill(int id, long value) {
         amount[at(id)] = Math.max(0, value);
+        touch(at(id));
     }
 
     /** Node {@code id}'s free slots that pass {@code standable} ({@link GatherSlots#standable}). */
@@ -342,6 +354,7 @@ public final class NodeStore {
         }
         if (best >= 0) {
             claims[k][best] = handle;
+            touch(k);
         }
         return best;
     }
@@ -375,6 +388,7 @@ public final class NodeStore {
         for (int s = 0; s < c.length; s++) {
             if (c[s] == handle) {
                 c[s] = 0;
+                touch(at(id));
             }
         }
     }
@@ -387,6 +401,7 @@ public final class NodeStore {
         if (amount[k] == 0) {
             growth[k] = 0;
         }
+        touch(k);
         return given;
     }
 
@@ -456,6 +471,7 @@ public final class NodeStore {
                 blocks[k] = Arrays.copyOf(b, b.length - 1);
                 long lost = Math.min(amount[k], perBlock[k]);
                 amount[k] -= lost;
+                touch(k);
                 return lost;
             }
         }
@@ -468,7 +484,20 @@ public final class NodeStore {
         if (gone[k] < blocks[k].length) {
             gone[k]++;
             blockChanges++;
+            touch(k);
         }
+    }
+
+    /**
+     * When node {@code id} last changed anything its view shows (amount, blocks, claims, ripening, template): a number
+     * that only grows within this store; not saved or hashed, a cache's key (M13 T1).
+     */
+    public long stamp(int id) {
+        return stamp[at(id)];
+    }
+
+    private void touch(int k) {
+        stamp[k] = ++version;
     }
 
     /**
@@ -604,6 +633,7 @@ public final class NodeStore {
             for (int i = 0; i < s.length && i < n.claims().size(); i++) {
                 claims[k][i] = n.claims().get(i);
             }
+            touch(k);
         }
         discovered = true;
     }

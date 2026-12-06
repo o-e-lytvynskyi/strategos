@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** M13 T1 since 2026-12-06.
-- **Last finished task:** T2 (2026-12-06).
-- **Next task:** T1 (in progress: PERF-11's follow-up), then T3 (`SpacePolicy`).
+- **In progress:** M13 T3 since 2026-12-06.
+- **Last finished task:** T1 (2026-12-06).
+- **Next task:** T4 (a band per page).
 - **Merged from main last:** 37d710fe (2026-12-06, M11 merged).
 
 ## Depends on unfinished work
@@ -27,7 +27,13 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-06 — M13 spec, T2
+### 2026-12-06 — M13 spec, T1, T2
+
+- **M13 T1 · PERF-11's follow-up** — the AI's reading cost cut with no change of decision. Headless AI phase p95
+  358 → 245 µs and `BaseManager` 307 → 180 ms (`:core:aiLoadProfile`, new). Server `m_11_ai`: AI phase p95 2.43 →
+  2.00 ms, longest slice 17 ms, so both bounds are still red ("For the owner" item 2). A p50 1.70 ms, C p95 9.16.
+  `:core:openingBalance` is identical to M11's (62, 69, 63; 138, 155, 126, 158), and `verify` is green. `BaseManager`
+  is back below 800 lines (799), and so is `QueriesImpl` (744).
 
 - **M13 T2 · The shape** — MAP-06 in progress. `ChunkMask` (`sim.space`) and an optional mask on `MatchBounds`:
   `contains` and `clamp` follow the mask, and the hash and codec carry it only for an area, so arena hashes and configs
@@ -56,7 +62,29 @@ Newest first; one entry per session in the worklog's shape.
 
    Work goes on as recommended. A veto there reshapes T10–T13.
 
+2. **PERF-11's bound, after its follow-up (M13 T1)** ([spec §5.1](../milestones/M13-open-world.md#51-measured-t1-2026-12-06-the-ais-reading-cost)).
+   The AI's reading cost is cut with no change of decision: headless −31 % at the AI phase's p95. On the server,
+   `m_11_ai` reads p95 2.00 ms (from 2.43) and a 17 ms longest slice, so both bounds stay red. Budgets A–C pass with
+   wide margins (A p50 1.70 of 5 ms, C p95 9.16 of 23). The server runs every phase 4–15 times slower than a hot
+   headless loop, so the 1 ms bound measures the paced server's environment as much as the AI's work. Options:
+   - (a) keep 1 ms and 5 ms, and fund a further task: spread a think over ticks as resumable jobs (M11 §2.4's slicing,
+     redone so the board's hand-offs survive), estimated L;
+   - (b) re-base the bound on the tick budget: AI phase p95 ≤ 2.5 ms (a quarter of A's p99 limit), and the longest
+     slice judged by A p99 and C p95 rather than alone;
+   - (c) close PERF-11 as reported, not bounded, as AI-11.1 was in M11.
+
+   **Recommended: (b)**, because the AI's cost is what the player feels through budgets A–C, and those hold with three
+   `very_hard` computers at full population. Raising a bound is the owner's decision, so nothing is changed until then.
+   PERF-11 stays `in_progress`, and M13 does not wait for the answer.
+
 ## Decisions taken
+
+- **T1: the AI's reading cuts are behaviour-neutral by construction**, each kept to the same answers (ordered
+  collections, rule B4). The proof is unchanged hashes and opening balance. Undo: revert the T1 commit.
+- **T1: `:core:aiLoadProfile`**, a headless profile of `m_11_ai`, in the core's tests (not a gate). Undo: delete the
+  task and the class.
+- **trial implementer: pass** — the headless profiler: moved `M11Scene` to the core testkit and wrote the task; it
+  flagged my own uncommitted T2 files instead of touching them.
 
 - **The six M13 cards approved as specified**: the owner's word, 2026-12-06 («принимай все рекомендуемые решения»),
   covering the recommended option as in M11. Undo: cards back to `proposed`, and the spec is reworked.

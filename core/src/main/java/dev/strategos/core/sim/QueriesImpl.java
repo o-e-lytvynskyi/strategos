@@ -19,12 +19,8 @@ import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.capture.CaptureSystem;
 import dev.strategos.core.sim.civ.CivBonuses;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
-import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.FactionTreasury;
-import dev.strategos.core.sim.econ.GatherSlots;
-import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.NodeView;
-import dev.strategos.core.sim.econ.ResourceDef;
 import dev.strategos.core.sim.formation.FormationController;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.PathService;
@@ -44,9 +40,7 @@ import org.jspecify.annotations.Nullable;
 final class QueriesImpl implements MatchQueries {
     private final MatchState state;
     private dev.strategos.core.content.PlacementRules.@Nullable World placementWorld;
-    private boolean @Nullable [][] standableCache;
-    private long standableBuildings;
-    private dev.strategos.core.sim.nav.@Nullable SurfaceGrid standableSurfaces;
+    private final NodeViews nodeViews;
     private int placementFaction;
     private long placementTick;
     private long placementBuildings;
@@ -61,6 +55,7 @@ final class QueriesImpl implements MatchQueries {
         this.paths = paths;
         this.looks = new FactionLooks(state);
         this.visibility = new VisibilityQueries(state);
+        this.nodeViews = new NodeViews(state);
     }
 
     @Override
@@ -198,57 +193,9 @@ final class QueriesImpl implements MatchQueries {
         return state.progress().techOf(sourceId);
     }
 
-    /**
-     * Which of node {@code id}'s work slots a unit can stand on (M11 T18.2), kept while nothing it is made of moves: the
-     * ground (the surfaces), the buildings' footprints and the nodes themselves. The AI reads every node's free slots
-     * in each of its slices, and the read of a slot's ground was the largest cost of its economy.
-     */
-    private boolean[] standableSlots(NodeStore n, int id) {
-        long buildings = state.buildings().changes();
-        if (standableCache == null
-                || standableBuildings != buildings
-                || standableSurfaces != state.surfaces()
-                || standableCache.length != n.count() + 1) {
-            standableCache = new boolean[n.count() + 1][];
-            standableBuildings = buildings;
-            standableSurfaces = state.surfaces();
-        }
-        boolean[][] cache = standableCache;
-        boolean[] marks = cache[id];
-        if (marks == null) {
-            marks = n.standableSlots(id, GatherSlots.standable(state, id));
-            cache[id] = marks;
-        }
-        return marks;
-    }
-
     @Override
     public List<NodeView> nodes() {
-        NodeStore n = state.nodes();
-        EconomyRules economy = state.config().rules().economy();
-        List<NodeView> out = new ArrayList<>(n.count());
-        for (int id = 1; id <= n.count(); id++) {
-            ResourceDef r = economy.resources().get(n.resource(id));
-            out.add(new NodeView(
-                    id,
-                    n.kind(id),
-                    r.id(),
-                    r.subtypes().get(n.subtype(id)),
-                    n.amount(id),
-                    n.anchorX(id),
-                    n.anchorZ(id),
-                    n.blocks(id).length,
-                    n.gone(id),
-                    n.slotCount(id),
-                    n.freeSlots(id, standableSlots(n, id)),
-                    n.most(id),
-                    n.ripening(id),
-                    n.gone(id) < n.blocks(id).length ? NodeStore.x(n.blocks(id)[n.gone(id)]) : -1,
-                    n.gone(id) < n.blocks(id).length ? NodeStore.y(n.blocks(id)[n.gone(id)]) : -1,
-                    n.gone(id) < n.blocks(id).length ? NodeStore.z(n.blocks(id)[n.gone(id)]) : -1,
-                    n.template(id)));
-        }
-        return out;
+        return nodeViews.all();
     }
 
     /** The head entry's progress, in thousandths of its training. */

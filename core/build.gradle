@@ -115,6 +115,26 @@ tasks.register('aiCostReport', JavaExec) {
     outputs.upToDateWhen { false }
 }
 
+// [M13 T1] The AI's per-tick cost under PERF-11's load (the m_11_ai scene) on the core alone, on a real clock
+// (-Pticks=<measured ticks, 18000>, -Pwarmup=<unmeasured ticks first, 6000>, -Pjfr=true records build/reports/ai-load.jfr);
+// the report is in build/reports/ai-load.md. Run it on a quiet machine.
+tasks.register('aiLoadProfile', JavaExec) {
+    group = 'verification'
+    description = 'M13 T1: the AI phase per tick, per module and per think, on the m_11_ai scene without a server.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.ai.AiLoadProfile'
+    workingDir = projectDir
+    maxHeapSize = '4g'
+    if (providers.gradleProperty('jfr').getOrElse('false') == 'true') {
+        jvmArgs("-XX:StartFlightRecording=filename=${layout.buildDirectory.file('reports/ai-load.jfr').get().asFile.absolutePath},settings=profile,jdk.ExecutionSample#period=1ms")
+    }
+    args(layout.buildDirectory.file('reports/ai-load.md').get().asFile.absolutePath,
+            providers.gradleProperty('ticks').getOrElse('18000'),
+            providers.gradleProperty('warmup').getOrElse('6000'))
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
 // [M10 T26] QA-16: the balance matrix, whole AI-versus-AI matches for every ordered civilisation pair at normal and
 // hard (-Pseeds=<n per pairing, 200>, -Pthreads=<n>, -Plimit=<game minutes, 90>); the report, with the balance sheet's
 // changes since the previous run, is in build/reports/balance-matrix; exits 1 when a pairing is outside 80-120 of 200.

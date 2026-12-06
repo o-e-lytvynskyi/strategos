@@ -31,6 +31,7 @@ public final class TemplateSet {
     private static final TemplateSet BUILTIN = BuiltinTemplates.compile();
 
     private final List<UnitTemplate> templates;
+    private final java.util.Map<TemplateId, UnitTemplate> byId; // the first of each id, as the list's scan found it
     private final List<JsonObject> flattened;
     private final int[] position; // by net index: the template's place in the list, -1 for a retired index
     private final byte[] sha;
@@ -98,6 +99,12 @@ public final class TemplateSet {
             tokenNames.addAll(t.classes());
         }
         this.templates = List.copyOf(templates);
+        java.util.Map<TemplateId, UnitTemplate> ids =
+                new java.util.TreeMap<>(java.util.Comparator.comparing(TemplateId::value));
+        for (UnitTemplate t : this.templates) {
+            ids.putIfAbsent(t.id(), t);
+        }
+        this.byId = ids; // M13 T1: the AI reads a template by id a unit and a building, and the scan was a cost
         List<JsonObject> copies = new ArrayList<>();
         JsonObject canonical = new JsonObject();
         List<String> paths = new ArrayList<>(CorePaths.all());
@@ -232,12 +239,7 @@ public final class TemplateSet {
     }
 
     public @Nullable UnitTemplate byId(TemplateId id) {
-        for (UnitTemplate t : templates) {
-            if (t.id().equals(id)) {
-                return t;
-            }
-        }
-        return null;
+        return byId.get(id);
     }
 
     public UnitTemplate byIndex(int netIndex) {

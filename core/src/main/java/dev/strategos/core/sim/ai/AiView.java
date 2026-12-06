@@ -554,7 +554,11 @@ public final class AiView {
             return null;
         }
         int node = orders.get(0).target();
-        for (NodeView n : nodes()) {
+        List<NodeView> all = nodes(); // ids 1 to count in order (M13 T1: the read was a scan of every node)
+        if (node >= 1 && node <= all.size() && all.get(node - 1).id() == node) {
+            return all.get(node - 1).resource();
+        }
+        for (NodeView n : all) { // never in practice: the list is in id order
             if (n.id() == node) {
                 return n.resource();
             }

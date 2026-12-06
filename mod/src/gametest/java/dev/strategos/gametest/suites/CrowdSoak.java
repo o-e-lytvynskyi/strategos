@@ -35,6 +35,7 @@ import dev.strategos.core.testkit.AiGate;
 import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.JournalFiles;
 import dev.strategos.core.testkit.M10Scene;
+import dev.strategos.core.testkit.M11Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.ProvingGround;
