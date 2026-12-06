@@ -22,22 +22,26 @@
 
 - **t3-orchestration** — `.claude/skills/t3-orchestrate/SKILL.md` (the architect's route per tier,
   delegation to Antigravity through T3 child threads and to Claude through the existing roster, the
-  quota-error fallback); `tools/t3_limits.py` + `tools/t3_routing.json` (Claude's `/usage`,
-  Antigravity's quota from `$STRATEGOS_AG_QUOTA_CMD` or the local IDE, exhausted marks, the route);
-  8 tests in `tools/test_t3_limits.py`. Docs: docs/agents.md "T3 Code", AGENTS.md, CLAUDE.md,
+  quota-error fallback); `tools/t3_limits.py` + `tools/t3_routing.json` (the usage windows of T3
+  Code's provider caches — the owner's earlier Gemini-quota script read the same file — Claude's
+  `/usage` as a fallback, exhausted marks, the first candidate with room per tier); 9 tests in
+  `tools/test_t3_limits.py`. Docs: docs/agents.md "T3 Code", AGENTS.md, CLAUDE.md,
   strategos-dev §10.
 
 ## For the owner
 
-- T3 reports Antigravity as not installed ("Antigravity ACP runtime is not installed"): install it in
-  T3's provider settings; until then the route runs with `--no-antigravity` (full Claude).
-- The quota script from the other server is not in this repository: point `STRATEGOS_AG_QUOTA_CMD`
-  at it (adapter JSON in the skill §5), or bring it here to replace the IDE probe.
+- T3 does not show Antigravity's limits for a personal Google sign-in ("Sign in with Google to see
+  Antigravity limits."): until it does, the route tries Antigravity and learns from the first quota
+  error (skill §3). Antigravity's window id for its Claude models is a guess (`claude*`).
 - Proposed allowlist line for `.claude/settings.json` (not edited — AGENTS.md "Permissions"):
   `"Bash(python3 tools/t3_limits.py *)"`.
 
 ## Decisions taken
 
+- 2026-12-06 · Tiers on Antigravity: worker `gemini-4-hydrogen` (medium) then `claude-sonnet-5-5`;
+  reviewer `claude-sonnet-5-5` (high) then Hydrogen — another family than the implementer's; fast
+  Hydrogen at low thinking; architect `claude-opus-5-5`; Gemini's limit 80 % as in the owner's earlier
+  script — undo: `tools/t3_routing.json`.
 - 2026-12-06 · The architect's provider is chosen at thread start and never switched mid-thread — a
   switch loses the thread's context — undo: drop the rule in the skill §1.3.
 - 2026-12-06 · Unknown Antigravity quota means "try Antigravity, learn from the first quota error"
