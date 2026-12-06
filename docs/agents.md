@@ -103,6 +103,29 @@ A trial is one real use on claimed work, logged in the branch file's "Decisions 
 return kept its format and limit, the orchestrator could act on the return without re-reading
 what the worker read, and the result was right (the orchestrator re-ran or read it).
 
+## T3 Code: two providers, one roster (demo)
+
+Adopted 2026-12-06 (the owner), **demo**. A session run from T3 Code can delegate to more than one
+provider. The tiers, the roster, the brief and the gates above do not change; only where a worker
+runs does:
+
+- **Antigravity's quota is spent first, then the Claude subscription.** `python3
+  tools/t3_limits.py` reads both (Claude's `/usage`; Antigravity's quota from
+  `$STRATEGOS_AG_QUOTA_CMD` or the local IDE) and prints the route per tier; the tiers, model hints
+  and thresholds are in `tools/t3_routing.json`.
+- **Tier A — the architect** is the thread itself, started on Opus. **Tier B** (`implementer`,
+  `reviewer`) runs on Antigravity's Sonnet/Hydrogen class, else Claude Sonnet. **Tier C**
+  (`runner`, `api-lookup`, `recorder`) on Antigravity's Flash class, else Claude Haiku.
+- An Antigravity worker does not load `.claude/agents/`: its task opens by pointing it at AGENTS.md
+  and its role file, which stays the single contract for both providers (as for Codex, R2 in
+  [developer-setup.md](developer-setup.md)).
+- A quota error is recorded (`tools/t3_limits.py exhausted …`) and the same brief re-sent on Claude;
+  when both are spent the session stops with its report.
+- Trials name the provider (`trial implementer (antigravity Sonnet): pass — …`), so the routing
+  can be tuned from evidence.
+
+The procedure is the [`t3-orchestrate`](../.claude/skills/t3-orchestrate/SKILL.md) skill.
+
 ## Changing the roster
 
 Any developer may add a role, change one, or take one out of demo — always by pull request on
