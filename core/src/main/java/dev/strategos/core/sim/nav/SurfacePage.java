@@ -131,6 +131,11 @@ public final class SurfacePage {
         return (layers[i] >>> (2 * dir)) & 3;
     }
 
+    /** Packed in-page link layers of a surface, 2 bits per direction (for {@link PageSummary}). */
+    short layers(int column, int layer) {
+        return layers[start[column] + layer];
+    }
+
     /** The one-way links between local components, {@code from << 32 | to}, sorted; the page's own array. */
     long[] drops() {
         return drops;

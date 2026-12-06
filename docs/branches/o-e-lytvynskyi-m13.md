@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** none — paused 2026-12-06 to move to another environment. T5 is split into T5.1 (core residency) and T5.2 (the store). T5.1's design is decided (spec §1.6 row 10, T5.1's design detail), and no code is written.
+- **In progress:** M13 T5.1 since 2026-12-06 — slice A (the grid: `PageSummary`, `evict`, `install`) with a worker, then slice B (residency in WORLD, outputs, the blob).
 - **Last finished task:** T4 (2026-12-06).
 - **Next task:** T5.1 (residency and summaries, core), then T5.2, then T6. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
@@ -89,6 +89,13 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T5.1 slice A committed on `verify verifySlow` without `verifySoak`.** The soak (20 AI seeds, about 3 h) passed
+  10 of 20 seeds on slice A before the run hit the session's 2-hour background limit and was stopped; slice A changes
+  no arena (an arena never evicts; every pin unchanged). The full `verify verifySlow verifySoak` runs once on T5.1's
+  last commit (A and B), detached so no limit cuts it. Undo: run the soak on the slice-A commit.
+- **trial implementer (antigravity gemini-4-hydrogen high): pass** — T5.1 slice A (grid eviction, `PageSummary`,
+  360 lines of production code, 2 test classes): followed the design, no git writes, no files outside the brief;
+  summary 557 B (flat) to 1,997 B (busy) in memory.
 - **T1: the AI's reading cuts are behaviour-neutral by construction**, each kept to the same answers (ordered
   collections, rule B4). The proof is unchanged hashes and opening balance. Undo: revert the T1 commit.
 - **T1: `:core:aiLoadProfile`**, a headless profile of `m_11_ai`, in the core's tests (not a gate). Undo: delete the

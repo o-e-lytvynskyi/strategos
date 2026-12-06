@@ -25,11 +25,11 @@ public final class Components {
     private static final long ONE_WAY = 1L << 62;
 
     /** One page's local labels ({@code null} for the builder's own, else by {@code column * 4 + layer}). */
-    private static final class Local {
-        private final int @Nullable [] labels;
-        private final int count;
-        private final long[] masks;
-        private final long[] drops;
+    static final class Local {
+        final int @Nullable [] labels;
+        final int count;
+        final long[] masks;
+        final long[] drops;
 
         Local(int @Nullable [] labels, int count, long[] masks, long[] drops) {
             this.labels = labels;
@@ -96,6 +96,11 @@ public final class Components {
             }
         }
         return join(nextLocal, next);
+    }
+
+    /** Page {@code page}'s frozen local components, for {@link PageSummary}. */
+    Local local(int page) {
+        return local[page];
     }
 
     /** The component of the surface at {@code layer} of {@code column} in page {@code page} of {@code grid}. */
@@ -235,6 +240,10 @@ public final class Components {
      * could not know.
      */
     private static Local local(SurfaceGrid grid, int page) {
+        PageSummary summary = grid.summary(page);
+        if (summary != null) {
+            return summary.local();
+        }
         int px = page % grid.pagesX();
         int pz = page / grid.pagesX();
         SurfacePage here = grid.page(px, pz);
@@ -304,9 +313,7 @@ public final class Components {
 
     private static int localOf(SurfaceGrid grid, Local[] local, int page, int column, int layer) {
         int[] labels = local[page].labels;
-        return labels == null
-                ? grid.page(page % grid.pagesX(), page / grid.pagesX()).component(column, layer)
-                : labels[column * 4 + layer];
+        return labels == null ? grid.anyComponent(page, column, layer) : labels[column * 4 + layer];
     }
 
     /**
@@ -328,7 +335,7 @@ public final class Components {
                 }
                 int lx = px * VoxelSlice.SIDE + x;
                 int lz = pz * VoxelSlice.SIDE + z;
-                int count = grid.count(lx, lz);
+                int count = grid.anyCount(lx, lz);
                 for (int layer = 0; layer < count; layer++) {
                     int here = localOf(grid, local, page, SurfacePage.column(x, z), layer);
                     for (int dir = 0; dir < Dir.COUNT; dir++) {
@@ -337,13 +344,13 @@ public final class Components {
                         if ((nx >> 4) == px && (nz >> 4) == pz) {
                             continue;
                         }
-                        int nl = grid.neighbour(lx, lz, layer, dir);
+                        int nl = grid.link(lx, lz, layer, dir);
                         if (nl < 0) {
                             continue;
                         }
                         int other = (nz >> 4) * grid.pagesX() + (nx >> 4);
                         int there = localOf(grid, local, other, SurfacePage.column(nx & 15, nz & 15), nl);
-                        long oneWay = grid.neighbour(nx, nz, nl, Dir.opposite(dir)) == layer ? 0 : ONE_WAY;
+                        long oneWay = grid.link(nx, nz, nl, Dir.opposite(dir)) == layer ? 0 : ONE_WAY;
                         links = add(links, n++, oneWay | (long) here << 40 | (long) other << 16 | there);
                     }
                 }

@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.nav;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
 
@@ -20,7 +21,7 @@ final class Portals {
     private static final int SLOTS = SurfacePage.COLUMNS * SurfacePage.MAX_LAYERS;
 
     /** A page's east or south border: its portals, the near surface {@code a}, the far {@code b}. */
-    private static final class Border {
+    static final class Border {
         final int[] a;
         final int[] b;
         final double[] ab;
@@ -62,11 +63,13 @@ final class Portals {
     private final Border[] east;
     private final Border[] south;
     private final Node[] page;
+    private final int[] wanted;
 
-    private Portals(Border[] east, Border[] south, Node[] page) {
+    private Portals(Border[] east, Border[] south, Node[] page, int[] wanted) {
         this.east = east;
         this.south = south;
         this.page = page;
+        this.wanted = wanted;
     }
 
     /** Every border and page computed afresh. */
@@ -80,10 +83,11 @@ final class Portals {
         }
         Node[] page = new Node[pages];
         Dijkstra dijkstra = new Dijkstra();
+        IntArrayList wanted = new IntArrayList();
         for (int p = 0; p < pages; p++) {
-            page[p] = node(grid, east, south, p, dijkstra, null);
+            page[p] = node(grid, east, south, p, dijkstra, null, wanted);
         }
-        return new Portals(east, south, page);
+        return new Portals(east, south, page, wanted.isEmpty() ? new int[0] : wanted.toIntArray());
     }
 
     /** This graph after {@code changed} pages of {@code grid} were published. */
@@ -122,18 +126,31 @@ final class Portals {
             rebuilt[p] = true;
         }
         Dijkstra dijkstra = new Dijkstra();
+        IntArrayList wanted = new IntArrayList();
         for (int p = 0; p < page.length; p++) {
             if (redo[p]) {
                 // a neighbour whose own surfaces and portals are as they were keeps its costs
-                nextPage[p] = node(grid, nextEast, nextSouth, p, dijkstra, rebuilt[p] ? null : page[p]);
+                nextPage[p] = node(grid, nextEast, nextSouth, p, dijkstra, rebuilt[p] ? null : page[p], wanted);
             }
         }
-        return new Portals(nextEast, nextSouth, nextPage);
+        return new Portals(nextEast, nextSouth, nextPage, wanted.isEmpty() ? new int[0] : wanted.toIntArray());
     }
 
     /** Page {@code p}'s abstract nodes (index {@code z * pagesX + x}). */
     Node page(int p) {
         return page[p];
+    }
+
+    Border east(int p) {
+        return east[p];
+    }
+
+    Border south(int p) {
+        return south[p];
+    }
+
+    int[] wanted() {
+        return wanted;
     }
 
     /** The memory of the borders and pages, in bytes (budget G). */
@@ -191,10 +208,10 @@ final class Portals {
             int nextOpen = 0;
             boolean[] taken = new boolean[runs.length];
             if (inside) {
-                for (int near = 0; near < grid.count(x, z); near++) {
-                    for (int far = 0; far < grid.count(fx, fz); far++) {
-                        boolean there = grid.neighbour(x, z, near, toward) == far;
-                        boolean backHere = grid.neighbour(fx, fz, far, back) == near;
+                for (int near = 0; near < grid.anyCount(x, z); near++) {
+                    for (int far = 0; far < grid.anyCount(fx, fz); far++) {
+                        boolean there = grid.link(x, z, near, toward) == far;
+                        boolean backHere = grid.link(fx, fz, far, back) == near;
                         if (!there && !backHere) {
                             continue;
                         }
@@ -248,19 +265,19 @@ final class Portals {
                         }
                         a[n] = grid.node(cx, cz, near);
                         b[n] = grid.node(cfx, cfz, far);
-                        ab[n] = grid.neighbour(cx, cz, near, toward) == far
+                        ab[n] = grid.link(cx, cz, near, toward) == far
                                 ? GridAStar.step(
-                                        grid.surface(cx, cz, near),
-                                        grid.surface(cfx, cfz, far),
+                                        grid.anySurface(cx, cz, near),
+                                        grid.anySurface(cfx, cfz, far),
                                         toward,
-                                        (grid.base(cfx, cfz) - grid.base(cx, cz)) * 16)
+                                        (grid.anyBase(cfx, cfz) - grid.anyBase(cx, cz)) * 16)
                                 : NONE;
-                        ba[n] = grid.neighbour(cfx, cfz, far, back) == near
+                        ba[n] = grid.link(cfx, cfz, far, back) == near
                                 ? GridAStar.step(
-                                        grid.surface(cfx, cfz, far),
-                                        grid.surface(cx, cz, near),
+                                        grid.anySurface(cfx, cfz, far),
+                                        grid.anySurface(cx, cz, near),
                                         back,
-                                        (grid.base(cx, cz) - grid.base(cfx, cfz)) * 16)
+                                        (grid.anyBase(cx, cz) - grid.anyBase(cfx, cfz)) * 16)
                                 : NONE;
                         n++;
                     }
@@ -296,16 +313,24 @@ final class Portals {
 
     /** Whether the surface at ({@code x}, {@code z}, {@code layer}) and the next along {@code along} link both ways. */
     private static boolean joined(SurfaceGrid grid, int x, int z, int layer, int nextLayer, int along) {
-        return grid.neighbour(x, z, layer, along) == nextLayer
-                && grid.neighbour(x + Dir.dx(along), z + Dir.dz(along), nextLayer, Dir.opposite(along)) == layer;
+        return grid.link(x, z, layer, along) == nextLayer
+                && grid.link(x + Dir.dx(along), z + Dir.dz(along), nextLayer, Dir.opposite(along)) == layer;
     }
 
     /**
      * Page {@code p}'s abstract nodes from its four borders, with their costs and crossings; the costs are {@code
-     * same}'s when the page did not change and its nodes are the same.
+     * same}'s when the page did not change and its nodes are the same. For a summary page, Dijkstra is never run:
+     * kept pairs reuse the frozen basis cost, new-node pairs get {@link #NONE}, and a changed node set records {@code p}
+     * in {@code wanted}.
      */
     private static Node node(
-            SurfaceGrid grid, Border[] east, Border[] south, int p, Dijkstra dijkstra, @Nullable Node same) {
+            SurfaceGrid grid,
+            Border[] east,
+            Border[] south,
+            int p,
+            Dijkstra dijkstra,
+            @Nullable Node same,
+            IntArrayList wanted) {
         int px = p % grid.pagesX();
         int pz = p / grid.pagesX();
         int[] nodes = new int[16];
@@ -333,7 +358,17 @@ final class Portals {
         nodes = Arrays.copyOf(nodes, distinct);
         int k = nodes.length;
         double[] cost;
-        if (same != null && Arrays.equals(same.nodes, nodes)) {
+        PageSummary summary = grid.summary(p);
+        if (summary != null) {
+            int[] basisNodes = summary.portalNodes();
+            double[] basisCost = summary.portalCost();
+            if (Arrays.equals(basisNodes, nodes)) {
+                cost = basisCost;
+            } else {
+                cost = remapBasisCost(basisNodes, basisCost, nodes);
+                wanted.add(p);
+            }
+        } else if (same != null && Arrays.equals(same.nodes, nodes)) {
             cost = same.cost;
         } else {
             cost = new double[k * k];
@@ -378,6 +413,28 @@ final class Portals {
             System.arraycopy(partnerCost[i], 0, crossCost, crossStart[i], crossCount[i]);
         }
         return new Node(nodes, cost, crossStart, crossNode, crossCost);
+    }
+
+    private static double[] remapBasisCost(int[] basisNodes, double[] basisCost, int[] nodes) {
+        int k = nodes.length;
+        int bk = basisNodes.length;
+        int[] basisIndex = new int[k];
+        for (int i = 0; i < k; i++) {
+            basisIndex[i] = Arrays.binarySearch(basisNodes, nodes[i]);
+        }
+        double[] cost = new double[k * k];
+        for (int i = 0; i < k; i++) {
+            int bi = basisIndex[i];
+            for (int j = 0; j < k; j++) {
+                if (i == j) {
+                    cost[i * k + j] = 0;
+                } else {
+                    int bj = basisIndex[j];
+                    cost[i * k + j] = bi >= 0 && bj >= 0 ? basisCost[bi * bk + bj] : NONE;
+                }
+            }
+        }
+        return cost;
     }
 
     private static void addPartner(

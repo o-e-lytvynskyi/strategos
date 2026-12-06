@@ -174,6 +174,7 @@ final class LargeNavigation {
             PageBuilder.Columns columns = columns(infantry, slices, edits, decoded, footprints, slice.base());
             SurfacePage page = builder.build(slice, footprints.of(coord), coord, columns);
             if (!known.get(index)
+                    || !grid.resident(coord.x(), coord.z())
                     || page.hash() != grid.page(coord.x(), coord.z()).hash()) {
                 built.add(page);
                 changed.set(index);

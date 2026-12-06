@@ -22,17 +22,20 @@ public final class SurfaceGrid {
     private final int pagesX;
     private final int pagesZ;
     private final MobilityClass mobility;
-    private final SurfacePage[] pages;
+    private final @Nullable SurfacePage[] pages;
+    private final @Nullable PageSummary[] summaries;
     private final long version;
     private final Components components;
     private final Portals portals;
+    private final int[] wanted;
 
-    /** A grid over {@code pages}; its components and portals are {@code previous}'s updated for {@code changed}. */
+    /** A grid over {@code pages} and {@code summaries}; its components and portals are {@code previous}'s updated for {@code changed}. */
     private SurfaceGrid(
             int sizeX,
             int sizeZ,
             MobilityClass mobility,
-            SurfacePage[] pages,
+            @Nullable SurfacePage[] pages,
+            @Nullable PageSummary[] summaries,
             long version,
             @Nullable SurfaceGrid previous,
             int[] changed) {
@@ -42,9 +45,34 @@ public final class SurfaceGrid {
         this.pagesZ = (sizeZ + 15) >> 4;
         this.mobility = mobility;
         this.pages = pages;
+        this.summaries = summaries;
         this.version = version;
         this.components = previous == null ? Components.of(this) : previous.components.update(this, changed);
         this.portals = previous == null ? Portals.of(this) : previous.portals.update(this, changed);
+        this.wanted = this.portals.wanted();
+    }
+
+    /** A grid with carried-over components and portals (eviction changes no content). */
+    private SurfaceGrid(
+            int sizeX,
+            int sizeZ,
+            MobilityClass mobility,
+            @Nullable SurfacePage[] pages,
+            @Nullable PageSummary[] summaries,
+            long version,
+            Components components,
+            Portals portals) {
+        this.sizeX = sizeX;
+        this.sizeZ = sizeZ;
+        this.pagesX = (sizeX + 15) >> 4;
+        this.pagesZ = (sizeZ + 15) >> 4;
+        this.mobility = mobility;
+        this.pages = pages;
+        this.summaries = summaries;
+        this.version = version;
+        this.components = components;
+        this.portals = portals;
+        this.wanted = new int[0];
     }
 
     /** A grid of empty pages covering {@code sizeX x sizeZ} match-local columns. */
@@ -57,7 +85,7 @@ public final class SurfaceGrid {
                 pages[pz * pagesX + px] = SurfacePage.empty(new PageCoord(px, pz));
             }
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, pages, 0, null, new int[0]);
+        return new SurfaceGrid(sizeX, sizeZ, mobility, pages, new PageSummary[pages.length], 0, null, new int[0]);
     }
 
     /** A new grid with {@code page} in its place; this grid is unchanged. */
@@ -70,7 +98,8 @@ public final class SurfaceGrid {
      * its components updated once; this grid is unchanged. The version grows by the number of pages.
      */
     public SurfaceGrid publishAll(List<SurfacePage> published) {
-        SurfacePage[] copy = Arrays.copyOf(pages, pages.length);
+        @Nullable SurfacePage[] copy = Arrays.copyOf(pages, pages.length);
+        @Nullable PageSummary[] copySummaries = Arrays.copyOf(summaries, summaries.length);
         int[] changed = new int[published.size()];
         for (int i = 0; i < changed.length; i++) {
             SurfacePage page = published.get(i);
@@ -78,10 +107,59 @@ public final class SurfaceGrid {
             if (c.x() >= pagesX || c.z() >= pagesZ) {
                 throw new IllegalArgumentException("page " + c + " outside a grid of " + pagesX + " x " + pagesZ);
             }
-            changed[i] = c.z() * pagesX + c.x();
-            copy[changed[i]] = page;
+            int idx = c.z() * pagesX + c.x();
+            changed[i] = idx;
+            copy[idx] = page;
+            copySummaries[idx] = null;
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, version + changed.length, this, changed);
+        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version + changed.length, this, changed);
+    }
+
+    /**
+     * A new grid where the resident {@code pageIndices} become {@link PageSummary} entries; components and portals carry
+     * over unchanged because eviction changes no content.
+     */
+    public SurfaceGrid evict(int[] pageIndices) {
+        @Nullable SurfacePage[] copy = Arrays.copyOf(pages, pages.length);
+        @Nullable PageSummary[] copySummaries = Arrays.copyOf(summaries, summaries.length);
+        for (int p : pageIndices) {
+            if (p < 0 || p >= pages.length) {
+                throw new IllegalArgumentException("page " + p + " outside 0.." + pages.length);
+            }
+            if (copy[p] == null) {
+                throw new IllegalStateException("page " + p + " is not resident");
+            }
+            copySummaries[p] = PageSummary.of(this, p);
+            copy[p] = null;
+        }
+        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version, components, portals);
+    }
+
+    /**
+     * A new grid where {@code installed} become summary pages (for restore); components and portals are updated as for
+     * a publication, using each summary's frozen local components and portal basis without running Dijkstra.
+     */
+    public SurfaceGrid install(List<PageSummary> installed) {
+        @Nullable SurfacePage[] copy = Arrays.copyOf(pages, pages.length);
+        @Nullable PageSummary[] copySummaries = Arrays.copyOf(summaries, summaries.length);
+        int[] changed = new int[installed.size()];
+        for (int i = 0; i < changed.length; i++) {
+            PageSummary summary = installed.get(i);
+            PageCoord c = summary.coord();
+            if (c.x() >= pagesX || c.z() >= pagesZ) {
+                throw new IllegalArgumentException("page " + c + " outside a grid of " + pagesX + " x " + pagesZ);
+            }
+            int idx = c.z() * pagesX + c.x();
+            changed[i] = idx;
+            copy[idx] = null;
+            copySummaries[idx] = summary;
+        }
+        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version + changed.length, this, changed);
+    }
+
+    /** Pages (sorted, distinct) whose portal node set changed while still a summary during this grid's construction. */
+    public int[] wanted() {
+        return wanted.clone();
     }
 
     /** The portal graph of hierarchical search (PATH-08). */
@@ -132,16 +210,29 @@ public final class SurfaceGrid {
         return version;
     }
 
-    public SurfacePage page(int px, int pz) {
-        return pages[pz * pagesX + px];
+    public boolean resident(int px, int pz) {
+        return px >= 0 && pz >= 0 && px < pagesX && pz < pagesZ && pages[pz * pagesX + px] != null;
     }
 
-    /** Surfaces in the match-local column, 0 outside the grid. */
+    public SurfacePage page(int px, int pz) {
+        SurfacePage page = pages[pz * pagesX + px];
+        if (page == null) {
+            throw new IllegalStateException("page (" + px + ", " + pz + ") is not resident");
+        }
+        return page;
+    }
+
+    @Nullable PageSummary summary(int page) {
+        return summaries[page];
+    }
+
+    /** Surfaces in the match-local column, 0 outside the grid or on a non-resident page. */
     public int count(int localX, int localZ) {
         if (!inside(localX, localZ)) {
             return 0;
         }
-        return page(localX >> 4, localZ >> 4).count(SurfacePage.column(localX & 15, localZ & 15));
+        SurfacePage page = pages[(localZ >> 4) * pagesX + (localX >> 4)];
+        return page == null ? 0 : page.count(SurfacePage.column(localX & 15, localZ & 15));
     }
 
     public int surface(int localX, int localZ, int layer) {
@@ -173,7 +264,7 @@ public final class SurfaceGrid {
 
     /**
      * The layer of the surface in the neighbouring column {@code dir} that the surface at (x, z, layer) links to, or
-     * -1: the packed bit inside a page, the link rule across a page edge (a diagonal also needs both orthogonals).
+     * -1: returns -1 when either column lies on a non-resident page, else {@link #link}.
      */
     public int neighbour(int localX, int localZ, int layer, int dir) {
         int nx = localX + Dir.dx(dir);
@@ -181,26 +272,108 @@ public final class SurfaceGrid {
         if (!inside(nx, nz)) {
             return -1;
         }
-        boolean samePage = (nx >> 4) == (localX >> 4) && (nz >> 4) == (localZ >> 4);
-        if (samePage) {
-            return page(localX >> 4, localZ >> 4).target(SurfacePage.column(localX & 15, localZ & 15), layer, dir);
-        }
-        int from = surface(localX, localZ, layer);
-        if (Dir.diagonal(dir)
-                && (neighbour(localX, localZ, layer, Dir.left(dir)) < 0
-                        || neighbour(localX, localZ, layer, Dir.right(dir)) < 0)) {
+        if (!resident(localX >> 4, localZ >> 4) || !resident(nx >> 4, nz >> 4)) {
             return -1;
         }
-        return bestLayer(nx, nz, from, (base(nx, nz) - base(localX, localZ)) * 16);
+        return link(localX, localZ, layer, dir);
+    }
+
+    /**
+     * As {@link #neighbour}, reading edge columns of evicted pages from their summaries so {@link Portals} and
+     * {@link Components} compute shared borders identically.
+     */
+    int link(int localX, int localZ, int layer, int dir) {
+        int nx = localX + Dir.dx(dir);
+        int nz = localZ + Dir.dz(dir);
+        if (!inside(nx, nz)) {
+            return -1;
+        }
+        int px = localX >> 4;
+        int pz = localZ >> 4;
+        if ((nx >> 4) == px && (nz >> 4) == pz) {
+            return anyTarget(pz * pagesX + px, SurfacePage.column(localX & 15, localZ & 15), layer, dir);
+        }
+        int from = anySurface(localX, localZ, layer);
+        if (Dir.diagonal(dir)
+                && (link(localX, localZ, layer, Dir.left(dir)) < 0
+                        || link(localX, localZ, layer, Dir.right(dir)) < 0)) {
+            return -1;
+        }
+        return bestLayer(nx, nz, from, (anyBase(nx, nz) - anyBase(localX, localZ)) * 16);
+    }
+
+    int anyCount(int localX, int localZ) {
+        if (!inside(localX, localZ)) {
+            return 0;
+        }
+        int p = (localZ >> 4) * pagesX + (localX >> 4);
+        int col = SurfacePage.column(localX & 15, localZ & 15);
+        SurfacePage page = pages[p];
+        if (page != null) {
+            return page.count(col);
+        }
+        PageSummary s = summaries[p];
+        return s != null ? s.count(col) : 0;
+    }
+
+    int anySurface(int localX, int localZ, int layer) {
+        int p = (localZ >> 4) * pagesX + (localX >> 4);
+        int col = SurfacePage.column(localX & 15, localZ & 15);
+        SurfacePage page = pages[p];
+        if (page != null) {
+            return page.surface(col, layer);
+        }
+        PageSummary s = summaries[p];
+        if (s != null) {
+            return s.surface(col, layer);
+        }
+        throw new IllegalStateException("page (" + (localX >> 4) + ", " + (localZ >> 4) + ") is not resident");
+    }
+
+    int anyBase(int localX, int localZ) {
+        int p = (localZ >> 4) * pagesX + (localX >> 4);
+        SurfacePage page = pages[p];
+        if (page != null) {
+            return page.base();
+        }
+        PageSummary s = summaries[p];
+        if (s != null) {
+            return s.base();
+        }
+        throw new IllegalStateException("page (" + (localX >> 4) + ", " + (localZ >> 4) + ") is not resident");
+    }
+
+    int anyTarget(int pageIndex, int column, int layer, int dir) {
+        SurfacePage page = pages[pageIndex];
+        if (page != null) {
+            return page.target(column, layer, dir);
+        }
+        PageSummary s = summaries[pageIndex];
+        if (s != null) {
+            return s.target(column, layer, dir);
+        }
+        throw new IllegalStateException("page " + pageIndex + " is not resident");
+    }
+
+    int anyComponent(int pageIndex, int column, int layer) {
+        SurfacePage page = pages[pageIndex];
+        if (page != null) {
+            return page.component(column, layer);
+        }
+        PageSummary s = summaries[pageIndex];
+        if (s != null) {
+            return s.component(column, layer);
+        }
+        throw new IllegalStateException("page " + pageIndex + " is not resident");
     }
 
     /** The layer of the column's surface that {@code from} links to by the rule, or -1. */
     private int bestLayer(int localX, int localZ, int from, int lift) {
-        int count = count(localX, localZ);
+        int count = anyCount(localX, localZ);
         int best = -1;
         int bestRise = Integer.MAX_VALUE;
         for (int layer = 0; layer < count; layer++) {
-            int to = surface(localX, localZ, layer);
+            int to = anySurface(localX, localZ, layer);
             if (!PageBuilder.linkable(from, to, mobility, lift)) {
                 continue;
             }
@@ -236,11 +409,19 @@ public final class SurfaceGrid {
         return node % SurfacePage.MAX_LAYERS;
     }
 
-    /** The memory of the pages as stored, with their components and portals, in bytes (budget G, S8). */
+    /** The memory of the pages and summaries as stored, with their components and portals, in bytes (budget G, S8). */
     public long bytes() {
         long total = components.bytes() + portals.bytes();
-        for (SurfacePage page : pages) {
-            total += page.bytes();
+        for (int p = 0; p < pages.length; p++) {
+            SurfacePage page = pages[p];
+            if (page != null) {
+                total += page.bytes();
+            } else {
+                PageSummary summary = summaries[p];
+                if (summary != null) {
+                    total += summary.bytes();
+                }
+            }
         }
         return total;
     }
