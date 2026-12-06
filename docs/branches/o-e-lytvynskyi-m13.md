@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** M13 T4 since 2026-12-06.
-- **Last finished task:** T3 (2026-12-06).
-- **Next task:** T5 (residency, summaries and the store).
+- **In progress:** none — paused 2026-12-06 to move to another environment. T5 is split into T5.1 (core residency) and T5.2 (the store). T5.1's design is decided (spec §1.6 row 10, T5.1's design detail), and no code is written.
+- **Last finished task:** T4 (2026-12-06).
+- **Next task:** T5.1 (residency and summaries, core), then T5.2, then T6. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
 - **Merged from main last:** 37d710fe (2026-12-06, M11 merged).
 
 ## Depends on unfinished work
@@ -27,7 +27,12 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-06 — M13 spec, T1, T2, T3
+### 2026-12-06 — M13 spec, T1–T4
+
+- **M13 T4 · PATH-13 · A band per page** — slices and pages carry a base, and every floor compared or carried across
+  columns is absolute: links, A*, string pulling, line of walk, group paths, portals, large navigation, movement,
+  gathering, placing and resource discovery. `PageBandTest` (7 tests) covers a page edge 50 blocks up a ridge. Arena
+  pins are unchanged, and `verify verifySlow verifySoak` is green.
 
 - **M13 T3 · MAP-06 · `SpacePolicy`** — `ArenaPolicy` and `RegionPolicy` (M0's development match) behind one
   interface; `MatchRegistry` asks the match's policy for its tickets. The arena's slot creators moved to
@@ -88,6 +93,17 @@ Newest first; one entry per session in the worklog's shape.
   collections, rule B4). The proof is unchanged hashes and opening balance. Undo: revert the T1 commit.
 - **T1: `:core:aiLoadProfile`**, a headless profile of `m_11_ai`, in the core's tests (not a gate). Undo: delete the
   task and the class.
+- **T5: split into T5.1 (core) and T5.2 (the store).** An evicted page keeps its edges, and `Portals` and
+  `Components` are left frozen (spec §1.6 row 10, option A of the design study). The rejected options were a frozen
+  copy without edges (unsound), an empty `SurfacePage` stand-in (larger, and it fails silently), and keeping whole
+  pages (3–4 KB each, which defeats eviction). Undo: rewrite §1.6 row 10 and T5.1 before any code lands.
+- **trial Plan: pass** — the eviction study read `Portals` and `Components` with exact line references, and it
+  found the one interior read (Dijkstra in `Portals.node`).
+- **T4: carried floors are absolute** (`base × 16 + floor`): a unit's floor and its waypoints compare across pages
+  with no lookup. For an arena they equal today's. Undo: revert T4.
+- **T4: one canonical encoding per slice** — a based header with base 0 is refused on decode.
+- **trial implementer: pass** — T4 (27 files): followed the design, kept every pin, and flagged the two T9
+  leftovers itself.
 - **trial implementer: pass** — the headless profiler: moved `M11Scene` to the core testkit and wrote the task; it
   flagged my own uncommitted T2 files instead of touching them.
 

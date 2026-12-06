@@ -28,6 +28,7 @@ final class PageJob implements PureJob<TerrainPage> {
     private final int z0;
     private final int minY;
     private final int height;
+    private final int base; // the band's first level above the match's bottom, in blocks (PATH-13)
     private final int chunkX0;
     private final int chunkZ0;
     private final int chunksX;
@@ -48,6 +49,7 @@ final class PageJob implements PureJob<TerrainPage> {
             int z0,
             int minY,
             int height,
+            int base,
             int chunkX0,
             int chunkZ0,
             int chunksX,
@@ -66,6 +68,7 @@ final class PageJob implements PureJob<TerrainPage> {
         this.z0 = z0;
         this.minY = minY;
         this.height = height;
+        this.base = base;
         this.chunkX0 = chunkX0;
         this.chunkZ0 = chunkZ0;
         this.chunksX = chunksX;
@@ -111,7 +114,7 @@ final class PageJob implements PureJob<TerrainPage> {
             found[pendingIndices[i]] = materials.of(pendingStates.get(i)); // the waiting write's block
         }
         PageBuilder builder = scratch.get(PageBuilder.class, () -> new PageBuilder(MobilityClass.INFANTRY));
-        return TerrainPage.build(coord, new VoxelSlice(height, voxels, materials(found)), builder, sampleTick);
+        return TerrainPage.build(coord, new VoxelSlice(height, base, voxels, materials(found)), builder, sampleTick);
     }
 
     /** The voxels with a material, in index order, with a legend of the distinct ones. */

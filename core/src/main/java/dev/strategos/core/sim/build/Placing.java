@@ -178,7 +178,7 @@ public final class Placing {
         if (kind == Surface.SHALLOW_WATER || kind == Surface.DEEP_WATER) {
             return PlacementRules.NO_LAND;
         }
-        return bounds.minY() + Surface.floor(top) / 16.0;
+        return bounds.minY() + grid.absFloor(x, z, n - 1) / 16.0;
     }
 
     /**

@@ -51,7 +51,7 @@ M11 §0.3 holds. Additions:
 | Topic | Rule |
 |---|---|
 | Packages | Core: `sim.space` (`ChunkMask`, `PageResidency`); `sim.nav` gains `PageSummary`, `Clusters` (the second HPA\* level), `AbstractTravel`. Mod: `server.area` (`AreaRegistry`, `AreaRecord`, `Pregeneration`, `AreaCommands`, `AreaTerrainStore`); `server.world` gains `SpacePolicy`, `OpenWorldPolicy`, `FollowTickets`; `ArenaPolicy` becomes an instance implementing `SpacePolicy`. |
-| Boundaries | `core` never sees chunks, tickets or loading. It sees pages (`PageCoord`), which in an open-world area are chunk-aligned. It sees residency as journaled inputs (`TerrainPage`, `PageEvicted`), and it asks for pages through one output, `PageWanted`. ArchUnit `CHUNK_LOADS_ONLY_THROUGH_TICKETS` (mod): only `Pregeneration` and `FollowTickets` may call ticket APIs and `getChunkFuture`. |
+| Boundaries | `core` never sees chunks, tickets or loading. It sees pages (`PageCoord`), which in an open-world area are chunk-aligned. It sees pages arrive as journaled `TerrainPage` inputs, and it decides eviction itself, announcing it with the output `PageEvicted`, so eviction replays. It asks for pages through one output, `PageWanted`. ArchUnit `CHUNK_LOADS_ONLY_THROUGH_TICKETS` (mod): only `Pregeneration` and `FollowTickets` may call ticket APIs and `getChunkFuture`. |
 | Coordinates | Match-local as today. An area's bounding box is at most 2,048 × 2,048 blocks (the packed-int limit, §3.1), chunk-aligned. Y is absolute. A page carries its own band base; `Surface`'s floor stays relative to that base (12 bits of 1/16). |
 | Persistence | The match blob gains optional fields (`shape`, `residency`, `abstract`), written only for open-world matches. `SchemaVersion` stays 9, because optional fields need no migration. An area's pages and summaries live in `AreaTerrainStore`, never in the match blob (§2.5). |
 | Hash | `SpaceShape`, residency and abstract travel are mixed into the state hash only when the shape is not a full box (the `PlayRules` pattern), so arena hashes hold. |
@@ -161,6 +161,7 @@ Done-gate item 2 ("armies crossing unloaded chunks arrive on time with no duplic
 | 7 | MATCH-09, D-08 | Survival rules for survival players | Gamemodes are never changed in an open-world area: commanders keep theirs, and the observer rules of D-08 (no vision, units pass through) still hold for members in first person. Non-members are survival players: units never target them and ignore their damage; their damage to buildings is blocked by BLD-07's protection | D-08 chose the observer. "Survival rules (open world only)" was the alternative the owner did not take. Not switching gamemodes keeps the world's rules untouched |
 | 8 | AI-16 | 10 captured vanilla terrains | Ten 256² squares from S8's seed and biomes (plains, forest, taiga, desert, savanna, swamp, jungle, windswept hills, badlands, river), captured by a spike task (T8). They are stored as class runs for L1 and as map packages for L3 | S8's squares are documented and reproducible. Beaches are left out: a 256² beach is mostly sea |
 | 9 | This spec, §2.1 (T2) | A `SpaceShape` record and a new `OUTSIDE_AREA` refusal | `MatchBounds` gains an optional `ChunkMask`, and the existing `OUT_OF_BOUNDS` covers targets outside the mask | Every caller already holds a `MatchBounds`, and its `contains` is the one check. The refusal already means "outside the match's space" on the wire and in the UI |
+| 10 | PATH-13, §2.3 (T5) | A summary of about 200 bytes holds an evicted page | An evicted page keeps its 60 edge columns (count, surfaces, link layers, local components), its base and hash. `Portals`' node and costs and `Components`' local labels stay frozen in place, because eviction is no change of content: an update of a resident neighbour recomputes the shared edge exactly, and an arena never evicts, so it is bit-identical. In memory that is 0.5–2 KB a page; the ~200 bytes hold for the store's format. T5.1 measures both | Edges are what a neighbour's update reads (`Portals.update`, `Components.update`); without them a frozen edge could name surfaces that no longer exist |
 
 ### 1.7 Consent plan
 
@@ -216,7 +217,7 @@ No restriction stands. The windows of T17, run back to back:
   - It holds the page's entrances per mobility class (as `Portals` computes them), the intra-page costs between them
     (Dijkstra at publication), the page's component ids per class, and the page hash.
   - About 200 bytes a page. Every page in the mask has one from the claim on.
-- **Eviction** runs in the core's TERRAIN phase while `RESIDENT` exceeds `residentPages`. It takes the page with the
+- **Eviction** runs in the core's WORLD phase (the terrain's) while `RESIDENT` exceeds `residentPages`. It takes the page with the
   lowest last-occupied tick (a unit stood on it), then the lowest id. Pages with a unit, a footprint, a node or an
   outstanding path job are never evicted. The output `PageEvicted(page)` tells the adapter to drop the page's capture
   caches. Eviction is a core decision, so it replays.
@@ -452,10 +453,55 @@ verifySlow`. Size: 300.
 #### T4 · PATH-13 · A band per page
 `baseY` on pages and slices. Capture's band rule. Absolute floors across edges. `PageBandTest` (a synthetic ridge of
 200 blocks' relief), with arena pins unchanged. Verify: `verify verifySlow verifySoak` (pathing). Size: 800.
+As built:
+- The base is counted in whole blocks above `MatchBounds.minY()`, so it is 0 on every arena page.
+- A slice with a base encodes `height | 0x100` and then the base. Base 0 encodes exactly as before, so arena hashes,
+  journals and goldens are unchanged.
+- A unit's carried floor (`MotionStore`) and its waypoints' floors are absolute, so they compare across pages.
+- `PageBand.base` is the rule, and `SliceCapture.capture(…, base)` takes its result. T9 wires both for the open
+  world.
+- T9 also takes over two leftovers:
+  - an edit to a page that has not been captured yet assumes base 0 (`MatchTerrain.editVoxel`);
+  - the debug overlay (`DebugFrames`) sends floors relative to their page.
 
 #### T5 · PATH-13 · Residency, summaries and the store
-`PageResidency`, `PageSummary`, eviction, `PageEvicted` and `PageWanted`. `AreaTerrainStore` with its region codec,
-and §5's measurement. Verify: `verify verifySlow`. Size: 1,000.
+Split in two (2026-12-06), with the design of §1.6 row 10.
+
+**T5.1 · Residency and summaries (core).**
+- `PageSummary` holds an evicted page's edges and hash.
+- `SurfaceGrid.evict` leaves `Portals` and `Components` as they are. Grid links into an evicted page refuse; the
+  frozen data's edge links are kept.
+- `PageResidency` and its eviction run in WORLD, only for a masked space. They never take a page that holds a
+  unit, a footprint, a node, a path job or a live stored route. The infantry and large grids are evicted together.
+- `PageEvicted` and `PageWanted` go out. A search that needs an evicted page's interior returns `UNREACHABLE` until
+  T6's coarse stretches, and it wants the page.
+- Re-residence republishes the page and marks large navigation's halo dirty.
+- The blob keeps the residency bitset and the summaries.
+- Test: eviction then a neighbour's publication equals never evicting. Measure the memory a page.
+
+Design detail (from the T5 design study, 2026-12-06):
+- **Edge data** covers the 60 edge columns: count, packed surfaces, link layers and local components, about 240
+  surfaces at most. The frozen `Portals` basis (node list and cost matrix) is kept too, so a later remap copies exact
+  costs.
+- **Links:** `SurfaceGrid` splits `neighbour` into a package-private `link` (today's body, reading edges from the
+  summary) and the public `neighbour`, which returns -1 into a non-resident page. `Portals.border`/`joined` and
+  `Components.border`/`localOf` use `link`. The public `count` is 0 on a non-resident page.
+- **A changed node set:** when `Portals.node()` meets a summary page whose node set has changed, it copies the
+  basis's costs for the pairs it holds, gives new nodes no in-page edges, and wants the page. It never runs Dijkstra
+  there.
+- **The cap** is an optional `MatchRules.residentPages` (default 4,096, minimum 64), written and hashed only off its
+  default. `LargeNavigation` reads `pageHash(i)`.
+- **Persistence:** the blob carries residency, last-occupied ticks and summaries only for a masked space, so arena
+  blobs and hashes are byte-identical.
+- **Tests:** `PageEvictionTest` checks that eviction followed by a neighbour's publication equals never evicting, and
+  that republishing restores equality. `PageResidencyTest` uses a masked `SimHarness` with a cap of 64: the order of
+  choice, the exclusions, `PageEvicted`, and that save, restore and replay keep the hash.
+
+Verify: `verify verifySlow`. Size: 900.
+
+**T5.2 · The store (mod).** `AreaTerrainStore`: region files of 32 × 32 pages, written by the IO worker at
+autosave, and a restore that equals the saved residency. Includes §5's measurement against G's 100 ms. Verify:
+`verify verifySlow`. Size: 500.
 
 #### T6 · PATH-13 · The second level and coarse stretches
 `Clusters`, level choice in `PathJob`, `COARSE` stretches, `ArenaEquivalenceTest`, and §5's search times. Verify:
@@ -519,8 +565,9 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T1 (2026-12-06)
 - [x] T2 (2026-12-06)
 - [x] T3 (2026-12-06)
-- [ ] T4
-- [ ] T5
+- [x] T4 (2026-12-06)
+- [ ] T5.1
+- [ ] T5.2
 - [ ] T6
 - [ ] T7
 - [ ] T8

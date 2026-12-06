@@ -75,7 +75,7 @@ final class Breaching {
         }
         int from = -1;
         for (int layer = 0; layer < grid.count(cx, cz); layer++) {
-            if (Surface.floor(grid.surface(cx, cz, layer)) == motion.floor(i)) {
+            if (grid.absFloor(cx, cz, layer) == motion.floor(i)) {
                 from = grid.node(cx, cz, layer);
             }
         }

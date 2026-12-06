@@ -531,7 +531,7 @@ public final class PathService {
         if (dx * dx + dz * dz <= shortMoveSquared) {
             int end = LineOfWalk.walk(grid, from, x, z, gx, gz);
             if (end >= 0) {
-                int floor = Surface.floor(grid.surface(grid.nodeX(end), grid.nodeZ(end), SurfaceGrid.nodeLayer(end)));
+                int floor = grid.absFloor(end);
                 decide(s, i, PathStore.Waypoints.of(gx, gz, floor), PathStatus.OK);
                 return;
             }
@@ -762,7 +762,7 @@ public final class PathService {
             if (!Surface.passable(surface)) {
                 continue;
             }
-            double distance = Math.abs(minY + Surface.floor(surface) / 16.0 - y);
+            double distance = Math.abs(minY + grid.absFloor(cx, cz, layer) / 16.0 - y);
             if (distance < bestDistance) {
                 best = layer;
                 bestDistance = distance;

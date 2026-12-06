@@ -5,6 +5,7 @@ import dev.strategos.core.protocol.WireReader;
 import dev.strategos.core.protocol.WireWriter;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.Hasher;
+import dev.strategos.core.sim.MatchBounds;
 import java.util.Arrays;
 
 /**
@@ -16,7 +17,11 @@ public final class VoxelSlice {
     public static final int SIDE = 16;
     public static final int MAX_HEIGHT = 128;
 
+    /** The bit of the first varint that says a base follows. */
+    private static final int BASED = 0x100;
+
     private final int height;
+    private final int base;
     private final short[] voxels;
     private final SliceMaterials materials;
     // Computed on first use: a rebuilt page decodes its slice and edits it, and neither copy's hash is ever read; the
@@ -32,6 +37,17 @@ public final class VoxelSlice {
 
     /** As {@link #VoxelSlice(int, short[])}, with the voxels' materials (ECO-02). */
     public VoxelSlice(int height, short[] voxels, SliceMaterials materials) {
+        this(height, 0, voxels, materials);
+    }
+
+    /**
+     * As {@link #VoxelSlice(int, short[], SliceMaterials)}, the band starting {@code base} whole blocks above the
+     * match's bottom (PATH-13): 0 for every arena page, at most {@link MatchBounds#MAX_HEIGHT} - {@code height}.
+     */
+    public VoxelSlice(int height, int base, short[] voxels, SliceMaterials materials) {
+        if (base < 0 || base > MatchBounds.MAX_HEIGHT - Math.min(height, MAX_HEIGHT)) {
+            throw new IllegalArgumentException("slice base " + base + " outside the match's band");
+        }
         if (height < 1 || height > MAX_HEIGHT) {
             throw new IllegalArgumentException("slice height " + height + " outside 1.." + MAX_HEIGHT);
         }
@@ -42,6 +58,7 @@ public final class VoxelSlice {
             throw new IllegalArgumentException("a material voxel outside a slice of " + voxels.length);
         }
         this.height = height;
+        this.base = base;
         this.voxels = new short[voxels.length];
         for (int i = 0; i < voxels.length; i++) {
             this.voxels[i] = BlockClass.forSlice(voxels[i]);
@@ -51,6 +68,11 @@ public final class VoxelSlice {
 
     public int height() {
         return height;
+    }
+
+    /** The band's first level above the match's bottom, in blocks: 0 for an arena page (PATH-13). */
+    public int base() {
+        return base;
     }
 
     /** The blocks with a {@code resource_yield} entry (ECO-02); empty for most slices. */
@@ -74,16 +96,22 @@ public final class VoxelSlice {
         for (int k = 0; k < indices.length; k++) {
             copy[indices[k]] = classes[k];
         }
-        return new VoxelSlice(height, copy, materials); // the core's nodes know which materials it removed
+        return new VoxelSlice(height, base, copy, materials); // the core's nodes know which materials it removed
     }
 
     /**
      * Per column: the number of runs, then each run's class and length, as varints; then, only when there are any, the
-     * materials ({@link SliceMaterials}).
+     * materials ({@link SliceMaterials}). A page with a base starts with {@code height | 0x100} and the base; a base of
+     * 0 leaves the bytes as they always were.
      */
     public byte[] encode() {
         WireWriter out = new WireWriter(1_024);
-        out.writeVarInt(height);
+        if (base == 0) {
+            out.writeVarInt(height);
+        } else {
+            out.writeVarInt(height | BASED);
+            out.writeVarInt(base);
+        }
         for (int column = 0; column < SIDE * SIDE; column++) {
             int base = column * height;
             int runs = 1;
@@ -111,12 +139,27 @@ public final class VoxelSlice {
         return out.toByteArray();
     }
 
+    /** The base of an encoded slice, without decoding its voxels; anything malformed throws {@link WireException}. */
+    public static int baseOf(byte[] bytes) {
+        WireReader in = new WireReader(bytes);
+        int first = in.readVarInt(0x1FF);
+        return (first & BASED) == 0 ? 0 : in.readVarInt(MatchBounds.MAX_HEIGHT);
+    }
+
     /** Reads {@link #encode()}'s form; anything malformed throws {@link WireException}. */
     public static VoxelSlice decode(byte[] bytes) {
         WireReader in = new WireReader(bytes);
-        int height = in.readVarInt(MAX_HEIGHT);
-        if (height < 1) {
-            throw new WireException("slice height 0");
+        int first = in.readVarInt(0x1FF);
+        int height = first & ~BASED;
+        if (height < 1 || height > MAX_HEIGHT) {
+            throw new WireException("slice height " + height);
+        }
+        int base = 0;
+        if ((first & BASED) != 0) {
+            base = in.readVarInt(MatchBounds.MAX_HEIGHT - height);
+            if (base == 0) {
+                throw new WireException("a zero base written as one");
+            }
         }
         short[] voxels = new short[SIDE * SIDE * height];
         for (int column = 0; column < SIDE * SIDE; column++) {
@@ -137,7 +180,7 @@ public final class VoxelSlice {
         }
         SliceMaterials materials = in.remaining() > 0 ? SliceMaterials.read(in, voxels.length) : SliceMaterials.none();
         in.expectEnd();
-        return new VoxelSlice(height, voxels, materials);
+        return new VoxelSlice(height, base, voxels, materials);
     }
 
     /** Equal slices have equal hashes. */
@@ -152,6 +195,9 @@ public final class VoxelSlice {
     private long computeHash() {
         long h = Hasher.start(0x5_1ACE);
         h = Hasher.mix(h, height);
+        if (base != 0) {
+            h = Hasher.mix(h, base);
+        }
         for (short v : voxels) {
             h = Hasher.mix(h, v);
         }
@@ -165,6 +211,7 @@ public final class VoxelSlice {
     public boolean equals(Object o) {
         return o instanceof VoxelSlice other
                 && other.height == height
+                && other.base == base
                 && Arrays.equals(other.voxels, voxels)
                 && other.materials.equals(materials);
     }

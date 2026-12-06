@@ -55,7 +55,7 @@ final class TerrainMaterials {
                     int band = m.voxel(k) % height;
                     int x = px * 16 + column / 16;
                     int z = pz * 16 + column % 16;
-                    int y = b.minY() + band;
+                    int y = b.minY() + slice.base() + band;
                     if (x < x0 || x > x1 || z < z0 || z > z1 || y < y0 || y > y1) {
                         continue;
                     }
@@ -85,7 +85,7 @@ final class TerrainMaterials {
             return null;
         }
         VoxelSlice slice = VoxelSlice.decode(sliceBytes[page]);
-        int band = y - b.minY();
+        int band = y - b.minY() - slice.base();
         if (band < 0 || band >= slice.height()) {
             return null;
         }

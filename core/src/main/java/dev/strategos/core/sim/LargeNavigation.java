@@ -166,17 +166,12 @@ final class LargeNavigation {
             signatureKnown.set(index);
         }
         // Infantry rebuilding and the halo share effective slices for this publication only.
-        PageBuilder.Columns columns = (x, z, floor, clearance) -> {
-            if (!infantry.inside(x, z) || footprints.blocked(x, z)) return -1;
-            int index = (z >> 4) * grid.pagesX() + (x >> 4);
-            VoxelSlice slice = slice(index, slices, edits, decoded);
-            return slice == null ? -1 : PageBuilder.supportingFloor(slice, x & 15, z & 15, floor, clearance);
-        };
         List<SurfacePage> built = new ArrayList<>();
         for (int index = dirty.nextSetBit(0); index >= 0; index = dirty.nextSetBit(index + 1)) {
             VoxelSlice slice = slice(index, slices, edits, decoded);
             if (slice == null) continue;
             PageCoord coord = new PageCoord(index % grid.pagesX(), index / grid.pagesX());
+            PageBuilder.Columns columns = columns(infantry, slices, edits, decoded, footprints, slice.base());
             SurfacePage page = builder.build(slice, footprints.of(coord), coord, columns);
             if (!known.get(index)
                     || page.hash() != grid.page(coord.x(), coord.z()).hash()) {
@@ -192,6 +187,29 @@ final class LargeNavigation {
                 changedPages.add(page);
             }
         }
+    }
+
+    /**
+     * The neighbouring columns of a page whose band starts at {@code base}: a neighbour's slice may start elsewhere
+     * (PATH-13), so a floor is read in its band and the answer given back in the page's own.
+     */
+    private PageBuilder.Columns columns(
+            SurfaceGrid infantry,
+            byte[][] slices,
+            TerrainEdits edits,
+            @Nullable VoxelSlice[] decoded,
+            FootprintOverlay footprints,
+            int base) {
+        return (x, z, floor, clearance) -> {
+            if (!infantry.inside(x, z) || footprints.blocked(x, z)) return -1;
+            int index = (z >> 4) * grid.pagesX() + (x >> 4);
+            VoxelSlice slice = slice(index, slices, edits, decoded);
+            if (slice == null) return -1;
+            int shift = (base - slice.base()) * 16; // this page's sixteenths to the neighbour's
+            if (floor + shift < 0) return -1;
+            int support = PageBuilder.supportingFloor(slice, x & 15, z & 15, floor + shift, clearance);
+            return support < 0 ? support : support - shift;
+        };
     }
 
     /** Full-height effective border classes: headroom and footprint changes matter even without surface changes. */

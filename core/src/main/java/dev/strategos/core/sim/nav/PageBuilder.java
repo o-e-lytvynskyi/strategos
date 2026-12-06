@@ -126,7 +126,8 @@ public final class PageBuilder {
             components = Math.max(components, component[i] + 1);
             labels[i] = (short) component[i]; // at most 1,024 surfaces a page
         }
-        return new SurfacePage(coord, start, surfaces, labels, components, drops, layers, overflow, overflowColumns);
+        return new SurfacePage(
+                coord, slice.base(), start, surfaces, labels, components, drops, layers, overflow, overflowColumns);
     }
 
     private boolean fits(
@@ -327,15 +328,25 @@ public final class PageBuilder {
      * linkable surfaces of one column the one with the smallest rise or fall wins, the upper on a tie (the scan order).
      */
     public static boolean linkable(int from, int to, MobilityClass mobility) {
+        return linkable(from, to, mobility, 0);
+    }
+
+    /**
+     * As {@link #linkable(int, int, MobilityClass)} across a page edge: {@code lift}, in sixteenths, is how much higher
+     * {@code to}'s page band lies than {@code from}'s ({@code (baseTo - baseFrom) * 16}), so the floors and ceilings
+     * compare as absolute heights (PATH-13); the in-page calls pass 0.
+     */
+    public static boolean linkable(int from, int to, MobilityClass mobility, int lift) {
         if (!Surface.passable(from) || !Surface.passable(to)) {
             return false;
         }
-        int rise = Surface.floor(to) - Surface.floor(from);
+        int toFloor = Surface.floor(to) + lift;
+        int rise = toFloor - Surface.floor(from);
         if (rise > mobility.step() || rise < -mobility.drop()) {
             return false;
         }
-        int high = Math.max(Surface.floor(from), Surface.floor(to));
+        int high = Math.max(Surface.floor(from), toFloor);
         return Surface.ceiling(from) >= high + mobility.clearance()
-                && Surface.ceiling(to) >= high + mobility.clearance();
+                && Surface.ceiling(to) + lift >= high + mobility.clearance();
     }
 }

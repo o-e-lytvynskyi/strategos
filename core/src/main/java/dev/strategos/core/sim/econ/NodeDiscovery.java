@@ -60,7 +60,7 @@ public final class NodeDiscovery {
                         continue;
                     }
                     int column = m.voxel(k) / height;
-                    int band = m.voxel(k) % height;
+                    int band = slice.base() + m.voxel(k) % height; // above the match's bottom, whole blocks
                     int x = px * VoxelSlice.SIDE + column / VoxelSlice.SIDE;
                     int z = pz * VoxelSlice.SIDE + column % VoxelSlice.SIDE;
                     Found f = new Found(
@@ -133,7 +133,7 @@ public final class NodeDiscovery {
                             band--;
                         }
                         int column = (px * VoxelSlice.SIDE + cx) * sizeZ + pz * VoxelSlice.SIDE + cz;
-                        top[column] = band;
+                        top[column] = band < 0 ? -1 : slice.base() + band; // above the match's bottom
                         if (band >= 0) {
                             Material m = slice.materials().at(VoxelSlice.index(cx, band, cz, slice.height()));
                             rock[column] = m != null && m.kind() == MaterialKind.STONE;
@@ -212,9 +212,10 @@ public final class NodeDiscovery {
             if (slice == null) {
                 continue;
             }
-            for (int band = floor + 1; band <= top[c]; band++) {
+            for (int band = Math.max(floor + 1, slice.base()); band <= top[c]; band++) {
                 Material m = slice.materials()
-                        .at(VoxelSlice.index(x % VoxelSlice.SIDE, band, z % VoxelSlice.SIDE, slice.height()));
+                        .at(VoxelSlice.index(
+                                x % VoxelSlice.SIDE, band - slice.base(), z % VoxelSlice.SIDE, slice.height()));
                 if (m == null || m.kind() != MaterialKind.STONE) {
                     continue;
                 }

@@ -149,6 +149,7 @@ public final class GridAStar {
             }
             int layer = SurfaceGrid.nodeLayer(node[s]);
             int here = grid.surface(x, z, layer);
+            int hereBase = grid.base(x, z);
             for (int dir = 0; dir < Dir.COUNT; dir++) {
                 int nl = grid.neighbour(x, z, layer, dir);
                 if (nl < 0) {
@@ -163,7 +164,7 @@ public final class GridAStar {
                 if (closed[n]) {
                     continue; // no step cost for a neighbour already settled
                 }
-                relax(s, n, step(here, grid.surface(nx, nz, nl), dir));
+                relax(s, n, step(here, grid.surface(nx, nz, nl), dir, (grid.base(nx, nz) - hereBase) * 16));
             }
             int gate = pass == null ? -1 : pass.indexOf(node[s]);
             if (pass != null && gate >= 0) { // beside a gate it may use: across it, at the door's cost
@@ -198,6 +199,11 @@ public final class GridAStar {
 
     /** The cost of a step in direction {@code dir} from surface {@code from} onto surface {@code to}. */
     static double step(int from, int to, int dir) {
+        return step(from, to, dir, 0);
+    }
+
+    /** As {@link #step(int, int, int)}; {@code lift} is how much higher {@code to}'s page band lies, in sixteenths. */
+    static double step(int from, int to, int dir, int lift) {
         double factor = switch (Surface.kind(to)) {
             case Surface.SHALLOW_WATER -> 4.0;
             case Surface.DOOR -> 1.5;
@@ -205,7 +211,7 @@ public final class GridAStar {
             default -> 1.0;
         };
         double cost = (Dir.diagonal(dir) ? SQRT2 : 1.0) * factor;
-        if (Surface.floor(to) - Surface.floor(from) >= 4) {
+        if (Surface.floor(to) + lift - Surface.floor(from) >= 4) {
             cost += 0.5;
         }
         return cost + 0.1 * Surface.cost(to);

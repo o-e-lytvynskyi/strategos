@@ -175,11 +175,15 @@ final class MatchTerrain {
      */
     public void editVoxel(int x, int y, int z, short cls) {
         MatchBounds b = state.config().bounds();
-        int band = y - b.minY();
-        if (x < 0 || z < 0 || x >= b.sizeX() || z >= b.sizeZ() || band < 0 || band >= VoxelSlice.MAX_HEIGHT) {
+        if (x < 0 || z < 0 || x >= b.sizeX() || z >= b.sizeZ()) {
             throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
         }
         int index = pageIndex(PageCoord.of(x, z));
+        byte[] captured = sliceBytes[index];
+        int band = y - b.minY() - (captured == null ? 0 : VoxelSlice.baseOf(captured)); // the page's own band
+        if (band < 0 || band >= VoxelSlice.MAX_HEIGHT) {
+            throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
+        }
         large.beforeChange();
         terrainEdits.add(index, TerrainEdits.cell(x & 15, band, z & 15), cls, state.tick());
         rebuild.set(index);

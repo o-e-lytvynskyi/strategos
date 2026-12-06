@@ -264,7 +264,7 @@ public final class GroupPaths {
             }
             xs[count] = tx;
             zs[count] = tz;
-            floors[count++] = Surface.floor(grid.surface(grid.nodeX(at), grid.nodeZ(at), SurfaceGrid.nodeLayer(at)));
+            floors[count++] = grid.absFloor(at);
             x = tx;
             z = tz;
             node = at;

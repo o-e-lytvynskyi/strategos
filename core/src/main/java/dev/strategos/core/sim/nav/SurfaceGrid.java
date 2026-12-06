@@ -148,6 +148,24 @@ public final class SurfaceGrid {
         return page(localX >> 4, localZ >> 4).surface(SurfacePage.column(localX & 15, localZ & 15), layer);
     }
 
+    /** The band base, in blocks, of the page holding the match-local column (PATH-13). */
+    public int base(int localX, int localZ) {
+        return page(localX >> 4, localZ >> 4).base();
+    }
+
+    /**
+     * The floor of a surface above the match's bottom, in 1/16: its page's base plus its own floor. Floors of two
+     * columns that may lie on two pages compare in this form.
+     */
+    public int absFloor(int localX, int localZ, int layer) {
+        return page(localX >> 4, localZ >> 4).absFloor(SurfacePage.column(localX & 15, localZ & 15), layer);
+    }
+
+    /** {@link #absFloor} of a node. */
+    public int absFloor(int node) {
+        return absFloor(nodeX(node), nodeZ(node), nodeLayer(node));
+    }
+
     /** Whether the match-local column is in the match. */
     public boolean inside(int localX, int localZ) {
         return localX >= 0 && localZ >= 0 && localX < sizeX && localZ < sizeZ;
@@ -173,20 +191,20 @@ public final class SurfaceGrid {
                         || neighbour(localX, localZ, layer, Dir.right(dir)) < 0)) {
             return -1;
         }
-        return bestLayer(nx, nz, from);
+        return bestLayer(nx, nz, from, (base(nx, nz) - base(localX, localZ)) * 16);
     }
 
     /** The layer of the column's surface that {@code from} links to by the rule, or -1. */
-    private int bestLayer(int localX, int localZ, int from) {
+    private int bestLayer(int localX, int localZ, int from, int lift) {
         int count = count(localX, localZ);
         int best = -1;
         int bestRise = Integer.MAX_VALUE;
         for (int layer = 0; layer < count; layer++) {
             int to = surface(localX, localZ, layer);
-            if (!PageBuilder.linkable(from, to, mobility)) {
+            if (!PageBuilder.linkable(from, to, mobility, lift)) {
                 continue;
             }
-            int rise = Math.abs(Surface.floor(to) - Surface.floor(from));
+            int rise = Math.abs(Surface.floor(to) + lift - Surface.floor(from));
             if (rise < bestRise) {
                 best = layer;
                 bestRise = rise;

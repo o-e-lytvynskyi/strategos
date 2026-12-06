@@ -249,10 +249,18 @@ final class Portals {
                         a[n] = grid.node(cx, cz, near);
                         b[n] = grid.node(cfx, cfz, far);
                         ab[n] = grid.neighbour(cx, cz, near, toward) == far
-                                ? GridAStar.step(grid.surface(cx, cz, near), grid.surface(cfx, cfz, far), toward)
+                                ? GridAStar.step(
+                                        grid.surface(cx, cz, near),
+                                        grid.surface(cfx, cfz, far),
+                                        toward,
+                                        (grid.base(cfx, cfz) - grid.base(cx, cz)) * 16)
                                 : NONE;
                         ba[n] = grid.neighbour(cfx, cfz, far, back) == near
-                                ? GridAStar.step(grid.surface(cfx, cfz, far), grid.surface(cx, cz, near), back)
+                                ? GridAStar.step(
+                                        grid.surface(cfx, cfz, far),
+                                        grid.surface(cx, cz, near),
+                                        back,
+                                        (grid.base(cx, cz) - grid.base(cfx, cfz)) * 16)
                                 : NONE;
                         n++;
                     }
