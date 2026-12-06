@@ -5,10 +5,10 @@ The rules are tool-neutral and bind every developer; each tool has its own roste
 (Claude Code: `.claude/agents/*.md`; Codex: see [developer-setup.md](developer-setup.md)).
 Adopted 2026-10-25.
 
-> **Status: demo.** The roster below is a first version, written before any trial. Roles,
-> models, contracts and the split itself are expected to be improved, reworked or replaced as
-> real tasks show what works. Each role's status is in "Role status" below; changes go by pull
-> request ("Changing the roster").
+> **Status:** `implementer`, `reviewer` and `runner` are stable after M5–M11's trials;
+> `api-lookup`, `recorder` and the T3 Code routing are demo. Roles, models, contracts and the split
+> itself still change as real tasks show what works. Each role's status is in "Role status" below;
+> changes go by pull request ("Changing the roster").
 
 ## Tiers
 
@@ -92,16 +92,56 @@ file the run writes last, or on the run's own PID.
 
 | Role | Status | Trials passed | Since |
 |---|---|---|---|
-| `implementer` | demo | 0 of 3 | 2026-10-25 |
-| `reviewer` | demo | 0 of 3 | 2026-10-25 |
-| `runner` | demo | 0 of 3 | 2026-10-25 |
-| `api-lookup` | demo | 0 of 3 | 2026-10-25 |
-| `recorder` | demo | 0 of 3 | 2026-10-25 |
+| `implementer` | stable | M11 T18.2, T19, T20 in a row (about 85 passes, 7 fails or partials through M5–M11, the last fail M11 T6, passed on its retry) | 2026-12-06 |
+| `reviewer` | stable | 26 passes, no fail (M5–M11) | 2026-12-06 |
+| `runner` | stable | 4 passes on M5 and lev1pes's M8, no fail | 2026-12-06 |
+| `api-lookup` | demo | 1 of 3 (M9's nine questions) | 2026-10-25 |
+| `recorder` | demo — never used | 0 of 3 | 2026-10-25 |
+
+Counted 2026-12-06 from the branch files' trial lines; no contract changed since 2026-10-25.
+`recorder` gets its trials in T3 Code, where the fast tier runs on Antigravity's quota: unused
+through M13, it is retired.
+
+**After `stable`, log only fails** (`trial <role>: fail — …`); a pass is logged again only for a
+new provider or model (T3 Code below), until that pairing has three.
 
 A trial is one real use on claimed work, logged in the branch file's "Decisions taken" as
 `trial <role>: pass | fail — <why>`. It passes when the worker stayed in its brief's scope, its
 return kept its format and limit, the orchestrator could act on the return without re-reading
 what the worker read, and the result was right (the orchestrator re-ran or read it).
+
+## T3 Code: two providers, one roster (demo)
+
+Adopted 2026-12-06 (the owner), **demo**. A session run from T3 Code can delegate to more than one
+provider. The tiers, the roster, the brief and the gates above do not change; only where a worker
+runs does:
+
+- **Antigravity's quota is spent first, then the Claude subscription.** `python3
+  tools/t3_limits.py` reads both from T3 Code's provider caches (Claude's `/usage` as a fallback)
+  and prints the route per tier; the candidates per tier and the limits (Gemini: 80 %) are in
+  `tools/t3_routing.json`.
+- **Tier A — the architect** is the thread itself, started on Opus. **Tier B** (`implementer`,
+  `reviewer`) runs on Antigravity's Gemini 4 Hydrogen or Claude Sonnet, else Claude Sonnet on the
+  subscription. **Tier C** (`runner`, `api-lookup`, `recorder`) on Hydrogen at low thinking, else
+  Claude Haiku.
+- **Levels are per model, not copied across.** Gemini's `thought_level` and Claude's `effort` are
+  different scales: Hydrogen implements at `high` (its default) and reviews at `xhigh`, where
+  Sonnet works at `medium` and `high`; the extra thinking is paid from Antigravity's quota.
+- **A reviewer of another family** than the implementer's: `t3_limits.py route reviewer --after
+  <model>`.
+- **A `delegate_task` child has no settings guard** (`.claude/settings.json` does not reach it,
+  whatever its provider): its task lists the forbidden commands, and the architect checks git's
+  state after it (the skill §2).
+- An Antigravity worker does not load `.claude/agents/`: its task opens by pointing it at AGENTS.md
+  and its role file, which stays the single contract for both providers (as for Codex, R2 in
+  [developer-setup.md](developer-setup.md)).
+- A quota error is recorded (`tools/t3_limits.py exhausted …`) and the same brief re-sent on Claude;
+  when both are spent the session stops with its report.
+- Trials name the provider, model and level (`trial implementer (antigravity gemini-4-hydrogen
+  high): pass — …`), so the routing
+  can be tuned from evidence.
+
+The procedure is the [`t3-orchestrate`](../.claude/skills/t3-orchestrate/SKILL.md) skill.
 
 ## Changing the roster
 
