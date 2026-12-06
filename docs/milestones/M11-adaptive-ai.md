@@ -622,15 +622,15 @@ verifySoak`, `:core:jmhCompare`, every earlier automated gate. Size: 200.
 - [x] T18.1 (2026-12-05)
 - [x] T18.2 (2026-12-05; R1 tried, PERF-11 red: for the owner, row 27)
 - [x] T19 (2026-12-05)
-- [ ] T20
+- [x] T20 (2026-12-06; the gates green but `m_11_ai`, AI-11 and PERF-11 `changed` for the owner, rows 27 and 29)
 
 ## 8. Acceptance checklist (M11 exit)
 
-- [ ] Every acceptance criterion of the seven cards passes at its level (§1.4).
-- [ ] L1, 200 fixed seeds: no AI stall and no exception; each level beats the one below in at least 124 of 200 (QA-16).
-- [ ] L6: `perftests.m_11_ai`: AI p95 ≤ 1 ms a tick, no slice above 5 ms.
+- [ ] Every acceptance criterion of the seven cards passes at its level (§1.4): five do; AI-11.1 (the founding time) and PERF-11 do not, both `changed` for the owner (rows 27, 29).
+- [x] L1, 200 fixed seeds: no AI stall and no exception; each level beats the one below in at least 124 of 200 (QA-16; `openingBalance` at bd738f0b: 126 to 158).
+- [ ] L6: `perftests.m_11_ai`: AI p95 ≤ 1 ms a tick, no slice above 5 ms — red, p95 2.43 ms, max 12.24 (PERF-11 `changed`, row 27).
 - [x] Consent: the setup golden (T19; the frames wait for the owner's approval).
-- [ ] The cumulative gates: `verify verifySlow verifySoak`, `jmhCompare`, the earlier perf scenes.
+- [x] The cumulative gates: `verify verifySlow verifySoak`, `jmhCompare`, the earlier perf scenes (§10.2).
 - [ ] Acceptance (owner): two levels played, a playtest report filed.
 
 ## 9. Owner inputs
@@ -668,8 +668,14 @@ M4 Pro, unless noted.
 | `:core:openingBalance` at bd738f0b (1,400 matches) | openings 62, 69, 63 of 200; easy–very_easy 138, normal–easy 155, hard–normal 126, very_hard–hard 158; 78 % by conquest, median 36:02 | 60–140; ≥ 124; ≥ 75 %; 20–38 |
 | `:core:balanceMatrix` (T17, five mirrors, very_easy to very_hard) | green; unfinished 16, 6, 7, 8, 15 of 200 | either start 80–120 of 200 |
 | `perftests.m_11_ai` (three very_hard at 200, 18,000 ticks; T18.2) | AI phase p95 2.33 ms, p99 5.0; think p50 1.79 ms, max 12.5 | p95 ≤ 1 ms, max ≤ 5 ms: **red** |
+| `perftests.m_11_ai` at 9841d013 (T20, in `runGameTestPerfLong`) | AI phase p95 2.43 ms, slice max 12.24 ms; A p50 1.59 ms, A p99 9.29, C p95 9.07, D p99 0.20; foreign load 1.4 % | p95 ≤ 1 ms, max ≤ 5 ms: **red** (PERF-11 `changed`, row 27) |
+| `perftests.m_10_soak` at 9841d013 | A p50 1.96 ms, A p99 8.74, B p95 5.46, C p95 9.72, D p99 0.22, E 4.5 KB/s (M10: 1.58, 8.58, 5.02, 9.05, 0.24, 4.3): the Hard seats' M11 modules | 5, 10, 23 ms; 100 KB/s |
+| `perftests.m_10_stress` | C p95 12.12 ms (M10: 12.09) | 50 ms |
+| The rest of `runGameTestPerfLong` (`mvp`, `territory`, soak and stress) | pass: `mvp_soak` A 0.67 ms, C 7.49; `territory_soak` A 1.14, C 8.82; foreign load at most 1.6 % | every earlier budget |
+| The cumulative `runGameTestPerf`, 28 scenes | all 28 pass (2 h 08 min); `economy_stress` was invalid on foreign load (12.4 % against 7.5 %) and passed alone on a quiet machine (C p95 8.82 ms, load 1.3 %). `battle_soak` A 1.30 ms, C 5.79; `crowd_soak_600` A 2.00, C 8.54; `m8_fog` A 1.63, C 8.87 | every earlier budget |
+| `jmhCompare` | green on the second run (the first was invalid on foreign load for four benches, no regression); `AiThinkBench.think` 89.2 µs/op (the proposed row, branch item 4), `MovementBench.step600` 37.9, `ShotBench.volley60{preferred}` 6.85 | the approved baseline |
 | Founding the second centre (`ExpansionTimingTest`, 10 seeds, Normal and Hard) | decision 20 of 20 at about 12:00; placed in 1 of 10 seeds within 30 min | 20:00 in 9 of 10: **unmet** (row 29) |
-| `verify verifySlow verifySoak` | green at 206f62a4 (3 h 25 min); `verify verifySlow` green at bd738f0b (17 min 32 s) | — |
+| `verify verifySlow verifySoak` | green at 206f62a4 (3 h 25 min); `verify verifySlow` green at bd738f0b (17 min 32 s); `verifySoak` green at 9841d013 (3 h 15 min) | — |
 
 **The client-tick profile (T19, M10 follow-up 2).** `rts_frame_veterans` under JFR's `profile` settings, 57 s. The
 run fails its own gate under the profiler (client tick p50 1.18 ms against 1 ms, the battle window 2.63 ms p50 and

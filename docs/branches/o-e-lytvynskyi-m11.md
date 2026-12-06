@@ -1,15 +1,15 @@
 # M11 on dev/o-e-lytvynskyi/m11
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m11 · **Work:** M11 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** in progress
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m11 · **Work:** M11 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** ready for review
 
 **Note:** the owner's word in the developer session, 2026-12-04: «берем в работу м11, сделай мр». The claim covers the M11 spec and every M11 task (AI-10 to AI-15, PERF-11). The seven cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them.
 
 ## Now
 
-- **Milestone:** M11 Adaptive AI, 20 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** M11 T20 since 2026-12-06 (the quiet runs wait for the owner).
-- **Last finished task:** T19 (2026-12-05).
-- **Next task:** T20 (close).
+- **Milestone:** M11 Adaptive AI, 21 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
+- **In progress:** none; handed in for review 2026-12-06.
+- **Last finished task:** T20 (2026-12-06).
+- **Next task:** none in M11: the review, and the owner's items 7–12.
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -23,13 +23,18 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-06 — M11 T20 (the close, in progress)
+### 2026-12-06 — M11 T20 (the close)
 
-- **Gates at T19's commit:** `verify verifySlow verifySoak` green in 3 h 25 min. The quiet runs (`jmh`, the perf
-  batches) wait for the owner's go.
+- **M11 T20 · Close** — handed in. At 9841d013: `verifySoak` green (3 h 15 min); `runGameTestPerfLong` red only
+  on `m_11_ai` (AI phase p95 2.43 ms, slice max 12.24; PERF-11 `changed`), `m_10_soak` C p95 9.72 ms (M10 9.05);
+  `runGameTestPerf` 28 of 28 pass, `economy_stress` invalid on foreign load (12.4 %) in the batch and green alone
+  (load 1.3 %); `jmhCompare` invalid on foreign load for four benches in the first run, green in the second
+  (`AiThinkBench.think` 89.2 µs/op). Spec §10 complete, §8 ticked where it holds.
+- **Gates at T19's commit:** `verify verifySlow verifySoak` green in 3 h 25 min.
 - **AI-11.1 found unmet** (spec row 29): AI-11 and PERF-11 `changed`, for the owner (items 10 and 12). Kept: the
   centre request stands afresh when its search starts; `verify verifySlow` green (17 min 32 s), `:core:openingBalance`
   green (78 % by conquest, median 36:02).
+- **Next:** the review; the owner's items 7–12 (the goldens, the JMH row, PERF-11's and AI-11's options).
 
 ### 2026-12-05 — M11 T11 review, T12–T19
 
