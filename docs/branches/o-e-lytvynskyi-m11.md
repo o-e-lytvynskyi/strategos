@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M11 Adaptive AI, 20 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
-- **In progress:** none.
+- **In progress:** M11 T20 since 2026-12-06 (the quiet runs wait for the owner).
 - **Last finished task:** T19 (2026-12-05).
 - **Next task:** T20 (close).
 - **Merged from main last:** 484b3cba (2026-12-05).
@@ -22,6 +22,14 @@ From the assessment before the claim (procedure §2a step 0). Every dependency o
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-06 — M11 T20 (the close, in progress)
+
+- **Gates at T19's commit:** `verify verifySlow verifySoak` green in 3 h 25 min. The quiet runs (`jmh`, the perf
+  batches) wait for the owner's go.
+- **AI-11.1 found unmet** (spec row 29): AI-11 and PERF-11 `changed`, for the owner (items 10 and 12). Kept: the
+  centre request stands afresh when its search starts; `verify verifySlow` green (17 min 32 s), `:core:openingBalance`
+  green (78 % by conquest, median 36:02).
 
 ### 2026-12-05 — M11 T11 review, T12–T19
 
@@ -254,8 +262,23 @@ Newest first; one entry per session in the worklog's shape.
     each; spec row 28): move them to `goldens/` if they are right. The population slider draws highlighted in each.
     And watch the demo: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m11 -Pscenario.timeoutSeconds=3600`.
 
+12. **AI-11.1 and QA-12 conflict** (spec row 29; AI-11 `changed`). The AI founds its second centre by 20:00 only
+    when the centre is funded ahead of the army, and then hard–normal falls from 26 to 5 of 40 (matches unfinished at
+    45:00). Options: (a, recommended) AI-11.1 becomes "the decision fires and a centre is founded when the economy
+    affords it", with the founding time reported, not bounded, until M12's maps and economy tuning; (b) a later bound
+    (25:00 also needs the funding, so the same QA-12 loss); (c) QA-12's window or floor relaxed for expanding
+    pairings; (d) a task that retunes army sizes so a second centre does not cost conquest. The funding variant is
+    described in row 29 for (b)–(d).
+
 ## Decisions taken
 
+- **Missed (T17):** AI-11.1's documented time was to be set at T17 and was not; found at the close (row 29).
+- **T20, AI-11 and PERF-11 set to `changed`** (items 10 and 12), as the procedure asks when a card cannot deliver as
+  written. Undo: the owner's answer.
+- **T20, the centre request stands afresh when its search starts** (a latent orphaned cursor). Undo: four lines in
+  `Headquarters.expandCentre`.
+- trial `implementer` (T20, AI-11): pass — a diagnosis to the resource, a working founding rule, and the measured
+  reason it cannot ship.
 - **T19, the M11 demo is about 2 minutes**, not §1.7's 6: three staged chapters cover what the match takes minutes
   to reach. Undo: longer pauses or more chapters.
 - **T19, AI-15 done** with its golden proposed, not yet approved (item 11).

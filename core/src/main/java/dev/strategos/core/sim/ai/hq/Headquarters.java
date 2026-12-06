@@ -164,6 +164,12 @@ public final class Headquarters implements AiModule {
         if (!searching() && !treasury.affords(request)) {
             return;
         }
+        if (!searching()) {
+            // the stock covers it: the request's patience runs afresh from the search's start, since a search may
+            // take several thinks and a request lapsing mid-search would orphan its cursor (M11 T20)
+            treasury.cancel(ordinal, Treasury.CENTRE);
+            treasury.stand(request);
+        }
         AiJob.Step found = AiJob.drive(board.state(), ExpansionJob.of(view, centre, script.ratio()), view, budget);
         if (!found.done()) {
             return; // still searching: nothing is waited for, the next think takes the search up

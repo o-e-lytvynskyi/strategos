@@ -59,7 +59,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. On a 384² map the AI founds a second base by the documented time in seeded runs (L1).
   2. No base starves of workers (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, TERR-02 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** changed
 
 #### AI-12 · Attack planning
 - **Value:** Attacks that adapt to what the AI has seen of you, and that it still announces (P5).
@@ -119,4 +119,4 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Total AI time stays ≤ 1 ms p95 per tick, within budget A (L6).
   2. No single AI think exceeds 5 ms (L6).
 - **Tests:** L6 · **Depends on:** AI-10, QA-07 · **Size:** S · **Tier:** T2
-- **Status:** in_progress
+- **Status:** changed

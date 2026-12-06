@@ -545,12 +545,12 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
 | AI-10 | AI architecture: managers and one budget | L | AI-09 | done |
-| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | in_progress |
+| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | changed |
 | AI-12 | Attack planning | L | AI-10, AI-07 | in_progress |
 | AI-13 | Defence manager | M | AI-10, BLD-10 | done |
 | AI-14 | Personalities and openings | M | AI-11, AI-12 | done |
 | AI-15 | Difficulty ladder | M | AI-14, QA-16 | done |
-| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
+| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | changed |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,
 > `charge`, marches, workers by phase) on in the shipped skirmish script, with QA-12.1 as the gate — the late game must
@@ -559,6 +559,12 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 
 > 2026-12-04: specified in [M11's spec](milestones/M11-adaptive-ai.md) (20 tasks; ADR-0033 at T4). The owner approved
 > the seven cards as specified in the developer session the same day (the recommended option, «Approve all 7»).
+
+> 2026-12-06: AI-11 and PERF-11 are `changed` and wait for the owner (the M11 branch file's "For the owner" 10 and 12).
+> AI-11.1: a second centre by 20:00 and QA-12's 75 % conquest in 45 minutes do not hold together. Funding the centre
+> founds it by 20:00 (18 and 19 of 20 computers at Normal and Hard) but hard–normal falls from 26 to 5 of 40; without
+> it the centre is placed in 1 of 10 seeds within 30 minutes (spec row 29). PERF-11: three very_hard computers at 200
+> population cost an AI p95 of 2.33 ms against 1 ms, and R1's slicing does not close it (spec row 27).
 
 ### M12 · Maps and game setup
 
