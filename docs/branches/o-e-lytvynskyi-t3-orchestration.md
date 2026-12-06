@@ -18,6 +18,23 @@
 
 ## Log
 
+### 2026-12-06 — the review pass: levels per model, a cross-family reviewer, the roster's status
+
+- **Levels per model** — Hydrogen implements at `high` (its default; was `medium`) and reviews at
+  `xhigh` (was `high`): Gemini's `thought_level` and Claude's `effort` are different scales.
+- **A reviewer of another family** — `t3_limits.py route reviewer --after <model>` puts the other
+  family's candidates first; the same family only as a fallback, flagged `same-family`. The skill
+  §2 routes every review with it.
+- **The Antigravity child's fence** — the preamble lists the forbidden commands, and the architect
+  checks git's state after every Antigravity child (skill §2): `.claude/settings.json` does not
+  reach it.
+- **Role status** — `implementer`, `reviewer`, `runner` set `stable` from the branch files' trial
+  lines (no contract change since 2026-10-25); `api-lookup` demo (1 of 3), `recorder` demo and
+  never used — its trials in T3, retired if unused through M13. After `stable`, only fails are
+  logged, except a new provider or model.
+- 12 tests in `tools/test_t3_limits.py` (3 new); `python3 -m unittest tools/test_t3_limits.py` now
+  runs from the root (it failed on the import).
+
 ### 2026-12-06 — the T3 orchestration (demo)
 
 - **t3-orchestration** — `.claude/skills/t3-orchestrate/SKILL.md` (the architect's route per tier,
@@ -29,6 +46,11 @@
   strategos-dev §10.
 
 ## For the owner
+
+- An Antigravity child runs with the thread's full access and without `.claude/settings.json`'s
+  denials; the preamble and the architect's git check after it are the only fence (skill §2). A
+  stricter T3 runtime mode pauses for a person's approval, which the no-questions sessions cannot
+  give. If Antigravity offers its own command deny list, it should mirror the project's.
 
 - T3 does not show Antigravity's limits for a personal Google sign-in ("Sign in with Google to see
   Antigravity limits."): until it does, the route tries Antigravity and learns from the first quota
@@ -47,6 +69,15 @@
 - 2026-12-06 · Unknown Antigravity quota means "try Antigravity, learn from the first quota error"
   rather than "use Claude" — the owner wants Antigravity spent first — undo: in `route_tier`, fall
   through to Claude when the reading is unknown.
+- 2026-12-06 · Hydrogen's levels: worker `high`, reviewer `xhigh`, fast `low` — not copied from
+  Sonnet's `effort`, the scales differ; the implementer's past fails were reasoning fails (invented
+  semantics, a wrong diagnosis), and the thinking is paid from Antigravity's quota — undo:
+  `tools/t3_routing.json`.
+- 2026-12-06 · The reviewer is routed `--after` the implementer's model, another family first —
+  undo: drop `--after` from the skill §2.
+- 2026-12-06 · `implementer`, `reviewer`, `runner` → `stable` by docs/agents.md's own criterion
+  (three passes in a row on two tasks, no fail since the contract) — undo: the "Role status" rows
+  and the role files' demo line.
 - 2026-12-06 · State outside the repository (`~/.local/state/strategos/`) so all worktrees and
   threads share the exhausted marks — undo: `STRATEGOS_T3_STATE`.
 

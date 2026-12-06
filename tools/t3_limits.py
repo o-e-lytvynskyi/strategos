@@ -225,25 +225,36 @@ def check_candidate(cand: dict, reading: dict, cfg: dict, marks: list[dict]) -> 
     return "ok", ", ".join(f"{w['label']} {w['used']:.0%}" for w in windows)
 
 
-def route_tier(tier: str, cfg: dict, readings: dict, marks: list[dict]) -> dict:
+def family(model: str) -> str:
+    """The model family, for a reviewer of another family than the implementer: gemini-4-hydrogen → gemini."""
+    return model.lower().split("-")[0]
+
+
+def route_tier(tier: str, cfg: dict, readings: dict, marks: list[dict], after: str | None = None) -> dict:
+    """The first candidate with room. With `after` (the implementer's model), candidates of another
+    family go first, in their order; the same family is the fallback, said in `why`."""
+    cands = [c for c in cfg["tiers"][tier]["candidates"] if cfg["providers"].get(c["provider"], {}).get("enabled", True)]
+    if after:
+        cands = [c for c in cands if family(c["model"]) != family(after)] + [c for c in cands if family(c["model"]) == family(after)]
     reasons = []
-    for cand in cfg["tiers"][tier]["candidates"]:
-        if not cfg["providers"].get(cand["provider"], {}).get("enabled", True):
-            continue
+    for cand in cands:
         verdict, why = check_candidate(cand, readings.get(cand["provider"], {"status": "missing", "error": "not read"}), cfg, marks)
         if verdict in ("ok", "try"):
+            if after and family(cand["model"]) == family(after):
+                why = f"same family as {after}: no other family has room" + (f"; {why}" if why else "")
+                verdict = "try" if verdict == "try" else "same-family"
             return {"tier": tier, **cand, "verdict": verdict, "why": why, "passed_over": reasons}
         reasons.append(why)
     return {"tier": tier, "provider": "wait", "verdict": "wait", "passed_over": reasons}
 
 
-def build_report(refresh: bool = False, no_antigravity: bool = False) -> dict:
+def build_report(refresh: bool = False, no_antigravity: bool = False, after: str | None = None) -> dict:
     cfg = load_config()
     if no_antigravity or os.environ.get("STRATEGOS_AG") == "off":
         cfg["providers"]["antigravity"]["enabled"] = False
     readings = {name: read_provider(name, cfg, refresh) for name, p in cfg["providers"].items() if p.get("enabled", True)}
     marks = load_state().get("exhausted", [])
-    routes = [route_tier(t, cfg, readings, marks) for t in cfg["tiers"]]
+    routes = [route_tier(t, cfg, readings, marks, after if t == "reviewer" else None) for t in cfg["tiers"]]
     return {"read_at": iso(now()), "readings": readings, "marks": marks, "route": routes, "roles": cfg["roles"]}
 
 
@@ -256,7 +267,7 @@ def fmt_route(r: dict) -> str:
     opts = " ".join(f"{k}={v}" for k, v in (r.get("options") or {}).items())
     agent = f" agent={r['agent']}" if r.get("agent") else ""
     line = f"{r['tier']:<10} {r['provider']:<12} {r['model']} {opts}{agent}"
-    if r["verdict"] == "try":
+    if r["verdict"] in ("try", "same-family"):
         line += f"  (? {r['why']})"
     if r["passed_over"]:
         line += "  — passed over: " + "; ".join(r["passed_over"])
@@ -292,6 +303,7 @@ def main(argv: list[str]) -> int:
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("route")
     r.add_argument("tier", nargs="?")
+    r.add_argument("--after", metavar="MODEL", help="the implementer's model: the reviewer is routed to another family first")
     e = sub.add_parser("exhausted", help="record a quota error until its reset")
     e.add_argument("provider", choices=["antigravity", "claude"])
     e.add_argument("--match", help="model substring, e.g. hydrogen, sonnet (default: the whole provider)")
@@ -320,7 +332,7 @@ def main(argv: list[str]) -> int:
         print("cleared")
         return 0
 
-    rep = build_report(refresh=args.refresh, no_antigravity=args.no_antigravity)
+    rep = build_report(refresh=args.refresh, no_antigravity=args.no_antigravity, after=getattr(args, "after", None))
     if args.cmd == "route":
         rows = [x for x in rep["route"] if not args.tier or x["tier"] == args.tier]
         print(json.dumps(rows, indent=2) if args.json else "\n".join(fmt_route(x) for x in rows))

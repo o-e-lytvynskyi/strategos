@@ -4,10 +4,13 @@ import datetime as dt
 import json
 import os
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 
-import t3_limits as L
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # `python3 -m unittest tools/test_t3_limits.py` from the root
+
+import t3_limits as L  # noqa: E402
 
 USAGE = """\
 You are currently using your subscription to power your Claude Code usage
@@ -69,9 +72,9 @@ class RouteTest(unittest.TestCase):
     def write(self, name, payload):
         Path(self.tmp.name, f"{name}.json").write_text(json.dumps(payload))
 
-    def route(self, tier, marks=()):
+    def route(self, tier, marks=(), after=None):
         readings = {n: L.read_provider(n, self.cfg, False) for n in self.cfg["providers"]}
-        return L.route_tier(tier, self.cfg, readings, list(marks))
+        return L.route_tier(tier, self.cfg, readings, list(marks), after)
 
     def test_antigravity_first_while_gemini_window_has_room(self):
         self.write("antigravity", cache([win("gemini-pro", 40)]))
@@ -109,6 +112,24 @@ class RouteTest(unittest.TestCase):
         self.write("antigravity", cache([win("gemini-pro", 95), win("claude-models", 99)]))
         self.write("claudeAgent", cache([win("five_hour", 93), win("seven_day", 50)]))
         self.assertEqual(self.route("worker")["provider"], "wait")
+
+    def test_reviewer_of_another_family_than_the_implementer(self):
+        self.write("antigravity", cache([win("gemini-pro", 10), win("claude-models", 10)]))
+        self.write("claudeAgent", CLAUDE_OK)
+        self.assertEqual(self.route("reviewer", after="gemini-4-hydrogen")["model"], "claude-sonnet-5-5")
+        r = self.route("reviewer", after="claude-sonnet-5-5")
+        self.assertEqual((r["provider"], r["model"], r["options"]), ("antigravity", "gemini-4-hydrogen", {"thought_level": "xhigh"}))
+
+    def test_same_family_reviewer_only_as_a_fallback_and_said(self):
+        self.write("antigravity", cache([win("gemini-pro", 90), win("claude-models", 10)]))
+        self.write("claudeAgent", CLAUDE_OK)
+        r = self.route("reviewer", after="claude-sonnet-5-5")
+        self.assertEqual((r["provider"], r["model"], r["verdict"]), ("antigravity", "claude-sonnet-5-5", "same-family"))
+        self.assertIn("same family", r["why"])
+
+    def test_hydrogen_worker_thinks_at_its_default(self):
+        worker = self.cfg["tiers"]["worker"]["candidates"][0]
+        self.assertEqual((worker["model"], worker["options"]["thought_level"]), ("gemini-4-hydrogen", "high"))
 
     def test_every_role_has_a_tier(self):
         self.assertTrue(set(self.cfg["roles"].values()) <= set(self.cfg["tiers"]))

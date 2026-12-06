@@ -24,16 +24,18 @@
       ]
     },
     "worker": {
+      "_note": "Hydrogen at high, its own default: Gemini's thought_level and Claude's effort are different scales, and the extra thinking is paid from Antigravity's quota.",
       "candidates": [
-        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "medium"}, "windows": ["gemini*"]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "high"}, "windows": ["gemini*"]},
         {"provider": "antigravity", "model": "claude-sonnet-5-5", "options": {"thought_level": "medium"}, "windows": ["claude*"]},
         {"provider": "claude", "model": "claude-sonnet-5-5", "options": {"effort": "medium"}, "agent": "implementer", "windows": ["five_hour", "seven_day"]}
       ]
     },
     "reviewer": {
+      "_note": "Routed with --after <the implementer's model>: a candidate of another family comes first; the same family only when no other has room.",
       "candidates": [
         {"provider": "antigravity", "model": "claude-sonnet-5-5", "options": {"thought_level": "high"}, "windows": ["claude*"]},
-        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "high"}, "windows": ["gemini*"]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "xhigh"}, "windows": ["gemini*"]},
         {"provider": "claude", "model": "claude-sonnet-5-5", "options": {"effort": "high"}, "agent": "reviewer", "windows": ["five_hour", "seven_day"]}
       ]
     },

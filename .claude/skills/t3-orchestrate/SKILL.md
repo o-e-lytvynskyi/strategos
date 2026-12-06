@@ -36,7 +36,9 @@ session stops with its report (strategos-dev §8).
 
    `(? quota unknown …)` means T3 could not read that window (today Antigravity's limits are not
    shown for a personal Google sign-in): use the candidate, and treat its first quota error as the
-   reading (§3). Exit status 1 means some tier must `WAIT`.
+   reading (§3). Until T3 shows those limits, Antigravity's `max_used` (80 %) never acts: the route
+   to Antigravity ends only at a quota error and its `exhausted` mark. Exit status 1 means some
+   tier must `WAIT`.
 3. **The architect's own provider** is chosen when the thread starts and never switched mid-thread.
    The project's default is Claude Opus. When the route's `architect` line says Antigravity and the
    owner wants it, the next thread is started on Antigravity's `claude-opus-5-5`; otherwise stay.
@@ -48,7 +50,11 @@ session stops with its report (strategos-dev §8).
 Briefs are exactly docs/agents.md "The brief"; the contracts are the role files
 `.claude/agents/*.md`. A role's tier is in `tools/t3_routing.json` → `roles` (`implementer` →
 worker, `reviewer` → reviewer, `runner` / `api-lookup` / `recorder` → fast). Before each batch of
-delegations run `python3 tools/t3_limits.py route` (it reads files; no model is called).
+delegations run `python3 tools/t3_limits.py route` (it reads files; no model is called). A review of
+a worker's change is routed with the implementer's model —
+`python3 tools/t3_limits.py route reviewer --after <model>` — so it goes to another family first
+(Sonnet reviews Hydrogen's code, Hydrogen at xhigh reviews Sonnet's); `same family as …` in the
+line means no other family had room, and the review says so in its trial line.
 
 **Route says `antigravity`** — a T3 child thread:
 
@@ -61,8 +67,21 @@ delegations run `python3 tools/t3_limits.py route` (it reads files; no model is 
   You are the <role> worker of the Strategos repository. First read AGENTS.md (the hard
   rules) and .claude/agents/<role>.md — that file is your contract: follow its rules and
   return exactly its "Return" format. You never commit, push, switch branches or edit records.
+  Never run: git commit, push, reset, checkout/switch, rebase, stash, clean, branch -d/-D, tag,
+  worktree add/remove; gh (any command); rm -rf outside build/; anything that edits .claude/
+  settings or files outside the paths your brief lists. A reviewer, runner or api-lookup edits
+  no file at all. If the brief seems to need one of these, stop and say so in your return.
   <the brief>
   ```
+
+- **No settings guard an Antigravity child.** It runs in the thread's runtime mode (full access) and
+  `.claude/settings.json`'s denials do not reach it; the preamble is its only fence, so the
+  architect checks after every Antigravity child, before reading its diff:
+  `git status --short`, `git log -3 --oneline`, `git reflog -3`, and for a pushed branch
+  `git log --oneline origin/<branch>..HEAD` and `git ls-remote origin <branch>` — no commit, no
+  branch move, no push it did not ask for, no files outside the brief. A breach is a failed trial,
+  undone with `git restore` / `git reset --soft` on the architect's own unpushed state, and
+  reported in the branch file's "For the owner".
 
 - **Where it works.** One worker at a time on files the architect is not editing:
   `isolation: "shared"` (the architect's checkout). Parallel workers on disjoint files:
@@ -101,9 +120,10 @@ Unchanged from docs/agents.md, whichever provider a worker ran on:
 - The `reviewer` gates (risky changes, a milestone close, branch validation) run as before. A
   reviewer from another model family than the implementer's is the default here (Sonnet reviews
   Hydrogen's code) — a second opinion, never a replacement for the gate.
-- Trials name the provider and model in the branch file's "Decisions taken":
-  `trial implementer (antigravity gemini-4-hydrogen): pass — …`. That is the evidence for tuning
-  `tools/t3_routing.json`.
+- Trials name the provider, model and level in the branch file's "Decisions taken":
+  `trial implementer (antigravity gemini-4-hydrogen high): pass — …`. A role that is `stable` on
+  Claude is still `demo` on another provider's model until three passes there; after that only
+  its fails are logged. That is the evidence for tuning `tools/t3_routing.json`.
 
 ## 5. Readings and state
 
@@ -114,3 +134,4 @@ Unchanged from docs/agents.md, whichever provider a worker ran on:
 - **Marks** (`exhausted`) live outside the repository (`~/.local/state/strategos/`), so every
   worktree and thread sees the same ones.
 - Overrides: `T3_CACHE_DIR`, `STRATEGOS_T3_STATE`, `STRATEGOS_AG=off`.
+- The script's tests: `python3 -m unittest tools/test_t3_limits.py` (no network, no T3 needed).
