@@ -441,7 +441,20 @@ public final class MapChecker {
     }
 
     private static int node(SurfaceGrid grid, StartSlot s) {
-        return node(grid, s.x(), s.y(), s.z());
+        if (!grid.inside(s.x(), s.z())) {
+            return -1;
+        }
+        // A start is placed at its declared Y, whereas waypoints may snap to the closest surface.
+        long floor = (long) s.y() * 16;
+        for (int layer = 0; layer < grid.count(s.x(), s.z()); layer++) {
+            int surface = grid.surface(s.x(), s.z(), layer);
+            if (Surface.passable(surface)
+                    && Surface.floor(surface) == floor
+                    && Surface.headroom(surface) >= grid.mobility().clearance()) {
+                return grid.node(s.x(), s.z(), layer);
+            }
+        }
+        return -1;
     }
 
     /** The node of the passable surface in column ({@code x}, {@code z}) whose floor is nearest the bottom of {@code y}. */

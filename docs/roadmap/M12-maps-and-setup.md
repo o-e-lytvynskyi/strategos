@@ -66,7 +66,8 @@ recorded for review and does not change the pending owner decision status in ROA
      reachable (L1).
   3. A 384² map generates in under 60 s (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** MAP-01, D-06 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-06 — criteria 1–2: `SeededMapsTest`, `MapScriptsTest`, `GeneratedMapCheckerTest` (`MapGeneration.CURRENT_VERSION = 2` determinism, <=5% resource parity, mutual reachability across 100+ seeds); criterion 3: `m12_generation_384` `0.954 s < 60 s` (`47583715686`), `GeneratedMapPackageTest` (`47709530494`), `MapTests` (`47700354166`). M12 T2–T5, T15.
 
 #### MAP-04 · Map scripts
 - **Value:** Distinct map types that call for different strategies (P4).
@@ -79,7 +80,8 @@ recorded for review and does not change the pending owner decision status in ROA
   3. 20-seed L3 samples per script run as smoke tests (L3).
 - **Tests:** L0, L1, L3 · **Fixtures:** map seed sets · **Depends on:** MAP-03 · **Size:** L ·
   **Tier:** T2
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-06 — criterion 1: `MapScriptsTest` (4 scripts × 3 sizes × 100 seeds pass fairness/reachability); criterion 2: strict 800-match AI bias matrix (`47572923928` @ `b8ac915e`, `generatorVersion=2`, Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors); criterion 3: `MapSeedSmokeTests` 80 L3 seeds (`4 × 20`) passed in `verifySlow` (`47700354166`). M12 T6–T7.
 
 #### MAP-05 · Map authoring tools
 - **Value:** The owner and the community can build arenas in creative mode and share them.
@@ -90,7 +92,8 @@ recorded for review and does not change the pending owner decision status in ROA
   1. A map built in creative exports and imports identically (L3).
   2. Validation reports unreachable starts and imbalance (L1).
 - **Tests:** L0, L1, L3 · **Depends on:** MAP-01 · **Size:** M · **Tier:** T1
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-06 — criterion 1: `MapAuthoringTests` in `verifySlow` (`47700354166`), `MapExporterTest`, `CommandTests` (authoring & export/import identity parity); criterion 2: `MapAuthoringTest`, `MapAuthoringValidator`, `MapDraftsTest` (`47709530494`). M12 T8–T9.
 
 #### ECO-11 · Treasures
 - **Value:** Rewards for scouting: resource piles to grab before the enemy does (P4).
@@ -101,7 +104,8 @@ recorded for review and does not change the pending owner decision status in ROA
   2. A treasure is collected exactly once (L1).
   3. A worker picks one up in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-01, MAP-03 · **Size:** S · **Tier:** T1
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-06 — criteria 1–2: `TreasureTest` (`core:test`) and `TreasureWriteGuardTest` (content yields, deterministic state/hash/replay, simultaneous contact once-only collection); criterion 3: `WriterTests` and `CommandTests` L3 GameTests (`47709530494`). M12 T10.
 
 #### MATCH-08 · Full setup screen
 - **Value:** Set up exactly the match you want.
@@ -115,7 +119,7 @@ recorded for review and does not change the pending owner decision status in ROA
   4. Goldens (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** MATCH-02, CIV-01, MATCH-07 · **Size:** M ·
   **Tier:** T1
-- **Status:** specified
+- **Status:** in_progress
 
 #### UI-18 · Guided tutorial
 - **Value:** A new player learns the game by playing it.
@@ -126,7 +130,7 @@ recorded for review and does not change the pending owner decision status in ROA
   1. A scripted headless run completes every step (L3).
   2. A named friend playtester, new to the game, finishes it in under 20 minutes (L7, acceptance).
 - **Tests:** L0, L1, L3, L7 · **Depends on:** UI-14, MATCH-02, MAP-05 · **Size:** L · **Tier:** T1
-- **Status:** specified
+- **Status:** in_progress
 
 #### PERF-12 · Large-map gate
 - **Value:** Bigger maps for four players, without lag.
@@ -138,4 +142,4 @@ recorded for review and does not change the pending owner decision status in ROA
   2. Prewarm finishes in under 60 s (L6).
   3. PERF-14's large-map scene holds budget F (L6 client, consent).
 - **Tests:** L6 · **Depends on:** MAP-04, PERF-10 · **Size:** S · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress

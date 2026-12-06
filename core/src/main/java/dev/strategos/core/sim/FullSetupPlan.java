@@ -1,0 +1,305 @@
+package dev.strategos.core.sim;
+
+import com.google.gson.JsonParseException;
+import dev.strategos.core.content.CivDef;
+import dev.strategos.core.content.MapGeneration;
+import dev.strategos.core.content.MapManifest;
+import dev.strategos.core.content.Scenario;
+import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.Command;
+import dev.strategos.core.protocol.FullSetup;
+import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.SetAi;
+import dev.strategos.core.protocol.SkirmishSetup;
+import dev.strategos.core.protocol.SkirmishSetup.Visibility;
+import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.sim.ai.Levels;
+import dev.strategos.core.sim.ai.StrategyScript;
+import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.EconomyRules;
+import dev.strategos.core.sim.map.MapGenerationRequest;
+import dev.strategos.core.sim.map.MapGenerationRequest.Script;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+
+/** A validated full setup ready to apply to an authored or seeded map. */
+@CoreApi
+public final class FullSetupPlan {
+    private final FullSetup setup;
+    private final MatchRules rules;
+    private final DiplomacySetup authority;
+    private final Optional<MapGenerationRequest> generation;
+    private final String templateSetHash;
+    private final List<CivId> civs;
+
+    private FullSetupPlan(
+            FullSetup setup,
+            MatchRules rules,
+            DiplomacySetup authority,
+            Optional<MapGenerationRequest> generation,
+            String templateSetHash,
+            List<CivId> civs) {
+        this.setup = setup;
+        this.rules = rules;
+        this.authority = authority;
+        this.generation = generation;
+        this.templateSetHash = templateSetHash;
+        this.civs = List.copyOf(civs);
+    }
+
+    /**
+     * Validates a {@link FullSetup} against {@code templates}. When computer slots are present, {@code base.level()}
+     * must match the first computer slot so no base setting is silently dropped while allowing per-slot levels in
+     * larger matches.
+     */
+    public static FullSetupPlan create(FullSetup setup, MatchRules inherited, TemplateSet templates) {
+        SkirmishSetup base = setup.base();
+        if (!setup.ai().isEmpty() && setup.ai().getFirst().level() != base.level()) {
+            throw new IllegalArgumentException("base level " + base.level() + " differs from first computer slot");
+        }
+        PlayRules play = new PlayRules(
+                PlayRules.Victory.of(setup.victory().id()),
+                base.visibility() == Visibility.REVEALED,
+                base.visibility() == Visibility.EXPLORED,
+                false,
+                base.dayNight());
+        MatchRules rules = inherited
+                .withEconomy(new EconomyRules(inherited.economy().resources(), base.populationCap()))
+                .withPlay(play);
+        List<CivId> civs = new ArrayList<>(setup.players());
+        if (setup.victory() != FullSetup.Victory.NONE) {
+            int firstTeam = setup.teams().getFirst();
+            boolean opponentFound = false;
+            for (int i = 1; i < setup.teams().size(); i++) {
+                if (setup.teams().get(i) != firstTeam) {
+                    opponentFound = true;
+                    break;
+                }
+            }
+            if (!opponentFound) {
+                throw new IllegalArgumentException(
+                        "at least two teams are required for " + setup.victory().id() + " victory");
+            }
+        }
+        DiplomacyState authority = DiplomacyState.identity(setup.players());
+        for (int faction = 0; faction < setup.players(); faction++) {
+            CivId civ = base.civ(faction);
+            if (templates.civ(civ) == null) {
+                throw new IllegalArgumentException("no civilisation " + civ.value());
+            }
+            civs.add(civ);
+            authority =
+                    authority.withTeam(new FactionSlot(faction), setup.teams().get(faction));
+        }
+        return new FullSetupPlan(
+                setup,
+                rules,
+                new DiplomacySetup(authority.lockTeams().snapshot()),
+                generationFor(setup),
+                templates.version(),
+                civs);
+    }
+
+    public MatchRules rules() {
+        return rules;
+    }
+
+    public DiplomacySetup authority() {
+        return authority;
+    }
+
+    public Optional<MapGenerationRequest> generation() {
+        return generation;
+    }
+
+    /** Full SHA-256 version of the templates against which the plan was validated. */
+    public String templateSetHash() {
+        return templateSetHash;
+    }
+
+    /** The selected civilisation of each faction in slot order. */
+    public List<CivId> civs() {
+        return civs;
+    }
+
+    public MatchConfig config(MatchId id, MatchBounds bounds, MapManifest map) {
+        validateMap(map);
+        long height = (long) bounds.maxY() - bounds.minY() + 1;
+        if (bounds.sizeX() != map.sizeX() || bounds.sizeZ() != map.sizeZ() || height != map.height()) {
+            throw new IllegalArgumentException("match bounds differ from map manifest " + map.id());
+        }
+        List<CivId> configCivs = civs.stream().allMatch(CivId.DEFAULT::equals) ? List.of() : civs;
+        return new MatchConfig(
+                id,
+                setup.seed(),
+                bounds,
+                setup.players(),
+                rules,
+                map.startSlots().subList(0, setup.players()),
+                configCivs);
+    }
+
+    /** Resolves the exact strategy JSON to pin in each computer faction's journaled setup command. */
+    @FunctionalInterface
+    public interface AiScripts {
+        String resolve(int faction, CivId civ, FullSetup.AiChoice choice);
+    }
+
+    /**
+     * Resolves each selected level from profile JSON. The skirmish profile applies {@link Levels}; other profiles
+     * must declare the requested level in their script.
+     *
+     * <p>AFTER-M11: integrate AI-14 personalities and AI-15 levels when M11 merges.
+     */
+    public static AiScripts levelScripts(TemplateSet templates, Function<String, @Nullable String> scriptsByProfile) {
+        Objects.requireNonNull(templates);
+        Objects.requireNonNull(scriptsByProfile);
+        return (faction, civ, choice) -> {
+            CivDef definition = templates.civ(civ);
+            if (definition == null) {
+                throw new IllegalArgumentException("no civilisation " + civ.value());
+            }
+            String profile = definition.aiProfile();
+            // AFTER-M11: integrate AI-14 personalities and AI-15 levels when M11 merges (choice.personalityId()).
+            String level = choice.level().name().toLowerCase(Locale.ROOT);
+            String script;
+            String actualLevel;
+            try {
+                String raw = scriptsByProfile.apply(profile);
+                script = raw != null && Levels.PROFILE.equals(profile) ? Levels.resolve(raw, level) : raw;
+                actualLevel = script == null
+                        ? ""
+                        : StrategyScript.parse(script).level().name();
+            } catch (JsonParseException | IllegalArgumentException | IllegalStateException e) {
+                throw new IllegalArgumentException("invalid computer strategy for profile " + profile, e);
+            }
+            if (script == null) {
+                throw new IllegalArgumentException("missing computer strategy for profile " + profile);
+            }
+            if (!actualLevel.equals(level)) {
+                throw new IllegalArgumentException(
+                        "computer strategy does not support " + level + " in slot " + faction);
+            }
+            return script;
+        };
+    }
+
+    /**
+     * Applies the selected victory, starts and computer players. A map without a scenario uses each civilisation's
+     * start kit. The map adapter supplies the separate population data for map nodes and treasures.
+     */
+    public List<Command> commands(
+            @Nullable Scenario source, MapManifest map, TemplateSet templates, AiScripts scripts) {
+        validateMap(map);
+        if (!templates.version().equals(templateSetHash)) {
+            throw new IllegalArgumentException("the template set changed after full setup validation");
+        }
+        Scenario scenario = scenario(source, map);
+        List<Command> out = new ArrayList<>(ScenarioSetup.commands(
+                scenario, map.startSlots(), templates, profile -> null, civs, setup.base()::startResources));
+        for (Command command : out) {
+            if (command instanceof Grant grant
+                    && (rules.economy().indexOf(grant.resource()) < 0
+                            || grant.faction().value() >= setup.players()
+                            || grant.amount() < 1
+                            || grant.amount() > Grant.MAX)) {
+                throw new IllegalArgumentException("invalid starting grant: " + grant);
+            }
+        }
+        out.addAll(ScenarioSetup.herds(scenario, map.herds(), templates));
+        for (int faction = 1; faction < setup.players(); faction++) {
+            CivId civ = civs.get(faction);
+            CivDef definition = templates.civ(civ);
+            if (definition == null) {
+                throw new IllegalArgumentException("no civilisation " + civ.value());
+            }
+            String profile = definition.aiProfile();
+            String script = scripts.resolve(faction, civ, setup.ai().get(faction - 1));
+            if (!validAiText(profile, SetAi.PROFILE_BYTES) || !validAiText(script, SetAi.SCRIPT_BYTES)) {
+                throw new IllegalArgumentException(
+                        "missing or oversized computer profile or strategy for faction " + faction);
+            }
+            validateAiScript(script, faction);
+            out.add(new SetAi(new FactionSlot(faction), profile, script));
+        }
+        return List.copyOf(out);
+    }
+
+    private Scenario scenario(@Nullable Scenario source, MapManifest map) {
+        String victory = rules.play().victory().id();
+        if (source == null) {
+            Scenario.Slot slot = new Scenario.Slot("human", Collections.emptyMap(), List.of(), CivId.DEFAULT, true);
+            return new Scenario(map.id(), victory, Collections.nCopies(setup.players(), slot));
+        }
+        if (!source.map().equals(map.id()) || source.slots().size() < setup.players()) {
+            throw new IllegalArgumentException("scenario does not supply the requested slots on map " + map.id());
+        }
+        List<Scenario.Slot> slots = source.slots().subList(0, setup.players()).stream()
+                .map(slot -> slot.with("human", slot.resources()))
+                .toList();
+        return new Scenario(map.id(), victory, slots);
+    }
+
+    private void validateMap(MapManifest map) {
+        if (map.startSlots().size() < setup.players()) {
+            throw new IllegalArgumentException("map has too few start slots " + map.id());
+        }
+        if (generation.isEmpty()) {
+            if (!map.id().equals(setup.base().map())) {
+                throw new IllegalArgumentException("map does not match the authored selection "
+                        + setup.base().map());
+            }
+            return;
+        }
+        MapGenerationRequest request = generation.get();
+        String script = request.script().id();
+        MapGeneration metadata = new MapGeneration(script, request.seed(), request.version());
+        if (!map.id().equals("strategos:generated/" + script)
+                || !map.generation().equals(Optional.of(metadata))
+                || map.sizeX() != request.size()
+                || map.sizeZ() != request.size()
+                || map.startSlots().size() != request.players()) {
+            throw new IllegalArgumentException("map does not match the generation request " + request);
+        }
+    }
+
+    private static Optional<MapGenerationRequest> generationFor(FullSetup setup) {
+        if (setup.mapKind() == FullSetup.MapKind.AUTHORED) {
+            return Optional.empty();
+        }
+        Script script = Arrays.stream(Script.values())
+                .filter(candidate -> candidate.id().equals(setup.mapKind().id()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "unsupported map kind " + setup.mapKind().id()));
+        return Optional.of(new MapGenerationRequest(
+                script, setup.size(), setup.seed(), setup.players(), setup.generatorVersion()));
+    }
+
+    private static void validateAiScript(String script, int faction) {
+        try {
+            StrategyScript.parse(script);
+        } catch (JsonParseException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("invalid computer strategy for faction " + faction, e);
+        }
+    }
+
+    private static boolean validAiText(@Nullable String value, int byteLimit) {
+        return value != null
+                && value.length() <= byteLimit
+                && !value.isBlank()
+                && value.getBytes(StandardCharsets.UTF_8).length <= byteLimit;
+    }
+}

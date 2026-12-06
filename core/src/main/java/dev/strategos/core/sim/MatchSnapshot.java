@@ -9,6 +9,7 @@ import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.PathStore;
@@ -74,7 +75,15 @@ public record MatchSnapshot(
          */
         @CoreApi
         public record Depth(
-                AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures) {
+            public Depth(
+                    AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
+                this(abilities, experience, formations, TreasureStore.Saved.EMPTY);
+            }
+
             public static final Depth EMPTY =
                     new Depth(AbilityStore.Saved.EMPTY, ExperienceStore.Saved.EMPTY, FormationStore.Saved.EMPTY);
         }

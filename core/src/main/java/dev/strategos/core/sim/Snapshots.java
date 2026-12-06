@@ -102,7 +102,8 @@ final class Snapshots {
                         new MatchSnapshot.Play.Depth(
                                 s.play().abilities().save(s),
                                 ranked,
-                                s.play().formations().save()),
+                                s.play().formations().save(),
+                                s.play().treasures().save()),
                         s.diplomacy(),
                         s.presentation(),
                         new FogSnapshot(
@@ -265,6 +266,12 @@ final class Snapshots {
         state.play().abilities().restore(snapshot.play().abilities(), templates, state.stats(), state.entities());
         Ranks.restore(state, snapshot.play().experience());
         state.play().formations().restore(snapshot.play().formations());
+        state.play()
+                .treasures()
+                .restore(
+                        snapshot.play().depth().treasures(),
+                        state.config().bounds(),
+                        state.config().rules().economy().size());
         for (CarryStore.Saved load : snapshot.carried()) {
             if (!state.entities().isAlive(load.handle())) {
                 throw new IllegalArgumentException(

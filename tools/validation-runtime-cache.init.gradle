@@ -1,0 +1,52 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
+
+// File inputs keep live Project/Configuration objects out of the cached task action.
+abstract class M12ResolveRuntimeCache extends DefaultTask {
+    @Input
+    abstract Property<String> getConfigurationIdentity()
+
+    @Classpath
+    abstract ConfigurableFileCollection getRuntimeFiles()
+
+    @TaskAction
+    void validateRuntimeFiles() {
+        logger.lifecycle("Validated runtime configuration ${configurationIdentity.get()}: ${runtimeFiles.files.size()} files")
+    }
+}
+
+gradle.projectsEvaluated {
+    def coreProject = gradle.rootProject.findProject(':core')
+    def modProject = gradle.rootProject.findProject(':mod')
+    if (coreProject == null && modProject == null) {
+        return
+    }
+    if (coreProject == null || modProject == null) {
+        throw new GradleException('The validation build must contain both core and mod projects')
+    }
+    def required = [
+        ':core': ['testRuntimeClasspath', 'jmhRuntimeClasspath'],
+        ':mod': ['testRuntimeClasspath', 'archTestRuntimeClasspath', 'devtoolsRuntimeClasspath', 'gametestRuntimeClasspath']
+    ]
+    required.each { projectPath, names ->
+        def target = gradle.rootProject.project(projectPath)
+        def checks = names.collect { name ->
+            def configuration = target.configurations.getByName(name)
+            if (!configuration.canBeResolved) {
+                throw new GradleException("Required runtime configuration is not resolvable: ${projectPath}:${name}")
+            }
+            target.tasks.register('resolveValidationRuntimeCache' + name.capitalize(), M12ResolveRuntimeCache) {
+                configurationIdentity.set("${projectPath}:${name}".toString())
+                runtimeFiles.from(configuration)
+            }
+        }
+        target.tasks.register('resolveValidationRuntimeCache') {
+            dependsOn(checks)
+        }
+    }
+}

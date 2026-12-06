@@ -43,7 +43,7 @@ public final class DebugCommands {
     /** Builds the commands on any dispatcher, so tests can inspect them. */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("strategos")
-                .requires(source -> source.hasPermission(2))
+                .requires(MapCommands::canAuthor)
                 .then(Commands.literal("perf")
                         .requires(DebugCommands::permitted)
                         .then(perf("start", PerfDump::start))
@@ -53,6 +53,7 @@ public final class DebugCommands {
                             return rt.id() + ": perf written to strategos/perf/" + file.getFileName();
                         })))
                 .then(Commands.literal("debug")
+                        .requires(StrategosCommands::isOperator)
                         .then(Commands.literal("subscribe")
                                 .requires(DebugCommands::permitted)
                                 .then(Commands.argument("layers", StringArgumentType.greedyString())
@@ -169,7 +170,8 @@ public final class DebugCommands {
     /** Whether the source may use the debug commands: the feed's permission level, 2 by default. */
     private static boolean permitted(CommandSourceStack source) {
         StrategosServer server = StrategosServer.getOrNull();
-        return source.hasPermission(server == null ? 2 : server.debug().permission());
+        return StrategosCommands.isOperator(source)
+                && source.hasPermission(server == null ? 2 : server.debug().permission());
     }
 
     @FunctionalInterface

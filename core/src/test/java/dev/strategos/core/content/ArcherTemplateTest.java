@@ -62,7 +62,8 @@ class ArcherTemplateTest {
                         "strategos:building/palisade_gate",
                         "strategos:building/temple",
                         "strategos:unit/healer",
-                        "strategos:unit/wild_boar");
+                        "strategos:unit/wild_boar",
+                        "strategos:treasure/iron_cache");
     }
 
     private static void assertValue(TemplateSet set, UnitTemplate template, String path, double expected) {

@@ -1,6 +1,7 @@
 package dev.strategos.devtools.demo;
 
 import dev.strategos.core.protocol.Command;
+import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.Gather;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.SpawnUnits;
@@ -56,6 +57,12 @@ public interface Stage {
 
     /** As {@link #match()} under Fog: only the chapter about fog opts in. */
     void fogMatch();
+
+    /** Starts preparing a generated match with an explicit seed, map script and slot configuration. */
+    void startGeneratedMatch(FullSetup setup);
+
+    /** Publishes a completed generation job, then waits for the match to run and seats the watcher. */
+    boolean generatedMatchReady();
 
     /** Starts listening to the match's outputs; the match is made first. */
     void listen(Consumer<TickOutputs> listener);

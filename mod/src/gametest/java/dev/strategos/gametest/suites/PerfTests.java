@@ -977,6 +977,35 @@ public final class PerfTests {
         PerfSoaks.m8Fog(h, true);
     }
 
+    @StrategosTest(batch = "perf_m12_startup", arena = "arena_flat_48", timeoutTicks = 40_000)
+    public static void m12Startup(GameTestHelper h) {
+        M12MapStartupPerf.run(h);
+    }
+
+    public static void releaseM12BaselineChunks(ServerLevel level) {
+        M12Workload.releaseBaselineChunks(level);
+    }
+
+    @StrategosTest(batch = "perf_m12_workload", arena = "arena_flat_48", solo = true, timeoutTicks = 45_000)
+    public static void m12Workload(GameTestHelper h) {
+        PerfSoaks.m12(h, false);
+    }
+
+    @StrategosTest(batch = "perf_m12_workload_stress", arena = "arena_flat_48", solo = true, timeoutTicks = 20_000)
+    public static void m12WorkloadStress(GameTestHelper h) {
+        PerfSoaks.m12(h, true);
+    }
+
+    @StrategosTest(batch = "perf_m12_path_latency", arena = "arena_flat_48", solo = true, timeoutTicks = 20_000)
+    public static void m12PathLatency(GameTestHelper h) {
+        M12WorkloadProbes.paths(h);
+    }
+
+    @StrategosTest(batch = "perf_m12_network", arena = "arena_flat_48", solo = true, timeoutTicks = 20_000)
+    public static void m12Network(GameTestHelper h) {
+        M12WorkloadProbes.network(h);
+    }
+
     @StrategosTest(batch = "perf_s11_battle", arena = "arena_flat_48", timeoutTicks = 8_000)
     public static void s11Battle(GameTestHelper h) {
         S11Bandwidth.start(h, S11Bandwidth.Scene.BATTLE);

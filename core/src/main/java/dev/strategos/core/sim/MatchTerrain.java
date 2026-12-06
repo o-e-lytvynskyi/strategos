@@ -135,6 +135,7 @@ final class MatchTerrain {
                 state.paths().pageChanged(state.tick());
             }
             sliceBytes[index] = page.slice();
+            materials.published(index);
             decoded[index] = null; // A repeated capture in this publication replaces its effective slice too.
             if (page.sampleTick() >= 0) {
                 terrainEdits.dropUpTo(index, page.sampleTick());

@@ -94,6 +94,26 @@ final class MapCheckerTest {
     }
 
     @Test
+    void aStartRequiresSupportAtItsDeclaredHeight() {
+        VoxelWorld w = world(12, 17);
+        for (int y : List.of(FLOOR, FLOOR + 2)) {
+            List<StartSlot> starts = List.of(new StartSlot(8, y, 16, 0f), STARTS.get(1));
+            assertThat(MapChecker.check(input(w, starts, List.of(), List.of(), List.of()))
+                            .problems())
+                    .anyMatch(problem -> problem.contains("start 0 stands on no surface"));
+        }
+    }
+
+    @Test
+    void aStartRequiresClearanceAtItsDeclaredHeight() {
+        VoxelWorld w = world(12, 17);
+        w.fill(7, FLOOR + 2, 15, 9, FLOOR + 2, 17, VoxelFixtures.SOLID);
+
+        assertThat(MapChecker.check(input(w, List.of(), List.of(), List.of())).problems())
+                .anyMatch(problem -> problem.contains("start 0 stands on no surface"));
+    }
+
+    @Test
     void aWallWithoutAGapLeavesTheEastStartUnreached() {
         assertThat(MapChecker.check(input(world(), List.of(), List.of(), List.of()))
                         .problems())

@@ -1,0 +1,4 @@
+{
+  "Identity": { "name": "strategos.treasure.iron_cache", "icon": "minecraft:iron_ingot", "classes": "Treasure" },
+  "Treasure": { "resource": "iron", "amount": 50, "block": "minecraft:heavy_weighted_pressure_plate" }
+}

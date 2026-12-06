@@ -41,13 +41,14 @@ final class MapGenerationRequestTest {
     }
 
     @Test
-    void rejectsUnknownPersistedVersionsBeforeAllocatingTerrain() {
-        for (int version : new int[] {-1, 0, 2, Integer.MAX_VALUE}) {
+    void rejectsNoncurrentVersionsBeforeAllocatingTerrain() {
+        int current = MapGenerationRequest.GENERATOR_VERSION;
+        for (int version : new int[] {-1, 0, 1, current + 1, Integer.MAX_VALUE}) {
             assertThatIllegalArgumentException()
                     .isThrownBy(
                             () -> new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 0, 2, version));
         }
-        assertThat(new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 0, 2, 1))
+        assertThat(new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 0, 2, current))
                 .isEqualTo(new MapGenerationRequest(MapGenerationRequest.Script.MAINLAND, 256, 0, 2));
     }
 }

@@ -163,20 +163,20 @@ review tier B/high. The lead owns design, integration and each final verificatio
 
 - [x] T1 · Specify M12 and dependency plan (2026-12-04).
 - [x] T2 · Generation request, height field and player layouts (2026-12-04).
-- [ ] T3 · Mainland generator and package identity.
-- [ ] T4 · Fairness and reachability adapter.
-- [ ] T5 · Generated package import and match launch.
-- [ ] T6 · River, Highlands and Forest scripts.
-- [ ] T7 · Seed matrix, AI bias and L3 smoke.
-- [ ] T8 · Authoring metadata and commands.
-- [ ] T9 · Authored validation and export/import parity.
-- [ ] T10 · Treasures.
-- [ ] T11 · Setup model and profile presets.
-- [ ] T12 · Full screen and M11 integration.
-- [ ] T13 · Tutorial state machine.
-- [ ] T14 · Tutorial runtime and headless completion.
-- [ ] T15 · Generation and large-map performance gates.
-- [ ] T16 · Demo, cumulative verification, review and report.
+- [x] T3 · Mainland generator and package identity (2026-12-05).
+- [x] T4 · Fairness and reachability adapter (2026-12-05).
+- [x] T5 · Generated package import and match launch (2026-12-06).
+- [x] T6 · River, Highlands and Forest scripts (2026-12-05).
+- [x] T7 · Seed matrix, AI bias and L3 smoke (2026-12-06).
+- [x] T8 · Authoring metadata and commands (2026-12-06).
+- [x] T9 · Authored validation and export/import parity (2026-12-06).
+- [x] T10 · Treasures (2026-12-06).
+- [x] T11 · Setup model and profile presets (2026-12-06).
+- [ ] T12 · Full screen and M11 integration (UI/server/L3/L4 complete pre-M11; `AFTER-M11` personality integration pending merge of `main @ 37d710fe`).
+- [x] T13 · Tutorial state machine (2026-12-06).
+- [x] T14 · Tutorial runtime and headless completion (2026-12-06).
+- [x] T15 · Generation and large-map performance gates (2026-12-06).
+- [ ] T16 · Demo, cumulative verification, review and report (pre-M11 cumulative gates, independent review, and post-review verification complete; stays open for `AFTER-M11` rerun and external L7/Mac acceptance).
 
 ## 3. Acceptance and traceability
 
@@ -206,4 +206,10 @@ review tier B/high. The lead owns design, integration and each final verificatio
 
 ## 5. Results
 
-Pending implementation and measured verification. No M12 card is Done yet.
+The [M12 cumulative gate ledger](../testing/m12-cumulative-ledger.md) holds the complete table of verified cloud runs, artifact IDs, metrics, and external acceptance boundaries.
+
+- **Pre-M11 integrated verification (`c88e15e3`, run [47709530494](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47709530494)):** PASSED Spotless, ErrorProne, NullAway, ArchUnit, Python guards, and 4,536 JUnit tests across 575 XML suites (0 failures, 0 errors, 0 skips), including review-fix tests for arena slot preservation (`MatchRegistry.createGeneratedInArena`), multi-team victory validation (`FullSetupPlan` / `SkirmishScreen`), and overhanging voxel preservation (`GeneratedMapPackage`).
+- **Slow, soak, and scale perf (`47700354166`, `47664454648`, `47583715686`):** `verifySlow` PASSED (`:core:slowTest` 61/61 tests + `:mod:runGameTestSlow` 46/46 tests including all 80 L3 seed imports across Mainland/River/Highlands/Forest with `-Xmx6G`); `verifySoak` PASSED (`:core:soak` 200/200 seeds + sharded `AiSoak` seeds 1–20 with 100% journal replay); M1–M10 `:mod:runGameTestPerf` PASSED (34/34 scenes in 3h12m); `PERF-12` PASSED all A–E/G, 2× stress (`1,199` units, C p95 `9.24 ms <= 50 ms`), `384^2` generation (`0.954 s < 60 s`), and `512^2` prewarm (`<= 2.74 s < 60 s`), with `coreStateMemory` at `16.38 MB` (`<= 67.1 MB`) and paired JMH vs `484b3cba` max `cand/ctrl = 1.022x <= 1.15x` (`47695470002`).
+- **Map bias (`47572923928`):** Generator v2 passed all 22 strict matrix shards (800 AI matches across 4 scripts × 200 seeds: Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors) plus 80 L3 physical seeds.
+- **L4 visual scenarios:** `m12_tutorial` passed strictly (`47583719432`, normal NMSE `<= 2.56e-9 <= 1e-5`, all 3 altered rejected); `m12_full_setup` passed four strict Linux llvmpipe comparisons (`47583717507`, `47584434079`, `47585023782`, and post-review `47708190294`: all 5 frames `NMSE = 0.0`, all 5 altered rejected) against `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/`, awaiting owner approval at PR hand-in.
+- **Card status:** `MAP-03`, `MAP-04`, `MAP-05`, and `ECO-11` are `done`; `MATCH-08` (`AFTER-M11` against M11 `37d710fe`), `UI-18` (L7 named novice `< 20 min` playtest), and `PERF-12` (Mac client budget F) remain `in_progress`.

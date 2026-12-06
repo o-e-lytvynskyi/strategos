@@ -565,13 +565,13 @@ Cards: [roadmap/M12-maps-and-setup.md](roadmap/M12-maps-and-setup.md#cards). 7 c
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| MAP-03 | Random map generator framework | L | MAP-01, D-06 | in_progress |
-| MAP-04 | Map scripts | L | MAP-03 | specified |
-| MAP-05 | Map authoring tools | M | MAP-01 | specified |
-| ECO-11 | Treasures | S | ECO-01, MAP-03 | specified |
-| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | specified |
-| UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | specified |
-| PERF-12 | Large-map gate | S | MAP-04, PERF-10 | specified |
+| MAP-03 | Random map generator framework | L | MAP-01, D-06 | done |
+| MAP-04 | Map scripts | L | MAP-03 | done |
+| MAP-05 | Map authoring tools | M | MAP-01 | done |
+| ECO-11 | Treasures | S | ECO-01, MAP-03 | done |
+| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | in_progress |
+| UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | in_progress |
+| PERF-12 | Large-map gate | S | MAP-04, PERF-10 | in_progress |
 
 ### M13 · Open world
 

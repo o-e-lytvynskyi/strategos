@@ -11,6 +11,7 @@ import dev.strategos.core.testkit.EconomyScene;
 import dev.strategos.core.testkit.ForeignLoad;
 import dev.strategos.core.testkit.ForeignLoad.Assessment;
 import dev.strategos.core.testkit.ForeignLoad.Reading;
+import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
@@ -74,18 +75,25 @@ final class PerfVerdicts {
      * a second gates only budget C, its p95 at most 23 ms over the speed (MATCH-05.4: 15.3 ms at 1.5).
      */
     static void judgeSoak(GameTestHelper h, SoakResult r, Window window, boolean stress) {
-        boolean multiplayer = r.config().scene() instanceof MultiplayerScene.Config;
+        boolean generated = r.config().scene() instanceof GeneratedMultiplayerScene.Config;
+        boolean multiplayer = generated || r.config().scene() instanceof MultiplayerScene.Config;
         boolean melee = r.config().melee();
         boolean loose = melee || r.config().firstLoop();
         boolean fast = r.config().speed() > 1;
         // PERF-16 and PERF-17 (the M10 scene): four computer factions on MAP-02, A-C and E gate, D and G are reported
         boolean m10Scene = r.config().scene() instanceof M10Scene.Config;
         boolean territoryScene = r.config().scene() instanceof TerritoryScene.Config || m10Scene;
-        long without = Percentiles.percentile(r.baseline(), 0.50);
-        long[] b = Arrays.stream(r.tick()).map(t -> Math.max(0, t - without)).toArray();
+        SoakResult.GeneratedLoad generatedLoad = generated
+                ? Objects.requireNonNull(
+                        Objects.requireNonNull(r.multiplayerLoad()).generated())
+                : null;
+        long[] baselineInclusive = generatedLoad == null ? r.baseline() : inclusiveBaseline(generatedLoad.baseline());
+        long without = Percentiles.percentile(baselineInclusive, 0.50);
+        long[] b = new long[r.tick().length];
         long[] c = new long[r.tick().length];
         for (int i = 0; i < c.length; i++) {
             c[i] = r.tick()[i] + r.between()[i];
+            b[i] = Math.max(0, (generated ? c[i] : r.tick()[i]) - without);
         }
         double seconds = r.tick().length / 20.0;
         List<String> broken = new ArrayList<>();
@@ -102,7 +110,7 @@ final class PerfVerdicts {
         } else {
             budgets.add("a", budget("a", "budget A", r.core(), 0.50, scaled(5 * MS), broken, gated("a")));
             budgets.add("a_p99", budget("a", "budget A", r.core(), 0.99, scaled(10 * MS), broken, gated("a")));
-            budgets.add("b", budget("b", "budget B", b, 0.95, scaled(17 * MS), broken, gated("b")));
+            budgets.add("b", budget("b", "budget B", b, 0.95, scaled(17 * MS), broken, generated || gated("b")));
             budgets.add("c", budget("c", "budget C", c, 0.95, scaled(23 * MS), broken, gated("c")));
             if (r.config().scene() instanceof MvpScene.Config) { // PERF-09.2: 23 ms over D-18's fastest speed, 1.5
                 budgets.add(
@@ -132,7 +140,8 @@ final class PerfVerdicts {
                 JsonObject viewer = new JsonObject();
                 viewer.addProperty("bytesPerSecond", perSecond);
                 viewer.addProperty("limit", 100 * 1024);
-                if (multiplayer) viewer.addProperty("totalGameplayBytes", bytes);
+                if (multiplayer && !generated) viewer.addProperty("totalGameplayBytes", bytes);
+                if (generated) viewer.addProperty("totalEncodedBytes", bytes);
                 boolean exceeds = multiplayer ? bytes > (100 * 1024) * seconds : perSecond > 100 * 1024;
                 if (exceeds && gated("e") && !melee) {
                     broken.add("budget E: " + perSecond + " bytes per second for a viewer, above 102,400");
@@ -143,7 +152,7 @@ final class PerfVerdicts {
             budgets.addProperty("e_bodies_paired_mean", r.viewerUnits());
             budgets.addProperty("e_bodies_paired_most", r.viewerUnitsMost());
             if (r.navBytes() > 32L << 20 && gated("g") && !melee && !territoryScene) {
-                broken.add("budget G: nav takes " + r.navBytes() + " bytes at 384²");
+                broken.add("budget G: nav takes " + r.navBytes() + " bytes at " + (generated ? "512²" : "384²"));
             }
         }
         JsonObject json = new JsonObject();
@@ -158,10 +167,70 @@ final class PerfVerdicts {
             json.addProperty("buildingsPerFactionAtStart", setup.scale().buildings());
             json.addProperty("terrainExcludedFromE", true);
             var load = Objects.requireNonNull(r.multiplayerLoad());
-            json.add("workload", multiplayerLoad(setup, load, broken));
+            json.add(
+                    "workload",
+                    multiplayerLoad(
+                            setup.scale().population(), setup.scale().buildings(), load, broken, "PERF-10", false));
             if (r.refusedOrders() != 0) broken.add("PERF-10 workload commands refused: " + r.refusedOrders());
         }
-        json.addProperty("baselineTickP50", without);
+        if (r.config().scene() instanceof GeneratedMultiplayerScene.Config setup) {
+            var load = Objects.requireNonNull(r.multiplayerLoad());
+            var proof = Objects.requireNonNull(generatedLoad);
+            JsonObject evidence = multiplayerLoad(
+                    setup.scale().population(), setup.scale().buildings(), load, broken, "PERF-12", true);
+            evidence.addProperty("populationPerFactionAtStart", setup.scale().population());
+            evidence.addProperty("populationCapPerFactionAtStart", setup.scale().population());
+            evidence.add("populationEveryTick", populationEvidence(proof, r.tick().length, broken));
+            evidence.addProperty("populationRecoveryTailTicks", proof.recoveryTailTicks());
+            JsonArray carrying = new JsonArray();
+            Arrays.stream(proof.carry()).forEach(carrying::add);
+            evidence.add("secondsWithWorkersCarryingResources", carrying);
+            evidence.addProperty("constructionCompleted", proof.construction());
+            evidence.addProperty("fightHits", proof.hits());
+            evidence.addProperty("fightDeaths", proof.deaths());
+            json.add("workload", evidence);
+            json.addProperty("factions", GeneratedMultiplayerScene.FACTIONS);
+            json.addProperty("mapSize", M12Workload.SIZE);
+            json.addProperty("terrainHash", proof.terrainHash());
+            json.addProperty("baselineIncludesBetweenTicks", true);
+            json.addProperty("baselineRegisteredMatches", 0);
+            json.addProperty("baselineChunks", proof.baseline().chunks());
+            json.addProperty("baselineVanillaViewers", proof.baseline().viewers());
+            json.addProperty("baselineSamples", baselineInclusive.length);
+            json.addProperty(
+                    "baselineBetweenTicksP50",
+                    Percentiles.percentile(proof.baseline().betweenTicks(), 0.50));
+            json.addProperty(
+                    "baselineBetweenTicksP95",
+                    Percentiles.percentile(proof.baseline().betweenTicks(), 0.95));
+            json.addProperty("baselineCombinedP50", without);
+            json.addProperty("baselineCombinedP95", Percentiles.percentile(baselineInclusive, 0.95));
+            json.addProperty("terrainExcludedFromE", false);
+            if (r.tick().length != (stress ? 6_000 : 24_000)
+                    || load.samples() != r.tick().length / 20
+                    || r.viewerBytes().length != GeneratedMultiplayerScene.FACTIONS
+                    || proof.baseline().viewers() != GeneratedMultiplayerScene.FACTIONS
+                    || baselineInclusive.length != CrowdSoak.BASELINE) {
+                broken.add("PERF-12: incomplete samples or viewers");
+            }
+            if (r.refusedOrders() != 0) broken.add("PERF-12 workload commands refused: " + r.refusedOrders());
+            if (r.unitOrders() == 0) broken.add("PERF-12: no accepted movement orders");
+            if (!stress) {
+                SoakCosts generatedCosts = r.costs();
+                if (r.navBytes() <= 0 || generatedCosts == null || generatedCosts.saveNanos() <= 0) {
+                    broken.add("PERF-12: missing navigation memory or persistent snapshot sample");
+                }
+                if (proof.hits() == 0
+                        || proof.construction() == 0
+                        || Arrays.stream(proof.carry()).min().orElse(0) == 0) {
+                    broken.add("PERF-12: missing combat, completed construction or real resource hauling");
+                }
+                if (Arrays.stream(r.viewerBytes()).anyMatch(bytes -> bytes <= 0) || r.viewerUnitsMost() <= 0) {
+                    broken.add("PERF-12: no encoded player traffic or paired bodies");
+                }
+            }
+        }
+        json.addProperty("baselineTickP50", Percentiles.percentile(r.baseline(), 0.50));
         json.addProperty("baselineTickP95", Percentiles.percentile(r.baseline(), 0.95));
         json.addProperty("tickP50", Percentiles.percentile(r.tick(), 0.50));
         json.addProperty("tickP95", Percentiles.percentile(r.tick(), 0.95));
@@ -242,8 +311,44 @@ final class PerfVerdicts {
         }
     }
 
+    private static long[] inclusiveBaseline(M12Workload.BaselineReceipt receipt) {
+        long[] ticks = receipt.serverTicks();
+        long[] between = receipt.betweenTicks();
+        long[] inclusive = new long[ticks.length];
+        for (int i = 0; i < inclusive.length; i++) inclusive[i] = ticks[i] + between[i];
+        return inclusive;
+    }
+
+    private static JsonArray populationEvidence(SoakResult.GeneratedLoad proof, int samples, List<String> broken) {
+        JsonArray factions = new JsonArray();
+        for (int f = 0; f < proof.population().length; f++) {
+            var recovery = proof.population()[f];
+            JsonObject row = new JsonObject();
+            row.addProperty("faction", f);
+            row.addProperty("samples", recovery.samples());
+            row.addProperty("minLivingUnits", recovery.minimumLiving());
+            row.addProperty("maxLivingUnits", recovery.maximumLiving());
+            row.addProperty("deficitTicks", recovery.deficitTicks());
+            row.addProperty("longestMeasuredDeficitTicks", recovery.longestDeficit());
+            row.addProperty("overshootTicks", recovery.overshootTicks());
+            row.addProperty("wrongCapTicks", recovery.wrongCapTicks());
+            row.addProperty("missedRefillDeadlines", recovery.missedDeadlines());
+            row.addProperty("pendingRefill", recovery.pending());
+            if (recovery.samples() != samples || !recovery.sustained() || recovery.minimumLiving() == 0) {
+                broken.add("PERF-12 faction " + f + " did not sustain its population within the refill schedule");
+            }
+            factions.add(row);
+        }
+        return factions;
+    }
+
     private static JsonObject multiplayerLoad(
-            MultiplayerScene.Config config, SoakResult.MultiplayerLoad load, List<String> broken) {
+            int population,
+            int buildings,
+            SoakResult.MultiplayerLoad load,
+            List<String> broken,
+            String card,
+            boolean generated) {
         String[] metrics = {"population", "livingUnits", "finishedBuildings"};
         var factions = new JsonArray();
         for (int f = 0; f < MultiplayerScene.FACTIONS; f++) {
@@ -256,10 +361,10 @@ final class PerfVerdicts {
                 range.addProperty("mean", load.mean(metric, f));
                 row.add(metrics[metric], range);
             }
-            if (load.mean(0, f) < config.scale().population()
+            if ((!generated && load.mean(0, f) < population)
                     || load.minimum(1, f) == 0
-                    || load.mean(2, f) < config.scale().buildings()) {
-                broken.add("PERF-10 faction " + f + " fell below the measured workload");
+                    || load.mean(2, f) < buildings) {
+                broken.add(card + " faction " + f + " fell below the measured workload");
             }
             factions.add(row);
         }
@@ -353,7 +458,8 @@ final class PerfVerdicts {
         if (r.config().scene() instanceof MvpScene.Config
                 || r.config().scene() instanceof TerritoryScene.Config
                 || r.config().scene() instanceof M10Scene.Config
-                || r.config().scene() instanceof MultiplayerScene.Config) {
+                || r.config().scene() instanceof MultiplayerScene.Config
+                || r.config().scene() instanceof GeneratedMultiplayerScene.Config) {
             mvp(json, r, costs, b, broken, gates);
             return json;
         }
@@ -446,7 +552,11 @@ final class PerfVerdicts {
             perUnit.addProperty("base", "the battle soak, M5 spec §11 (1.139 x M4's base), A without the AI's phase");
             perUnit.addProperty("aBasePerUnitNs", M5_A_PER_UNIT);
             perUnit.addProperty("aGrowth", aPerUnit / M5_A_PER_UNIT);
-            if (gates && gated("a") && aPerUnit > M5_A_PER_UNIT * PER_UNIT_GROWTH * ciFactor()) {
+            // Per §17.3, per-unit normalization applies below 600 units; PERF-12 runs at 600 units gated by Budget A.
+            if (gates
+                    && gated("a")
+                    && !(r.config().scene() instanceof GeneratedMultiplayerScene.Config)
+                    && aPerUnit > M5_A_PER_UNIT * PER_UNIT_GROWTH * ciFactor()) {
                 broken.add(String.format(
                         "budget A per unit: p95 %.0f ns a unit, over %.0f (the battle soak's base %.0f + 15 %%)",
                         aPerUnit, M5_A_PER_UNIT * PER_UNIT_GROWTH, M5_A_PER_UNIT));

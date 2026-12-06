@@ -133,6 +133,7 @@ neoForge {
             type = 'gameTestServer'
             disableIdeRun()
             gameDirectory = file('build/gametest-slow')
+            jvmArgument('-Xmx6G')
             systemProperty 'strategos.gametest.report', file('build/test-results/gametest-slow/TEST-gametest-slow.xml').absolutePath
             systemProperty 'strategos.gametest.slow', 'true'
             systemProperty 'strategos.faults.rethrow', 'true'
@@ -174,7 +175,7 @@ neoForge {
             systemProperty 'strategos.gametest.report', file('build/test-results/gametest-perf/TEST-gametest-perf.xml').absolutePath
             systemProperty 'strategos.gametest.perf', 'true'
             // no backslash: MDG writes it doubled into the VM-args file, and the regex then never matches
-            systemProperty 'strategos.gametest.filter', '^perftests[.]' + providers.gradleProperty('perf.filter').getOrElse('(?!m_7_)')
+            systemProperty 'strategos.gametest.filter', '^perftests[.]' + providers.gradleProperty('perf.filter').getOrElse('(?!m_7_|m_12_)')
             systemProperty 'strategos.perf.out', file('build/reports/perf').absolutePath
             systemProperty 'strategos.perf.ciFactor', providers.gradleProperty('perf.ciFactor').getOrElse('1')
             // [M1 T26] the crowd soak's length; CI's nightly run shortens it to fit its job
@@ -539,7 +540,10 @@ gameTestGuard('runGameTestServer', file('build/test-results/gametest/TEST-gamete
 // [T7c] verifySlow; after the functional run, so the measured L3 wall time stays clean.
 gameTestGuard('runGameTestSlow', file('build/test-results/gametest-slow/TEST-gametest-slow.xml'),
         file('build/gametest-slow/world'), null, file('build/gametest-slow/logs/latest.log'))
-tasks.matching { it.name == 'runGameTestSlow' }.configureEach { mustRunAfter 'runGameTestServer' }
+tasks.matching { it.name == 'runGameTestSlow' }.configureEach {
+    timeout = Duration.ofMinutes(30)
+    mustRunAfter 'runGameTestServer'
+}
 // [M6 T23] QA-12.4: twenty matches of up to 45 game minutes under /tick sprint; no budget, the wall time is reported
 gameTestGuard('runGameTestSoak', file('build/test-results/gametest-soak/TEST-gametest-soak.xml'),
         file('build/gametest-soak/world'), null, file('build/gametest-soak/logs/latest.log'))

@@ -10,10 +10,14 @@ import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.MapGeneratorVersion;
 import java.math.BigDecimal;
 
-/** Reproduction metadata for a seeded map. The remaining request fields come from the manifest dimensions and starts. */
+/**
+ * Generation provenance for a seeded map package whose terrain is already stored.
+ * Reading older provenance is supported independently of reproducing a map with the current generator.
+ */
 @CoreApi
 public record MapGeneration(String script, long seed, int version) {
     public static final int CURRENT_VERSION = MapGeneratorVersion.CURRENT;
+    private static final int FIRST_VERSION = 1;
     private static final Codec<Long> EXACT_LONG = Codec.PASSTHROUGH.comapFlatMap(
             value -> value.asNumber().flatMap(MapGeneration::readLong),
             value -> new Dynamic<>(JsonOps.INSTANCE, new JsonPrimitive(value)));
@@ -22,14 +26,16 @@ public record MapGeneration(String script, long seed, int version) {
             MapManifest.Decoding.checked(RecordCodecBuilder.create(i -> i.group(
                             Codec.STRING.fieldOf("script").forGetter(MapGeneration::script),
                             EXACT_LONG.fieldOf("seed").forGetter(MapGeneration::seed),
-                            integer(1, Integer.MAX_VALUE).fieldOf("version").forGetter(MapGeneration::version))
+                            integer(FIRST_VERSION, CURRENT_VERSION)
+                                    .fieldOf("version")
+                                    .forGetter(MapGeneration::version))
                     .apply(i, MapGeneration::new)));
 
     public MapGeneration {
         if (!isSupportedScript(script)) {
             throw new IllegalArgumentException("unknown map generation script: " + script);
         }
-        if (version != CURRENT_VERSION) {
+        if (version < FIRST_VERSION || version > CURRENT_VERSION) {
             throw new IllegalArgumentException("unsupported map generator version: " + version);
         }
     }

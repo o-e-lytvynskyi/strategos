@@ -31,6 +31,7 @@ public sealed interface Command extends Hashable
                 SetAutoReseed,
                 TrainBatch,
                 SpawnDeposit,
+                SpawnTreasure,
                 SetStance,
                 Garrison,
                 Ungarrison,
