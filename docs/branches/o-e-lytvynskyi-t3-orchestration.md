@@ -1,13 +1,13 @@
 # t3-orchestration on dev/o-e-lytvynskyi/t3-orchestration
 
-**Developer:** o-e-lytvynskyi (T3 Code, Claude Opus) · **Branch:** dev/o-e-lytvynskyi/t3-orchestration · **Work:** t3-orchestration · **Base:** main @ 37d710fe · **Claimed:** 2026-12-06 · **Status:** in progress
+**Developer:** o-e-lytvynskyi (T3 Code, Claude Opus) · **Branch:** dev/o-e-lytvynskyi/t3-orchestration · **Work:** t3-orchestration · **Base:** main @ 37d710fe · **Claimed:** 2026-12-06 · **Status:** merged 2026-12-06
 
-**Note:** the owner's word in the T3 session 2026-12-06: move the sessions to T3 Code, spend Antigravity's quota first and the Claude subscription after, same tiers (Opus architect; Sonnet/Hydrogen workers; the smallest models for fast, simple work); a demo to refine while working. Tooling and docs only; claim and delivery in one pull request on the owner's word.
+**Note:** merged into `main` by the owner 2026-12-06 («давай запушим»), claim and delivery in one pull request; reviewed by a `reviewer` on Antigravity Gemini 4 Hydrogen xhigh (the route's first trial). the owner's word in the T3 session 2026-12-06: move the sessions to T3 Code, spend Antigravity's quota first and the Claude subscription after, same tiers (Opus architect; Sonnet/Hydrogen workers; the smallest models for fast, simple work); a demo to refine while working. Tooling and docs only; claim and delivery in one pull request on the owner's word.
 
 ## Now
 
 - **Work:** the T3 Code orchestration, demo.
-- **In progress:** trials on real work (M13 continues in T3).
+- **In progress:** none — merged; trials go on in M13's branch file.
 - **Last finished task:** the skill, the limits/route script, the docs (2026-12-06).
 - **Next task:** the first trials (M13 continues in its own T3 thread), then tune `tools/t3_routing.json`.
 - **Merged from main last:** 37d710fe (2026-12-06).
