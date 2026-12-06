@@ -69,7 +69,8 @@ with a profile):
 | `api-lookup` | C | the smallest model | low | nothing | `.claude/agents/api-lookup.md` |
 | `recorder` | C | the smallest model | low | spec Progress, cards, the branch file | `.claude/agents/recorder.md` |
 
-- The roster is a demo (docs/agents.md): expect roles to change; the table here follows them.
+- The roster still changes (docs/agents.md "Role status": three roles stable, the rest demo); the
+  table here follows it.
   A Codex developer may propose new roles or changes, and take a role out of demo on the
   criteria there — by pull request, like any developer.
 - Each role's instructions are the **body** of its Claude file (below the frontmatter), copied or

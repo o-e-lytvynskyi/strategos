@@ -10,8 +10,11 @@ Claude Code user equally — the owner's sessions and any other developer's:
 - **Procedures** are skills: `strategos-dev` (a developer session), `strategos-maintain`
   (validating and merging branches, `main`'s records), `new-agent` (a new worker role).
 - **The main session is the orchestrator** and runs on Opus (`claude --model opus`, or `/model
-  opus`). Workers are in `.claude/agents/` — a demo roster: `implementer` and `reviewer`
-  (Sonnet), `runner`, `api-lookup` and `recorder` (Haiku). Rules: [docs/agents.md](docs/agents.md).
+  opus`). Workers are in `.claude/agents/`: `implementer` and `reviewer`
+  (Sonnet), `runner`, `api-lookup` and `recorder` (Haiku); the first three stable, the rest demo. Rules: [docs/agents.md](docs/agents.md).
+- **In T3 Code** the architect thread starts on Opus (the project's default) and routes each
+  worker by quota — Antigravity first, the Claude roster when it runs out: the `t3-orchestrate`
+  skill and `python3 tools/t3_limits.py` (demo).
 - **Setup** for a new developer: [docs/developer-setup.md](docs/developer-setup.md). Personal
   settings go to `.claude/settings.local.json` (ignored by git); the shared allowlist is
   `.claude/settings.json`.
