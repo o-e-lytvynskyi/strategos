@@ -1,6 +1,6 @@
 ---
 name: t3-orchestrate
-description: How the architect of a Strategos session in T3 Code splits work across providers — Antigravity's quota first, the Claude subscription when it runs out — with the tiers of docs/agents.md (Opus architect; Gemini 4 Hydrogen / Sonnet workers; the smallest settings for fast, simple runs). Use at the start of every Strategos session in T3 Code and before every delegation in it; it overlays strategos-dev §10 and strategos-maintain §4, it does not replace them. Demo (2026-12-06).
+description: How the architect of a Strategos session in T3 Code splits work across providers — Antigravity's quota first, the Claude subscription when it runs out — with the tiers of docs/agents.md (Opus architect; Gemini 4 Hydrogen / Sonnet workers; the smallest settings for fast, simple runs). Use at the start of every Strategos session in T3 Code and before every delegation in it; it overlays strategos-dev §3 step 10 and strategos-maintain §4, it does not replace them. Demo (2026-12-06).
 ---
 
 # Strategos in T3 Code: the architect and the quota route
@@ -29,9 +29,9 @@ session stops with its report (strategos-dev §8).
 
    ```
    architect  antigravity  claude-opus-5-5 thought_level=high
-   worker     antigravity  gemini-4-hydrogen thought_level=medium
+   worker     antigravity  gemini-4-hydrogen thought_level=high
    reviewer   antigravity  claude-sonnet-5-5 thought_level=high
-   fast       claude       claude-haiku-5-5 effort=low agent=runner  — passed over: antigravity Gemini at 81% …
+   fast       claude       claude-haiku-5-5 effort=low  — passed over: antigravity Gemini at 81% …
    ```
 
    `(? quota unknown …)` means T3 could not read that window (today Antigravity's limits are not
@@ -50,7 +50,8 @@ session stops with its report (strategos-dev §8).
 Briefs are exactly docs/agents.md "The brief"; the contracts are the role files
 `.claude/agents/*.md`. A role's tier is in `tools/t3_routing.json` → `roles` (`implementer` →
 worker, `reviewer` → reviewer, `runner` / `api-lookup` / `recorder` → fast). Before each batch of
-delegations run `python3 tools/t3_limits.py route` (it reads files; no model is called). A review of
+delegations run `python3 tools/t3_limits.py route` (it reads files; no model is called); `route <role>` (e.g.
+`route api-lookup`) gives one role's line, and on Claude names the role as its `agent`. A review of
 a worker's change is routed with the implementer's model —
 `python3 tools/t3_limits.py route reviewer --after <model>` — so it goes to another family first
 (Sonnet reviews Hydrogen's code, Hydrogen at xhigh reviews Sonnet's); `same family as …` in the
@@ -59,7 +60,7 @@ line means no other family had room, and the review says so in its trial line.
 **Route says `antigravity`** — a T3 child thread:
 
 - `delegate_task` with `target: {providerInstanceId: "antigravity", model: <route model>,
-  options: <route options, e.g. {thought_level: "medium"}>}`, a `role` (`implementation`,
+  options: <route options, e.g. {thought_level: "high"}>}`, a `role` (`implementation`,
   `review`, `test`, `research`) and `mode: "async"`; follow the result's `next`, never poll.
 - The child gets nothing but `task` and does not load Claude's agent files, so the task starts:
 
@@ -67,16 +68,20 @@ line means no other family had room, and the review says so in its trial line.
   You are the <role> worker of the Strategos repository. First read AGENTS.md (the hard
   rules) and .claude/agents/<role>.md — that file is your contract: follow its rules and
   return exactly its "Return" format. You never commit, push, switch branches or edit records.
-  Never run: git commit, push, reset, checkout/switch, rebase, stash, clean, branch -d/-D, tag,
-  worktree add/remove; gh (any command); rm -rf outside build/; anything that edits .claude/
-  settings or files outside the paths your brief lists. A reviewer, runner or api-lookup edits
-  no file at all. If the brief seems to need one of these, stop and say so in your return.
+  Never run: any git command that writes — commit, add, restore, reset, checkout, switch,
+  merge, pull, rebase, cherry-pick, stash, clean, branch, tag, push, worktree; gh (any command);
+  rm -r or rm -rf; find with -delete, -exec or -ok. Never edit anything under .claude/, and no
+  file outside the paths your brief lists. Never start subagents, threads, workflows or
+  scheduled tasks. A reviewer, runner or api-lookup edits no file at all. If the brief seems to
+  need one of these, stop and say so in your return.
   <the brief>
   ```
 
-- **No settings guard an Antigravity child.** It runs in the thread's runtime mode (full access) and
-  `.claude/settings.json`'s denials do not reach it; the preamble is its only fence, so the
-  architect checks after every Antigravity child, before reading its diff:
+- **No settings guard a `delegate_task` child.** It runs in the thread's runtime mode (full access)
+  and `.claude/settings.json`'s denials and the role file's `disallowedTools` do not reach it —
+  an Antigravity child, and a Claude one started by `delegate_task` too; the preamble is its only
+  fence, so the architect checks after every such child, before reading its diff (in the child's
+  worktree as well, when it ran with `isolation: "worktree"`):
   `git status --short`, `git log -3 --oneline`, `git reflog -3`, and for a pushed branch
   `git log --oneline origin/<branch>..HEAD` and `git ls-remote origin <branch>` — no commit, no
   branch move, no push it did not ask for, no files outside the brief. A breach is a failed trial,

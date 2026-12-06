@@ -55,8 +55,8 @@ def now() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
 
-def parse_time(text: str | None) -> dt.datetime | None:
-    if not text:
+def parse_time(text: object) -> dt.datetime | None:
+    if not isinstance(text, str) or not text:
         return None
     try:
         t = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
@@ -78,10 +78,23 @@ def state_path() -> Path:
 
 
 def load_state() -> dict:
+    """The saved marks; a missing or malformed file reads as no marks."""
     try:
-        return json.loads(state_path().read_text())
+        state = json.loads(state_path().read_text())
     except (OSError, ValueError):
         return {}
+    if not isinstance(state, dict):
+        return {}
+    marks = state.get("exhausted")
+    state["exhausted"] = [m for m in marks if isinstance(m, dict) and isinstance(m.get("provider"), str)] \
+        if isinstance(marks, list) else []
+    return state
+
+
+def live_marks(marks: list[dict]) -> list[dict]:
+    """Marks whose reset is still ahead; a mark without a readable time has lapsed."""
+    t = now()
+    return [m for m in marks if (parse_time(m.get("until")) or t) > t]
 
 
 def save_state(state: dict) -> None:
@@ -102,20 +115,27 @@ def cache_dir() -> Path:
 # ---------------------------------------------------------------- readings
 
 
-def reading_from_t3_cache(payload: dict) -> dict:
-    """A T3 provider cache → {status, checked_at, windows, message?}."""
-    usage = payload.get("usageLimits") or {}
+def reading_from_t3_cache(payload: object) -> dict:
+    """A T3 provider cache → {status, checked_at, windows, message?}. Malformed parts read as unknown:
+    a window without a string id or a numeric usedPercent is dropped, never guessed as 0 %."""
+    usage = payload.get("usageLimits") if isinstance(payload, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+    raw = usage.get("windows")
     windows = [
-        {"id": w["id"], "label": w.get("label", w["id"]), "used": float(w.get("usedPercent", 0)) / 100.0,
-         "resets": w.get("resetsAt")}
-        for w in usage.get("windows", [])
-        if "id" in w
+        {"id": w["id"], "label": w["label"] if isinstance(w.get("label"), str) else w["id"],
+         "used": float(w["usedPercent"]) / 100.0,
+         "resets": w["resetsAt"] if isinstance(w.get("resetsAt"), str) else None}
+        for w in (raw if isinstance(raw, list) else [])
+        if isinstance(w, dict) and isinstance(w.get("id"), str)
+        and isinstance(w.get("usedPercent"), (int, float)) and not isinstance(w.get("usedPercent"), bool)
     ]
-    out = {"checked_at": usage.get("checkedAt"), "windows": windows, "source": "t3-cache"}
+    checked = usage.get("checkedAt")
+    out = {"checked_at": checked if isinstance(checked, str) else None, "windows": windows, "source": "t3-cache"}
     if windows:
         return {"status": "ok", **out}
-    reason = (usage.get("unavailable") or {}).get("message") or "no usage windows in the T3 cache"
-    return {"status": "unknown", "error": reason, **out}
+    unavailable = usage.get("unavailable")
+    message = unavailable.get("message") if isinstance(unavailable, dict) else None
+    return {"status": "unknown", "error": message if isinstance(message, str) else "no usage windows in the T3 cache", **out}
 
 
 def read_t3_cache(provider_file: str) -> dict:
@@ -126,6 +146,8 @@ def read_t3_cache(provider_file: str) -> dict:
         return {"status": "missing", "error": f"no T3 cache {path.name}"}
     except ValueError as e:
         return {"status": "missing", "error": f"unreadable T3 cache {path.name}: {e}"}
+    if not isinstance(payload, dict):
+        return {"status": "missing", "error": f"unreadable T3 cache {path.name}: not an object"}
     if payload.get("installed") is False or payload.get("enabled") is False:
         return {"status": "missing", "error": f"{provider_file} is not enabled/installed in T3"}
     return reading_from_t3_cache(payload)
@@ -206,10 +228,8 @@ def check_candidate(cand: dict, reading: dict, cfg: dict, marks: list[dict]) -> 
     """→ ("ok" | "try" | "skip", why)."""
     if reading.get("status") == "missing":
         return "skip", f"{cand['provider']}: {reading.get('error')}"
-    t = now()
-    for m in marks:
-        until = parse_time(m.get("until"))
-        if (until is None or until > t) and _mark_applies(m, cand):
+    for m in live_marks(marks):
+        if _mark_applies(m, cand):
             return "skip", f"{cand['provider']} {cand['model']} marked exhausted until {m.get('until')}"
     if reading.get("status") != "ok":
         return "try", f"quota unknown ({reading.get('error')}): try; on a quota error run `exhausted`"
@@ -253,7 +273,7 @@ def build_report(refresh: bool = False, no_antigravity: bool = False, after: str
     if no_antigravity or os.environ.get("STRATEGOS_AG") == "off":
         cfg["providers"]["antigravity"]["enabled"] = False
     readings = {name: read_provider(name, cfg, refresh) for name, p in cfg["providers"].items() if p.get("enabled", True)}
-    marks = load_state().get("exhausted", [])
+    marks = live_marks(load_state().get("exhausted", []))
     routes = [route_tier(t, cfg, readings, marks, after if t == "reviewer" else None) for t in cfg["tiers"]]
     return {"read_at": iso(now()), "readings": readings, "marks": marks, "route": routes, "roles": cfg["roles"]}
 
@@ -296,30 +316,36 @@ def exit_code(rep: dict) -> int:
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="Plan limits and the provider route for T3 Code sessions.")
-    ap.add_argument("--json", action="store_true")
-    ap.add_argument("--refresh", action="store_true", help="read Claude with the CLI even if T3's cache is fresh")
-    ap.add_argument("--no-antigravity", action="store_true", help="route as if Antigravity were absent (also STRATEGOS_AG=off)")
+    cfg = load_config()
+    common = argparse.ArgumentParser(add_help=False)  # accepted before or after the subcommand
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    common.add_argument("--refresh", action="store_true", default=argparse.SUPPRESS,
+                        help="read Claude with the CLI even if T3's cache is fresh")
+    common.add_argument("--no-antigravity", action="store_true", default=argparse.SUPPRESS,
+                        help="route as if Antigravity were absent (also STRATEGOS_AG=off)")
+    ap = argparse.ArgumentParser(description="Plan limits and the provider route for T3 Code sessions.", parents=[common])
     sub = ap.add_subparsers(dest="cmd")
-    r = sub.add_parser("route")
-    r.add_argument("tier", nargs="?")
+    r = sub.add_parser("route", parents=[common], help="the route of every tier, or of one tier or role")
+    r.add_argument("tier", nargs="?", choices=sorted(set(cfg["tiers"]) | set(cfg["roles"])),
+                   help="a tier, or a role (routed on its tier; a Claude route names the role as its agent)")
     r.add_argument("--after", metavar="MODEL", help="the implementer's model: the reviewer is routed to another family first")
-    e = sub.add_parser("exhausted", help="record a quota error until its reset")
+    e = sub.add_parser("exhausted", parents=[common], help="record a quota error until its reset")
     e.add_argument("provider", choices=["antigravity", "claude"])
     e.add_argument("--match", help="model substring, e.g. hydrogen, sonnet (default: the whole provider)")
     g = e.add_mutually_exclusive_group()
     g.add_argument("--until", help="ISO time of the reset")
     g.add_argument("--hours", type=float, help="hours from now (default 5)")
-    c = sub.add_parser("clear")
-    c.add_argument("provider", nargs="?")
+    c = sub.add_parser("clear", parents=[common], help="drop the marks of one provider, or all")
+    c.add_argument("provider", nargs="?", choices=sorted(cfg["providers"]))
     args = ap.parse_args(argv)
+    as_json, refresh, no_ag = (getattr(args, k, False) for k in ("json", "refresh", "no_antigravity"))
 
     if args.cmd == "exhausted":
-        until = parse_time(args.until) if args.until else now() + dt.timedelta(hours=args.hours or 5)
+        until = parse_time(args.until) if args.until else now() + dt.timedelta(hours=5 if args.hours is None else args.hours)
         if until is None:
             ap.error(f"bad --until: {args.until}")
         state = load_state()
-        live = [m for m in state.get("exhausted", []) if (parse_time(m.get("until")) or now()) > now()]
+        live = live_marks(state.get("exhausted", []))
         live.append({"provider": args.provider, "match": args.match, "until": iso(until), "at": iso(now())})
         state["exhausted"] = live
         save_state(state)
@@ -328,15 +354,19 @@ def main(argv: list[str]) -> int:
     if args.cmd == "clear":
         state = load_state()
         state["exhausted"] = [m for m in state.get("exhausted", []) if args.provider and m["provider"] != args.provider]
+        state["exhausted"] = live_marks(state["exhausted"])
         save_state(state)
         print("cleared")
         return 0
 
-    rep = build_report(refresh=args.refresh, no_antigravity=args.no_antigravity, after=getattr(args, "after", None))
+    rep = build_report(refresh=refresh, no_antigravity=no_ag, after=getattr(args, "after", None))
     if args.cmd == "route":
-        rows = [x for x in rep["route"] if not args.tier or x["tier"] == args.tier]
-        print(json.dumps(rows, indent=2) if args.json else "\n".join(fmt_route(x) for x in rows))
-    elif args.json:
+        role = args.tier if args.tier in cfg["roles"] else None
+        tier = cfg["roles"][role] if role else args.tier
+        rows = [dict(x, agent=role) if role and x["provider"] == "claude" else x
+                for x in rep["route"] if not tier or x["tier"] == tier]
+        print(json.dumps(rows, indent=2) if as_json else "\n".join(fmt_route(x) for x in rows))
+    elif as_json:
         print(json.dumps(rep, indent=2))
     else:
         print_summary(rep)

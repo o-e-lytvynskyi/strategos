@@ -2,7 +2,7 @@
 
 **Developer:** o-e-lytvynskyi (T3 Code, Claude Opus) · **Branch:** dev/o-e-lytvynskyi/t3-orchestration · **Work:** t3-orchestration · **Base:** main @ 37d710fe · **Claimed:** 2026-12-06 · **Status:** merged 2026-12-06
 
-**Note:** merged into `main` by the owner 2026-12-06 («давай запушим»), claim and delivery in one pull request; reviewed by a `reviewer` on Antigravity Gemini 4 Hydrogen xhigh (the route's first trial). the owner's word in the T3 session 2026-12-06: move the sessions to T3 Code, spend Antigravity's quota first and the Claude subscription after, same tiers (Opus architect; Sonnet/Hydrogen workers; the smallest models for fast, simple work); a demo to refine while working. Tooling and docs only; claim and delivery in one pull request on the owner's word.
+**Note:** delivered by [PR #76](https://github.com/o-e-lytvynskyi/strategos/pull/76), merged into `main` by the owner 2026-12-06 («давай запушим»), claim and delivery in one pull request; reviewed by a `reviewer` on Antigravity Gemini 4 Hydrogen xhigh (the route's first trial). the owner's word in the T3 session 2026-12-06: move the sessions to T3 Code, spend Antigravity's quota first and the Claude subscription after, same tiers (Opus architect; Sonnet/Hydrogen workers; the smallest models for fast, simple work); a demo to refine while working. Tooling and docs only; claim and delivery in one pull request on the owner's word.
 
 ## Now
 
@@ -17,6 +17,19 @@
 - None.
 
 ## Log
+
+### 2026-12-06 — the hand-in review's fixes (PR #76)
+
+- The `reviewer` on Antigravity Gemini 4 Hydrogen xhigh: 4 major, 5 minor, every one confirmed and fixed.
+- `tools/t3_limits.py`: malformed caches and state read as unknown or empty, never a crash (no window is guessed
+  at 0 %); `--json`, `--refresh`, `--no-antigravity` accepted after the subcommand (the skill's own `route
+  --no-antigravity` failed); lapsed marks and marks without a time no longer show or hold; `--hours 0` honoured;
+  `clear` and `route` refuse unknown names; `route <role>` routes a role on its tier and, on Claude, names it as
+  the agent (the fast tier no longer says `agent=runner` for every role). 19 tests (7 new).
+- The skill: Hydrogen's examples at `high`; the child's preamble forbids every writing git command, `rm -r`,
+  `find -delete/-exec`, edits under `.claude/` and starting agents; the git check covers every `delegate_task`
+  child, Claude ones too, and a worktree child's worktree; strategos-dev §3 step 10. docs/agents.md, developer-setup
+  and strategos-dev: the roster's status, the trial example with model and level, M11 T6 as the last fail.
 
 ### 2026-12-06 — the review pass: levels per model, a cross-family reviewer, the roster's status
 
@@ -69,6 +82,9 @@
 - 2026-12-06 · Unknown Antigravity quota means "try Antigravity, learn from the first quota error"
   rather than "use Claude" — the owner wants Antigravity spent first — undo: in `route_tier`, fall
   through to Claude when the reading is unknown.
+- 2026-12-06 · trial reviewer (antigravity gemini-4-hydrogen xhigh): pass — 4 major and 5 minor findings on PR #76,
+  each reproduced and real (two crashes, a CLI flag the skill used that did not parse, a too-narrow child fence); it
+  stayed read-only (git check after it clean) and kept the return format.
 - 2026-12-06 · Hydrogen's levels: worker `high`, reviewer `xhigh`, fast `low` — not copied from
   Sonnet's `effort`, the scales differ; the implementer's past fails were reasoning fails (invented
   semantics, a wrong diagnosis), and the thinking is paid from Antigravity's quota — undo:

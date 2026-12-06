@@ -42,7 +42,7 @@
     "fast": {
       "candidates": [
         {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "low"}, "windows": ["gemini*"]},
-        {"provider": "claude", "model": "claude-haiku-5-5", "options": {"effort": "low"}, "agent": "runner", "windows": ["five_hour", "seven_day"]}
+        {"provider": "claude", "model": "claude-haiku-5-5", "options": {"effort": "low"}, "windows": ["five_hour", "seven_day"]}
       ]
     }
   },

@@ -92,7 +92,7 @@ file the run writes last, or on the run's own PID.
 
 | Role | Status | Trials passed | Since |
 |---|---|---|---|
-| `implementer` | stable | M11 T18.2, T19, T20 in a row (about 85 passes, 7 fails or partials through M5–M11, the last fail M10 T25b) | 2026-12-06 |
+| `implementer` | stable | M11 T18.2, T19, T20 in a row (about 85 passes, 7 fails or partials through M5–M11, the last fail M11 T6, passed on its retry) | 2026-12-06 |
 | `reviewer` | stable | 26 passes, no fail (M5–M11) | 2026-12-06 |
 | `runner` | stable | 4 passes on M5 and lev1pes's M8, no fail | 2026-12-06 |
 | `api-lookup` | demo | 1 of 3 (M9's nine questions) | 2026-10-25 |
@@ -129,14 +129,16 @@ runs does:
   Sonnet works at `medium` and `high`; the extra thinking is paid from Antigravity's quota.
 - **A reviewer of another family** than the implementer's: `t3_limits.py route reviewer --after
   <model>`.
-- **An Antigravity child has no settings guard** (`.claude/settings.json` does not reach it): its
-  task lists the forbidden commands, and the architect checks git's state after it (the skill §2).
+- **A `delegate_task` child has no settings guard** (`.claude/settings.json` does not reach it,
+  whatever its provider): its task lists the forbidden commands, and the architect checks git's
+  state after it (the skill §2).
 - An Antigravity worker does not load `.claude/agents/`: its task opens by pointing it at AGENTS.md
   and its role file, which stays the single contract for both providers (as for Codex, R2 in
   [developer-setup.md](developer-setup.md)).
 - A quota error is recorded (`tools/t3_limits.py exhausted …`) and the same brief re-sent on Claude;
   when both are spent the session stops with its report.
-- Trials name the provider (`trial implementer (antigravity Sonnet): pass — …`), so the routing
+- Trials name the provider, model and level (`trial implementer (antigravity gemini-4-hydrogen
+  high): pass — …`), so the routing
   can be tuned from evidence.
 
 The procedure is the [`t3-orchestrate`](../.claude/skills/t3-orchestrate/SKILL.md) skill.

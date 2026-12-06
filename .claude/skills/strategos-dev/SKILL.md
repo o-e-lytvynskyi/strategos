@@ -217,7 +217,7 @@ approved roadmap; ideas go to "For the owner" as proposals.
    functionality wherever the design allows it.
 9. **Clean-room.** If a search result or a link leads into GPL or all-rights-reserved mod code
    (Reign of Nether, MineColonies, Recruits, 0 A.D.), close it without reading it.
-10. **Delegate the routine** (docs/agents.md; the roster is a demo and may change). The
+10. **Delegate the routine** (docs/agents.md; the roster still changes — its "Role status"). The
    orchestrator keeps steps 2, 6 and 7 and the design; it sends:
    - engine-name checks of step 3 to `api-lookup`, several names in one request;
    - code a brief can describe completely to `implementer` (the brief format is in
