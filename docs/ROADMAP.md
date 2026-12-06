@@ -546,7 +546,7 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 |---|---|---|---|---|
 | AI-10 | AI architecture: managers and one budget | L | AI-09 | done |
 | AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | changed |
-| AI-12 | Attack planning | L | AI-10, AI-07 | in_progress |
+| AI-12 | Attack planning | L | AI-10, AI-07 | done |
 | AI-13 | Defence manager | M | AI-10, BLD-10 | done |
 | AI-14 | Personalities and openings | M | AI-11, AI-12 | done |
 | AI-15 | Difficulty ladder | M | AI-14, QA-16 | done |

@@ -71,7 +71,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. The composition counters the enemy's scouted majority class (L1).
   3. An attack retreats when its strength ratio drops below the threshold (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, AI-07 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-06 — M11 T10, T11, T13: 1 `PlanTypesTest` (rush, raid, attack, all-in each in a seeded scenario); 2 `CounterCompositionTest`; 3 `PlanRetreatTest`; `AttackPlanTest`, `CounterAttackTest`; `verify verifySlow verifySoak` green at 206f62a4, `:core:openingBalance` green at bd738f0b
 
 #### AI-13 · Defence manager
 - **Value:** An AI base that defends itself sensibly (P5).

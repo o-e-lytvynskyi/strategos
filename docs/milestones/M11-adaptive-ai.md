@@ -643,9 +643,33 @@ No other decision is open. Rows 7, 9 and 10 of §1.6 and R2 are taken as recomme
 
 ## 10. Implementation results
 
-Written at T20; §10.2 holds T19's client-tick profile.
+Written at the close (T20), 2026-12-06, on `dev/o-e-lytvynskyi/m11`.
 
-### 10.2 Measurements
+### 10.1 What was built
+
+The computer player as a planner: ten modules over one blackboard and one treasury (AI-10, ADR-0033), a headquarters
+that decides phase, expansion and priorities, a base manager per civic centre (AI-11), attack plans of four types with
+staging, telegraph, counters and retreat (AI-12), a defence of ratio armies, the raid bell and the counter-attack
+(AI-13), openings and personalities as validated data drawn once a match (AI-14), and five levels whose penalties are
+open at every level and whose only bonus is the labelled top's, listed on both setup screens (AI-15). PERF-11's scene
+and gate are in the perf batch, which is split in two.
+
+Cards: AI-10, AI-12, AI-13, AI-14 and AI-15 are `done`. AI-11 and PERF-11 are `changed` and wait for the owner:
+AI-11.1's founding time cannot hold together with QA-12 (row 29), and three very_hard computers at 200 population cost
+the AI more than PERF-11's bound (row 27). Everything else of both cards is built and tested (`BaseStarvationTest`,
+`ExpansionJobTest`; the scene, `AiGate`, the report's AI block).
+
+### 10.2 Numbers
+
+M4 Pro, unless noted.
+
+| What | Result | Bound |
+|---|---|---|
+| `:core:openingBalance` at bd738f0b (1,400 matches) | openings 62, 69, 63 of 200; easy–very_easy 138, normal–easy 155, hard–normal 126, very_hard–hard 158; 78 % by conquest, median 36:02 | 60–140; ≥ 124; ≥ 75 %; 20–38 |
+| `:core:balanceMatrix` (T17, five mirrors, very_easy to very_hard) | green; unfinished 16, 6, 7, 8, 15 of 200 | either start 80–120 of 200 |
+| `perftests.m_11_ai` (three very_hard at 200, 18,000 ticks; T18.2) | AI phase p95 2.33 ms, p99 5.0; think p50 1.79 ms, max 12.5 | p95 ≤ 1 ms, max ≤ 5 ms: **red** |
+| Founding the second centre (`ExpansionTimingTest`, 10 seeds, Normal and Hard) | decision 20 of 20 at about 12:00; placed in 1 of 10 seeds within 30 min | 20:00 in 9 of 10: **unmet** (row 29) |
+| `verify verifySlow verifySoak` | green at 206f62a4 (3 h 25 min); `verify verifySlow` green at bd738f0b (17 min 32 s) | — |
 
 **The client-tick profile (T19, M10 follow-up 2).** `rts_frame_veterans` under JFR's `profile` settings, 57 s. The
 run fails its own gate under the profiler (client tick p50 1.18 ms against 1 ms, the battle window 2.63 ms p50 and
@@ -657,3 +681,35 @@ tick), NeoForge's client-tick-post event 37 % (most of it the scenario harness's
 `UnitEntity.tick` 11.6 % and the minimap's rebuild through `RtsHud.build` 7 %, under 20 % of the tick together. The
 tick is vanilla's; nothing of M11 runs on the client thread. The render's leaves are vanilla too
 (`BufferBuilder.beginVertex` 22 %, the translucent sort's `IntArrays.mergeSort` 21 %).
+
+### 10.3 Deviations
+
+Findings rows 1–29 (§1.6). The ones a reviewer should read first:
+
+- **Row 29, the second centre.** Funding it ahead of the army founds it by 20:00 and breaks QA-12; not funding it
+  leaves it unfounded within 30 minutes. AI-11 is `changed` (branch file item 12).
+- **Rows 12 and 27, the AI's CPU.** At 200 units the cost is the reading of the match, not the decisions. Four
+  behaviour-neutral fixes halved the bases module; slicing is built and ships dormant because a sliced think loses the
+  board's hand-offs. PERF-11 is `changed` (item 10).
+- **Row 23, the depth block stays off.** QA-12.1 stayed red after three attempts; M10's follow-up 3 is not closed.
+- **Rows 24–26, the ladder.** Opening pairings play the balanced personality; the personalities are not balanced
+  against each other (item 8). Below Hard the levels fight worse, an open penalty (`weaker_battle`, item 9); only
+  very_hard has a bonus.
+- **Row 20, attack plans.** `MilitaryManager` moved whole into `AttackManager`; the wave state stays in `AiMemory`.
+
+### 10.4 Follow-ups
+
+1. The owner's answers on AI-11.1 (item 12) and PERF-11 (item 10); then the chosen work.
+2. The AI's reading cost: `AiView.units()` allocates a view a unit, `nodes()` builds every node's list a view, and walk
+   and probe prices are 2–3 times below their measured cost (row 27).
+3. The personalities' balance (item 8) and the depth block (row 23).
+4. The multiplayer lobby screen does not list the levels' disclosures (`AFTER-M12`); `aiVision` is never set in a
+   skirmish.
+5. `Sorties` keeps parameters nothing reads.
+
+### 10.5 Planned against actual
+
+21 tasks (T18 split in two) in three days, 2026-12-04 to 2026-12-06, against at most 40 card-days; about 20,700 lines
+of Java added and 4,200 removed. The ladder (T15–T17) took the most rounds: the economy knobs moved nothing, and the
+fight decided. One gate was missed (T16's `verifySlow`) and one obligation (T17's founding time); both were found
+later and recorded.
