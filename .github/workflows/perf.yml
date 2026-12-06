@@ -58,7 +58,7 @@ jobs:
       # here it runs its first 2,400 ticks, two minutes; the full ten run locally in verifyPerf (M1 T26). The first
       # loop's and the economy's soaks run three minutes each here, fifteen locally (M4 T28).
       - name: perf
-        run: ./gradlew --console=plain --max-workers=2 :core:jmh :core:jmhSpeedRatio :mod:runGameTestPerf -Pperf.ciFactor=3 -Psoak.ticks=2400 -Ploop.ticks=3600
+        run: ./gradlew --console=plain --max-workers=2 :core:jmh :core:jmhSpeedRatio :mod:runGameTestPerf :mod:runGameTestPerfLong -Pperf.ciFactor=3 -Psoak.ticks=2400 -Ploop.ticks=3600
       - name: Reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -70,8 +70,11 @@ jobs:
             core/build/reports/jmh/
             core/build/reports/perf/
             mod/build/reports/perf/
+            mod/build/reports/perf-long/
             mod/build/gametest-perf/logs/
+            mod/build/gametest-perf-long/logs/
             mod/build/test-results/gametest-perf/
+            mod/build/test-results/gametest-perf-long/
 
   m7:
     if: github.event_name == 'workflow_dispatch' && inputs.m7

@@ -83,7 +83,10 @@ class SkirmishSetupTest {
 
     @Test
     void wireCodesAreStableAndDistinct() {
-        assertThat(Level.values()).extracting(Level::code).containsExactly(0, 1, 2);
+        assertThat(Level.values())
+                .as("in order of strength; the first three codes are the ones saves have, the two ends are appended")
+                .extracting(Level::code)
+                .containsExactly(3, 0, 1, 2, 4);
         assertThat(StartResources.values()).extracting(StartResources::code).containsExactly(0, 1, 2);
         assertThat(Visibility.values()).extracting(Visibility::code).containsExactly(0, 1, 2);
     }
@@ -91,7 +94,7 @@ class SkirmishSetupTest {
     @Test
     void malformedInputFromTheWireIsAWireExceptionNeverAnythingElse() {
         byte[][] bad = {
-            raw("a:b", 3, 0, 150, 0), // unknown level
+            raw("a:b", 5, 0, 150, 0), // unknown level
             raw("a:b", 0, 3, 150, 0), // unknown resources
             raw("a:b", 0, 0, 150, 3), // unknown visibility
             raw("a:b", 0, 0, 49, 0), // cap under

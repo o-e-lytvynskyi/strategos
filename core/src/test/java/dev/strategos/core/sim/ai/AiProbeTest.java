@@ -49,6 +49,8 @@ class AiProbeTest {
         int gatheringInfantry; // sampled infantry on a gather order
         int unfinishedLate; // sampled foundations still waiting after minute 3
         int popPeak;
+        final java.util.Map<Integer, Integer> firstSeen =
+                new java.util.HashMap<>(); // the faction each building was first seen under
         final List<Integer> workers = new ArrayList<>(); // every minute
         final List<Integer> soldiers = new ArrayList<>();
         final List<Integer> gathering = new ArrayList<>();
@@ -92,8 +94,9 @@ class AiProbeTest {
             }
             popPeak = Math.max(popPeak, used);
             for (BuildingView b : h.core().queries().buildings()) {
-                if (b.faction() != 0) {
-                    continue;
+                int first = firstSeen.computeIfAbsent(b.handle(), handle -> b.faction());
+                if (b.faction() != 0 || first != 0) {
+                    continue; // not its own now, or an enemy's it took: it did not build it
                 }
                 houses += b.template().equals(HOUSE) ? 1 : 0;
                 storehouses += b.template().equals(STOREHOUSE) ? 1 : 0;

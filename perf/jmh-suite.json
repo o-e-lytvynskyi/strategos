@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "benchmarkMethods": 28,
+  "benchmarkMethods": 29,
   "configurations": [
     {
       "benchmark": "dev.strategos.core.bench.AttackLinesBench.extract300",
@@ -88,6 +88,10 @@
     },
     {
       "benchmark": "dev.strategos.core.bench.VisionBench.moveAndRestamp",
+      "params": {}
+    },
+    {
+      "benchmark": "dev.strategos.core.sim.AiThinkBench.think",
       "params": {}
     },
     {

@@ -43,6 +43,15 @@ public final class OpeningBalance {
     private static final String PHASE_TOWN = "strategos:phase_town";
     private static final String PHASE_CITY = "strategos:phase_city";
 
+    /**
+     * The personality a side plays: an opening pairing measures the openings themselves, so both play the neutral
+     * {@code balanced} one, as every seat did before AI-14 (M11 spec row 24); a level pairing draws its personalities
+     * and openings as the shipped game does. The personalities' balance against each other is the ladder's (T17).
+     */
+    static String personality(String opening) {
+        return opening.isEmpty() ? "" : "balanced";
+    }
+
     /** One pairing: A against B, each a level and an opening ("" draws by the script's weights). */
     record Pairing(String name, String a, String aLevel, String aOpening, String b, String bLevel, String bOpening) {
         static Pairing openings(String x, String y) {
@@ -59,8 +68,10 @@ public final class OpeningBalance {
                 Pairing.openings("rush", "boom"),
                 Pairing.openings("rush", "balanced"),
                 Pairing.openings("boom", "balanced"),
+                Pairing.levels("easy", "very_easy"),
+                Pairing.levels("normal", "easy"),
                 Pairing.levels("hard", "normal"),
-                Pairing.levels("normal", "easy"));
+                Pairing.levels("very_hard", "hard"));
     }
 
     /** One match's record. {@code aSlot} is the start A played; winner -1 when the match did not end by conquest. */
@@ -131,8 +142,8 @@ public final class OpeningBalance {
             TemplateSet set,
             @Nullable CivId aCiv,
             @Nullable CivId bCiv) {
-        String a = Levels.resolve(skirmish, p.aLevel(), p.aOpening());
-        String b = Levels.resolve(skirmish, p.bLevel(), p.bOpening());
+        String a = Levels.resolve(skirmish, p.aLevel(), p.aOpening(), personality(p.aOpening()));
+        String b = Levels.resolve(skirmish, p.bLevel(), p.bOpening(), personality(p.bOpening()));
         int aSlot = seed % 2 == 0 ? 0 : 1;
         List<String> scripts = aSlot == 0 ? List.of(a, b) : List.of(b, a);
         String[] opening = {"", ""};

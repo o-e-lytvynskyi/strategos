@@ -313,6 +313,11 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m10_stress");
     }
 
+    @AfterBatch(batch = "perf_m11_ai")
+    public static void afterPerfM11Ai(ServerLevel level) {
+        afterBatch(level, "perf_m11_ai");
+    }
+
     @AfterBatch(batch = "perf_first_loop_fast")
     public static void afterPerfFirstLoopFast(ServerLevel level) {
         afterBatch(level, "perf_first_loop_fast");

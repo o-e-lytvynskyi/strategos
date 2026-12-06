@@ -7,7 +7,6 @@ import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.EconomyNotices;
 import dev.strategos.core.client.hud.GroupBar;
 import dev.strategos.core.client.hud.HudLayout;
-import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.hud.Income;
 import dev.strategos.core.client.hud.Minimap;
@@ -21,10 +20,8 @@ import dev.strategos.core.client.hud.TechTreeModel;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.select.Selection;
-import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
-import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.FormationShape;
@@ -129,6 +126,8 @@ public final class RtsHud {
     private @Nullable String barHover;
     private final HudNews news = new HudNews();
     private final HudBuildingCard buildingCard = new HudBuildingCard(paint, cardPresentation);
+    private final HudSelectionPanel selectionPanel = new HudSelectionPanel(paint, cardPresentation, buildingCard);
+    private final HudCommandCard commandCard = new HudCommandCard(paint, cardPresentation, buildingCard);
     private final HudOverlays overlays = new HudOverlays(paint);
     private final HudTooltips tooltips = new HudTooltips(paint, cardPresentation);
     private List<EconomyNotices.Shown> shownNotices = List.of();
@@ -622,87 +621,7 @@ public final class RtsHud {
         if (!shown() || p.kind() == SelectionPanel.Kind.EMPTY) {
             return;
         }
-        Font font = Minecraft.getInstance().font;
-        TemplateSet templates = StrategosClient.templates();
-        HudRect r = layout().selectionPanel();
-        int pad = theme.padding();
-        paint.panel(g, r);
-        switch (p.kind()) {
-            case TYPES -> {
-                int capacity = SelectionPanel.typeCapacity(r, pad);
-                List<SelectionSummary.TypeCount> types = p.summary().types();
-                for (int k = 0; k < types.size() && k < capacity; k++) {
-                    HudRect cell = SelectionPanel.typeCell(r, pad, k);
-                    boolean more = k == capacity - 1 && types.size() > capacity;
-                    if (!more) {
-                        cardPresentation.icon(g, font, templates, types.get(k).template(), cell);
-                    }
-                    String count = more
-                            ? "+" + (types.size() - k)
-                            : String.valueOf(types.get(k).count());
-                    g.drawString(
-                            font,
-                            count,
-                            cell.right() - font.width(count),
-                            cell.bottom() - font.lineHeight + 1,
-                            theme.text(),
-                            true);
-                }
-            }
-            case UNIT -> {
-                SelectionPanel.Unit u = java.util.Objects.requireNonNull(p.unit());
-                cardPresentation.icon(g, font, templates, u.template(), SelectionPanel.icon(r, pad));
-                paint.text(
-                        g,
-                        font,
-                        r,
-                        0,
-                        HudCardPresentation.name(templates, u.template()),
-                        StrategosClient.colour(u.faction()));
-                paint.text(
-                        g,
-                        font,
-                        r,
-                        1,
-                        u.own()
-                                ? Math.round(u.health()) + " / " + Math.round(u.maxHealth()) + " HP"
-                                : Math.round(100.0 * u.health() / u.maxHealth()) + " % HP",
-                        theme.text());
-                if (u.own()) {
-                    String state = UnitState.ofCode(u.state()).id();
-                    List<String> resources = StrategosClient.resources();
-                    if (u.carried() >= 0 && u.load() > 0) {
-                        state += " · " + u.load() / 1000 + " "
-                                + (u.carried() < resources.size() ? resources.get(u.carried()) : "?");
-                    }
-                    String rank = SelectionPanel.rankLine(u.standing());
-                    paint.text(g, font, r, 2, rank.isEmpty() ? state : state + " · " + rank, theme.dimText());
-                }
-            }
-            case BUILDING -> {
-                BuildingState.Entry selected = java.util.Objects.requireNonNull(p.building());
-                buildingCard.building(g, font, templates, r, pad, selected);
-                MatchJoin joined = StrategosClient.match();
-                if (!selected.own() && joined != null && joined.controlsFaction(selected.faction())) {
-                    paint.text(g, font, r, 3, "Orders use allied resources", theme.dimText());
-                }
-            }
-            case DEPOSIT -> {
-                DepositState.Entry d = java.util.Objects.requireNonNull(p.deposit());
-                List<String> resources = StrategosClient.resources();
-                cardPresentation.icon(g, font, templates, d.template(), SelectionPanel.icon(r, pad));
-                paint.text(g, font, r, 0, HudCardPresentation.name(templates, d.template()), theme.text());
-                paint.text(
-                        g,
-                        font,
-                        r,
-                        1,
-                        SelectionPanel.depositLine(
-                                d, d.resource() < resources.size() ? resources.get(d.resource()) : "?"),
-                        theme.text());
-            }
-            default -> {}
-        }
+        selectionPanel.draw(g, p);
     }
 
     /** The command card: a cell per button with its icon, dimmed where the stock does not cover it. */
@@ -711,105 +630,7 @@ public final class RtsHud {
         if (!shown() || c.buttons().isEmpty()) {
             return;
         }
-        Font font = Minecraft.getInstance().font;
-        TemplateSet templates = StrategosClient.templates();
-        HudRect r = layout().commandCard();
-        int pad = theme.padding();
-        paint.panel(g, r);
-        buildingCard.phasePanel(g, font, r, phasePanel);
-        for (CommandCard.Button b : c.buttons()) {
-            HudRect cell = CommandCard.cell(r, pad, b.slot());
-            g.fill(
-                    cell.x(),
-                    cell.y(),
-                    cell.right(),
-                    cell.bottom(),
-                    b.equals(hovered) ? theme.accent() & 0x60FFFFFF : 0x40FFFFFF);
-            switch (b.kind()) {
-                case TRAIN, BUILD -> cardPresentation.icon(g, font, templates, b.template(), cell);
-                case RESEED -> paint.item(g, "minecraft:wheat_seeds", cell);
-                case BUILD_PAGE -> paint.item(g, "minecraft:bricks", cell);
-                case BACK -> paint.item(g, "minecraft:arrow", cell);
-                case STOP -> paint.item(g, "minecraft:barrier", cell);
-                case AUTO_RESEED -> {
-                    paint.item(g, "minecraft:hay_block", cell);
-                    if (!b.on()) { // off: dimmed
-                        g.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), 0x80202020);
-                    }
-                }
-                case STANCE -> {
-                    paint.item(g, HudCardPresentation.stanceItem(b.stance()), cell);
-                    if (b.on()) { // the whole selection holds it: framed
-                        int edge = theme.accent();
-                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), edge);
-                    }
-                }
-                case CANCEL_BUILDING, CANCEL_NEXT -> paint.item(g, "minecraft:barrier", cell);
-                case AUTO_RESEED_ENABLE -> paint.item(g, "minecraft:wheat_seeds", cell);
-                case AUTO_RESEED_DISABLE -> paint.item(g, "minecraft:barrier", cell);
-                case RING_BELL -> paint.item(g, "minecraft:bell", cell);
-                case ALL_CLEAR -> paint.item(g, "minecraft:lime_banner", cell);
-                case DEMOLISH -> {
-                    paint.item(g, "minecraft:tnt", cell);
-                    if (b.on()) { // asked: one more click demolishes
-                        g.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), 0x60FF0000);
-                    }
-                }
-                case ABILITY -> {
-                    cardPresentation.abilityIcon(g, font, templates, b.template(), cell);
-                    if (b.template() == mode.abilityArmed()) { // waiting for its target: framed
-                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
-                    }
-                    if (b.cooldown() > 0) { // the sweep: what is left of the rest darkens the cell from the top
-                        int total = Math.max(
-                                1, templates.abilities().get(b.template()).cooldown());
-                        int h = (int) Math.ceil(cell.height() * Math.min(1.0, (double) b.cooldown() / total));
-                        g.fill(cell.x(), cell.y(), cell.right(), cell.y() + h, 0xA0101010);
-                        String left = String.valueOf((b.cooldown() + 19) / 20);
-                        g.drawString(
-                                font,
-                                left,
-                                cell.x() + (cell.width() - font.width(left)) / 2,
-                                cell.y() + (cell.height() - font.lineHeight) / 2 + 1,
-                                theme.text(),
-                                true);
-                    }
-                }
-                case FORMATION -> {
-                    paint.item(
-                            g,
-                            b.template() == FormationShape.BOX.code() ? "minecraft:white_banner" : "minecraft:lead",
-                            cell);
-                    if (b.template() == mode.formationArmed()) { // waiting for its ground click: framed
-                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
-                    }
-                }
-                case PATROL, GUARD -> {
-                    boolean patrol = b.kind() == CommandCard.Kind.PATROL;
-                    paint.item(g, patrol ? "minecraft:compass" : "minecraft:shield", cell);
-                    if (patrol ? mode.standing().patrolArmed() : mode.standing().guardArmed()) { // waiting for clicks
-                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
-                    }
-                }
-                case RESEARCH -> {
-                    TechDef tech = templates.techByIndex(b.template());
-                    paint.item(g, tech == null || tech.icon().isBlank() ? "minecraft:book" : tech.icon(), cell);
-                    if (!b.affordable()) { // unmet or queued: dimmed
-                        g.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), 0x80202020);
-                    }
-                }
-            }
-            g.drawString(
-                    font,
-                    String.valueOf(CommandCard.hotkey(b.slot())),
-                    cell.x() + 1,
-                    cell.y() + 1,
-                    theme.dimText(),
-                    true); // its key, with Alt (UI-08)
-            if (!b.affordable()) {
-                g.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), 0x90400000);
-            }
-        }
+        commandCard.draw(g, c, hovered, phasePanel, mode);
     }
 
     private void drawGroups(GuiGraphics g, DeltaTracker delta) {

@@ -11,6 +11,9 @@ import java.util.Objects;
 
 /** M6: a computer player announces a wave at its camp, the raid bar fills, the horn sounds, and the wave marches. */
 final class RaidChapter implements DemoChapter {
+    /** A wave's warning, thirty seconds (AI-04); the protocol's floor is lower, for the raid on Hard. */
+    private static final int WAVE_WARNING = 600;
+
     private static final int RAIDERS = 5;
 
     @Override
@@ -51,10 +54,7 @@ final class RaidChapter implements DemoChapter {
                 .say("The computer is mustering a wave")
                 .run(st -> {
                     st.units(Ids.INFANTRY, 1, 10, 0, RAIDERS, 2);
-                    st.order(
-                            1,
-                            new AnnounceWave(
-                                    (int) Math.floor(st.x(10)), (int) Math.floor(st.z(0)), AnnounceWave.LEAST));
+                    st.order(1, new AnnounceWave((int) Math.floor(st.x(10)), (int) Math.floor(st.z(0)), WAVE_WARNING));
                 })
                 .until("the announcement", 10, st -> watch.waveLeaves() > 0)
                 .say("A camp: a campfire between two banners")

@@ -169,4 +169,42 @@ class DemoScriptsTest {
         assertThat(dev.strategos.core.sim.DayClock.night(st.q().tick())).isTrue();
         assertThat(st.commands()).contains("tick sprint stop");
     }
+
+    @Test
+    void theExpandChapterSeesTheSecondCentreStandWithWorkersAndADropsiteAtIt() {
+        FakeStage st = FakeStage.run(new ExpandChapter());
+        assertThat(st.buildings(1, Ids.CIVIC_CENTRE)).hasSize(2).allMatch(b -> b.state() == BuildingStore.COMPLETE);
+        double[] second = ExpandChapter.second(st);
+        assertThat(Math.hypot(second[0] - st.x(ExpandChapter.HOME_DX), second[1] - st.z(0)))
+                .as("the new base is far from the old")
+                .isGreaterThan(60);
+        assertThat(st.buildings(1, Ids.STOREHOUSE))
+                .as("a dropsite at the new base")
+                .anyMatch(b -> b.footprint().anchorX() > st.x(ExpandChapter.FOREST_DX - 30));
+    }
+
+    @Test
+    void thePlanChapterMustersWarnsMarchesAndFallsBackWithoutLosingItsSoldiers() {
+        FakeStage st = FakeStage.run(new PlanChapter());
+        assertThat(Fights.alive(st, 0, Ids.INFANTRY)).as("the defenders held").isEqualTo(PlanChapter.DEFENDERS);
+        assertThat(Fights.alive(st, 1, Ids.INFANTRY))
+                .as("the wave kept its soldiers")
+                .isGreaterThanOrEqualTo(6);
+    }
+
+    @Test
+    void theDefendChapterRingsTheBellAtTheSecondBaseAndBeatsTheRaid() {
+        FakeStage st = FakeStage.run(new DefendChapter());
+        assertThat(Fights.alive(st, 0, Ids.INFANTRY)).isZero();
+        assertThat(Fights.alive(st, 1, Ids.INFANTRY))
+                .as("the defenders came out whole")
+                .isGreaterThan(DefendChapter.DEFENDERS - 3);
+        assertThat(Chapters.garrisoned(st, 1))
+                .as("the all clear let the workers out")
+                .isZero();
+        assertThat(Fights.alive(st, 1, Ids.WORKER)).as("no worker lost").isGreaterThanOrEqualTo(12);
+        assertThat(st.harness().events(dev.strategos.core.sim.BellRung.class))
+                .as("the bell rang once")
+                .hasSize(1);
+    }
 }

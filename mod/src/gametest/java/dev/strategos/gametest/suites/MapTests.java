@@ -75,6 +75,7 @@ import org.slf4j.LoggerFactory;
 public final class MapTests {
     static final ResourceLocation PROVING_GROUND = Ids.id("proving_ground");
     static final ResourceLocation FIRST_SKIRMISH = Ids.id("first_skirmish");
+    static final ResourceLocation TEAM_SKIRMISH = Ids.id("team_skirmish");
     private static final Logger LOG = LoggerFactory.getLogger(MapTests.class);
     private static final int FAR = 2_048;
     private static final int IMPORT_LANE = 1;
@@ -910,13 +911,23 @@ public final class MapTests {
 
     /** MAP-02 with {@code factions} seated: PERF-16's four sit two on the map's starts and two beside them. */
     static MatchRuntime firstSkirmish(GameTestHelper h, int lane, boolean persistent, int factions) {
-        MapManifest m = firstSkirmishManifest(h);
+        return skirmish(h, FIRST_SKIRMISH, lane, persistent, factions);
+    }
+
+    /** MAP-03 with its four seats (PERF-11), under a skirmish's rules as above. */
+    static MatchRuntime teamSkirmish(GameTestHelper h, int lane, boolean persistent) {
+        return skirmish(h, TEAM_SKIRMISH, lane, persistent, 4);
+    }
+
+    private static MatchRuntime skirmish(
+            GameTestHelper h, ResourceLocation map, int lane, boolean persistent, int factions) {
+        MapManifest m = MapPackageLoader.load(h.getLevel().getServer(), map).manifest();
         BlockPos corner = h.absolutePos(BlockPos.ZERO);
         BlockPos origin = new BlockPos(corner.getX() + lane * FAR, corner.getY(), corner.getZ());
         MatchSpace space = new MatchSpace(
                 h.getLevel().dimension(), origin, m.sizeX(), m.sizeZ(), origin.getY(), origin.getY() + m.height() - 1);
         MatchOptions options = MatchFixture.fogOptions(SimHarness.DEFAULT_SEED, h)
-                .withMap(FIRST_SKIRMISH, origin.getY() + m.startSlots().get(0).y())
+                .withMap(map, origin.getY() + m.startSlots().get(0).y())
                 .withPersistent(persistent);
         if (factions != options.factions()) {
             options = new MatchOptions(
@@ -931,6 +942,10 @@ public final class MapTests {
                     options.play());
         }
         return MatchFixture.create(h, space, options);
+    }
+
+    static MapManifest teamSkirmishManifest(GameTestHelper h) {
+        return MapPackageLoader.load(h.getLevel().getServer(), TEAM_SKIRMISH).manifest();
     }
 
     static MapManifest firstSkirmishManifest(GameTestHelper h) {

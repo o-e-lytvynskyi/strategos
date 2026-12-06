@@ -1,0 +1,13 @@
+{
+  "name": "boom",
+  "weight": 2,
+  "maxWorkers": 24,
+  "soldierQueue": 2,
+  "attack": {
+    "first": 660,
+    "every": 180,
+    "min": 16,
+    "muster": 40,
+    "announce": 45
+  }
+}

@@ -37,6 +37,9 @@ public interface MatchQueries {
     /** Whether a persistent computer controller currently owns this faction. */
     boolean computerControlled(FactionSlot faction);
 
+    /** The personality and opening a computer player drew; {@link ComputerStyle#NONE} for a faction none plays. */
+    ComputerStyle computerStyle(FactionSlot faction);
+
     /** Detached public faction presentation at this completed tick. */
     FactionPresentation presentation();
 
@@ -334,6 +337,11 @@ public interface MatchQueries {
     /** PERF-16's territory, join, garrison and capture times so far. */
     default dev.strategos.core.diag.SystemTimes.Stats systemTimes() {
         return new dev.strategos.core.diag.SystemTimes.Stats(0, 0, 0, 0, 0, 0, 0);
+    }
+
+    /** M11 T3's cost of the computer players' thinks so far (the last window of them). */
+    default dev.strategos.core.diag.AiTimers.Stats aiTimes() {
+        return dev.strategos.core.diag.AiTimers.Stats.EMPTY;
     }
 
     /** How many territory grids were delivered so far (0 before the first): PERF-16's cadence check. */

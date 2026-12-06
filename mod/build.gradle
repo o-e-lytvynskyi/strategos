@@ -77,6 +77,46 @@ neoForge {
     }
 
     def s11Native = providers.gradleProperty('s11.live').map { it == 'true' }.getOrElse(false)
+    // The perf batch's two halves (M11 T18): the long scenes (the 30- and 15-minute soaks of the MVP, territory, M10 and
+    // M11 matches and their stress passes) run in perfLong, every other scene in perf; m_7_ is left to its own workflow.
+    def PERF_LONG = 'mvp_|territory_|m_10_|m_11_'
+    def PERF_FILTER = "(?!m_7_|${PERF_LONG})"
+    def PERF_LONG_FILTER = "(${PERF_LONG})"
+    def perfRun = { String dir, String reportDir, String defaultFilter ->
+        return {
+            type = 'gameTestServer'
+            gameDirectory = file("build/${dir}")
+            jvmArguments.addAll('-Xms3G', '-Xmx3G', '-XX:+UseG1GC')     // heap and GC pinned (QA-07)
+            // JFR allocation profiling on (PERF-01): the profile settings sample allocations.
+            jvmArgument("-XX:StartFlightRecording=filename=${file("build/${dir}/perf.jfr").absolutePath},settings=profile,dumponexit=true")
+            systemProperty 'strategos.gametest.report', file("build/test-results/${dir}/TEST-${dir}.xml").absolutePath
+            systemProperty 'strategos.gametest.perf', 'true'
+            // no backslash: MDG writes it doubled into the VM-args file, and the regex then never matches
+            systemProperty 'strategos.gametest.filter', '^perftests[.]' + providers.gradleProperty('perf.filter').getOrElse(defaultFilter)
+            systemProperty 'strategos.perf.out', file("build/${reportDir}").absolutePath
+            systemProperty 'strategos.perf.ciFactor', providers.gradleProperty('perf.ciFactor').getOrElse('1')
+            // [M1 T26] the crowd soak's length; CI's nightly run shortens it to fit its job
+            systemProperty 'strategos.soak.ticks', providers.gradleProperty('soak.ticks').getOrElse('12000')
+            // [M4 T28] the first loop's and the economy's soaks' length, which CI's weekly run shortens the same way
+            systemProperty 'strategos.firstLoop.ticks', providers.gradleProperty('loop.ticks').getOrElse('18000')
+            systemProperty 'strategos.economy.ticks', providers.gradleProperty('loop.ticks').getOrElse('18000')
+            // [M9 T16] the territory soak's and its stress pass's length: 15 game minutes and 5, shortened for a trial run
+            systemProperty 'strategos.territory.ticks', providers.gradleProperty('territory.ticks').getOrElse('18000')
+            systemProperty 'strategos.territoryStress.ticks', providers.gradleProperty('territory.stressTicks').getOrElse('6000')
+            // [M10 T27] the M10 scene's and its stress pass's length: 15 game minutes and 5, shortened for a trial run
+            systemProperty 'strategos.m10.ticks', providers.gradleProperty('m10.ticks').getOrElse('18000')
+            systemProperty 'strategos.m10Stress.ticks', providers.gradleProperty('m10.stressTicks').getOrElse('6000')
+            // [M11 T18] the M11 AI scene's length: 15 game minutes, shortened for a trial run
+            systemProperty 'strategos.m11.ticks', providers.gradleProperty('m11.ticks').getOrElse('18000')
+            // gates that fail on a breach; the others only report (QA-07: enabled after 5 stable runs)
+            systemProperty 'strategos.perf.gates', providers.gradleProperty('perf.gates').getOrElse('a,c,d,e,g') // d from M1 T27 (QA-07: 4.7 % over five runs); c and e by the owner, 2026-10-23
+            // dev only: replaces the measured foreign CPU load, for the invalid-run check (QA-07.3)
+            systemProperty 'strategos.perf.fakeForeignLoad', providers.gradleProperty('perf.fakeForeignLoad').getOrElse('')
+            // ADR-0026: seconds of machine-only readings before the first window (the preflight)
+            systemProperty 'strategos.perf.preflightSeconds', providers.gradleProperty('perf.preflightSeconds').getOrElse('60')
+            systemProperty 'strategos.faults.rethrow', 'true'
+        }
+    }
     runs {
         configureEach {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'strategos'
@@ -164,38 +204,9 @@ neoForge {
             systemProperty 'strategos.smoke.marker', file('build/server-smoke/smoke-result.json').absolutePath
             systemProperty 'strategos.selftest', providers.gradleProperty('strategos.selftest').getOrElse('')
         }
-        // [T12]
-        gameTestPerf {
-            type = 'gameTestServer'
-            gameDirectory = file('build/gametest-perf')
-            jvmArguments.addAll('-Xms3G', '-Xmx3G', '-XX:+UseG1GC')     // heap and GC pinned (QA-07)
-            // JFR allocation profiling on (PERF-01): the profile settings sample allocations.
-            jvmArgument("-XX:StartFlightRecording=filename=${file('build/gametest-perf/perf.jfr').absolutePath},settings=profile,dumponexit=true")
-            systemProperty 'strategos.gametest.report', file('build/test-results/gametest-perf/TEST-gametest-perf.xml').absolutePath
-            systemProperty 'strategos.gametest.perf', 'true'
-            // no backslash: MDG writes it doubled into the VM-args file, and the regex then never matches
-            systemProperty 'strategos.gametest.filter', '^perftests[.]' + providers.gradleProperty('perf.filter').getOrElse('(?!m_7_)')
-            systemProperty 'strategos.perf.out', file('build/reports/perf').absolutePath
-            systemProperty 'strategos.perf.ciFactor', providers.gradleProperty('perf.ciFactor').getOrElse('1')
-            // [M1 T26] the crowd soak's length; CI's nightly run shortens it to fit its job
-            systemProperty 'strategos.soak.ticks', providers.gradleProperty('soak.ticks').getOrElse('12000')
-            // [M4 T28] the first loop's and the economy's soaks' length, which CI's weekly run shortens the same way
-            systemProperty 'strategos.firstLoop.ticks', providers.gradleProperty('loop.ticks').getOrElse('18000')
-            systemProperty 'strategos.economy.ticks', providers.gradleProperty('loop.ticks').getOrElse('18000')
-            // [M9 T16] the territory soak's and its stress pass's length: 15 game minutes and 5, shortened for a trial run
-            systemProperty 'strategos.territory.ticks', providers.gradleProperty('territory.ticks').getOrElse('18000')
-            systemProperty 'strategos.territoryStress.ticks', providers.gradleProperty('territory.stressTicks').getOrElse('6000')
-            // [M10 T27] the M10 scene's and its stress pass's length: 15 game minutes and 5, shortened for a trial run
-            systemProperty 'strategos.m10.ticks', providers.gradleProperty('m10.ticks').getOrElse('18000')
-            systemProperty 'strategos.m10Stress.ticks', providers.gradleProperty('m10.stressTicks').getOrElse('6000')
-            // gates that fail on a breach; the others only report (QA-07: enabled after 5 stable runs)
-            systemProperty 'strategos.perf.gates', providers.gradleProperty('perf.gates').getOrElse('a,c,d,e,g') // d from M1 T27 (QA-07: 4.7 % over five runs); c and e by the owner, 2026-10-23
-            // dev only: replaces the measured foreign CPU load, for the invalid-run check (QA-07.3)
-            systemProperty 'strategos.perf.fakeForeignLoad', providers.gradleProperty('perf.fakeForeignLoad').getOrElse('')
-            // ADR-0026: seconds of machine-only readings before the first window (the preflight)
-            systemProperty 'strategos.perf.preflightSeconds', providers.gradleProperty('perf.preflightSeconds').getOrElse('60')
-            systemProperty 'strategos.faults.rethrow', 'true'
-        }
+        // [T12] the perf batch; [M11 T18] split in two, each under 120 minutes: perf and perfLong (one scene in exactly one)
+        gameTestPerf(perfRun('gametest-perf', 'reports/perf', PERF_FILTER))
+        gameTestPerfLong(perfRun('gametest-perf-long', 'reports/perf-long', PERF_LONG_FILTER))
         // [T13] a self-terminating dedicated server for the spikes (spec 8.3)
         spike {
             server()
@@ -549,22 +560,29 @@ tasks.matching { it.name == 'runGameTestSoak' }.configureEach {
 }
 gameTestGuard('runGameTestPerf', file('build/test-results/gametest-perf/TEST-gametest-perf.xml'),
         file('build/gametest-perf/world'), null, file('build/gametest-perf/logs/latest.log'))
+gameTestGuard('runGameTestPerfLong', file('build/test-results/gametest-perf-long/TEST-gametest-perf-long.xml'),
+        file('build/gametest-perf-long/world'), null, file('build/gametest-perf-long/logs/latest.log'))
 
 // [T12] QA-07.3: a run above min(10 %, 0.9/N) foreign CPU load (ADR-0026 part B) is invalid, neither pass nor fail. Gradle can only
 // stop the build, so the message starts with INVALID, distinct from a budget failure (§1.6 row 32).
-def perfOut = file('build/reports/perf')
-tasks.matching { it.name == 'runGameTestPerf' }.configureEach {
+// [M11 T18] the batch in two halves, perf and perfLong: the same watchdog and checks, each its own report folder
+def perfOuts = [runGameTestPerf: file('build/reports/perf'), runGameTestPerfLong: file('build/reports/perf-long')]
+tasks.matching { perfOuts.containsKey(it.name) }.configureEach {
+    def perfOut = perfOuts[name]
     // [M1 T26] the crowd soak runs 12,000 ticks paced at 50 ms, ten minutes of wall time, and the stress pass two;
     // [M3 T29] the first loop's soak 15 more, its stress pass five and its 1.5x pass three and a half;
     // [M4 T28] the economy's soak 15 more and its stress pass six;
     // [M6 T24] the MVP soak 30 more (36,000 ticks paced at 50 ms) and its stress pass six;
     // [M9 T20] the territory scene 18 more and its stress pass six: the full batch ran 25 of 26 in 148 minutes;
-    // [M10 T29] the M10 scene 15 more and its stress pass five: the full batch ran 27 of 28 in 180 minutes
+    // [M10 T29] the M10 scene 15 more and its stress pass five: the full batch ran 27 of 28 in 180 minutes;
+    // [M11 T18] the M11 AI scene 15 more: the batch is two halves, perf and perfLong, each expected under 120 minutes,
+    // so the watchdog stays what it was
     timeout = Duration.ofMinutes(210)
     // The server exits with the number of failed tests; the guard's report check names the budget instead.
     ignoreExitValue = true
     // org.gradle.parallel would otherwise run the perf batch beside JMH and spoil both measurements.
     mustRunAfter ':core:jmh', ':core:jmhCompare'
+    if (name == 'runGameTestPerfLong') mustRunAfter 'runGameTestPerf' // one machine, one measurement at a time
     doFirst { perfOut.deleteDir(); perfOut.mkdirs() }
     doLast {
         def results = (perfOut.listFiles({ File f -> f.name.endsWith('.json') } as FileFilter) ?: []) as List

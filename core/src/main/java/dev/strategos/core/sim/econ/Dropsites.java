@@ -26,9 +26,9 @@ public final class Dropsites {
 
     /** Faction {@code faction}'s dropsite nearest (x, z) that takes resource {@code resource}, or 0. */
     public static int nearest(MatchState s, int faction, int resource, double x, double z) {
-        long start = s.economyTimes().start();
+        long start = s.scratch().economyTimes().start();
         int found = search(s, faction, resource, x, z);
-        s.economyTimes().dropsite(start);
+        s.scratch().economyTimes().dropsite(start);
         return found;
     }
 

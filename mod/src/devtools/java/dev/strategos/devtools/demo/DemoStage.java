@@ -13,8 +13,10 @@ import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickOutputs;
+import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.command.StrategosCommands;
+import dev.strategos.mod.server.content.AiProfiles;
 import dev.strategos.mod.server.match.MatchOptions;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSource;
@@ -243,6 +245,19 @@ public final class DemoStage implements Stage {
     @Override
     public MinecraftServer server() {
         return server;
+    }
+
+    @Override
+    public String skirmishScript(String level, String opening, String personality) {
+        StrategosServer running = Objects.requireNonNull(StrategosServer.getOrNull(), "the server's content");
+        String composed = Objects.requireNonNull(
+                AiProfiles.compose(
+                        server.getResourceManager(),
+                        "skirmish",
+                        running.templates().set(),
+                        personality),
+                "the skirmish strategy");
+        return Levels.resolve(composed, level, opening, personality);
     }
 
     /** The watching player. */

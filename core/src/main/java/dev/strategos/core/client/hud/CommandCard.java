@@ -7,7 +7,6 @@ import dev.strategos.core.content.Requirements;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TechEffect;
 import dev.strategos.core.content.TemplateSet;
-import dev.strategos.core.content.TokenLists;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.BuildingState;
@@ -340,13 +339,13 @@ public record CommandCard(Page page, List<Button> buttons) {
                 if (slot == SLOTS - 1) {
                     break;
                 }
-                String gate = gate(in.templates(), in.faction(), in.civ(), in.unitTemplates(), t);
-                if (HIDDEN.equals(gate)) {
+                String gate = CardGate.gate(in.templates(), in.faction(), in.civ(), in.unitTemplates(), t);
+                if (CardGate.HIDDEN.equals(gate)) {
                     continue; // on no list a research adds to
                 }
                 Button build = button(in, Kind.BUILD, slot++, t, cost(in, t, "Cost/resources/"));
                 out.add(
-                        atLimit(in, t)
+                        CardGate.atLimit(in, t)
                                 ? disabled(build, "Limit reached")
                                 : gate != null ? disabled(build, gate) : build);
             }
@@ -454,13 +453,13 @@ public record CommandCard(Page page, List<Button> buttons) {
             if (slot == SLOTS - 1) {
                 break;
             }
-            if (outside(in.civ(), in.templates(), t)) {
+            if (CardGate.outside(in.civ(), in.templates(), t)) {
                 continue; // not in the viewer's civilisation's roster (CIV-01)
             }
             Button train = button(in, Kind.TRAIN, slot++, t, cost(in, t, "Cost/resources/"));
             if (train.reason() == null && b.queue().size() >= QUEUE_MAX) {
                 train = disabled(train, "Queue full");
-            } else if (train.reason() == null && !houses(in, t)) {
+            } else if (train.reason() == null && !CardGate.houses(in, t)) {
                 train = disabled(train, "Needs housing");
             }
             out.add(train);
@@ -511,28 +510,6 @@ public record CommandCard(Page page, List<Button> buttons) {
         return new Button(b.kind(), b.slot(), b.template(), b.cost(), false, b.on(), reason);
     }
 
-    /** Whether the faction's free population holds a unit of {@code template}: its {@code Cost/population}. */
-    private static boolean houses(Input in, int template) {
-        FactionState f = in.faction();
-        ValuePath path = in.templates().valuePaths().byPath("Cost/population");
-        double need = path == null ? Double.NaN : in.templates().value(template, path.id());
-        return f == null || !(need > 0) || f.populationUsed() + need <= f.populationCap();
-    }
-
-    /** Whether the faction has as many buildings of {@code template} as its {@code Limit/count} allows (BLD-08). */
-    private static boolean atLimit(Input in, int template) {
-        ValuePath path = in.templates().valuePaths().byPath("Limit/count");
-        double limit = path == null ? Double.NaN : in.templates().value(template, path.id());
-        if (!(limit > 0)) {
-            return false;
-        }
-        int own = 0;
-        for (BuildingState.Entry e : in.buildings()) {
-            own += e.own() && e.template() == template ? 1 : 0;
-        }
-        return own >= limit;
-    }
-
     /**
      * The building templates the faction's workers may place now, by net index (the B key's cycle): those of
      * {@link #buildings} that some builder template's build list, or a tech the faction researched, names.
@@ -551,71 +528,11 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         List<Integer> out = new ArrayList<>();
         for (int t : buildings(templates)) {
-            if (gate(templates, faction, civ, builders, t) == null) {
+            if (CardGate.gate(templates, faction, civ, builders, t) == null) {
                 out.add(t);
             }
         }
         return out;
-    }
-
-    /** Whether {@code civ}'s roster lacks template {@code template}; a null civilisation lacks nothing. */
-    private static boolean outside(@Nullable CivDef civ, TemplateSet templates, int template) {
-        return civ != null
-                && !civ.roster().hasTemplate(templates.byIndex(template).id());
-    }
-
-    /** What {@link #gate} returns for a building no list the faction can reach names. */
-    private static final String HIDDEN = "";
-
-    /**
-     * Why the faction's workers cannot place {@code template} yet (BLD-17, CMB-09): null when a selected builder's
-     * {@code Builder/buildings} names it, or a tech the faction has researched added it; "Needs the Town phase" when a
-     * phase not yet reached would add it; {@link #HIDDEN} when nothing does. A set with no build list gates nothing.
-     */
-    private static @Nullable String gate(
-            TemplateSet templates,
-            @Nullable FactionState f,
-            @Nullable CivDef civ,
-            List<Integer> unitTemplates,
-            int template) {
-        if (outside(civ, templates, template)) {
-            return HIDDEN; // the civilisation's roster lacks it (CIV-01)
-        }
-        ValuePath path = templates.tokenPaths().byPath("Builder/buildings");
-        if (path == null) {
-            return null;
-        }
-        String id = templates.byIndex(template).id().value();
-        for (int t : unitTemplates) {
-            if (templates.has(t) && templates.byIndex(t).classes().contains("Builder")) {
-                List<Integer> researched = f == null ? List.of() : f.researched();
-                if (TokenLists.effective(templates, t, "Builder/buildings", civ, researched)
-                        .contains(id)) {
-                    return null; // the base list, as the civilisation's bonuses and researched techs leave it
-                }
-            }
-        }
-        String reason = HIDDEN;
-        for (TechDef tech : templates.techs()) {
-            for (TechEffect e : tech.effects()) {
-                if (e.op() != TechEffect.Op.TOKENS
-                        || !path.path().equals(e.path())
-                        || e.tokens() == null
-                        || !List.of(e.tokens().trim().split("\\s+")).contains("+" + id)) {
-                    continue;
-                }
-                if (f != null && f.researched().contains(tech.netIndex())) {
-                    return null;
-                }
-                if (tech.isPhase()) {
-                    String name = tech.id().value().substring(tech.id().value().indexOf('_') + 1);
-                    reason = "Needs the " + Character.toUpperCase(name.charAt(0)) + name.substring(1) + " phase";
-                } else if (HIDDEN.equals(reason)) {
-                    reason = "Needs research";
-                }
-            }
-        }
-        return reason;
     }
 
     /** The templates building template {@code building} trains, by its {@code Trainer/units}, in their order there. */
@@ -736,64 +653,6 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         String reason = missing.isEmpty() ? null : missing.toString();
         return new Button(kind, slot, template, cost, reason == null, false, reason);
-    }
-
-    /** One line of a template's breakdown (DATA-02): its label, the value path read, the value in the set. */
-    public record Line(String label, String path, double value) {}
-
-    /**
-     * Template {@code template}'s breakdown for a tooltip (UI-08, DATA-02): the values a player weighs, read from the
-     * set as the server's {@code StatService} reads a faction's template with no modifier: hit points, the melee blow by
-     * damage type, the armour, the walk speed in blocks a second, the build or training time, population and housing.
-     * Values the template has not are left out.
-     */
-    public static List<Line> breakdown(TemplateSet templates, int template) {
-        List<Line> out = new ArrayList<>();
-        line(out, templates, template, "Health", "Health/max", 1);
-        line(out, templates, template, "Hack", "Attack/Melee/hack", 1);
-        line(out, templates, template, "Pierce", "Attack/Melee/pierce", 1);
-        line(out, templates, template, "Crush", "Attack/Melee/crush", 1);
-        if (hasRanged(templates, template)) {
-            line(out, templates, template, "Hack, ranged", CorePaths.RANGED_HACK, 1);
-            line(out, templates, template, "Pierce, ranged", CorePaths.RANGED_PIERCE, 1);
-            line(out, templates, template, "Crush, ranged", CorePaths.RANGED_CRUSH, 1);
-            line(out, templates, template, "Fire, ranged", CorePaths.RANGED_FIRE, 1);
-            line(out, templates, template, "Range, blocks", CorePaths.RANGED_RANGE, 1);
-            line(out, templates, template, "High ground, % range a block", CorePaths.HIGH_RANGE, 100);
-            line(out, templates, template, "High ground, % damage a block", CorePaths.HIGH_DAMAGE, 100);
-            line(out, templates, template, "High ground, up to blocks", CorePaths.HIGH_MAX, 1);
-        }
-        line(out, templates, template, "Armour, hack", "Resistance/hack", 1);
-        line(out, templates, template, "Armour, pierce", "Resistance/pierce", 1);
-        line(out, templates, template, "Armour, crush", "Resistance/crush", 1);
-        line(out, templates, template, "Speed, blocks a second", "UnitMotion/walkSpeed", 20);
-        line(out, templates, template, "Time, seconds", "Cost/time", 1);
-        line(out, templates, template, "Population", "Cost/population", 1);
-        line(out, templates, template, "Houses", "Housing/capacity", 1);
-        return out;
-    }
-
-    /** Whether the template has a ranged weapon: a positive range and some ranged damage. */
-    private static boolean hasRanged(TemplateSet templates, int template) {
-        if (!(value(templates, template, CorePaths.RANGED_RANGE) > 0)) return false;
-        return value(templates, template, CorePaths.RANGED_HACK) > 0
-                || value(templates, template, CorePaths.RANGED_PIERCE) > 0
-                || value(templates, template, CorePaths.RANGED_CRUSH) > 0
-                || value(templates, template, CorePaths.RANGED_FIRE) > 0;
-    }
-
-    private static double value(TemplateSet templates, int template, String path) {
-        ValuePath p = templates.valuePaths().byPath(path);
-        return p == null || !templates.has(template) ? Double.NaN : templates.value(template, p.id());
-    }
-
-    private static void line(
-            List<Line> out, TemplateSet templates, int template, String label, String path, double unit) {
-        ValuePath p = templates.valuePaths().byPath(path);
-        double v = p == null || !templates.has(template) ? Double.NaN : templates.value(template, p.id());
-        if (Double.isFinite(v) && v != 0) {
-            out.add(new Line(label, path, v * unit));
-        }
     }
 
     /** The side of a square cell in card {@code card}: as large as the grid allows, at least {@value #CELL_MIN}. */

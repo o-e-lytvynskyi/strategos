@@ -109,7 +109,7 @@ public final class StuckLadder {
         if (rung == 0) {
             return;
         }
-        s.countRung(rung);
+        s.scratch().countRung(rung);
         switch (rung) {
             case 1 -> {
                 if (!s.paths().repath(i)) {
@@ -185,7 +185,7 @@ public final class StuckLadder {
             // on
         }
         motion.setNet(i, 0, 0, 0);
-        s.countRung(Stuck.GIVE_UP);
+        s.scratch().countRung(Stuck.GIVE_UP);
         notice(s, i, handle);
         s.bus().publish(new Stuck(handle, Stuck.GIVE_UP));
     }

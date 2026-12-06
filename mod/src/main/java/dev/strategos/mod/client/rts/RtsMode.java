@@ -10,13 +10,10 @@ import dev.strategos.core.client.model.ClientResume;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.pick.View;
 import dev.strategos.core.client.select.ControlGroups;
-import dev.strategos.core.client.select.Seen;
 import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.select.UnitRole;
-import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.CameraJump;
 import dev.strategos.core.protocol.Command;
-import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.ModeSwitch;
@@ -26,10 +23,8 @@ import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.StrategosClientConfig;
 import dev.strategos.mod.client.net.ClientPayloads;
 import dev.strategos.mod.entity.UnitEntity;
-import dev.strategos.mod.entity.UnitSpawnData;
 import dev.strategos.mod.server.net.payload.CameraJumpPayload;
 import dev.strategos.mod.server.net.payload.ModeSwitchPayload;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -63,7 +58,7 @@ import org.jspecify.annotations.Nullable;
 public final class RtsMode {
     private static final double EDGE_POINTS = 6;
     private static final double DRAG_DEGREES_PER_PIXEL = 0.4;
-    private static final int TRACKING_REACH = 192;
+    static final int TRACKING_REACH = 192;
     /** Farther than this, centring jumps through the server instead of panning. */
     private static final double FAR = 48;
     /** The player standing farther than this from the rig's eye was teleported. */
@@ -231,35 +226,6 @@ public final class RtsMode {
         placement.arm(template);
     }
 
-    /**
-     * The building the pick at window points stands in, by its blueprint's columns, or null: a picked unit, the sky or
-     * open ground pick none (UI-06).
-     */
-    BuildingState.@Nullable Entry buildingAt(@Nullable Pick pick) {
-        MatchJoin join = StrategosClient.match();
-        if (pick == null || pick.entityId() >= 0 || join == null) {
-            return null;
-        }
-        return StrategosClient.model()
-                .buildingAt(
-                        StrategosClient.templates(),
-                        (int) Math.floor(pick.x()) - join.originX(),
-                        (int) Math.floor(pick.z()) - join.originZ());
-    }
-
-    /** The deposit the pick at window points stands in, by its blueprint's columns, or null (ECO-08). */
-    DepositState.@Nullable Entry depositAt(@Nullable Pick pick) {
-        MatchJoin join = StrategosClient.match();
-        if (pick == null || pick.entityId() >= 0 || join == null) {
-            return null;
-        }
-        return StrategosClient.model()
-                .depositAt(
-                        StrategosClient.templates(),
-                        (int) Math.floor(pick.x()) - join.originX(),
-                        (int) Math.floor(pick.z()) - join.originZ());
-    }
-
     /** Orders sent from the RTS screen and in first person, for scenarios. */
     public int ordersSent() {
         return orders.ordersSent();
@@ -316,59 +282,6 @@ public final class RtsMode {
 
     public ControlGroups groups() {
         return groups;
-    }
-
-    /** The unit bodies near the camera with their feet and heads projected in window points, for selection. */
-    List<Seen> seen() {
-        View v = view;
-        Minecraft mc = Minecraft.getInstance();
-        List<Seen> out = new ArrayList<>();
-        if (v == null || mc.level == null) {
-            return out;
-        }
-        MatchJoin join = StrategosClient.match();
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (!(e instanceof UnitEntity body) || body.spawnData() == null) {
-                continue;
-            }
-            UnitSpawnData data = body.spawnData();
-            if ((join != null && data.matchId() != join.matchId())
-                    || e.distanceToSqr(v.camX(), v.camY(), v.camZ()) > TRACKING_REACH * TRACKING_REACH) {
-                continue;
-            }
-            double[] feet = Picking.project(v, e.getX(), e.getY(), e.getZ());
-            double[] head = Picking.project(v, e.getX(), e.getBoundingBox().maxY, e.getZ());
-            out.add(new Seen(
-                    data.handle(),
-                    data.faction(),
-                    data.templateIndex(),
-                    feet == null ? Double.NaN : feet[0],
-                    feet == null ? Double.NaN : feet[1],
-                    head == null ? Double.NaN : head[0],
-                    head == null ? Double.NaN : head[1],
-                    formationOf(data)));
-        }
-        return out;
-    }
-
-    /** The seen unit whose body {@code pick} hit, or null. */
-    @Nullable Seen seenAt(@Nullable Pick pick) {
-        Minecraft mc = Minecraft.getInstance();
-        if (pick == null || pick.entityId() < 0 || mc.level == null) {
-            return null;
-        }
-        Entity e = mc.level.getEntity(pick.entityId());
-        if (!(e instanceof UnitEntity body) || body.spawnData() == null) {
-            return null;
-        }
-        UnitSpawnData d = body.spawnData();
-        return new Seen(d.handle(), d.faction(), d.templateIndex(), 0, 0, 0, 0, formationOf(d));
-    }
-
-    /** The formation the unit keeps a place in (ORD-06), from the summary; 0 for none or for another faction's. */
-    private static int formationOf(UnitSpawnData d) {
-        UnitSummary.Entry e = StrategosClient.model().unit(Handle.index(d.handle()));
-        return e == null ? 0 : e.formation();
     }
 
     /** Pans the camera to the centre of the units {@code handles} names that have bodies here. */
@@ -525,7 +438,7 @@ public final class RtsMode {
         remember();
         rig = null;
         input = null;
-        outlines(Minecraft.getInstance());
+        RtsOutlines.outlines(Minecraft.getInstance(), selection(), false);
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof RtsScreen) {
             mc.setScreen(null);
@@ -599,7 +512,7 @@ public final class RtsMode {
         }
         ticks++;
         hotkeys.tick();
-        outlines(mc);
+        RtsOutlines.outlines(mc, selection(), rig != null);
         orders.showPreview(mc, ticks);
         orders.showMarkers(mc, ticks);
         placement.tick(mc, ticks);
@@ -633,31 +546,6 @@ public final class RtsMode {
     /** Whether this player stepped down into first person and has not come back. */
     public boolean firstPerson() {
         return firstPerson;
-    }
-
-    /** Selected bodies glow in their faction's colour (UNIT-03), others not. */
-    private void outlines(Minecraft mc) {
-        if (mc.level == null) {
-            return;
-        }
-        Selection s = selection();
-        MatchJoin join = StrategosClient.match();
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof UnitEntity body) {
-                UnitSpawnData data = body.spawnData();
-                if (data != null) {
-                    var palette = StrategosClient.palette(data.matchId());
-                    body.factionColourOnClient(
-                            palette.hasExplicitColour(data.faction())
-                                    ? (palette.colour(data.faction()) & 0xFFFFFF)
-                                    : -1);
-                }
-                body.selectedOnClient(data != null
-                        && rig != null
-                        && (join == null || data.matchId() == join.matchId())
-                        && s.contains(data.handle()));
-            }
-        }
     }
 
     /** The rig steps and puts the player at its eye, before the player ticks and sends its position. */

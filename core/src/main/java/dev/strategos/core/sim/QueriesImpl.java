@@ -1,8 +1,6 @@
 package dev.strategos.core.sim;
 
 import dev.strategos.core.content.CivDef;
-import dev.strategos.core.content.CorePaths;
-import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
@@ -15,6 +13,7 @@ import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.ai.ComputerPlayer;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.capture.CaptureSystem;
@@ -35,10 +34,7 @@ import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.rank.Ranks;
 import dev.strategos.core.sim.stats.StatBreakdown;
-import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.unitai.ActivityTier;
-import dev.strategos.core.sim.vision.VisionGrid;
-import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -48,18 +44,23 @@ import org.jspecify.annotations.Nullable;
 final class QueriesImpl implements MatchQueries {
     private final MatchState state;
     private dev.strategos.core.content.PlacementRules.@Nullable World placementWorld;
+    private boolean @Nullable [][] standableCache;
+    private long standableBuildings;
+    private dev.strategos.core.sim.nav.@Nullable SurfaceGrid standableSurfaces;
     private int placementFaction;
     private long placementTick;
     private long placementBuildings;
     private long placementNodes;
     private dev.strategos.core.sim.nav.@Nullable SurfaceGrid placementSurfaces;
-    private @Nullable List<FactionLook> looks; // factionLooks' last answer, valid while the stats' versions hold
-    private long looksVersion;
+    private final FactionLooks looks;
+    private final VisibilityQueries visibility;
     private final PathService paths;
 
     QueriesImpl(MatchState state, PathService paths) {
         this.state = state;
         this.paths = paths;
+        this.looks = new FactionLooks(state);
+        this.visibility = new VisibilityQueries(state);
     }
 
     @Override
@@ -197,6 +198,30 @@ final class QueriesImpl implements MatchQueries {
         return state.progress().techOf(sourceId);
     }
 
+    /**
+     * Which of node {@code id}'s work slots a unit can stand on (M11 T18.2), kept while nothing it is made of moves: the
+     * ground (the surfaces), the buildings' footprints and the nodes themselves. The AI reads every node's free slots
+     * in each of its slices, and the read of a slot's ground was the largest cost of its economy.
+     */
+    private boolean[] standableSlots(NodeStore n, int id) {
+        long buildings = state.buildings().changes();
+        if (standableCache == null
+                || standableBuildings != buildings
+                || standableSurfaces != state.surfaces()
+                || standableCache.length != n.count() + 1) {
+            standableCache = new boolean[n.count() + 1][];
+            standableBuildings = buildings;
+            standableSurfaces = state.surfaces();
+        }
+        boolean[][] cache = standableCache;
+        boolean[] marks = cache[id];
+        if (marks == null) {
+            marks = n.standableSlots(id, GatherSlots.standable(state, id));
+            cache[id] = marks;
+        }
+        return marks;
+    }
+
     @Override
     public List<NodeView> nodes() {
         NodeStore n = state.nodes();
@@ -215,7 +240,7 @@ final class QueriesImpl implements MatchQueries {
                     n.blocks(id).length,
                     n.gone(id),
                     n.slotCount(id),
-                    n.freeSlots(id, GatherSlots.standable(state, id)),
+                    n.freeSlots(id, standableSlots(n, id)),
                     n.most(id),
                     n.ripening(id),
                     n.gone(id) < n.blocks(id).length ? NodeStore.x(n.blocks(id)[n.gone(id)]) : -1,
@@ -435,7 +460,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public long[] ladderRungs() {
-        return state.rungs();
+        return state.scratch().rungs();
     }
 
     @Override
@@ -444,7 +469,7 @@ final class QueriesImpl implements MatchQueries {
             return ActivityTier.IDLE;
         }
         int i = Handle.index(handle);
-        return ActivityTier.of(state.ai().state(i), state.tiers().recent(i, state.tick()));
+        return ActivityTier.of(state.ai().state(i), state.scratch().tiers().recent(i, state.tick()));
     }
 
     @Override
@@ -454,7 +479,9 @@ final class QueriesImpl implements MatchQueries {
         for (int i = 0; i < entities.highWater(); i++) {
             if (entities.aliveAt(i)) {
                 counts[
-                        ActivityTier.of(state.ai().state(i), state.tiers().recent(i, state.tick()))
+                        ActivityTier.of(
+                                        state.ai().state(i),
+                                        state.scratch().tiers().recent(i, state.tick()))
                                 .code()]++;
             }
         }
@@ -492,55 +519,18 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public List<FactionLook> factionLooks() {
-        StatService stats = state.stats();
-        long version = 0;
-        for (int f = 0; f < state.config().factions(); f++) {
-            version += stats.version(f);
-        }
-        if (looks != null && version == looksVersion) {
-            return looks; // no faction's modifiers moved since
-        }
-        looksVersion = version;
-        looks = computeLooks(stats);
-        return looks;
-    }
-
-    private List<FactionLook> computeLooks(StatService stats) {
-        int weapon = stats.path(CorePaths.LOOK_WEAPON);
-        int armour = stats.path(CorePaths.LOOK_ARMOUR);
-        if (weapon < 0 && armour < 0) {
-            return List.of();
-        }
-        int factions = state.config().factions();
-        int[][] tiers = new int[factions][2];
-        for (int t = 0; t < state.templates().indexCount(); t++) {
-            if (!state.templates().has(t)) {
-                continue;
-            }
-            for (int f = 0; f < factions; f++) {
-                tiers[f][0] = Math.max(tiers[f][0], tier(stats, t, f, weapon));
-                tiers[f][1] = Math.max(tiers[f][1], tier(stats, t, f, armour));
-            }
-        }
-        var out = new ArrayList<FactionLook>(factions);
-        for (int[] pair : tiers) {
-            out.add(new FactionLook(pair[0], pair[1]));
-        }
-        return List.copyOf(out);
-    }
-
-    /** A faction's tier of a template at a value path: its block's value, 0 for no path or a template without it. */
-    private static int tier(StatService stats, int template, int faction, int path) {
-        if (path < 0) {
-            return 0;
-        }
-        double v = stats.blockValue(template, faction, path);
-        return v > 0 ? (int) Math.min(v, CorePaths.MAX_LOOK) : 0;
+        return looks.get();
     }
 
     @Override
     public boolean computerControlled(FactionSlot faction) {
         return state.aiSlots().get(faction.value()) != null;
+    }
+
+    @Override
+    public ComputerStyle computerStyle(FactionSlot faction) {
+        ComputerPlayer player = state.aiSlots().get(faction.value());
+        return player == null ? ComputerStyle.NONE : new ComputerStyle(player.personalityName(), player.openingName());
     }
 
     @Override
@@ -756,12 +746,17 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public dev.strategos.core.sim.combat.CombatTimes.Stats combatTimes() {
-        return state.combatTimes().stats();
+        return state.scratch().combatTimes().stats();
+    }
+
+    @Override
+    public dev.strategos.core.diag.AiTimers.Stats aiTimes() {
+        return state.scratch().aiTimers().stats();
     }
 
     @Override
     public dev.strategos.core.diag.SystemTimes.Stats systemTimes() {
-        return state.systemTimes().stats();
+        return state.scratch().systemTimes().stats();
     }
 
     @Override
@@ -772,7 +767,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public dev.strategos.core.sim.econ.EconomyTimes.Stats economyTimes() {
-        return state.economyTimes().stats();
+        return state.scratch().economyTimes().stats();
     }
 
     @Override
@@ -782,74 +777,21 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public boolean visibleUnit(int faction, int handle) {
-        if (faction < 0 || faction >= state.config().factions()) return false;
-        if (seesAll()) {
-            return true;
-        }
-        VisionSystem vision = state.visionSystem();
-        return vision != null && vision.visibility(faction).isVisible(handle);
+        return visibility.visibleUnit(faction, handle);
     }
 
     @Override
     public boolean visibleBuilding(int faction, BuildingView building) {
-        if (faction < 0 || faction >= state.config().factions()) return false;
-        if (seesAll()) {
-            return true;
-        }
-        VisionSystem vision = state.visionSystem();
-        if (vision == null) return false;
-        VisionGrid grid = vision.grid(faction);
-        Footprint f = building.footprint();
-        for (int x = f.anchorX(); x < f.anchorX() + f.spanX(); x++) {
-            for (int z = f.anchorZ(); z < f.anchorZ() + f.spanZ(); z++) {
-                if (grid.count(VisionGrid.cellOf(x), VisionGrid.cellOf(z)) > 0) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return visibility.visibleBuilding(faction, building);
     }
 
     @Override
     public boolean explored(int faction, double x, double z) {
-        if (faction < 0
-                || faction >= state.config().factions()
-                || !Double.isFinite(x)
-                || !Double.isFinite(z)
-                || x < 0
-                || z < 0
-                || x >= state.config().bounds().sizeX()
-                || z >= state.config().bounds().sizeZ()) return false;
-        VisionSystem vision = state.visionSystem();
-        if (seesAll() || state.config().rules().play().explored() || vision == null) {
-            return true;
-        }
-        return vision.isExplored(
-                faction, VisionGrid.cellOf((int) Math.floor(x)), VisionGrid.cellOf((int) Math.floor(z)));
+        return visibility.explored(faction, x, z);
     }
 
     @Override
     public boolean visibleCell(int faction, double x, double z) {
-        if (faction < 0
-                || faction >= state.config().factions()
-                || !Double.isFinite(x)
-                || !Double.isFinite(z)
-                || x < 0
-                || z < 0
-                || x >= state.config().bounds().sizeX()
-                || z >= state.config().bounds().sizeZ()) return false;
-        VisionSystem vision = state.visionSystem();
-        if (seesAll() || vision == null) {
-            return true;
-        }
-        return vision.grid(faction)
-                        .count(VisionGrid.cellOf((int) Math.floor(x)), VisionGrid.cellOf((int) Math.floor(z)))
-                > 0;
-    }
-
-    /** A public revealed map or the legacy absence of a vision system; never the private AI exception. */
-    private boolean seesAll() {
-        PlayRules play = state.config().rules().play();
-        return play.revealMap() || state.visionSystem() == null;
+        return visibility.visibleCell(faction, x, z);
     }
 }

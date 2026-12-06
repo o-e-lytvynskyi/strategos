@@ -2,9 +2,11 @@ package dev.strategos.core.sim.ai;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.ai.board.BuildOrder;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +29,12 @@ import java.util.TreeMap;
  * names one (QA-12's pairings). AI-05's
  * {@code level} (resolved into a script by {@link Levels}) holds the pace of a difficulty ({@link Level}); a build
  * step may research a tech or a phase instead of placing a building. AI-09's {@code depth} block is the late game: the
- * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}).
+ * tree's priority list, healers, charges, formation marches and spared veterans ({@link Depth}). M11 AI-11's
+ * {@code expandFrom} is the game minute from which a second civic centre may be founded (0: as soon as the rules and
+ * the economy ask; a personality scales it). AI-12's {@code plans} block holds the plan types' triggers and the counter
+ * weight ({@link Plans}). AI-13's {@code defence} block holds the defence armies' ratios, the raid size that rings the bell
+ * and the counter-attack's margin ({@link Defence}). AI-14's {@code personalities} are the temperaments a player may
+ * draw (or the one {@code personality} pins), scales on the numbers above ({@link Personality}).
  */
 public record StrategyScript(
         String worker,
@@ -49,7 +56,12 @@ public record StrategyScript(
         Level level,
         String opening,
         int early,
-        Depth depth) {
+        Depth depth,
+        int expandFrom,
+        Plans plans,
+        Defence defence,
+        List<Personality> personalities,
+        String personality) {
     /**
      * A build order step: the building, once the population reaches {@code population}, by {@code near} when it names
      * one: a resource's nearest node, or an own building of that template id; "" for no preference. A research step
@@ -96,10 +108,11 @@ public record StrategyScript(
     /**
      * What a difficulty changes of the pace (AI-05, §2.20), the rest of it being in the script itself ({@link Levels}
      * resolves it): the ticks between thinks, the ticks a defence waits after the attack is seen, the most commands one
-     * think sends (0 for no limit) and the open handicap. {@link #NONE} is the pace every script had before.
+     * think sends (0 for no limit), the open handicap and the ticks a think is sliced over (AI-10, M11 §2.4: 1 runs it
+     * whole in one tick). {@link #NONE} is the pace every script had before.
      */
-    public record Level(String name, int think, int reaction, int commands, Handicap handicap) {
-        public static final Level NONE = new Level("", 20, 0, 0, Handicap.NONE);
+    public record Level(String name, int think, int reaction, int commands, Handicap handicap, int slices) {
+        public static final Level NONE = new Level("", 20, 0, 0, Handicap.NONE, 1);
 
         static final Codec<Level> CODEC = RecordCodecBuilder.create(i -> i.group(
                         Codec.STRING.optionalFieldOf("name", "").forGetter(Level::name),
@@ -108,7 +121,10 @@ public record StrategyScript(
                         Codec.intRange(0, 1_000).optionalFieldOf("commands", 0).forGetter(Level::commands),
                         Handicap.CODEC
                                 .optionalFieldOf("handicap", Handicap.NONE)
-                                .forGetter(Level::handicap))
+                                .forGetter(Level::handicap),
+                        Codec.intRange(1, Levels.MAX_SLICES)
+                                .optionalFieldOf("slices", 1)
+                                .forGetter(Level::slices))
                 .apply(i, Level::new));
     }
 
@@ -236,6 +252,160 @@ public record StrategyScript(
     }
 
     /**
+     * The attack plan types beside the wave (M11 AI-12, §2.6): each is off at its zero (a script with no block plays
+     * the wave alone, as M10 did). {@code rush}: early, small, at the enemy's economy; {@code raid}: a fast group at an
+     * exposed scouted dropsite or field; {@code allIn}: everything but a home guard; {@code counter}: the weight (0 to
+     * 1) of the scouted majority class's counter in what the soldiers train ({@link Composition}); {@code warn}: the
+     * fewest seconds any plan's telegraph gives (a level's promise, AI-04: 30 on Easy and Normal; 0 above).
+     */
+    public record Plans(Rush rush, Raid raid, AllIn allIn, double counter, int warn) {
+        public static final Plans NONE = new Plans(Rush.OFF, Raid.OFF, AllIn.OFF, 0, 0);
+
+        /**
+         * A rush is the first wave of an opening that trains soldiers early ({@code early}): the same soldiers and
+         * timing as that wave, but at the enemy's economy, and it falls back below {@code retreat} (0: the rush is off) of
+         * the enemy's strength.
+         */
+        public record Rush(double retreat) {
+            public static final Rush OFF = new Rush(0);
+
+            static final Codec<Rush> CODEC = RecordCodecBuilder.create(i -> i.group(fraction("rush.retreat")
+                            .optionalFieldOf("retreat", 0.5)
+                            .forGetter(Rush::retreat))
+                    .apply(i, Rush::new));
+
+            /** Whether the rush is played. */
+            public boolean on() {
+                return retreat > 0;
+            }
+        }
+
+        /**
+         * A raid is a group of {@code min} to {@code max} (0 {@code min}: off), a telegraph of {@code announce}
+         * seconds, one at most every {@code every} seconds, and it falls back below {@code retreat} of the enemy's.
+         */
+        public record Raid(int min, int max, int announce, int every, double retreat) {
+            public static final Raid OFF = new Raid(0, 0, 15, 120, 0.8);
+
+            static final Codec<Raid> CODEC = RecordCodecBuilder.<Raid>create(i -> i.group(
+                                    range("raid.min", 0, 32)
+                                            .optionalFieldOf("min", 4)
+                                            .forGetter(Raid::min),
+                                    range("raid.max", 0, 32)
+                                            .optionalFieldOf("max", 8)
+                                            .forGetter(Raid::max),
+                                    range("raid.announce", 15, 600)
+                                            .optionalFieldOf("announce", 15)
+                                            .forGetter(Raid::announce),
+                                    range("raid.every", 10, 7_200)
+                                            .optionalFieldOf("every", 120)
+                                            .forGetter(Raid::every),
+                                    fraction("raid.retreat")
+                                            .optionalFieldOf("retreat", 0.8)
+                                            .forGetter(Raid::retreat))
+                            .apply(i, Raid::new))
+                    .validate(r -> Plans.ordered("raid", r, r.min(), r.max()));
+        }
+
+        /**
+         * An all-in goes ({@code ahead} 0: never) when the army of at least {@code min} is clearly ahead, a multiple
+         * {@code ahead} of what it has seen of the enemy's, or the population is capped and no wave has left for
+         * {@code stall} seconds. It leaves {@code guard} spearmen at home and falls back below {@code retreat}.
+         */
+        public record AllIn(double ahead, int min, int stall, int guard, double retreat) {
+            public static final AllIn OFF = new AllIn(0, 0, 600, 4, 0.3);
+
+            static final Codec<AllIn> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.DOUBLE
+                                    .validate(a -> a == 0 || (a >= 1 && a <= 10)
+                                            ? DataResult.success(a)
+                                            : DataResult.<Double>error(
+                                                    () -> "allIn.ahead is 0 (off) or 1 to 10, not " + a))
+                                    .optionalFieldOf("ahead", 0.0)
+                                    .forGetter(AllIn::ahead),
+                            range("allIn.min", 1, 200)
+                                    .optionalFieldOf("min", 16)
+                                    .forGetter(AllIn::min),
+                            range("allIn.stall", 30, 7_200)
+                                    .optionalFieldOf("stall", 600)
+                                    .forGetter(AllIn::stall),
+                            range("allIn.guard", 0, 32)
+                                    .optionalFieldOf("guard", 4)
+                                    .forGetter(AllIn::guard),
+                            fraction("allIn.retreat")
+                                    .optionalFieldOf("retreat", 0.3)
+                                    .forGetter(AllIn::retreat))
+                    .apply(i, AllIn::new));
+        }
+
+        static final Codec<Plans> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        Rush.CODEC.optionalFieldOf("rush", Rush.OFF).forGetter(Plans::rush),
+                        Raid.CODEC.optionalFieldOf("raid", Raid.OFF).forGetter(Plans::raid),
+                        AllIn.CODEC.optionalFieldOf("allIn", AllIn.OFF).forGetter(Plans::allIn),
+                        fraction("counter").optionalFieldOf("counter", 0.0).forGetter(Plans::counter),
+                        range("warn", 0, 600).optionalFieldOf("warn", 0).forGetter(Plans::warn))
+                .apply(i, Plans::new));
+
+        private static <T> DataResult<T> ordered(String name, T value, int min, int max) {
+            return min > max
+                    ? DataResult.error(() -> name + ".min " + min + " is above " + name + ".max " + max)
+                    : DataResult.success(value);
+        }
+
+        private static Codec<Integer> range(String field, int lo, int hi) {
+            return Codec.INT.validate(v -> v >= lo && v <= hi
+                    ? DataResult.success(v)
+                    : DataResult.error(() -> field + " is " + lo + " to " + hi + ", not " + v));
+        }
+
+        private static Codec<Double> fraction(String field) {
+            return Codec.DOUBLE.validate(v ->
+                    v >= 0 && v <= 1 ? DataResult.success(v) : DataResult.error(() -> field + " is 0 to 1, not " + v));
+        }
+
+        /** Whether the raid is played. */
+        public boolean raids() {
+            return raid.min() > 0 && raid.max() >= raid.min();
+        }
+    }
+
+    /**
+     * The defence armies (M11 AI-13, §2.6): {@code ratio}: the strength committed against a threat in our own land, a
+     * multiple of its worth times health; {@code allyRatio}: the same for a threat in an ally's land; {@code
+     * raidSoldiers}: how many enemy soldiers in a base ring its bell (0: only two hit workers do); {@code counter}: how
+     * many times the threat's remainder an army that beat it off must be to counter-attack (0: it never does).
+     */
+    public record Defence(double ratio, double allyRatio, int raidSoldiers, double counter) {
+        public static final Defence DEFAULT = new Defence(2.0, 1.4, 4, 1.5);
+
+        static final Codec<Defence> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        positive("defence.ratio").optionalFieldOf("ratio", 2.0).forGetter(Defence::ratio),
+                        positive("defence.allyRatio")
+                                .optionalFieldOf("allyRatio", 1.4)
+                                .forGetter(Defence::allyRatio),
+                        Codec.INT
+                                .validate(v -> v >= 0 && v <= 64
+                                        ? DataResult.success(v)
+                                        : DataResult.<Integer>error(
+                                                () -> "defence.raidSoldiers is 0 (off) to 64, not " + v))
+                                .optionalFieldOf("raidSoldiers", 4)
+                                .forGetter(Defence::raidSoldiers),
+                        Codec.DOUBLE
+                                .validate(v -> v >= 0 && v <= 100
+                                        ? DataResult.success(v)
+                                        : DataResult.<Double>error(() -> "defence.counter is 0 (off) to 100, not " + v))
+                                .optionalFieldOf("counter", 1.5)
+                                .forGetter(Defence::counter))
+                .apply(i, Defence::new));
+
+        private static Codec<Double> positive(String field) {
+            return Codec.DOUBLE.validate(v -> v > 0 && v <= 20
+                    ? DataResult.success(v)
+                    : DataResult.<Double>error(() -> field + " is above 0 and at most 20, not " + v));
+        }
+    }
+
+    /**
      * Where a wave musters (AI-04): at least {@code minDistance} blocks from the base's centre; 0 keeps the attack's own
      * {@code muster} distance on the line to the enemy, as M3 to M5 scripts played.
      */
@@ -295,7 +465,12 @@ public record StrategyScript(
                 level,
                 opening,
                 o.early() >= 0 ? o.early() : early,
-                depth);
+                depth,
+                expandFrom,
+                plans,
+                defence,
+                personalities,
+                personality);
     }
 
     /**
@@ -315,14 +490,257 @@ public record StrategyScript(
         if (!opening.isEmpty() && openings.stream().noneMatch(o -> o.name().equals(opening))) {
             throw new IllegalArgumentException("a strategy script pins the opening '" + opening + "', which it lacks");
         }
-        if (!depth.techs().order().isEmpty() && build.size() > BuildManager.SKIPPABLE) {
+        if (!depth.techs().order().isEmpty() && build.size() > BuildOrder.SKIPPABLE) {
             throw new IllegalArgumentException("a strategy script with a depth block takes a build order of at most "
-                    + BuildManager.SKIPPABLE + " steps, not " + build.size());
+                    + BuildOrder.SKIPPABLE + " steps, not " + build.size());
         }
+        if (!personality.isEmpty()
+                && personalities.stream().noneMatch(p -> p.name().equals(personality))) {
+            throw new IllegalArgumentException(
+                    "a strategy script pins the personality '" + personality + "', which it lacks");
+        }
+        personalities = List.copyOf(personalities);
         openings = List.copyOf(openings);
         ratio = Collections.unmodifiableSortedMap(new TreeMap<>(ratio));
         build = List.copyOf(build);
         sites = sites.stream().map(List::copyOf).toList();
+    }
+
+    /**
+     * A computer player's temperament (AI-14, M11 §2.7): scales on the numbers of the script it plays, 1.0 being the
+     * script's own. {@code openings} are weights by opening name (the draw; absent names weigh 0), {@code plans} a
+     * weight and a time scale by plan type, {@code expand} a time scale on {@code expandFrom} and a share scale on the
+     * workers a new base is owed, {@code defence} scales on its ratios and on how readily a won defence turns to a
+     * counter-attack, {@code priorities} a scale on a treasury category's priority, {@code counter} the weight of the
+     * composition's counter (0 to 1).
+     */
+    public record Personality(
+            String name,
+            Map<String, Double> openings,
+            Map<String, PlanScale> plans,
+            Expand expand,
+            DefenceScale defence,
+            Map<String, Double> priorities,
+            double counter) {
+        public static final Personality NEUTRAL = new Personality(
+                "",
+                Collections.emptyMap(),
+                Collections.emptyMap(),
+                Expand.NEUTRAL,
+                DefenceScale.NEUTRAL,
+                Collections.emptyMap(),
+                1.0);
+
+        /** A plan type's scales: {@code weight} how eagerly it is played (size, readiness), {@code time} its timings. */
+        public record PlanScale(double weight, double time) {
+            public static final PlanScale NEUTRAL = new PlanScale(1, 1);
+
+            static final Codec<PlanScale> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.doubleRange(0, 10)
+                                    .optionalFieldOf("weight", 1.0)
+                                    .forGetter(PlanScale::weight),
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("time", 1.0)
+                                    .forGetter(PlanScale::time))
+                    .apply(i, PlanScale::new));
+        }
+
+        public record Expand(double time, double share) {
+            public static final Expand NEUTRAL = new Expand(1, 1);
+
+            static final Codec<Expand> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("time", 1.0)
+                                    .forGetter(Expand::time),
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("share", 1.0)
+                                    .forGetter(Expand::share))
+                    .apply(i, Expand::new));
+        }
+
+        public record DefenceScale(double ratio, double allyRatio, double counter) {
+            public static final DefenceScale NEUTRAL = new DefenceScale(1, 1, 1);
+
+            static final Codec<DefenceScale> CODEC = RecordCodecBuilder.create(i -> i.group(
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("ratio", 1.0)
+                                    .forGetter(DefenceScale::ratio),
+                            Codec.doubleRange(0.1, 10)
+                                    .optionalFieldOf("allyRatio", 1.0)
+                                    .forGetter(DefenceScale::allyRatio),
+                            Codec.doubleRange(0, 10)
+                                    .optionalFieldOf("counter", 1.0)
+                                    .forGetter(DefenceScale::counter))
+                    .apply(i, DefenceScale::new));
+        }
+
+        static final Codec<Personality> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        Codec.STRING.fieldOf("name").forGetter(Personality::name),
+                        Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
+                                .optionalFieldOf("openings", Collections.emptyMap())
+                                .forGetter(Personality::openings),
+                        Codec.unboundedMap(Codec.STRING, PlanScale.CODEC)
+                                .optionalFieldOf("plans", Collections.emptyMap())
+                                .forGetter(Personality::plans),
+                        Expand.CODEC.optionalFieldOf("expand", Expand.NEUTRAL).forGetter(Personality::expand),
+                        DefenceScale.CODEC
+                                .optionalFieldOf("defence", DefenceScale.NEUTRAL)
+                                .forGetter(Personality::defence),
+                        Codec.unboundedMap(Codec.STRING, Codec.DOUBLE)
+                                .optionalFieldOf("priorities", Collections.emptyMap())
+                                .forGetter(Personality::priorities),
+                        Codec.doubleRange(0, 1).optionalFieldOf("counter", 1.0).forGetter(Personality::counter))
+                .apply(i, Personality::new));
+
+        public PlanScale plan(String type) {
+            return plans.getOrDefault(type, PlanScale.NEUTRAL);
+        }
+
+        /** The scale of treasury category {@code category} (by name), 1.0 when the personality names none. */
+        public double priority(String category) {
+            return priorities.getOrDefault(category, 1.0);
+        }
+    }
+
+    /** The personality {@link #personality} names (the one pinned, or drawn and set by {@link #personified}). */
+    public Personality active() {
+        for (Personality p : personalities) {
+            if (p.name().equals(personality)) {
+                return p;
+            }
+        }
+        return Personality.NEUTRAL;
+    }
+
+    /**
+     * The opening drawn by personality {@code p}'s weights: the index in {@code openings} for {@code roll} below
+     * {@link #totalWeight(Personality)}, or -1 when it weighs none of this script's openings (the script's own weights
+     * then draw: {@link #pick}).
+     */
+    public int pick(Personality p, int roll) {
+        int left = roll;
+        for (int k = 0; k < openings.size(); k++) {
+            left -= weight(p, openings.get(k));
+            if (left < 0) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    /** The sum of the openings' weights under {@code p}, in hundredths. */
+    public int totalWeight(Personality p) {
+        int sum = 0;
+        for (Opening o : openings) {
+            sum += weight(p, o);
+        }
+        return sum;
+    }
+
+    /**
+     * In thousandths, how likely personality {@code p} is to draw opening {@code opening} (an index into
+     * {@link #openings}) by its weights: 0 when it weighs none.
+     */
+    public int share(Personality p, int opening) {
+        int total = totalWeight(p);
+        return total == 0 ? 0 : (int) Math.round(1000.0 * weight(p, openings.get(opening)) / total);
+    }
+
+    private static int weight(Personality p, Opening o) {
+        return (int) Math.round(100 * p.openings().getOrDefault(o.name(), 0.0));
+    }
+
+    /**
+     * The script as personality {@code p} (one of {@link #personalities}) plays it: its timings, sizes, ratios and
+     * counter weights scaled (the attack's {@code launch} gate too: a plan weighed above 1 leaves on less strength; the script's chosen opening already merged in: call this after {@link #opened}),
+     * {@link #personality} set to its name. Scales of 1 leave a number as it is, so the balanced
+     * personality plays the script unchanged. A rush plays only where the script has sorties (a raid block), and when
+     * the personality weighs it above 1.
+     */
+    public StrategyScript personified(Personality p) {
+        Personality.PlanScale attackScale = p.plan("attack");
+        Personality.PlanScale raidScale = p.plan("raid");
+        Personality.PlanScale allInScale = p.plan("allIn");
+        Personality.PlanScale rushScale = p.plan("rush");
+        Attack a = new Attack(
+                scaled(attack.first(), attackScale.time(), 0),
+                scaled(attack.every(), attackScale.time(), 1),
+                attackScale.weight() > 0 ? scaled(attack.min(), 1 / attackScale.weight(), 1) : attack.min(),
+                attack.muster(),
+                attack.announce());
+        Battle scaledBattle = battle;
+        if (battle.launch() > 0 && attackScale.weight() > 0) { // the launch gate: an eager attacker leaves on less
+            scaledBattle = new Battle(
+                    battle.focus(),
+                    battle.behind(),
+                    battle.retreat(),
+                    battle.replan(),
+                    battle.reach(),
+                    battle.defence(),
+                    Math.min(10, battle.launch() / attackScale.weight()),
+                    battle.spears(),
+                    battle.line(),
+                    battle.rams(),
+                    battle.finish());
+        }
+        Plans.Raid raid = plans.raid();
+        if (plans.raids()) {
+            int min = scaled(raid.min(), raidScale.weight(), 1);
+            int max = Math.max(min, scaled(raid.max(), raidScale.weight(), 1));
+            raid = new Plans.Raid(
+                    min, max, raid.announce(), scaled(raid.every(), raidScale.time(), 10), raid.retreat());
+        }
+        Plans.AllIn allIn = plans.allIn();
+        if (allIn.ahead() > 0) {
+            allIn = new Plans.AllIn(
+                    allInScale.weight() > 0
+                            ? Math.min(10, Math.max(1, allIn.ahead() / allInScale.weight()))
+                            : allIn.ahead(),
+                    allInScale.weight() > 0 ? scaled(allIn.min(), 1 / allInScale.weight(), 1) : allIn.min(),
+                    scaled(allIn.stall(), allInScale.time(), 30),
+                    allIn.guard(),
+                    allIn.retreat());
+        }
+        Plans.Rush rush = plans.rush();
+        if (!rush.on() && plans.raids() && rushScale.weight() > 1) {
+            rush = new Plans.Rush(0.5);
+        }
+        Plans scaledPlans = new Plans(rush, raid, allIn, plans.counter() * p.counter(), plans.warn());
+        Defence d = new Defence(
+                Math.min(20, defence.ratio() * p.defence().ratio()),
+                Math.min(20, defence.allyRatio() * p.defence().allyRatio()),
+                defence.raidSoldiers(),
+                p.defence().counter() > 0 ? defence.counter() / p.defence().counter() : 0);
+        return new StrategyScript(
+                worker,
+                maxWorkers,
+                ratio,
+                build,
+                housingMargin,
+                soldier,
+                soldierQueue,
+                a,
+                sites,
+                livestock,
+                balance,
+                reserve,
+                dropsite,
+                scaledBattle,
+                openings,
+                camp,
+                level,
+                opening,
+                early,
+                depth,
+                (int) Math.round(expandFrom * p.expand().time()),
+                scaledPlans,
+                d,
+                personalities,
+                p.name());
+    }
+
+    private static int scaled(int value, double scale, int least) {
+        return Math.max(least, (int) Math.round(value * scale));
     }
 
     public static final Codec<StrategyScript> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -348,8 +766,17 @@ public record StrategyScript(
                             .listOf()
                             .optionalFieldOf("openings", List.of())
                             .forGetter(StrategyScript::openings),
-                    Tail.CODEC.forGetter(script ->
-                            new Tail(script.camp(), script.level(), script.opening(), script.early(), script.depth())))
+                    Tail.CODEC.forGetter(script -> new Tail(
+                            script.camp(),
+                            script.level(),
+                            script.opening(),
+                            script.early(),
+                            script.depth(),
+                            script.expandFrom(),
+                            script.plans(),
+                            script.defence(),
+                            script.personalities(),
+                            script.personality())))
             .apply(
                     i,
                     (worker,
@@ -387,16 +814,47 @@ public record StrategyScript(
                             tail.level(),
                             tail.opening(),
                             tail.early(),
-                            tail.depth())));
+                            tail.depth(),
+                            tail.expandFrom(),
+                            tail.plans(),
+                            tail.defence(),
+                            tail.personalities(),
+                            tail.personality())));
 
-    /** The last five fields, grouped: a record codec takes at most 16 fields. */
-    private record Tail(Camp camp, Level level, String opening, int early, Depth depth) {
+    /** The last eight fields, grouped: a record codec takes at most 16 fields. */
+    private record Tail(
+            Camp camp,
+            Level level,
+            String opening,
+            int early,
+            Depth depth,
+            int expandFrom,
+            Plans plans,
+            Defence defence,
+            List<Personality> personalities,
+            String personality) {
         static final com.mojang.serialization.MapCodec<Tail> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                         Camp.CODEC.optionalFieldOf("camp", Camp.DEFAULT).forGetter(Tail::camp),
                         Level.CODEC.optionalFieldOf("level", Level.NONE).forGetter(Tail::level),
                         Codec.STRING.optionalFieldOf("opening", "").forGetter(Tail::opening),
                         Codec.intRange(0, 100).optionalFieldOf("early", 0).forGetter(Tail::early),
-                        Depth.CODEC.optionalFieldOf("depth", Depth.NONE).forGetter(Tail::depth))
+                        Depth.CODEC.optionalFieldOf("depth", Depth.NONE).forGetter(Tail::depth),
+                        Codec.INT
+                                .validate(m -> m >= 0 && m <= 240
+                                        ? com.mojang.serialization.DataResult.success(m)
+                                        : com.mojang.serialization.DataResult.error(
+                                                () -> "expandFrom is game minutes from 0 to 240, not " + m))
+                                .optionalFieldOf("expandFrom", 0)
+                                .forGetter(Tail::expandFrom),
+                        Plans.CODEC.optionalFieldOf("plans", Plans.NONE).forGetter(Tail::plans),
+                        Defence.CODEC
+                                .optionalFieldOf("defence", Defence.DEFAULT)
+                                .forGetter(Tail::defence),
+                        Personality.CODEC
+                                .listOf()
+                                .optionalFieldOf("personalities", List.of())
+                                .forGetter(Tail::personalities),
+                        Codec.STRING.optionalFieldOf("personality", "").forGetter(Tail::personality))
                 .apply(i, Tail::new));
     }
 
