@@ -24,6 +24,7 @@ import dev.strategos.core.testkit.SimHarness;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -368,6 +369,7 @@ class LevelsTest {
                 .isLessThanOrEqualTo(200);
     }
 
+    @Tag("slow") // a whole match: verifySlow (core-test-budget, the owner 2026-12-06)
     @Test
     void aVeryHardAgainstVeryEasyMatchCanBeSetUpAndTheEasyOneFinishes() {
         Scenario scenario = DifficultyTest.firstSkirmish();

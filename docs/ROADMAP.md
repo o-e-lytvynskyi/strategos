@@ -545,12 +545,12 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
 | AI-10 | AI architecture: managers and one budget | L | AI-09 | done |
-| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | changed |
+| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | done |
 | AI-12 | Attack planning | L | AI-10, AI-07 | done |
 | AI-13 | Defence manager | M | AI-10, BLD-10 | done |
 | AI-14 | Personalities and openings | M | AI-11, AI-12 | done |
 | AI-15 | Difficulty ladder | M | AI-14, QA-16 | done |
-| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | changed |
+| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,
 > `charge`, marches, workers by phase) on in the shipped skirmish script, with QA-12.1 as the gate — the late game must
@@ -565,6 +565,12 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 > founds it by 20:00 (18 and 19 of 20 computers at Normal and Hard) but hard–normal falls from 26 to 5 of 40; without
 > it the centre is placed in 1 of 10 seeds within 30 minutes (spec row 29). PERF-11: three very_hard computers at 200
 > population cost an AI p95 of 2.33 ms against 1 ms, and R1's slicing does not close it (spec row 27).
+
+> 2026-12-06, the owner's word in the developer session («да, все принимаю»): the recommended options. AI-11.1 reads
+> "the expansion decision fires and a second centre is founded when the economy affords it; the founding time is
+> reported, not bounded, until M12's maps and economy tuning" (option (a)), and AI-11 is `done`. PERF-11 stays open
+> (`in_progress`): a follow-up task cuts the AI's reading cost and re-measures `m_11_ai`, and settles how the 5 ms bound
+> treats single spikes (a p99.9 bound, or GC pauses left out of the AI timers); M11 merges with it open.
 
 ### M12 · Maps and game setup
 

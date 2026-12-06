@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,6 +76,7 @@ final class AiSlicesTest {
         });
     }
 
+    @Tag("slow") // a whole match: verifySlow (core-test-budget, the owner 2026-12-06)
     @Test
     void theTwoComputersSlicesNeverShareATick() {
         for (int slices = 1; slices <= Levels.MAX_SLICES; slices++) {

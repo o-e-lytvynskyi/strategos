@@ -33,6 +33,7 @@ final class AiCostReportTest {
         return r.summary().journalHash();
     }
 
+    @Tag("slow") // a whole match: verifySlow (core-test-budget, the owner 2026-12-06)
     @Test
     void aTickingClockChangesNoStateHash() {
         long[] now = {0};

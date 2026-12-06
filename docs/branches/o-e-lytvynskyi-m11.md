@@ -9,7 +9,7 @@
 - **Milestone:** M11 Adaptive AI, 21 of 21 tasks; spec [M11-adaptive-ai.md](../milestones/M11-adaptive-ai.md).
 - **In progress:** none; handed in for review 2026-12-06.
 - **Last finished task:** T20 (2026-12-06).
-- **Next task:** none in M11: the review, and the owner's items 7–12.
+- **Next task:** none in M11: the review and merge; PERF-11's follow-up task after it.
 - **Merged from main last:** 484b3cba (2026-12-05).
 
 ## Depends on unfinished work
@@ -34,7 +34,11 @@ Newest first; one entry per session in the worklog's shape.
 - **AI-11.1 found unmet** (spec row 29): AI-11 and PERF-11 `changed`, for the owner (items 10 and 12). Kept: the
   centre request stands afresh when its search starts; `verify verifySlow` green (17 min 32 s), `:core:openingBalance`
   green (78 % by conquest, median 36:02).
-- **Next:** the review; the owner's items 7–12 (the goldens, the JMH row, PERF-11's and AI-11's options).
+- **The owner's answers** («да, все принимаю», after the hand-in): items 3–12 as recommended. AI-11 `done` (AI-11.1
+  reworded), PERF-11 `in_progress` with a follow-up task; the `AiThinkBench` row approved; `m11_goldens` approved. The
+  hand-in's CI `verify` was red: `:core:test` hit its 5-minute timeout on CI's two cores; four M11 whole-match tests moved
+  to `verifySlow` on the owner's word (spec row 30).
+- **Next:** the maintainer's review and merge; PERF-11's follow-up task.
 
 ### 2026-12-05 — M11 T11 review, T12–T19
 
@@ -227,22 +231,27 @@ Newest first; one entry per session in the worklog's shape.
 1. ~~Merge the claim pull request~~ — merged as #70, 2026-12-04.
 2. ~~Approve M11's seven cards~~ — approved by the owner in the developer session, 2026-12-04 (the recommended option); `specified`.
 3. **Known follow-up for after M12:** split `MatchRegistry` (829 lines) and `NetGateway` (885); M11 leaves them alone so as not to collide with M12's lobby and setup work (spec §1.5).
+   **The owner, 2026-12-06** («да, все принимаю»): accepted: a follow-up after M12.
 4. **Approve the new JMH row.** M11 T7 adds `AiThinkBench.think`, one think of a computer on a minute-15 match, at
    87.6 µs/op on the M4 Pro. It is in `perf/baseline-m4pro.proposed.json`, beside M10 T27's pending row. `jmhCompare`
    guards it only once the row is in the approved `perf/baseline-m4pro.json`.
+   **The owner, 2026-12-06** («да, все принимаю»): approved; the row is in `perf/baseline-m4pro.json` (`jmhCompare` green with it). M9's `BorderBench` row stays proposed (STATE item 29, not this branch's).
 5. **The AI expands late.** A second centre comes at all in only 3 of 10 Normal seeds within 30 minutes. Funding it
    ahead of soldiers fixed the timing but broke the opening balance (M11 §1.6 row 13). T15 (personalities) and T17
    (ladder tuning) are where the economy is meant to pay for both. If expansion is more important to you than
    QA-12's current bounds, say so.
+   **The owner, 2026-12-06** («да, все принимаю»): settled by item 12.
 6. **AI-13 at home is M3's defence.** The ratio commit and the raid bell apply away from the home base; at home every
    soldier near still answers, because both ratio-first versions broke the seeded matches (spec §1.6 row 22). If you
    want the ratio at home too, it belongs with T17's ladder tuning.
+   **The owner, 2026-12-06** («да, все принимаю»): accepted: the ratio away from home only.
 7. **The depth block (City, the tree, march, charge, veterans) stays off in the shipped script.** Three attempts could
    not keep QA-12 green with it (spec §1.6 row 23). The cause is that City must be saved for, and saving for it starves
    the armies: the matches stall at 45:00. A tree soldiers don't wait for passes QA-12 but never reaches City, and a
    tree of economy techs alone tips the openings toward boom (rush 58 and 57 of 200, bound 60). My recommendation:
    leave it off until T15 and T17. Personalities can give the deeper game to boom and balanced only, and the ladder can
    save for City at the population cap. Alternatively, widen QA-12's bounds for a deeper game; that is your call.
+   **The owner, 2026-12-06** («да, все принимаю»): accepted: the depth block stays off until the ladder can afford it.
 
 8. **The personalities are not balanced against each other** (spec row 26). At Normal, 100 seeds a pair: economic >
    defensive > balanced > aggressive; aggressive against economic 17–60 with the rest unfinished, five of six pairs
@@ -250,9 +259,11 @@ Newest first; one entry per session in the worklog's shape.
    attacks are what lose. Recommended: accept it for M11 (each personality is disclosed in setup) and add a card for
    M12+ that balances them, with the 2-minute rule kept. The alternative is to flatten their timings, which reopens
    AI-14.1.
+   **The owner, 2026-12-06** («да, все принимаю»): accepted for M11; a card that balances the personalities, with the 2-minute rule kept, is a proposal for M12+ for the maintainer to add.
 9. **Normal and the levels below it carry the open penalty `weaker_battle`** (spec row 26, D-19), so Hard can beat
    Normal without a bonus. Normal against a person is therefore a little softer than before M11; setup lists the
    penalty. Veto: give Hard a bonus instead, which D-19 forbids below the top.
+   **The owner, 2026-12-06** («да, все принимаю»): accepted: `weaker_battle` stays, disclosed.
 
 10. **PERF-11 is red: three `very_hard` computers at 200 population cost an AI phase p95 of 2.33 ms (bound 1 ms) and
     a worst think of 12.5 ms (bound 5 ms)** (spec row 27). R1's slicing does not reach it and is not equivalent to a
@@ -262,10 +273,12 @@ Newest first; one entry per session in the worklog's shape.
     the max bound, which single spikes cross (a p99.9 bound, or GC pauses left out of the AI timers). Alternatives:
     accept a wider bound for this scene, or make slicing real (the counter offer and the house claim kept in `AiState`).
     Until then PERF-11 is not done and M11 hands in with it open.
+    **The owner, 2026-12-06** («да, все принимаю»): the recommended option: PERF-11 `in_progress`, a follow-up task (spec §10.4 item 1); M11 merges with it open.
 
 11. **Approve the setup goldens** in `mod/src/devtools/goldens-proposed/macos/m11_goldens/` (five levels, two takes
     each; spec row 28): move them to `goldens/` if they are right. The population slider draws highlighted in each.
     And watch the demo: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m11 -Pscenario.timeoutSeconds=3600`.
+    **The owner, 2026-12-06** («да, все принимаю»): approved; the frames are in `mod/src/devtools/goldens/macos/m11_goldens/`.
 
 12. **AI-11.1 and QA-12 conflict** (spec row 29; AI-11 `changed`). The AI founds its second centre by 20:00 only
     when the centre is funded ahead of the army, and then hard–normal falls from 26 to 5 of 40 (matches unfinished at
@@ -274,9 +287,15 @@ Newest first; one entry per session in the worklog's shape.
     (25:00 also needs the funding, so the same QA-12 loss); (c) QA-12's window or floor relaxed for expanding
     pairings; (d) a task that retunes army sizes so a second centre does not cost conquest. The funding variant is
     described in row 29 for (b)–(d).
+    **The owner, 2026-12-06** («да, все принимаю»): option (a): AI-11.1 reworded in ROADMAP and the card, AI-11 `done`.
 
 ## Decisions taken
 
+- **The owner's word, 2026-12-06** («да, все принимаю», on items 3–12 and the CI budget): four M11 whole-match tests
+  run in `verifySlow` (spec row 30: the hand-in's CI stopped `:core:test` at its 5-minute timeout). Undo: remove their
+  `@Tag("slow")`. The `AiThinkBench.think` row joins `perf/baseline-m4pro.json`; undo: remove the row. The
+  `m11_goldens` frames move to `goldens/`; undo: move them back. AI-11 `done` with AI-11.1 reworded (option (a)), PERF-11
+  `in_progress`; undo: the cards' previous text in git.
 - **Missed (T17):** AI-11.1's documented time was to be set at T17 and was not; found at the close (row 29).
 - **T20, AI-11 and PERF-11 set to `changed`** (items 10 and 12), as the procedure asks when a card cannot deliver as
   written. Undo: the owner's answer.

@@ -16,7 +16,9 @@ import org.junit.jupiter.api.Test;
  * M11 T8 (AI-11, §1.6 row 7), first reading: on first_skirmish, ten seeds of the Normal and of the Hard mirror, the
  * tick each computer founds its second civic centre (placed, and completed). Printed as a table. The decision must
  * fire in every seed (no stall), no search may run out of age, and a second centre is placed within 30 minutes at
- * each level; row 7's bound (a second centre by 20:00 in at least 9 of 10 seeds per level) is printed, not asserted: it does not hold so far.
+ * each level; row 7's bound (a second centre by 20:00 in at least 9 of 10 seeds per level) is printed, not asserted:
+ * on the owner's word of 2026-12-06 the founding time is reported, not bounded, until M12 (option (a), M11 spec §1.6
+ * row 29).
  */
 final class ExpansionTimingTest {
     private static final int SEEDS = 10;

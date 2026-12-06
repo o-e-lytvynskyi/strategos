@@ -56,10 +56,15 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   civic centre; field and dropsite management.
 - **Out of scope:** naval expansion.
 - **Acceptance:**
-  1. On a 384² map the AI founds a second base by the documented time in seeded runs (L1).
+  1. On a 384² map the AI decides to expand and founds a second base when its economy affords it, in seeded runs;
+     the founding time is reported, not bounded, until M12's maps and economy tuning (L1). *(Changed 2026-12-06 on
+     the owner's word, option (a) of M11 spec row 29; it read "by the documented time".)*
   2. No base starves of workers (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, TERR-02 · **Size:** L · **Tier:** T2
-- **Status:** changed
+- **Status:** done
+- **Done:** 2026-12-06 — M11 T8, T9, T20: 1 `ExpansionTimingTest` (the decision fires for 20 of 20 computers at
+  Normal and Hard at about 12:00, no search runs out of age, a centre placed within 30 minutes; the founding time printed),
+  `ExpansionJobTest`; 2 `BaseStarvationTest`; spec §1.6 rows 7, 13, 29.
 
 #### AI-12 · Attack planning
 - **Value:** Attacks that adapt to what the AI has seen of you, and that it still announces (P5).
@@ -109,7 +114,7 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   3. A setup golden shows them (L4, consent).
 - **Tests:** L0, L1, L4 (consent) · **Depends on:** AI-14, QA-16 · **Size:** M · **Tier:** T2
 - **Status:** done
-- **Done:** 2026-12-05 — M11 T16–T19: 1 `:core:openingBalance` ladder pairings (easy–very_easy 138, normal–easy 156, hard–normal 127, very_hard–hard 158 of 200 at T17); 2 `LadderDisclosureTest`, `LevelsTest`; 3 the setup golden `m11_goldens` (five levels, each pair of takes identical; proposed, the owner approves)
+- **Done:** 2026-12-05 — M11 T16–T19: 1 `:core:openingBalance` ladder pairings (easy–very_easy 138, normal–easy 156, hard–normal 127, very_hard–hard 158 of 200 at T17); 2 `LadderDisclosureTest`, `LevelsTest`; 3 the setup golden `m11_goldens` (five levels, each pair of takes identical; approved by the owner 2026-12-06)
 
 #### PERF-11 · AI CPU budget gate
 - **Value:** A smarter AI never costs tick rate.
@@ -120,4 +125,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Total AI time stays ≤ 1 ms p95 per tick, within budget A (L6).
   2. No single AI think exceeds 5 ms (L6).
 - **Tests:** L6 · **Depends on:** AI-10, QA-07 · **Size:** S · **Tier:** T2
-- **Status:** changed
+- **Status:** in_progress
+- **Note:** 2026-12-06 — the scene `m_11_ai`, `AiGate` and the report's AI block are built; the gate is red (p95 2.43 ms,
+  worst slice 12.24 ms at 9841d013). The owner took the recommended option: a follow-up task cuts the reading cost
+  (`AiView.units()`, `nodes()`, the walk and probe prices) and settles the 5 ms bound's treatment of single spikes; M11
+  merges with this card open (spec §1.6 row 27, §10.4).

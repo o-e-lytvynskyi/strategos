@@ -43,7 +43,8 @@ tasks.named('test', Test) {
 
 // [M4 T28] QA-02's slow L1 tests: M4's economy matches (AI-02's and QA-11's on M4, PERF-07's scene), minutes on CI's
 // two cores, past the commit gate's five; they run in verifySlow, nightly, and with every task locally. From
-// core-test-budget (2026-12-02) also the whole matches and perf scenes of M6–M10 that pushed :core:test past it.
+// core-test-budget (2026-12-02) also the whole matches and perf scenes of M6–M10 that pushed :core:test past it, and
+// four of M11's (the owner, 2026-12-06; M11 spec §1.6 row 30).
 tasks.register('slowTest', Test) {
     group = 'verification'
     description = 'The L1 tests tagged slow: long seeded matches.'

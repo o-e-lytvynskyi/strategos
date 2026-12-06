@@ -158,6 +158,7 @@ class PersonalityTest {
         assertThat(restored.opening()).isEqualTo(live.opening());
     }
 
+    @Tag("slow") // a whole match: verifySlow (core-test-budget, the owner 2026-12-06)
     @Test
     void aPinnedOpeningIsPlayedByThePersonalitiesThatWouldDrawIt() {
         for (var expected : List.of(List.of("rush", "aggressive"), List.of("boom", "economic"))) {
