@@ -11,8 +11,8 @@ import java.util.Optional;
 
 /**
  * What the match registry blob keeps of a saved match: where it lives, its seed, its lifecycle, who made it, the save
- * epoch of its last blob, why it faulted if it did, and the map package it was made on, if any (M1, optional). The
- * match itself is in its own blob.
+ * epoch of its last blob, why it faulted if it did, the map package it was made on (M1, optional), and the open-world
+ * area id it runs on (M13 T9, optional). The match itself is in its own blob.
  */
 public record MatchRecord(
         MatchId id,
@@ -22,7 +22,8 @@ public record MatchRecord(
         MatchSource source,
         long lastEpoch,
         Optional<String> faultMessage,
-        Optional<String> map) {
+        Optional<String> map,
+        Optional<Integer> areaId) {
     private static final Codec<MatchLifecycle> LIFECYCLE = byName(MatchLifecycle.values());
     private static final Codec<MatchSource> SOURCE = byName(MatchSource.values());
 
@@ -34,8 +35,22 @@ public record MatchRecord(
                     SOURCE.fieldOf("source").forGetter(MatchRecord::source),
                     Codec.LONG.fieldOf("lastEpoch").forGetter(MatchRecord::lastEpoch),
                     Codec.STRING.optionalFieldOf("faultMessage").forGetter(MatchRecord::faultMessage),
-                    Codec.STRING.optionalFieldOf("map").forGetter(MatchRecord::map))
+                    Codec.STRING.optionalFieldOf("map").forGetter(MatchRecord::map),
+                    Codec.INT.optionalFieldOf("areaId").forGetter(MatchRecord::areaId))
             .apply(i, MatchRecord::new));
+
+    /** A record of a match made without an open-world area. */
+    public MatchRecord(
+            MatchId id,
+            MatchSpace space,
+            long seed,
+            MatchLifecycle lifecycle,
+            MatchSource source,
+            long lastEpoch,
+            Optional<String> faultMessage,
+            Optional<String> map) {
+        this(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, Optional.empty());
+    }
 
     /** A record of a match made without a map. */
     public MatchRecord(
@@ -46,15 +61,15 @@ public record MatchRecord(
             MatchSource source,
             long lastEpoch,
             Optional<String> faultMessage) {
-        this(id, space, seed, lifecycle, source, lastEpoch, faultMessage, Optional.empty());
+        this(id, space, seed, lifecycle, source, lastEpoch, faultMessage, Optional.empty(), Optional.empty());
     }
 
     public MatchRecord withLifecycle(MatchLifecycle lifecycle, Optional<String> faultMessage) {
-        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map);
+        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, areaId);
     }
 
     public MatchRecord withLastEpoch(long lastEpoch) {
-        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map);
+        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, areaId);
     }
 
     /** An enum by its lower-case name, never its ordinal, so reordering constants cannot change a save. */

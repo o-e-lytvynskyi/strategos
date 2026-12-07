@@ -9,12 +9,20 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.nav.BlockClass;
+import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.NavOverlay;
+import dev.strategos.core.sim.nav.PageBuilder;
+import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.SliceMaterials;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
+import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +36,28 @@ class DebugFramesTest {
 
     /** The match's local (0, 0) at the band's bottom, which the harness puts at Y 0. */
     private static final DebugFeedMsg.Origin ORIGIN = new DebugFeedMsg.Origin(100, 0, -200);
+
+    @Test
+    void cellsCarryAbsoluteFloorsOnAPageWithABase() {
+        // a flat ground one block up in a 16-high slice, the slice's band starting 40 blocks above the match bottom
+        int height = 16;
+        short[] voxels = new short[VoxelSlice.SIDE * VoxelSlice.SIDE * height];
+        Arrays.fill(voxels, BlockClass.AIR);
+        for (int x = 0; x < VoxelSlice.SIDE; x++) {
+            for (int z = 0; z < VoxelSlice.SIDE; z++) {
+                voxels[VoxelSlice.index(x, 0, z, height)] = BlockClass.SOLID;
+            }
+        }
+        VoxelSlice slice = new VoxelSlice(height, 40, voxels, SliceMaterials.none());
+        SurfacePage page = new PageBuilder(MobilityClass.INFANTRY).build(slice, NavOverlay.EMPTY, new PageCoord(0, 0));
+        SurfaceGrid grid = SurfaceGrid.empty(16, 16, MobilityClass.INFANTRY).publish(page);
+
+        DebugFeedMsg.Cells cells = DebugFrames.cells(grid, ORIGIN, 0, 0, DebugLayer.SURFACES);
+
+        assertThat(cell(cells, 0, 0).floor())
+                .as("the page's base (40 blocks) plus the ground one block up, in 1/16")
+                .isEqualTo(41 * 16);
+    }
 
     @Test
     void cellsCarryFloorsKindsLayersAndComponents() {

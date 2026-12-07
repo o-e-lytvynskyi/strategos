@@ -598,6 +598,30 @@ public final class StrategosGameTests {
         afterBatch(level, "area_claim_restart");
     }
 
+    @AfterBatch(batch = "area_two_independent")
+    public static void afterAreaTwoIndependent(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_two_independent");
+    }
+
+    @AfterBatch(batch = "area_match_restart")
+    public static void afterAreaMatchRestart(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_match_restart");
+    }
+
+    @AfterBatch(batch = "area_faulted_restart")
+    public static void afterAreaFaultedRestart(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_faulted_restart");
+    }
+
+    @AfterBatch(batch = "area_release")
+    public static void afterAreaRelease(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_release");
+    }
+
     /** The batches of {@code runGameTestSlow}: {@code slow} and the map batches ({@code map_…}), which only it runs. */
     private static boolean slow(String batch) {
         return batch.equals(SLOW) || batch.startsWith("map_") || batch.startsWith("ai_"); // QA-11's sample is slow too

@@ -383,6 +383,109 @@ class AreaTerrainStoreTest {
         }
     }
 
+    @Test
+    void stagedPregenerationSlicesPersistAndReloadAcrossRestart(@TempDir Path root) {
+        int pagesX = 8;
+        int pagesZ = 8;
+        MatchBounds bounds = maskedBounds(pagesX, pagesZ);
+        VoxelWorld world = VoxelFixtures.flat(pagesX * 16, pagesZ * 16, 16, 1);
+        Path areaDir =
+                root.resolve("data").resolve("strategos").resolve("areas").resolve("42");
+
+        AreaTerrainStore preRestart =
+                AreaTerrainStore.create(areaDir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        for (int p = 0; p < 20; p++) {
+            TerrainPage page = buildPage(world, p % pagesX, p / pagesX);
+            preRestart.putCapturedPage(p, page.sliceHash(), page.slice());
+        }
+        assertThat(preRestart.saveStaged()).isEqualTo(1);
+        preRestart.awaitPendingWrites();
+
+        AreaTerrainStore afterRestart =
+                AreaTerrainStore.create(areaDir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        afterRestart.load();
+        assertThat(afterRestart.capturedPageCount()).isEqualTo(20);
+        for (int p = 20; p < pagesX * pagesZ; p++) {
+            TerrainPage page = buildPage(world, p % pagesX, p / pagesX);
+            afterRestart.putCapturedPage(p, page.sliceHash(), page.slice());
+        }
+        assertThat(afterRestart.saveStaged()).isEqualTo(1);
+        afterRestart.awaitPendingWrites();
+
+        AreaTerrainStore matchReader =
+                AreaTerrainStore.create(areaDir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        matchReader.load();
+        assertThat(matchReader.capturedPageCount()).isEqualTo(pagesX * pagesZ);
+        for (int p = 0; p < pagesX * pagesZ; p++) {
+            assertThat(matchReader.capturedSlice(p)).isNotNull().isNotEmpty();
+        }
+    }
+
+    @Test
+    void savingAMatchWhosePagesAreNotPublishedYetKeepsThePregeneratedRegions(@TempDir Path root) {
+        int pagesX = 8;
+        int pagesZ = 8;
+        MatchBounds bounds = maskedBounds(pagesX, pagesZ);
+        VoxelWorld world = VoxelFixtures.flat(pagesX * 16, pagesZ * 16, 16, 1);
+        Path areaDir = root.resolve("areas").resolve("7");
+        AreaTerrainStore pregen = AreaTerrainStore.create(areaDir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        for (int p = 0; p < pagesX * pagesZ; p++) {
+            TerrainPage page = buildPage(world, p % pagesX, p / pagesX);
+            pregen.putCapturedPage(p, page.sliceHash(), page.slice());
+        }
+        pregen.saveStaged();
+        pregen.awaitPendingWrites();
+        Path region = areaDir.resolve(RegionFile.fileName(0, 0));
+        assertThat(region).exists();
+
+        // A match made on the area saves before any of its pages is built from the store: all still UNPUBLISHED.
+        SimHarness fresh = SimHarness.builder().bounds(bounds).build();
+        AreaTerrainStore matchStore =
+                AreaTerrainStore.create(areaDir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        matchStore.load();
+        assertThat(matchStore.saveDirty(fresh.queries())).isZero();
+        matchStore.awaitPendingWrites();
+
+        assertThat(region)
+                .as("the area's stored terrain survives an early save")
+                .exists();
+        AreaTerrainStore reader = AreaTerrainStore.create(areaDir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        reader.load();
+        assertThat(reader.capturedPageCount()).isEqualTo(pagesX * pagesZ);
+    }
+
+    @Test
+    void aStagedPageIsDurableOnlyOnceItsRegionWriteCompleted(@TempDir Path root) {
+        MatchBounds bounds = maskedBounds(8, 8);
+        VoxelWorld world = VoxelFixtures.flat(8 * 16, 8 * 16, 16, 1);
+        List<Runnable> queued = new ArrayList<>();
+        AreaTerrainStore store = AreaTerrainStore.create(
+                root.resolve("a"),
+                bounds,
+                task -> {
+                    CompletableFuture<Void> done = new CompletableFuture<>();
+                    queued.add(() -> {
+                        task.run();
+                        done.complete(null);
+                    });
+                    return done;
+                },
+                w -> {});
+        TerrainPage page = buildPage(world, 0, 0);
+        store.putCapturedPage(0, page.sliceHash(), page.slice());
+
+        assertThat(store.isPageDurable(0)).as("staged in memory").isFalse();
+        store.saveStagedIfIdle();
+        assertThat(store.isPageDurable(0)).as("queued, not written").isFalse();
+        assertThat(store.hasPendingWrites()).isTrue();
+
+        queued.forEach(Runnable::run);
+
+        assertThat(store.isPageDurable(0)).as("written").isTrue();
+        assertThat(store.hasPendingWrites()).isFalse();
+        assertThat(store.hasFailedWrites()).isFalse();
+    }
+
     private static CompletableFuture<Void> runInline(Runnable task) {
         task.run();
         return CompletableFuture.completedFuture(null);

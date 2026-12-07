@@ -1,7 +1,6 @@
 package dev.strategos.mod.server.persist;
 
 import dev.strategos.core.diag.MatchLog;
-import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.SliceSource;
@@ -33,10 +32,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Per-match disk store of open-world terrain slices and evicted {@link PageSummary} entries (M13 §2.3, §1.6 row 11 c).
- * Region files ({@code r.<rx>.<rz>.bin}, 32 × 32 pages each) live under {@code <world>/data/strategos/areas/<matchId>/}.
- * Dirty detection and immutable gathering run on the server thread during autosave; canonical region encoding and
- * atomic writes run on {@link Util#ioPool()}.
+ * Per-area disk store of open-world terrain slices and evicted {@link PageSummary} entries (M13 §2.3, §1.6 row 11 c,
+ * MAP-06 T9). Region files ({@code r.<rx>.<rz>.bin}, 32 × 32 pages each) live under {@code
+ * <world>/data/strategos/areas/<areaId>/}. Claim pregeneration writes captured slices here, and matches on the area
+ * read and autosave them from here. Dirty detection and immutable gathering run on the server thread; canonical region
+ * encoding and atomic writes run on {@link Util#ioPool()}.
  */
 public final class AreaTerrainStore {
     private static final Logger LOG = LoggerFactory.getLogger(AreaTerrainStore.class);
@@ -57,9 +57,14 @@ public final class AreaTerrainStore {
     private final long[] lastSliceHash;
     private final long[] lastInfHash;
     private final long[] lastLrgHash;
+    private final byte[] durableState;
+    private final long[] durableSliceHash;
     private final @Nullable CompletableFuture<Void>[] pendingWrites;
+    private final @Nullable List<RegionFile.Entry>[] pendingRegionEntries;
 
     private final Map<Long, byte[]> slicesByHash = new HashMap<>();
+    private final long[] stagedSliceHash;
+    private final byte[] @Nullable [] stagedSlices;
     private final @Nullable PageSummary[] infantrySummaries;
     private final @Nullable PageSummary[] largeSummaries;
     private final AtomicLong lastBatchEncodeNanos = new AtomicLong();
@@ -87,22 +92,28 @@ public final class AreaTerrainStore {
         this.lastSliceHash = new long[totalPages];
         this.lastInfHash = new long[totalPages];
         this.lastLrgHash = new long[totalPages];
+        this.durableState = new byte[totalPages];
+        this.durableSliceHash = new long[totalPages];
         @SuppressWarnings("unchecked")
         @Nullable CompletableFuture<Void>[] writes = new CompletableFuture[totalRegions];
         this.pendingWrites = writes;
+        @SuppressWarnings("unchecked")
+        @Nullable List<RegionFile.Entry>[] regionEntries = new List[totalRegions];
+        this.pendingRegionEntries = regionEntries;
         this.failedWrites = new AtomicIntegerArray(totalRegions);
+        this.stagedSliceHash = new long[totalPages];
+        this.stagedSlices = new byte[totalPages][];
         this.infantrySummaries = new PageSummary[totalPages];
         this.largeSummaries = new PageSummary[totalPages];
     }
 
-    /** Store directory for match {@code id} inside {@code server}'s world folder. */
-    public static Path directory(MinecraftServer server, MatchId id) {
-        // T9 may re-key this directory by area id.
+    /** Store directory for area {@code areaId} inside {@code server}'s world folder. */
+    public static Path directory(MinecraftServer server, int areaId) {
         return server.getWorldPath(LevelResource.ROOT)
                 .resolve("data")
                 .resolve("strategos")
                 .resolve("areas")
-                .resolve(String.valueOf(id.value()));
+                .resolve(String.valueOf(areaId));
     }
 
     /** Deletes {@code directory} and all files inside it if present. */
@@ -118,19 +129,26 @@ public final class AreaTerrainStore {
         }
     }
 
-    /** Creates an empty store for a newly started masked match (no directory created until first dirty write). */
-    public static AreaTerrainStore create(MinecraftServer server, MatchId id, MatchBounds bounds) {
+    /** Creates an empty store for area {@code areaId} (no directory created until first dirty write). */
+    public static AreaTerrainStore create(MinecraftServer server, int areaId, MatchBounds bounds) {
         return create(
-                directory(server, id),
+                directory(server, areaId),
                 bounds,
                 task -> CompletableFuture.runAsync(task, Util.ioPool()),
-                msg -> LOG.warn("[{}] {}", id, msg));
+                msg -> LOG.warn("[area #{}] {}", areaId, msg));
     }
 
-    /** Opens and loads an existing masked match's store for restore. */
-    public static AreaTerrainStore open(MinecraftServer server, MatchId id, MatchBounds bounds, MatchLog log) {
+    /** Opens and loads an existing area's store. */
+    public static AreaTerrainStore open(MinecraftServer server, int areaId, MatchBounds bounds) {
+        AreaTerrainStore store = create(server, areaId, bounds);
+        store.load();
+        return store;
+    }
+
+    /** Opens and loads an existing area's store for match restore or match start. */
+    public static AreaTerrainStore open(MinecraftServer server, int areaId, MatchBounds bounds, MatchLog log) {
         AreaTerrainStore store = create(
-                directory(server, id),
+                directory(server, areaId),
                 bounds,
                 task -> CompletableFuture.runAsync(task, Util.ioPool()),
                 msg -> log.warn(-1, "{}", msg));
@@ -163,6 +181,8 @@ public final class AreaTerrainStore {
         Arrays.fill(lastSliceHash, 0L);
         Arrays.fill(lastInfHash, 0L);
         Arrays.fill(lastLrgHash, 0L);
+        Arrays.fill(durableState, STATE_ABSENT);
+        Arrays.fill(durableSliceHash, 0L);
 
         if (!Files.isDirectory(directory)) {
             return;
@@ -189,6 +209,8 @@ public final class AreaTerrainStore {
                             slicesByHash.put(e.sliceHash(), slice);
                             lastState[p] = STATE_RESIDENT;
                             lastSliceHash[p] = e.sliceHash();
+                            durableState[p] = STATE_RESIDENT;
+                            durableSliceHash[p] = e.sliceHash();
                         }
                     } else if (e.isSummary()) {
                         PageSummary inf = e.infantry();
@@ -199,6 +221,8 @@ public final class AreaTerrainStore {
                             lastState[p] = STATE_SUMMARY;
                             lastInfHash[p] = inf.hash();
                             lastLrgHash[p] = lrg.hash();
+                            durableState[p] = STATE_SUMMARY;
+                            durableSliceHash[p] = 0L;
                         }
                     }
                 }
@@ -227,16 +251,66 @@ public final class AreaTerrainStore {
     /** Releases decoded restore slices and summaries once core restore has installed them. */
     public void releaseRestoreCache() {
         slicesByHash.clear();
+        Arrays.fill(stagedSlices, null);
+        Arrays.fill(stagedSliceHash, 0L);
         Arrays.fill(infantrySummaries, null);
         Arrays.fill(largeSummaries, null);
     }
 
-    /**
-     * Server-thread autosave pass: compares each page's residency state and hashes against the last written values,
-     * gathers immutable bytes/summaries for every dirty region, awaits any in-flight write for that region, and queues
-     * encoding + atomic write on {@link #ioRunner}. Returns the number of dirty regions queued.
-     */
-    public int saveDirty(MatchQueries queries) {
+    /** Stages a pregenerated resident page slice for persistence before a match begins. */
+    public void putCapturedPage(int pageIndex, long sliceHash, byte[] sliceBytes) {
+        if (pageIndex < 0 || pageIndex >= stagedSlices.length) {
+            throw new IllegalArgumentException("page index " + pageIndex + " outside 0.." + stagedSlices.length);
+        }
+        if (sliceBytes.length == 0) {
+            throw new IllegalArgumentException("captured slice bytes must be non-empty");
+        }
+        byte[] copy = sliceBytes.clone();
+        stagedSliceHash[pageIndex] = sliceHash;
+        stagedSlices[pageIndex] = copy;
+        slicesByHash.put(sliceHash, copy);
+    }
+
+    /** Returns the captured/loaded slice bytes for {@code pageIndex}, or null if not yet captured or evicted. */
+    public byte @Nullable [] capturedSlice(int pageIndex) {
+        if (pageIndex < 0 || pageIndex >= stagedSlices.length) {
+            return null;
+        }
+        byte[] staged = stagedSlices[pageIndex];
+        if (staged != null) {
+            return staged.clone();
+        }
+        if (lastState[pageIndex] == STATE_RESIDENT) {
+            byte[] loaded = slicesByHash.get(lastSliceHash[pageIndex]);
+            return loaded == null ? null : loaded.clone();
+        }
+        return null;
+    }
+
+    /** Total pages currently held as resident (either staged during pregeneration or loaded from disk). */
+    public int capturedPageCount() {
+        int count = 0;
+        for (int p = 0; p < stagedSlices.length; p++) {
+            if (stagedSlices[p] != null
+                    || (lastState[p] == STATE_RESIDENT && slicesByHash.containsKey(lastSliceHash[p]))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Flushes any dirty staged pregeneration regions to disk, waiting on any busy region write. */
+    public int saveStaged() {
+        return saveStaged(true);
+    }
+
+    /** Flushes dirty staged pregeneration regions whose region writer is currently idle (non-blocking on tick). */
+    public int saveStagedIfIdle() {
+        return saveStaged(false);
+    }
+
+    private int saveStaged(boolean blockIfBusy) {
+        pollCompletedWrites();
         lastBatchEncodeNanos.set(0L);
         int dirtyRegions = 0;
         for (int rz = 0; rz < regionsZ; rz++) {
@@ -246,6 +320,158 @@ public final class AreaTerrainStore {
                 int xStart = rx << RegionFile.REGION_SHIFT;
                 int xEnd = Math.min(pagesX, xStart + RegionFile.REGION_SIDE);
                 int regionIndex = rz * regionsX + rx;
+                if (failedWrites.get(regionIndex) == 0 && !isStagedRegionDirty(xStart, xEnd, zStart, zEnd)) {
+                    continue;
+                }
+                CompletableFuture<Void> prev = pendingWrites[regionIndex];
+                if (prev != null && !prev.isDone()) {
+                    if (!blockIfBusy) {
+                        continue;
+                    }
+                    prev.join();
+                    pollCompletedWrites();
+                }
+                List<RegionFile.Entry> entries = gatherStagedRegion(xStart, xEnd, zStart, zEnd);
+                failedWrites.set(regionIndex, 0);
+                pendingRegionEntries[regionIndex] = entries;
+                final int finalRx = rx;
+                final int finalRz = rz;
+                pendingWrites[regionIndex] = ioRunner.apply(() -> writeRegion(finalRx, finalRz, entries));
+                dirtyRegions++;
+            }
+        }
+        return dirtyRegions;
+    }
+
+    /** Whether {@code pageIndex}'s latest staged slice (or loaded state) has completed writing without failure. */
+    public boolean isPageDurable(int pageIndex) {
+        pollCompletedWrites();
+        if (pageIndex < 0 || pageIndex >= stagedSlices.length) {
+            return false;
+        }
+        if (stagedSlices[pageIndex] != null) {
+            return durableState[pageIndex] == STATE_RESIDENT
+                    && durableSliceHash[pageIndex] == stagedSliceHash[pageIndex];
+        }
+        return durableState[pageIndex] != STATE_ABSENT;
+    }
+
+    /** Whether any region write is currently in flight on the IO executor. */
+    public boolean hasPendingWrites() {
+        pollCompletedWrites();
+        for (CompletableFuture<Void> f : pendingWrites) {
+            if (f != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether any region's most recent write failed and awaits retry. */
+    public boolean hasFailedWrites() {
+        pollCompletedWrites();
+        for (int r = 0; r < failedWrites.length(); r++) {
+            if (failedWrites.get(r) != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void pollCompletedWrites() {
+        for (int r = 0; r < pendingWrites.length; r++) {
+            CompletableFuture<Void> f = pendingWrites[r];
+            if (f == null || !f.isDone()) {
+                continue;
+            }
+            List<RegionFile.Entry> written = pendingRegionEntries[r];
+            pendingWrites[r] = null;
+            pendingRegionEntries[r] = null;
+            if (f.isCompletedExceptionally()) {
+                failedWrites.set(r, 1);
+            } else if (failedWrites.get(r) == 0 && written != null) {
+                for (RegionFile.Entry e : written) {
+                    int p = e.pageIndex();
+                    if (e.isResident()) {
+                        durableState[p] = STATE_RESIDENT;
+                        durableSliceHash[p] = e.sliceHash();
+                    } else if (e.isSummary()) {
+                        durableState[p] = STATE_SUMMARY;
+                        durableSliceHash[p] = 0L;
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean isStagedRegionDirty(int xStart, int xEnd, int zStart, int zEnd) {
+        for (int pz = zStart; pz < zEnd; pz++) {
+            int row = pz * pagesX;
+            for (int px = xStart; px < xEnd; px++) {
+                int p = row + px;
+                if (stagedSlices[p] != null
+                        && (lastState[p] != STATE_RESIDENT || lastSliceHash[p] != stagedSliceHash[p])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private List<RegionFile.Entry> gatherStagedRegion(int xStart, int xEnd, int zStart, int zEnd) {
+        List<RegionFile.Entry> entries = new ArrayList<>();
+        for (int pz = zStart; pz < zEnd; pz++) {
+            int row = pz * pagesX;
+            for (int px = xStart; px < xEnd; px++) {
+                int p = row + px;
+                byte[] staged = stagedSlices[p];
+                if (staged != null) {
+                    long hash = stagedSliceHash[p];
+                    entries.add(RegionFile.Entry.resident(p, hash, staged));
+                    lastState[p] = STATE_RESIDENT;
+                    lastSliceHash[p] = hash;
+                    lastInfHash[p] = 0L;
+                    lastLrgHash[p] = 0L;
+                } else if (lastState[p] == STATE_RESIDENT) {
+                    byte[] loaded = slicesByHash.get(lastSliceHash[p]);
+                    if (loaded != null) {
+                        entries.add(RegionFile.Entry.resident(p, lastSliceHash[p], loaded));
+                    } else {
+                        clearPage(p);
+                    }
+                } else if (lastState[p] == STATE_SUMMARY) {
+                    PageSummary inf = infantrySummaries[p];
+                    PageSummary lrg = largeSummaries[p];
+                    if (inf != null && lrg != null) {
+                        entries.add(RegionFile.Entry.summary(p, inf, lrg));
+                    } else {
+                        clearPage(p);
+                    }
+                }
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * Server-thread autosave pass: compares each page's residency state and hashes against the last written values,
+     * gathers immutable bytes/summaries for every dirty region, awaits any in-flight write for that region, and queues
+     * encoding + atomic write on {@link #ioRunner}. Returns the number of dirty regions queued.
+     */
+    public int saveDirty(MatchQueries queries) {
+        pollCompletedWrites();
+        lastBatchEncodeNanos.set(0L);
+        int dirtyRegions = 0;
+        for (int rz = 0; rz < regionsZ; rz++) {
+            int zStart = rz << RegionFile.REGION_SHIFT;
+            int zEnd = Math.min(pagesZ, zStart + RegionFile.REGION_SIDE);
+            for (int rx = 0; rx < regionsX; rx++) {
+                int xStart = rx << RegionFile.REGION_SHIFT;
+                int xEnd = Math.min(pagesX, xStart + RegionFile.REGION_SIDE);
+                int regionIndex = rz * regionsX + rx;
+                if (holdsUnpublishedStoredPage(queries, xStart, xEnd, zStart, zEnd)) {
+                    continue; // its stored terrain is not in the match yet: writing now would erase it
+                }
                 if (failedWrites.get(regionIndex) == 0 && !isRegionDirty(queries, xStart, xEnd, zStart, zEnd)) {
                     continue;
                 }
@@ -253,8 +479,10 @@ public final class AreaTerrainStore {
                 CompletableFuture<Void> prev = pendingWrites[regionIndex];
                 if (prev != null && !prev.isDone()) {
                     prev.join();
+                    pollCompletedWrites();
                 }
                 failedWrites.set(regionIndex, 0);
+                pendingRegionEntries[regionIndex] = entries;
                 final int finalRx = rx;
                 final int finalRz = rz;
                 pendingWrites[regionIndex] = ioRunner.apply(() -> writeRegion(finalRx, finalRz, entries));
@@ -266,18 +494,39 @@ public final class AreaTerrainStore {
 
     /** Awaits all pending region writes; called on server stop, match unload, or disposal. */
     public void awaitPendingWrites() {
-        for (int r = 0; r < pendingWrites.length; r++) {
-            CompletableFuture<Void> f = pendingWrites[r];
-            if (f != null) {
-                f.join();
-                pendingWrites[r] = null;
+        for (CompletableFuture<Void> f : pendingWrites) {
+            if (f != null && !f.isDone()) {
+                try {
+                    f.join();
+                } catch (RuntimeException ignored) {
+                    // pollCompletedWrites records exceptional completion via failedWrites.
+                }
             }
         }
+        pollCompletedWrites();
     }
 
     /** Total CPU nanoseconds spent in {@link RegionFile#encode} across the last {@link #saveDirty} batch. */
     long lastBatchEncodeNanos() {
         return lastBatchEncodeNanos.get();
+    }
+
+    /**
+     * Whether the region has a page the match has not published yet but the store holds. A match made on a
+     * pregenerated area saves while its first pages are still being built from the store; writing the region then
+     * would find those pages absent and delete the area's terrain.
+     */
+    private boolean holdsUnpublishedStoredPage(MatchQueries queries, int xStart, int xEnd, int zStart, int zEnd) {
+        for (int pz = zStart; pz < zEnd; pz++) {
+            int row = pz * pagesX;
+            for (int px = xStart; px < xEnd; px++) {
+                int p = row + px;
+                if (queries.pageState(p) == MatchQueries.PageState.UNPUBLISHED && lastState[p] != STATE_ABSENT) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean isRegionDirty(MatchQueries queries, int xStart, int xEnd, int zStart, int zEnd) {

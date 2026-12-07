@@ -106,4 +106,22 @@ class MatchRegionIndexTest {
         index.removeArea(1);
         assertThat(index.areaAt(10, 10)).isNull();
     }
+
+    @Test
+    void maskedMatchIndexesOnlyMaskChunksAndIgnoreAreaIdSkipsOwnArea() {
+        MatchRegionIndex index = new MatchRegionIndex();
+        ChunkMask mask = ChunkMask.of(8, 8, (cx, cz) -> cx < 2 || cz < 2);
+        AreaShape shape = new AreaShape(10, 10, mask);
+        index.addArea(7, shape);
+
+        MatchSpace space = shape.toMatchSpace(Level.OVERWORLD, -64, 319);
+        assertThat(index.overlappingArea(space, MatchRegistry.MARGIN)).isEqualTo(7);
+        assertThat(index.overlappingArea(space, MatchRegistry.MARGIN, 7)).isNull();
+
+        index.add(ONE, space);
+        assertThat(index.inChunk(10, 10)).containsExactly(1);
+        assertThat(index.inChunk(13, 13)).as("hole chunk not indexed for match").isNull();
+        assertThat(index.at(new BlockPos(10 * 16 + 4, 64, 10 * 16 + 4))).isEqualTo(ONE);
+        assertThat(index.at(new BlockPos(13 * 16 + 4, 64, 13 * 16 + 4))).isNull();
+    }
 }

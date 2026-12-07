@@ -35,9 +35,14 @@ final class MatchTerrain {
     private final @Nullable PageResidency residency;
     private final BitSet wantedPages = new BitSet();
     private boolean restoringResidency;
+
+    private record PendingEdit(int x, int y, int z, short cls, long tick) {}
+
+    private final @Nullable List<PendingEdit> @Nullable [] pendingEdits;
     private int[] changed = new int[4];
     private int changedCount;
 
+    @SuppressWarnings("unchecked")
     MatchTerrain(MatchState state) {
         this.state = state;
         boolean clustered = state.config().bounds().mask() != null;
@@ -48,6 +53,7 @@ final class MatchTerrain {
         this.published = new BitSet(pageSlices.length);
         this.known = new BitSet(pageSlices.length);
         this.sliceBytes = new byte[pageSlices.length][];
+        this.pendingEdits = clustered ? (List<PendingEdit>[]) new List<?>[pageSlices.length] : null;
         this.terrainEdits = new TerrainEdits(pageSlices.length);
         this.footprints = new FootprintOverlay(surfaces.pagesX(), surfaces.pagesZ());
         this.rebuild = new BitSet(pageSlices.length);
@@ -272,6 +278,25 @@ final class MatchTerrain {
             }
             sliceBytes[index] = page.slice();
             decoded[index] = null; // A repeated capture in this publication replaces its effective slice too.
+            if (pendingEdits != null && pendingEdits[index] != null) {
+                List<PendingEdit> pending = pendingEdits[index];
+                pendingEdits[index] = null;
+                if (residency == null || !residency.isOutside(index)) {
+                    int base = VoxelSlice.baseOf(page.slice());
+                    int minY = state.config().bounds().minY();
+                    large.beforeChange();
+                    for (PendingEdit edit : pending) {
+                        int band = edit.y() - minY - base;
+                        if (band >= 0 && band < VoxelSlice.MAX_HEIGHT) {
+                            terrainEdits.add(
+                                    index,
+                                    TerrainEdits.cell(edit.x() & 15, band, edit.z() & 15),
+                                    edit.cls(),
+                                    edit.tick());
+                        }
+                    }
+                }
+            }
             if (page.sampleTick() >= 0) {
                 terrainEdits.dropUpTo(index, page.sampleTick());
                 losses(index, page.coord());
@@ -296,9 +321,21 @@ final class MatchTerrain {
         } else {
             large.skip(built);
         }
-        if (!state.nodes().discovered() && published.cardinality() == pageSlices.length) {
+        if (!state.nodes().discovered() && allExpectedPagesKnown()) {
             state.discoverNodes(sliceBytes);
         }
+    }
+
+    private boolean allExpectedPagesKnown() {
+        if (residency == null) {
+            return published.cardinality() == pageSlices.length;
+        }
+        for (int p = 0; p < residency.totalPages(); p++) {
+            if (!residency.isOutside(p) && !residency.isResident(p) && !residency.isSummary(p)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Reconcile resource blocks changed outside the core. */
@@ -322,6 +359,20 @@ final class MatchTerrain {
         }
         int index = pageIndex(PageCoord.of(x, z));
         byte[] captured = sliceBytes[index];
+        if (residency != null && captured == null && !residency.isSummary(index)) {
+            if (y < b.minY() || y > b.maxY()) {
+                throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
+            }
+            if (pendingEdits != null && !residency.isOutside(index)) {
+                List<PendingEdit> list = pendingEdits[index];
+                if (list == null) {
+                    list = new ArrayList<>(4);
+                    pendingEdits[index] = list;
+                }
+                list.add(new PendingEdit(x, y, z, cls, state.tick()));
+            }
+            return;
+        }
         int base = captured != null
                 ? VoxelSlice.baseOf(captured)
                 : (residency != null && residency.isSummary(index)

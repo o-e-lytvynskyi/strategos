@@ -3,9 +3,13 @@ package dev.strategos.mod.server.world;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.port.JobHandle;
 import dev.strategos.core.sim.TerrainPage;
+import dev.strategos.core.sim.nav.PageBand;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.mod.server.match.MatchSpace;
+import dev.strategos.mod.server.persist.AreaTerrainStore;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -14,6 +18,8 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * Keeps a match's terrain pages in step with its level (04 §9.2, PATH-15). A block change marks its page dirty; after
@@ -60,11 +66,11 @@ public final class PageJobs {
 
     /** A block of the space changed its class at match tick {@code tick}. */
     public void changed(BlockPos pos, long tick) {
-        int x = pos.getX() - space.origin().getX();
-        int z = pos.getZ() - space.origin().getZ();
-        if (x < 0 || z < 0 || x >= space.sizeX() || z >= space.sizeZ()) {
+        if (!space.contains(pos)) {
             return;
         }
+        int x = pos.getX() - space.origin().getX();
+        int z = pos.getZ() - space.origin().getZ();
         int page = (z / VoxelSlice.SIDE) * pagesX + x / VoxelSlice.SIDE;
         if (firstDirty[page] == CLEAN) {
             firstDirty[page] = tick;
@@ -90,12 +96,16 @@ public final class PageJobs {
         if (xMin > xMax || zMin > zMax) {
             return;
         }
+        ChunkMask mask = space.mask();
         int pxMin = (xMin - ox) / VoxelSlice.SIDE;
         int pxMax = (xMax - ox) / VoxelSlice.SIDE;
         int pzMin = (zMin - oz) / VoxelSlice.SIDE;
         int pzMax = (zMax - oz) / VoxelSlice.SIDE;
         for (int pz = pzMin; pz <= pzMax; pz++) {
             for (int px = pxMin; px <= pxMax; px++) {
+                if (mask != null && !mask.contains(px, pz)) {
+                    continue;
+                }
                 int page = pz * pagesX + px;
                 waitingLoad[page] = false;
                 if (firstDirty[page] == CLEAN) {
@@ -154,12 +164,21 @@ public final class PageJobs {
             PageCoord coord = new PageCoord(page % pagesX, page / pagesX);
             int x0 = space.origin().getX() + coord.x() * VoxelSlice.SIDE;
             int z0 = space.origin().getZ() + coord.z() * VoxelSlice.SIDE;
+            int base = 0;
+            if (space.mask() != null) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(x0 >> 4, z0 >> 4);
+                if (chunk == null) {
+                    waitingLoad[page] = true;
+                    continue;
+                }
+                base = pageBandBase(chunk, space);
+            }
             Map<BlockPos, BlockState> pending = writer.pendingIn(
                     level,
                     match,
                     new BlockPos(x0, space.minY(), z0),
                     new BlockPos(x0 + VoxelSlice.SIDE - 1, space.maxY(), z0 + VoxelSlice.SIDE - 1));
-            PageJob job = SliceCapture.capture(level, space, coord, table, materials, pending, tick);
+            PageJob job = SliceCapture.capture(level, space, coord, table, materials, pending, tick, base);
             if (job == null) {
                 // Keep firstDirty unchanged and park until ChunkEvent.Load so unloaded pages never stall or spin.
                 waitingLoad[page] = true;
@@ -181,9 +200,32 @@ public final class PageJobs {
      */
     public void prewarm(ServerLevel level, long due, BlockClassTable table, MaterialTable materials, JobExecutor jobs) {
         long baseTick = Math.max(0, due - 1);
+        ChunkMask mask = space.mask();
         for (int page = 0; page < pagesX * pagesZ; page++) {
-            PageCoord coord = new PageCoord(page % pagesX, page / pagesX);
-            PageJob job = SliceCapture.capture(level, space, coord, table, materials, Map.of(), TerrainPage.UNKNOWN);
+            int px = page % pagesX;
+            int pz = page / pagesX;
+            if (mask != null && !mask.contains(px, pz)) {
+                continue;
+            }
+            PageCoord coord = new PageCoord(px, pz);
+            int base = 0;
+            if (mask != null) {
+                int x0 = space.origin().getX() + px * VoxelSlice.SIDE;
+                int z0 = space.origin().getZ() + pz * VoxelSlice.SIDE;
+                LevelChunk chunk = level.getChunkSource().getChunkNow(x0 >> 4, z0 >> 4);
+                if (chunk == null) {
+                    if (firstDirty[page] == CLEAN) {
+                        firstDirty[page] = baseTick;
+                        lastChange[page] = baseTick;
+                        dirty++;
+                    }
+                    waitingLoad[page] = true;
+                    continue;
+                }
+                base = pageBandBase(chunk, space);
+            }
+            PageJob job =
+                    SliceCapture.capture(level, space, coord, table, materials, Map.of(), TerrainPage.UNKNOWN, base);
             if (job == null) {
                 if (firstDirty[page] == CLEAN) {
                     firstDirty[page] = baseTick;
@@ -202,6 +244,46 @@ public final class PageJobs {
             inFlight.add(new InFlight(page, due, jobs.submit(job)));
             captured++;
         }
+    }
+
+    /**
+     * Queues the area's claim-time captured slices from {@code store} as the match's first publications due at {@code
+     * due}, without reading or loading any chunks in the level (MAP-06, M13 §2.7).
+     */
+    public void prewarmFromStore(AreaTerrainStore store, long due, JobExecutor jobs) {
+        long baseTick = Math.max(0, due - 1);
+        ChunkMask mask = space.mask();
+        for (int page = 0; page < pagesX * pagesZ; page++) {
+            int px = page % pagesX;
+            int pz = page / pagesX;
+            if (mask != null && !mask.contains(px, pz)) {
+                continue;
+            }
+            byte[] slice = store.capturedSlice(page);
+            if (slice == null) {
+                if (firstDirty[page] == CLEAN) {
+                    firstDirty[page] = baseTick;
+                    lastChange[page] = baseTick;
+                    dirty++;
+                }
+                waitingLoad[page] = true;
+                continue;
+            }
+            PageCoord coord = new PageCoord(px, pz);
+            inFlight.add(new InFlight(page, due, jobs.submit(scratch -> TerrainPage.rebuild(coord, slice))));
+            captured++;
+        }
+    }
+
+    private static int pageBandBase(LevelChunk chunk, MatchSpace space) {
+        int[] heights = new int[SurfacePage.COLUMNS];
+        for (int x = 0; x < VoxelSlice.SIDE; x++) {
+            for (int z = 0; z < VoxelSlice.SIDE; z++) {
+                heights[SurfacePage.column(x, z)] = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            }
+        }
+        int sliceHeight = Math.min(VoxelSlice.MAX_HEIGHT, space.maxY() - space.minY() + 1);
+        return PageBand.base(heights, space.minY(), space.maxY(), sliceHeight);
     }
 
     /** The pages due at {@code tick}, joined, in page order; they leave the queue. */

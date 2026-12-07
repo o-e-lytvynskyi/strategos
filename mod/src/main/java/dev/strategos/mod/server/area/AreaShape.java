@@ -88,9 +88,23 @@ public record AreaShape(int originChunkX, int originChunkZ, ChunkMask mask) {
         return result;
     }
 
-    /** The {@link MatchSpace} spanning this area's bounding box across {@code minY..maxY}. */
+    /** The first in-mask chunk in ascending bit order ({@code cx} outer, {@code cz} inner). */
+    public ChunkPos anchorChunk() {
+        int cxMax = mask.chunksX();
+        int czMax = mask.chunksZ();
+        for (int cx = 0; cx < cxMax; cx++) {
+            for (int cz = 0; cz < czMax; cz++) {
+                if (mask.contains(cx, cz)) {
+                    return new ChunkPos(originChunkX + cx, originChunkZ + cz);
+                }
+            }
+        }
+        throw new IllegalStateException("empty area mask");
+    }
+
+    /** The {@link MatchSpace} spanning this area's bounding box and mask across {@code minY..maxY}. */
     public MatchSpace toMatchSpace(ResourceKey<Level> level, int minY, int maxY) {
-        return new MatchSpace(level, new BlockPos(minBlockX(), minY, minBlockZ()), sizeX(), sizeZ(), minY, maxY);
+        return new MatchSpace(level, new BlockPos(minBlockX(), minY, minBlockZ()), sizeX(), sizeZ(), minY, maxY, mask);
     }
 
     private record Raw(int originChunkX, int originChunkZ, ChunkMask mask) {

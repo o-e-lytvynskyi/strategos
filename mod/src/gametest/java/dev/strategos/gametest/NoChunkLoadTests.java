@@ -8,13 +8,21 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchCore;
+import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.sim.world.WritePriority;
 import dev.strategos.core.sim.world.WriteSite;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.area.AreaRecord;
+import dev.strategos.mod.server.area.AreaShape;
+import dev.strategos.mod.server.area.AreaState;
+import dev.strategos.mod.server.match.MatchOptions;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
 import dev.strategos.mod.server.world.BlockWriter;
+import dev.strategos.mod.server.world.OpenWorldPolicy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -29,20 +37,42 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.jspecify.annotations.Nullable;
 
 /**
- * M13 T7 (PATH-13): a ticketless {@code RegionPolicy} match extending into unloaded chunks never loads a chunk during
- * capture, block writing or 200 path requests; T9 re-points this test at an open-world area once areas exist.
+ * M13 T7/T9 (PATH-13): an open-world area match whose far chunks are unloaded never loads a chunk during capture,
+ * block writing or 200 path requests.
  */
 public final class NoChunkLoadTests {
     private static final int UNITS = 20;
     private static final int ROUNDS = 10;
     private static final int EXTENT_Z = 480;
+    private static final String AREA_NAME = "ncl_valley";
+
+    /**
+     * The one allowance: OpenWorldPolicy's level-alive forced chunk (ticket level 31) fully loads its anchor chunk and
+     * the chunks within this Chebyshev distance of it (a ticket's level grows by one per chunk, and a chunk at level
+     * 33 or lower is FULL), and nothing else.
+     */
+    private static final int HALO_RADIUS = 2;
 
     private static @Nullable Consumer<ChunkEvent.Load> activeListener;
 
     private NoChunkLoadTests() {}
 
-    /** Cleans up any event listener if a test failed before its cleanup step. */
+    /** Cleans up any event listener and test area if a test failed before its cleanup step. */
     public static void cleanupListener() {
+        unregisterListener();
+        StrategosServer server = StrategosServer.getOrNull();
+        if (server != null) {
+            server.pregeneration().cancelAll(server.server());
+            for (AreaRecord r : List.copyOf(server.areas().all())) {
+                if (AREA_NAME.equals(r.name())) {
+                    server.matches().disposeAreaMatch(r.id());
+                    server.areas().removeForTest(r.id());
+                }
+            }
+        }
+    }
+
+    private static void unregisterListener() {
         Consumer<ChunkEvent.Load> listener = activeListener;
         if (listener != null) {
             NeoForge.EVENT_BUS.unregister(listener);
@@ -51,53 +81,78 @@ public final class NoChunkLoadTests {
     }
 
     /**
-     * PATH-13 1: a {@code RegionPolicy} match over a 32 × 480 space whose far chunks are unloaded receives 200 path
-     * requests across its space; {@code ChunkEvent.Load} inside the match's space stays 0, and the far chunk remains
-     * unloaded.
+     * PATH-13 1: an open-world area match over an 8 × 8 chunk area whose far chunks are unloaded receives 200 path
+     * requests across its space; {@code ChunkEvent.Load} inside the area stays 0, and the far chunk remains unloaded.
      */
-    @StrategosTest(batch = "no_chunk_load", solo = true, timeoutTicks = 400)
+    @StrategosTest(batch = "no_chunk_load", solo = true, timeoutTicks = AreaClaimTests.PREGEN_TIMEOUT_TICKS)
     public static void twoHundredPathRequestsLoadZeroChunks(GameTestHelper h) {
+        StrategosServer server = StrategosServer.get();
         ServerLevel level = h.getLevel();
-        AABB arena = h.getBounds();
-        MatchSpace space = new MatchSpace(
-                level.dimension(),
-                new BlockPos((int) arena.minX, (int) arena.minY, (int) arena.minZ),
-                32,
-                EXTENT_Z,
-                (int) arena.minY,
-                (int) arena.maxY - 1);
-        ChunkPos far = new ChunkPos(BlockPos.containing(space.worldX(16), 0, space.worldZ(EXTENT_Z - 8)));
-        check(level.getChunkSource().getChunkNow(far.x, far.z) == null, "far chunk was already loaded before match");
+        int ox = 128;
+        int oz = 64;
+        int side = 8;
+        AreaShape shape = new AreaShape(ox, oz, ChunkMask.full(side, side));
+        ChunkPos far = new ChunkPos(ox + side - 1, oz + side - 1);
+        check(level.getChunkSource().getChunkNow(far.x, far.z) == null, "far chunk was already loaded before claim");
 
+        AreaRecord claimed = server.areas().claim(level.dimension(), AREA_NAME, shape);
         AtomicInteger loads = new AtomicInteger();
-        registerLoadCounter(level, space, loads);
-
-        MatchRuntime rt = MatchFixture.create(h, space, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
-        check(loads.get() == 0, "match creation / prewarm loaded " + loads.get() + " chunks");
-        check(rt.pages().dirtyPages() > 0, "unloaded far pages should remain dirty waiting for chunk load");
-
-        rt.submit(
-                PlayerSlot.ADMIN,
-                new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(0), new Vec2d(16.5, 16.5), UNITS, 6));
+        List<ChunkPos> loadedChunks = new ArrayList<>();
 
         var state = new Object() {
+            @Nullable MatchRuntime match;
+
             long requestsBefore = -1;
             int round;
             int settle;
         };
 
         h.startSequence()
-                .thenWaitUntil(() -> check(core(rt).queries().unitCount() == UNITS, "waiting for units to spawn"))
+                .thenWaitUntil(() -> {
+                    AreaRecord rec = server.areas().byId(claimed.id());
+                    check(rec != null && rec.state() == AreaState.READY, "waiting for area READY");
+                })
+                .thenWaitUntil(() -> check(
+                        level.getChunkSource().getChunkNow(far.x, far.z) == null,
+                        "waiting for pregen far chunk " + far + " to unload"))
                 .thenExecute(() -> {
-                    loads.set(0);
+                    AreaRecord ready = server.areas().byId(claimed.id());
+                    check(ready != null, "ready area missing");
+                    // the counter goes in before the match exists: creation and prewarm are counted too
+                    MatchSpace space = ready.shape()
+                            .toMatchSpace(level.dimension(), level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
+                    registerLoadCounter(level, space, loads, loadedChunks);
+                    MatchRuntime rt =
+                            server.matches().create(level, ready, MatchOptions.gameTest(SimHarness.DEFAULT_SEED, 64));
+                    state.match = rt;
+                    rt.submit(
+                            PlayerSlot.ADMIN,
+                            new SpawnUnits(
+                                    TemplateSet.DEBUG_WALKER, new FactionSlot(0), new Vec2d(16.5, 16.5), UNITS, 6));
+                })
+                .thenWaitUntil(() -> {
+                    MatchRuntime rt = state.match;
+                    check(rt != null && core(rt).queries().unitCount() == UNITS, "waiting for units to spawn");
+                })
+                .thenExecute(() -> {
+                    MatchRuntime rt = state.match;
+                    check(rt != null, "match missing");
+                    check(
+                            loads.get() == 0,
+                            "match creation and prewarm loaded chunks beyond the level-alive anchor's "
+                                    + HALO_RADIUS
+                                    + "-chunk halo: "
+                                    + loadedChunks);
                     state.requestsBefore = core(rt).queries().pathStats().requests();
                 })
                 .thenWaitUntil(() -> {
+                    MatchRuntime rt = state.match;
+                    check(rt != null, "match missing");
                     int[] handles = core(rt).queries().unitHandles();
                     if (state.round < ROUNDS) {
                         for (int i = 0; i < handles.length; i++) {
-                            double tx = 4.5 + ((i + state.round) % 12) * 2.0;
-                            double tz = 24.5 + state.round * 45.0;
+                            double tx = 20.5 + ((i + state.round) % 12) * 8.0;
+                            double tz = 24.5 + state.round * 9.5;
                             rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(handles[i]), new Vec2d(tx, tz)));
                         }
                         state.round++;
@@ -108,9 +163,14 @@ public final class NoChunkLoadTests {
                 })
                 .thenExecute(() -> {
                     try {
+                        MatchRuntime rt = state.match;
+                        check(rt != null, "match missing");
                         long asked = core(rt).queries().pathStats().requests() - state.requestsBefore;
                         check(asked >= 200, "expected >= 200 path requests, got " + asked);
-                        check(loads.get() == 0, "200 path requests caused " + loads.get() + " ChunkEvent.Load events");
+                        check(
+                                loads.get() == 0,
+                                "match creation and 200 path requests loaded " + loads.get()
+                                        + " chunks beyond the level-alive anchor's halo: " + loadedChunks);
                         check(
                                 level.getChunkSource().getChunkNow(far.x, far.z) == null,
                                 "far chunk " + far + " was loaded during path requests");
@@ -201,16 +261,22 @@ public final class NoChunkLoadTests {
                 .thenSucceed();
     }
 
-    private static void registerLoadCounter(ServerLevel level, MatchSpace space, AtomicInteger loads) {
-        cleanupListener();
+    /** Counts {@code ChunkEvent.Load}s inside {@code space} beyond the level-alive anchor's {@link #HALO_RADIUS} halo. */
+    private static void registerLoadCounter(
+            ServerLevel level, MatchSpace space, AtomicInteger loads, List<ChunkPos> loadedChunks) {
+        unregisterListener();
         ChunkPos min = space.minChunk();
         ChunkPos max = space.maxChunk();
+        ChunkPos anchor = OpenWorldPolicy.anchorChunk(space);
         Consumer<ChunkEvent.Load> listener = event -> {
             if (event.getLevel() instanceof ServerLevel evLevel
                     && evLevel.dimension().equals(level.dimension())) {
                 ChunkPos cp = event.getChunk().getPos();
-                if (cp.x >= min.x && cp.x <= max.x && cp.z >= min.z && cp.z <= max.z) {
+                boolean inside = cp.x >= min.x && cp.x <= max.x && cp.z >= min.z && cp.z <= max.z;
+                boolean inHalo = Math.abs(cp.x - anchor.x) <= HALO_RADIUS && Math.abs(cp.z - anchor.z) <= HALO_RADIUS;
+                if (inside && !inHalo) {
                     loads.incrementAndGet();
+                    loadedChunks.add(cp);
                 }
             }
         };

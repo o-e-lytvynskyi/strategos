@@ -42,7 +42,7 @@ public final class Pregeneration {
 
     private final TreeMap<Integer, AreaJob> jobs = new TreeMap<>();
 
-    private record PendingPage(int pageIndex, JobHandle<TerrainPage> handle) {}
+    private record PendingPage(int chunkIndex, int pageIndex, JobHandle<TerrainPage> handle) {}
 
     private static final class AreaJob {
         final AreaRecord initial;
@@ -51,6 +51,9 @@ public final class Pregeneration {
         final boolean[] completed;
         final List<Integer> inFlight = new ArrayList<>();
         final List<PendingPage> pendingPages = new ArrayList<>();
+        /** Chunk indices staged in memory whose region write has not completed yet. */
+        final List<Integer> undurable = new ArrayList<>();
+
         int nextToTicket;
         private @Nullable MatchSpace cachedSpace;
         private int cachedMinY;
@@ -177,23 +180,9 @@ public final class Pregeneration {
             if (pageJob == null) {
                 continue;
             }
-            job.pendingPages.add(new PendingPage(pageIndex, jobExecutor.submit(pageJob)));
+            job.pendingPages.add(new PendingPage(idx, pageIndex, jobExecutor.submit(pageJob)));
             cache.removeRegionTicket(PREGEN_TICKET, pos, 0, pos);
             flightIt.remove();
-            job.completed[idx] = true;
-        }
-
-        AreaRecord rec = registry.byId(job.initial.id());
-        if (rec == null || rec.state() != AreaState.CLAIMING) {
-            releaseTickets(level, job);
-            return true;
-        }
-        int cursor = rec.pregenCursor();
-        while (cursor < job.chunks.length && job.completed[cursor]) {
-            cursor++;
-        }
-        if (cursor != rec.pregenCursor()) {
-            registry.updateCursor(job.initial.id(), cursor);
         }
 
         while (job.nextToTicket < job.chunks.length
@@ -210,15 +199,48 @@ public final class Pregeneration {
 
         drainFinishedPages(job, registry, jobExecutor, deadline);
 
-        if (cursor == job.chunks.length && job.inFlight.isEmpty() && job.pendingPages.isEmpty()) {
-            registry.markReady(job.initial.id());
+        AreaRecord rec = registry.byId(job.initial.id());
+        if (rec == null || rec.state() != AreaState.CLAIMING) {
+            releaseTickets(level, job);
             return true;
+        }
+        // The persisted cursor moves only over pages whose region write has completed; staged-but-unwritten pages
+        // are flushed (and failed writes retried) every tick until they are durable.
+        job.undurable.removeIf(idx -> registry.isPageDurable(job.initial.id(), job.pageIndices[idx]));
+        if (!job.undurable.isEmpty()) {
+            registry.flushCapturedIfIdle(job.initial.id());
+            job.undurable.removeIf(idx -> registry.isPageDurable(job.initial.id(), job.pageIndices[idx]));
+        }
+        int cursor = durableCursor(rec.pregenCursor(), job.completed, job.undurable);
+        if (cursor != rec.pregenCursor()) {
+            registry.updateCursor(job.initial.id(), cursor);
+        }
+
+        if (cursor == job.chunks.length
+                && job.inFlight.isEmpty()
+                && job.pendingPages.isEmpty()
+                && job.undurable.isEmpty()) {
+            // markReady refuses (returns false) while any region write failed; the next tick retries.
+            return registry.markReady(job.initial.id());
         }
         return false;
     }
 
+    /**
+     * The cursor to persist: {@code cursor} advanced over the chunks that are captured ({@code completed}) and whose
+     * region write has completed (not in {@code undurable}), so a crash never resumes past a page that was never written.
+     */
+    static int durableCursor(int cursor, boolean[] completed, List<Integer> undurable) {
+        int next = cursor;
+        while (next < completed.length && completed[next] && !undurable.contains(next)) {
+            next++;
+        }
+        return next;
+    }
+
     private static void drainFinishedPages(AreaJob job, AreaRegistry registry, JobExecutor jobExecutor, long deadline) {
         boolean inline = jobExecutor.threads() == 0;
+        int drained = 0;
         Iterator<PendingPage> it = job.pendingPages.iterator();
         while (it.hasNext()) {
             PendingPage pending = it.next();
@@ -230,7 +252,13 @@ public final class Pregeneration {
             }
             TerrainPage page = pending.handle().join();
             registry.putCapturedPage(job.initial.id(), pending.pageIndex(), page);
+            job.completed[pending.chunkIndex()] = true;
+            job.undurable.add(pending.chunkIndex());
+            drained++;
             it.remove();
+        }
+        if (drained > 0) {
+            registry.flushCapturedIfIdle(job.initial.id());
         }
     }
 

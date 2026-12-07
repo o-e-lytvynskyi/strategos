@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** T6 (the second HPA\* level; the owner's go for JMH came 2026-12-07: «мак свободен, заканчивай»).
-- **Last finished task:** T8 (2026-12-07).
-- **Next task:** T6 (JMH, then slice B), T9 slice b.
+- **In progress:** none (the owner's go for JMH came 2026-12-07: «мак свободен, заканчивай»).
+- **Last finished task:** T9 (2026-12-07); T6 finished the same day (its soak runs on e428c009).
+- **Next task:** T10 (abstract travel), then T11, T12.
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -27,7 +27,32 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T6 slice A, T7, T8, T9 slice a
+### 2026-12-07 — M13 T6, T7, T8, T9
+
+- **M13 T9 slice b · MAP-06 · Matches on areas, release** — an area's `MatchSpace` carries its mask, so the core runs
+  residency, clusters and the store for it. `OpenWorldPolicy`: no tickets of its own but one level-alive forced chunk
+  at the area's first mask chunk (`TicketController`, owner `ArenaTickets.owner(id)`), removed on pause, end, restore and
+  release; no gamerule is touched; the camera clamp is the existing one on the match's box. `MatchRegistry.create(area)`
+  (READY → IN_MATCH, rolled back through `dispose` on a throw) prewarms from the area's store; pregeneration writes
+  the pages there (`areas/<areaId>/`) and its saved cursor advances only over pages whose region write completed;
+  READY waits for every write. AI starts take Y from the captured floor; manifest starts must lie in the mask, 64
+  blocks apart. `/strategos skirmish <map> area=<name>` (level 2) and the tile-less `strategos:open_skirmish`, which
+  arena lists and the importer refuse. Release disposes the match, then frees protection, the ticket, the region
+  index entry and the store, and marks the record RELEASED. T7's follow-ups: `NoChunkLoadTests` runs on an area
+  (counted from before the match's creation), and a chunk load reconciles through a per-chunk claim index rebuilt on
+  claim changes. T4's leftovers: live captures in an area use the band rule; an edit to a page never captured waits
+  for its capture; `DebugFrames` sends absolute floors. Core: node discovery waits for every mask page to be known
+  (published or summary), not for every box page published (`MaskedDiscoveryAndEditTest`). Found by the restart
+  GameTest: a persistent area match saved before its first publications deleted its region files; fixed. Tests:
+  `AreaClaimTests` (MAP-06 1–3, a restart of an IN_MATCH area, a faulted restore releasing its ticket),
+  `PregenerationCursorTest`, `SkirmishFloorsTest`, `WorldReconcilerClaimIndexTest` and codec tests. `verify verifySlow`
+  green.
+- **M13 T6 slice B · PATH-13 · Coarse stretches** — on a masked space's grids, levels 1 and 2 plan through SUMMARY
+  pages from their frozen portal nodes, and the grid refines only the resident prefix. `PathResult.coarse`
+  (`CoarseStretch`: the portal points of the first run of non-resident pages with their absolute floors, per-leg costs
+  and the pages crossed) carries the rest to the first resident node beyond, or to a portal of a non-resident goal
+  page whose component is reachable. Until T10 consumes it, delivery stays §1.6 row 11: `NO_PATH` and the stretch's first
+  page wanted. Arena grids are unchanged. `CoarseStretchTest` (6). `verify verifySlow` green.
 
 - **M13 T6 slice A · PATH-13 · The second HPA\* level** — `Clusters` (4 × 4 pages; entrances per border segment
   and pair of page-local components, about 16 a cluster; intra-cluster costs by Dijkstra over the level-1 graph;
@@ -190,6 +215,29 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T9: AI starts in an area are the mask chunks farthest apart** (ties by index), at the captured floor; manifest starts
+  must lie in the mask and 64 blocks apart (`MIN_START_DISTANCE`, the implementer's value). T15's site finder replaces
+  both. Undo: T15.
+- **T9: `open_skirmish` keeps `iron_mine`, not first_skirmish's `iron_mine_large`**, which sits 148 blocks from slot 0
+  and can fall outside a small mask. Undo: add it back to the scenario.
+- **T9: the release test compares forced chunks with their value before the claim**, because the GameTest runner forces
+  its own; the pregen check reads `DistanceManager.tickets` by reflection (`DistanceManager.java:43`), since the debug
+  string shows only the first ticket. Undo: none needed; it is test-only.
+- **T9: GameTests that wait for pregeneration time out at `PREGEN_TIMEOUT_TICKS` (20,000)**, not 2,000–4,000: the
+  GameTest server ticks without pauses while chunk generation runs in real time (kb/minecraft-mod-gametest.md), and
+  the restart test ran out in the full suite beside the soak. No check changed; a real stall still fails. Undo: a
+  wall-clock wait in the harness.
+- **T9: a world export is always an arena package** (`MapPackageLoader.hasTiles`): only packaged resources can be
+  open-world maps, so an export missing a tile keeps the loader's "cannot read tile" error (`LobbyMapHeaders`).
+- **T9: slice b's review fixes were not re-reviewed.** The reviewer's eleven findings were fixed one by one, and the
+  restart GameTest covers the largest. Undo: run a reviewer on T9's two commits.
+- **Antigravity's quota ran out mid-session** (Claude models 13:54 UTC, then Gemini 13:18 UTC). T9b's review and its
+  fixes went to the Claude roster (`reviewer`, `implementer` on Sonnet) with the same briefs, as t3-orchestrate §3 says.
+- **trial reviewer (claude sonnet-5-5 high, after Hydrogen): pass** — T9b: eleven findings, five major, each with a
+  failing scenario; arena identity and release order confirmed by reading.
+- **trial implementer (claude sonnet-5-5): pass** — T9b review fixes, after a quota cut a Hydrogen run halfway: it
+  reconciled the half-done tree, fixed all eleven, and found the store-deletion bug through its own restart test.
+- **trial implementer (antigravity gemini-4-hydrogen high): pass ×3** — T6 slice B, T9 slice a, T9 slice b.
 - **T6: the second level runs only in a masked space** (spec §1.6 row 12 (c)); the arena keeps one level. §0.2 wins
   over §2.4: a level-2 path of equal cost may take other points and move arena hashes. `ArenaEquivalenceTest` forces
   it on to prove the 1 % bound. Undo: build clusters for every grid, and re-pin the arena hashes.

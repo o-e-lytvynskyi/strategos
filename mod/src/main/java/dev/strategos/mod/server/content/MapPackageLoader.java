@@ -70,6 +70,23 @@ public final class MapPackageLoader {
         return new ArrayList<>(ids);
     }
 
+    /**
+     * Whether {@code id} has terrain tiles to import: false for an open-world map such as {@code strategos:open_skirmish},
+     * whose terrain is the area's own and which only an area match may use. Open-world maps are packaged resources;
+     * a world export is always an arena package, so a missing exported tile stays {@link #load}'s "cannot read tile".
+     */
+    public static boolean hasTiles(MinecraftServer server, ResourceLocation id) {
+        if (Files.isRegularFile(exports(server).resolve(id.getNamespace()).resolve(id.getPath() + ".json"))) {
+            return true;
+        }
+        return server.getResourceManager().getResource(tileLocation(id, 0, 0)).isPresent();
+    }
+
+    /** {@link #list} without the open-world maps: the packages an arena match can import. */
+    public static List<ResourceLocation> listArena(MinecraftServer server) {
+        return list(server).stream().filter(id -> hasTiles(server, id)).toList();
+    }
+
     /** Metadata only: validates the manifest, not its block states or tiles. Full creation still calls load. */
     public static MapManifest manifest(MinecraftServer server, ResourceLocation id) {
         Path file = exports(server).resolve(id.getNamespace()).resolve(id.getPath() + ".json");
@@ -89,6 +106,11 @@ public final class MapPackageLoader {
         Path file = exported.resolve(id.getPath() + ".json");
         boolean inWorld = Files.isRegularFile(file);
         MapManifest manifest = readManifest(server, id, file, inWorld);
+        if (!hasTiles(server, id)) {
+            throw new IllegalArgumentException(
+                    "map " + id
+                            + " is an open-world map without terrain tiles: it is played on an area (skirmish ... area=<name>), never imported");
+        }
         List<List<MapTile.Placed>> tiles = new ArrayList<>();
         for (int j = 0; j < manifest.tilesZ(); j++) {
             for (int i = 0; i < manifest.tilesX(); i++) {

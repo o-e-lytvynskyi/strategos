@@ -121,7 +121,9 @@ public final class StrategosServer {
                 jobs,
                 () -> templates.set(),
                 this::economy);
-        this.areas = new AreaRegistry(this.matches::regionsOf);
+        this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
+        this.matches.areas(this.areas);
+        this.areas.onReleaseMatch(this.matches::disposeAreaMatch);
         this.matches.onUnseated(uuid -> {
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player != null) {
@@ -496,6 +498,7 @@ public final class StrategosServer {
         if (s != null) {
             s.matches.loadPersisted();
             s.areas.loadPersisted(s.server);
+            s.areas.readyUnmatched(s.matches.areaIds(false));
             s.arena = ArenaWorld.onStarted(s.server, s.matches.persisted(), s.writer);
         }
     }
@@ -504,7 +507,11 @@ public final class StrategosServer {
     public static void onStopping(ServerStoppingEvent event) {
         StrategosServer s = current;
         if (s != null) {
-            prepareStop(s.lobby::shutdown, s.matches::prepareSave);
+            prepareStop(s.lobby::shutdown, () -> {
+                s.areas.prepareSave();
+                s.areas.readyUnmatched(s.matches.areaIds(true));
+                s.matches.prepareSave();
+            });
         }
     }
 

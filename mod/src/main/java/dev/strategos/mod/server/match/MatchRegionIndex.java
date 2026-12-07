@@ -165,12 +165,20 @@ public final class MatchRegionIndex {
 
     /** The lowest-id live area closer than {@code margin} blocks to {@code space}, or null. */
     public @Nullable Integer overlappingArea(MatchSpace space, int margin) {
+        return overlappingArea(space, margin, -1);
+    }
+
+    /**
+     * The lowest-id live area (other than {@code ignoreAreaId}) closer than {@code margin} blocks to {@code space}, or
+     * null.
+     */
+    public @Nullable Integer overlappingArea(MatchSpace space, int margin, int ignoreAreaId) {
         int[] best = {Integer.MAX_VALUE};
         forEachChunk(space, margin, key -> {
             int[] ids = areasByChunk.get(key);
             if (ids != null) {
                 for (int id : ids) {
-                    if (id < best[0]) {
+                    if (id != ignoreAreaId && id < best[0]) {
                         best[0] = id;
                     }
                 }
@@ -192,8 +200,43 @@ public final class MatchRegionIndex {
         }
     }
 
-    /** Every chunk of {@code space} grown by {@code margin} blocks on each side. */
+    /** Every chunk of {@code space} (respecting its mask when present) grown by {@code margin} blocks on each side. */
     private static void forEachChunk(MatchSpace space, int margin, ChunkKeyConsumer action) {
+        ChunkMask mask = space.mask();
+        if (mask != null) {
+            int ox = space.origin().getX() >> 4;
+            int oz = space.origin().getZ() >> 4;
+            if (margin == 0) {
+                for (int cx = 0; cx < mask.chunksX(); cx++) {
+                    for (int cz = 0; cz < mask.chunksZ(); cz++) {
+                        if (mask.contains(cx, cz)) {
+                            action.accept(ChunkPos.asLong(ox + cx, oz + cz));
+                        }
+                    }
+                }
+                return;
+            }
+            int chunkReach = (margin + ChunkMask.CHUNK - 1) >> 4;
+            it.unimi.dsi.fastutil.longs.LongOpenHashSet seen = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+            for (int cx = 0; cx < mask.chunksX(); cx++) {
+                for (int cz = 0; cz < mask.chunksZ(); cz++) {
+                    if (!mask.contains(cx, cz)) {
+                        continue;
+                    }
+                    int wx = ox + cx;
+                    int wz = oz + cz;
+                    for (int dx = -chunkReach; dx <= chunkReach; dx++) {
+                        for (int dz = -chunkReach; dz <= chunkReach; dz++) {
+                            long key = ChunkPos.asLong(wx + dx, wz + dz);
+                            if (seen.add(key)) {
+                                action.accept(key);
+                            }
+                        }
+                    }
+                }
+            }
+            return;
+        }
         int minX = (space.origin().getX() - margin) >> 4;
         int minZ = (space.origin().getZ() - margin) >> 4;
         int maxX = (space.origin().getX() + space.sizeX() - 1 + margin) >> 4;

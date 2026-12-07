@@ -4,10 +4,14 @@ import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.world.WriteSite;
 import dev.strategos.mod.server.match.MatchRuntime;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -28,12 +32,51 @@ public final class WorldReconciler {
     /** What a reconcile did: the blocks rewritten (or queued on chunk load) and the blocks protected. */
     public record Result(int rewritten, int protectedBlocks) {}
 
+    /**
+     * Per-match chunk index of {@link WorldEffect} claims (M13 T9): built lazily from {@code worldClaims()} and rebuilt
+     * only when invalidated by a tick that emitted a non-property {@code WorldEffect} or {@code BuildingDestroyed}, so
+     * {@link #reconcileChunk} looks up a chunk's claims in O(1) without scanning every claim.
+     */
+    public static final class ClaimIndex {
+        private final Long2ObjectOpenHashMap<List<WorldEffect>> byChunk = new Long2ObjectOpenHashMap<>();
+        private boolean dirty = true;
+
+        public void invalidate() {
+            dirty = true;
+        }
+
+        public boolean isDirty() {
+            return dirty;
+        }
+
+        public void rebuild(BlockPos origin, List<WorldEffect> claims) {
+            byChunk.clear();
+            for (WorldEffect claim : claims) {
+                int wx = origin.getX() + claim.x();
+                int wz = origin.getZ() + claim.z();
+                long key = ChunkPos.asLong(wx >> 4, wz >> 4);
+                byChunk.computeIfAbsent(key, k -> new ArrayList<>()).add(claim);
+            }
+            dirty = false;
+        }
+
+        public List<WorldEffect> inChunk(
+                BlockPos origin, Supplier<List<WorldEffect>> claimsSupplier, int chunkX, int chunkZ) {
+            if (dirty) {
+                rebuild(origin, claimsSupplier.get());
+            }
+            return byChunk.getOrDefault(ChunkPos.asLong(chunkX, chunkZ), List.of());
+        }
+    }
+
     public static Result reconcile(BlockWriter writer, ServerLevel level, MatchRuntime rt, MatchCore core) {
         ProtectedBlockIndex index = writer.protectedBlocks(level);
         BlockPos origin = rt.space().origin();
+        List<WorldEffect> claims = core.queries().worldClaims();
+        rt.claimIndex().rebuild(origin, claims);
         int rewritten = 0;
         int kept = 0;
-        for (WorldEffect claim : core.queries().worldClaims()) {
+        for (WorldEffect claim : claims) {
             BlockState want = writer.state(claim.state());
             BlockPos pos = new BlockPos(origin.getX() + claim.x(), claim.y(), origin.getZ() + claim.z());
             LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
@@ -61,12 +104,12 @@ public final class WorldReconciler {
         if (chunk == null) {
             return new Result(0, 0);
         }
-        List<WorldEffect> claims = core.queries().worldClaims();
+        BlockPos origin = rt.space().origin();
+        List<WorldEffect> claims = rt.claimIndex().inChunk(origin, core.queries()::worldClaims, chunkX, chunkZ);
         if (claims.isEmpty()) {
             return new Result(0, 0);
         }
         ProtectedBlockIndex index = writer.protectedBlocks(level);
-        BlockPos origin = rt.space().origin();
         int cx0 = chunkX << 4;
         int cz0 = chunkZ << 4;
         Map<BlockPos, BlockState> pending = writer.pendingIn(
@@ -79,9 +122,6 @@ public final class WorldReconciler {
         for (WorldEffect claim : claims) {
             int wx = origin.getX() + claim.x();
             int wz = origin.getZ() + claim.z();
-            if ((wx >> 4) != chunkX || (wz >> 4) != chunkZ) {
-                continue;
-            }
             BlockState want = writer.state(claim.state());
             BlockPos pos = new BlockPos(wx, claim.y(), wz);
             BlockState alreadyQueued = pending.get(pos);

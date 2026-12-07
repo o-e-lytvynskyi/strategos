@@ -31,7 +31,9 @@ final class MapCommands {
                 .then(Commands.literal("import")
                         .then(Commands.argument("map", ResourceLocationArgument.id())
                                 .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
-                                        MapPackageLoader.list(ctx.getSource().getServer()), builder))
+                                        MapPackageLoader.listArena(
+                                                ctx.getSource().getServer()),
+                                        builder))
                                 .then(Commands.argument("at", BlockPosArgument.blockPos())
                                         .executes(ctx -> importMap(
                                                 ctx.getSource(),
@@ -49,7 +51,7 @@ final class MapCommands {
     }
 
     private static int listMaps(CommandSourceStack source) {
-        List<ResourceLocation> maps = MapPackageLoader.list(source.getServer());
+        List<ResourceLocation> maps = MapPackageLoader.listArena(source.getServer());
         String line = maps.isEmpty() ? "no map packages" : "maps: " + maps;
         source.sendSuccess(() -> Component.literal(line), false);
         return maps.size();
