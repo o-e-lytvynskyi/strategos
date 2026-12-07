@@ -39,9 +39,19 @@ public final class NodeDiscovery {
             IntFunction<@Nullable VoxelSlice> slices) {
         List<Found> logs = new ArrayList<>();
         List<Found> forage = new ArrayList<>();
+        int sizeZ = pagesZ * VoxelSlice.SIDE;
+        int[] top = new int[pagesX * VoxelSlice.SIDE * sizeZ]; // each column's top solid band, -1 for none
+        boolean[] rock = new boolean[top.length];
+        Arrays.fill(top, -1);
+        @Nullable VoxelSlice[] bySide = new VoxelSlice[pagesX * pagesZ]; // only the pages with rock on top: all outcrops read
+        boolean[] any = {false};
         for (int pz = 0; pz < pagesZ; pz++) {
             for (int px = 0; px < pagesX; px++) {
-                VoxelSlice slice = slices.apply(pz * pagesX + px);
+                VoxelSlice slice = slices.apply(pz * pagesX + px); // each page is asked for, and decoded, once
+                if (slice != null && columns(slice, px, pz, sizeZ, top, rock)) {
+                    bySide[pz * pagesX + px] = slice;
+                    any[0] = true;
+                }
                 if (slice == null || slice.materials().isEmpty()) {
                     continue;
                 }
@@ -95,8 +105,33 @@ public final class NodeDiscovery {
                     ring(new int[] {NodeStore.cell(f.x(), f.z())}));
             store.setRegrow(id, f.regrow());
         }
-        outcrops(store, economy, pagesX, pagesZ, minY, slices);
+        if (any[0]) {
+            outcrops(store, economy, pagesX, pagesZ, minY, top, rock, bySide);
+        }
         store.markDiscovered();
+    }
+
+    /**
+     * Fills the columns of page ({@code px}, {@code pz}) into {@code top} and {@code rock}; whether any has rock on top.
+     */
+    private static boolean columns(VoxelSlice slice, int px, int pz, int sizeZ, int[] top, boolean[] rock) {
+        boolean any = false;
+        for (int cx = 0; cx < VoxelSlice.SIDE; cx++) {
+            for (int cz = 0; cz < VoxelSlice.SIDE; cz++) {
+                int band = slice.height() - 1;
+                while (band >= 0 && BlockClass.is(slice.get(cx, band, cz), BlockClass.PASSABLE)) {
+                    band--;
+                }
+                int column = (px * VoxelSlice.SIDE + cx) * sizeZ + pz * VoxelSlice.SIDE + cz;
+                top[column] = band < 0 ? -1 : slice.base() + band; // above the match's bottom
+                if (band >= 0) {
+                    Material m = slice.materials().at(VoxelSlice.index(cx, band, cz, slice.height()));
+                    rock[column] = m != null && m.kind() == MaterialKind.STONE;
+                    any |= rock[column];
+                }
+            }
+        }
+        return any;
     }
 
     /**
@@ -111,41 +146,11 @@ public final class NodeDiscovery {
             int pagesX,
             int pagesZ,
             int minY,
-            IntFunction<@Nullable VoxelSlice> slices) {
+            int[] top,
+            boolean[] rock,
+            @Nullable VoxelSlice[] bySide) {
         int sizeX = pagesX * VoxelSlice.SIDE;
         int sizeZ = pagesZ * VoxelSlice.SIDE;
-        int[] top = new int[sizeX * sizeZ]; // each column's top solid band, -1 for none
-        boolean[] rock = new boolean[top.length];
-        VoxelSlice[] bySide = new VoxelSlice[pagesX * pagesZ];
-        Arrays.fill(top, -1);
-        boolean any = false;
-        for (int pz = 0; pz < pagesZ; pz++) {
-            for (int px = 0; px < pagesX; px++) {
-                VoxelSlice slice = slices.apply(pz * pagesX + px);
-                bySide[pz * pagesX + px] = slice;
-                if (slice == null) {
-                    continue;
-                }
-                for (int cx = 0; cx < VoxelSlice.SIDE; cx++) {
-                    for (int cz = 0; cz < VoxelSlice.SIDE; cz++) {
-                        int band = slice.height() - 1;
-                        while (band >= 0 && BlockClass.is(slice.get(cx, band, cz), BlockClass.PASSABLE)) {
-                            band--;
-                        }
-                        int column = (px * VoxelSlice.SIDE + cx) * sizeZ + pz * VoxelSlice.SIDE + cz;
-                        top[column] = band < 0 ? -1 : slice.base() + band; // above the match's bottom
-                        if (band >= 0) {
-                            Material m = slice.materials().at(VoxelSlice.index(cx, band, cz, slice.height()));
-                            rock[column] = m != null && m.kind() == MaterialKind.STONE;
-                            any |= rock[column];
-                        }
-                    }
-                }
-            }
-        }
-        if (!any) {
-            return;
-        }
         boolean[] seen = new boolean[top.length];
         int[] queue = new int[top.length];
         for (int start = 0; start < top.length; start++) {

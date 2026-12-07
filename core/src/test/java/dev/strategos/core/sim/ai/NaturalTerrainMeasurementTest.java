@@ -15,6 +15,7 @@ import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.map.StartSites;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
@@ -65,6 +66,7 @@ class NaturalTerrainMeasurementTest {
     record Row(
             String fixture,
             StartSlot start,
+            boolean qualified,
             double spread,
             int sent,
             Map<String, Integer> commandRefusals,
@@ -100,12 +102,34 @@ class NaturalTerrainMeasurementTest {
     }
 
     static Row measure(String name) {
+        return measure(name, false);
+    }
+
+    /**
+     * One run; the AI starts on the flattest window ({@link #flattest}, T14's baseline), or with {@code sites} where
+     * {@link StartSites} puts it (T15), the inert slot at the second site.
+     */
+    static Row measure(String name, boolean sites) {
         TerrainFixture fixture = TerrainFixture.load(name);
         double[] spread = {0};
-        StartSlot mine = flattest(fixture, spread);
+        StartSlot mine;
+        StartSlot far;
         List<StartSlot> defaults = fixture.defaultStartSlots();
-        StartSlot far =
-                distance(mine, defaults.get(0)) > distance(mine, defaults.get(1)) ? defaults.get(0) : defaults.get(1);
+        StartSites.Picked found = sites ? sites(fixture) : new StartSites.Picked(List.of(), List.of());
+        List<StartSlot> picked = found.starts();
+        boolean qualified = !picked.isEmpty() && found.qualified().get(0);
+        if (!picked.isEmpty()) {
+            mine = picked.get(0);
+            far = picked.size() == 2
+                    ? picked.get(1)
+                    : distance(mine, defaults.get(0)) > distance(mine, defaults.get(1))
+                            ? defaults.get(0)
+                            : defaults.get(1);
+            spread[0] = -1;
+        } else {
+            mine = flattest(fixture, spread);
+            far = distance(mine, defaults.get(0)) > distance(mine, defaults.get(1)) ? defaults.get(0) : defaults.get(1);
+        }
         Scenario first = DifficultyTest.firstSkirmish();
         Scenario noVictory = new Scenario(first.map(), "none", first.slots());
         String skirmish = Levels.resolve(HeadlessMatch.read("ai/skirmish.json"), "normal");
@@ -174,6 +198,7 @@ class NaturalTerrainMeasurementTest {
         return new Row(
                 name,
                 mine,
+                qualified,
                 spread[0],
                 sentCount[0],
                 commandRefusals,
@@ -189,6 +214,21 @@ class NaturalTerrainMeasurementTest {
                 alive[0],
                 done[0],
                 r.summary().journalHash());
+    }
+
+    /** The wood and stone nodes of a fixture, as a match finds them. */
+    static List<StartSites.Resource> nodes(TerrainFixture fixture) {
+        return StartSites.resources(
+                fixture.pagesX(),
+                fixture.pagesZ(),
+                fixture.minY(),
+                p -> fixture.slice(
+                        new dev.strategos.core.sim.nav.PageCoord(p % fixture.pagesX(), p / fixture.pagesX())));
+    }
+
+    /** T15's {@link StartSites} on a fixture: two starts, or none where the fixture has no room for them. */
+    static StartSites.Picked sites(TerrainFixture fixture) {
+        return StartSites.pickQualified(StartSites.ofGrid(fixture.grid(), 0), nodes(fixture), List.of(), 2, 270f);
     }
 
     private static void watch(
@@ -356,6 +396,7 @@ class NaturalTerrainMeasurementTest {
         for (Row r : rows) {
             sb.append("| ")
                     .append(r.fixture())
+                    .append(r.qualified() ? "" : " (unqualified)")
                     .append(" | ")
                     .append(r.start().x())
                     .append(',')

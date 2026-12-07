@@ -198,11 +198,11 @@ final class SiteJobTest {
         AiBudget whole = new AiBudget(Integer.MAX_VALUE / 2);
         AiView wv = view(s, whole);
         int[] site = house(wv, SiteJob.KIND_HOUSE, 0).complete(wv, whole);
-        // listing and the first site's probe fit, its two walks (2,800 units) do not
-        AiBudget tight = new AiBudget(AiBudget.CAP);
+        // listing and the first site's probe fit the think's cap, its two walks (2,800 units) do not
+        AiBudget tight = new AiBudget(3_300);
         AiView tv = view(s, tight);
         int before = tight.spent();
-        AiJob.Step first = house(tv, SiteJob.KIND_HOUSE, 0).advance(tv, tight, 0, 3_300);
+        AiJob.Step first = house(tv, SiteJob.KIND_HOUSE, 0).advance(tv, tight, 0, AiJob.STEP_ALLOWANCE);
         assertThat(first.done()).isFalse();
         assertThat(tight.spent() - before).as("no walk was charged").isLessThan(2 * AiBudget.WALK);
         long looksAtCursor = first.cursor() & 0xFFFF;
@@ -223,6 +223,49 @@ final class SiteJobTest {
         assertThat(done.found()).isTrue();
         assertThat(new int[] {done.x(), done.z()}).isEqualTo(site);
         assertThat(List.copyOf(restored.jobs())).isEmpty();
+    }
+
+    /**
+     * M13 T15: where the listing and the nodes' work slots leave a step's allowance less than the two walks of a first
+     * look (savanna: 2,780 left, 2,800 asked), the first look of the step walks anyway, within the think's cap. A step
+     * that waited for the allowance would hold its cursor at that site for ever.
+     */
+    @Test
+    void theFirstLookOfAStepWalksOverTheAllowanceWithinTheThinksCap() {
+        DepthScene s = new DepthScene();
+        AiBudget budget = new AiBudget(AiBudget.CAP);
+        AiView v = view(s, budget);
+        AiJob.Step step = house(v, SiteJob.KIND_HOUSE, 0).advance(v, budget, 0, 3_300);
+        assertThat(budget.spent()).as("two walks charged past the allowance").isGreaterThan(3_300);
+        assertThat(budget.spent()).isLessThanOrEqualTo(AiBudget.CAP);
+        assertThat(step.done() || (step.cursor() & 0xFFFF) > 0)
+                .as("the step took a look: it found the site or counted one")
+                .isTrue();
+    }
+
+    /** The overrun is bounded: whatever the allowance, a step spends at most it and the walks of one look. */
+    @Test
+    void aStepNeverSpendsMoreThanItsAllowanceAndTheWalksOfItsFirstLook() {
+        DepthScene s = new DepthScene();
+        for (int allowance = 0; allowance <= AiJob.STEP_ALLOWANCE; allowance += 250) {
+            AiBudget budget = new AiBudget(AiBudget.CAP);
+            AiView v = view(s, budget);
+            house(v, SiteJob.KIND_HOUSE, 0).advance(v, budget, 0, allowance);
+            assertThat(budget.spent())
+                    .as("allowance %d", allowance)
+                    .isLessThanOrEqualTo(AiJob.STEP_ALLOWANCE + 2 * AiBudget.WALK);
+        }
+    }
+
+    /** An allowance already spent by the listing walks nothing, first look or not. */
+    @Test
+    void anAllowanceSpentByTheListingLeavesNoWalk() {
+        DepthScene s = new DepthScene();
+        AiBudget budget = new AiBudget(AiBudget.CAP);
+        AiView v = view(s, budget);
+        AiJob.Step step = house(v, SiteJob.KIND_HOUSE, 0).advance(v, budget, 0, 100);
+        assertThat(step.done()).isFalse();
+        assertThat(budget.spent()).as("no walk was charged").isLessThan(AiBudget.WALK);
     }
 
     @Test

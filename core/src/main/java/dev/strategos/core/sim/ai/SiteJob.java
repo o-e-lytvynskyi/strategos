@@ -136,6 +136,7 @@ public final class SiteJob implements AiJob {
         int limit = neutral ? SiteFinder.CENTRE_LOOKS : SiteFinder.LOOKS;
         int next = (int) (cursor >>> 16);
         int looks = (int) (cursor & 0xFFFF);
+        int firstLooks = looks;
         Footprint seed = base.centre().footprint();
         SiteFinder.Reach before = null;
         for (; next < candidates.length; next++) {
@@ -176,10 +177,22 @@ public final class SiteJob implements AiJob {
             }
             looks++;
             if (remote) {
+                if (!SiteFinder.ringOpen(view, Footprint.of(bp, x, z, 0), null)) {
+                    continue; // no walk is asked of a remote site, but its ring must be standable ground
+                }
                 return Step.found(x, z);
             }
             int walks = before == null ? 2 : 1; // the centre's own ground is walked once a think, then once a look
-            if (!affords(budget, start, allowance, walks * AiBudget.WALK)) {
+            // The first look of an advance walks even when its walks overrun the allowance, as long as the allowance is
+            // not already spent and the think's cap holds them: where the listing and the nodes' work slots round the
+            // base leave less than two walks (savanna: 2,780 left, 2,800 asked), a search that waits for the
+            // allowance never walks, never finishes and begins again each 600 ticks (M13 T15). The overrun is under
+            // one look's walks: a step spends at most STEP_ALLOWANCE + 2 * WALK.
+            boolean first = looks - 1 == firstLooks;
+            boolean fits = first
+                    ? budget.cap() - budget.spent() >= walks * AiBudget.WALK && budget.spent() - start <= allowance
+                    : affords(budget, start, allowance, walks * AiBudget.WALK);
+            if (!fits) {
                 return Step.pending((((long) next << 16) | (looks - 1))); // looked at again on the next think
             }
             budget.spend(walks * AiBudget.WALK);
@@ -187,7 +200,7 @@ public final class SiteJob implements AiJob {
                 before = SiteFinder.Reach.walk(view, cx, cz, seed, null);
             }
             SiteFinder.Reach after = SiteFinder.Reach.walk(view, cx, cz, seed, Footprint.of(bp, x, z, 0));
-            if (after.covers(before)) {
+            if (after.covers(before) && SiteFinder.ringOpen(view, Footprint.of(bp, x, z, 0), after)) {
                 return Step.found(x, z);
             }
         }

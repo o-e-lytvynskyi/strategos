@@ -9,7 +9,7 @@ import java.util.List;
  * other coordinate stays the start's: a diagonal is not a staircase, the owner's wall runs straight), cut into
  * segments of {@code length} blocks from the start, the last one reaching past the end when the run is not a multiple.
  * A segment is a blueprint turned along the run (rotation 0 along X, 1 along Z), so segments touch end to end with no
- * gap and no overlap whatever the direction; each stands at its own base, the floor under its middle, and a step
+ * gap and no overlap whatever the direction; each stands at its own base, the highest floor under its columns (so nothing of it is dug), and a step
  * between neighbours simply puts the next at its own height (a spread over a segment's own columns is the placement's
  * to refuse, leaving a gap). A segment's index counts from the start; the indices in {@code gates} are gates.
  */
@@ -31,7 +31,7 @@ public final class WallLine {
 
     /**
      * One segment: its index along the line, the match-local corner of its footprint, its rotation (0 along X, 1 along
-     * Z), the block its lowest layer stands at ({@code Integer.MIN_VALUE} without land under its middle) and whether
+     * Z), the block its lowest layer stands at ({@code Integer.MIN_VALUE} without land under it) and whether
      * it is a gate.
      */
     @CoreApi
@@ -62,10 +62,15 @@ public final class WallLine {
         for (int k = 0; k < n; k++) {
             int from = (alongX ? x1 : z1) + step * k * length; // the segment's first column along the run
             int low = step > 0 ? from : from - length + 1; // its lowest column: the footprint's corner
-            int mid = low + (length - 1) / 2;
             int x = alongX ? low : x1;
             int z = alongX ? z1 : low;
-            double f = alongX ? floor.at(mid, z1) : floor.at(x1, mid);
+            double f = Double.NaN; // the highest floor under the segment's own columns, so nothing of it is ever dug
+            for (int c = low; c < low + length; c++) {
+                double at = alongX ? floor.at(c, z1) : floor.at(x1, c);
+                if (!Double.isNaN(at) && (Double.isNaN(f) || at > f)) {
+                    f = at;
+                }
+            }
             int baseY = Double.isNaN(f) ? Integer.MIN_VALUE : (int) Math.round(f) - 1;
             out.add(new Segment(k, x, z, alongX ? 0 : 1, baseY, gates.contains(k)));
         }

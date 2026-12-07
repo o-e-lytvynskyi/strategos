@@ -21,6 +21,7 @@ import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import dev.strategos.core.testkit.VoxelWorld;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -256,5 +257,22 @@ class PlaceWallTest {
             }
         }
         assertThat(cells).hasSize(total).hasSize(28);
+    }
+
+    @Test
+    void aSegmentOnASpreadOfThreeStandsAtItsHighestColumnSoNothingIsDug() {
+        // the ground climbs a block a column across the segment's four: floors 1, 2, 3, 4, a spread of 3
+        VoxelWorld sloped = VoxelFixtures.flat(320, 160, 32, 1);
+        for (int x = 61; x < 64; x++) {
+            sloped.fill(x, 1, 80, x, x - 60, 100, VoxelFixtures.SOLID);
+        }
+        h.publishAll(sloped);
+        fund(5_000);
+        CommandResult result = wall(PALISADE, 60, 90, 63, 90, List.of(), UnitSet.of());
+        assertThat(result.outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+        List<int[]> placed = foundations();
+        assertThat(placed).hasSize(1);
+        // the floor of the highest column is 4: the foundation layer replaces its top block and the rest is built up
+        assertThat(s.buildings().baseY(placed.get(0)[0])).isEqualTo(3);
     }
 }

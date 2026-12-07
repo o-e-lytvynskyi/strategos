@@ -16,6 +16,7 @@ import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.sim.map.StartSites;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.core.sim.space.ChunkMask;
@@ -27,6 +28,7 @@ import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.content.Scenarios;
 import dev.strategos.mod.server.world.ArenaPolicy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -118,7 +120,9 @@ public final class Skirmishes {
                 .withMap(map, player.getY());
         int minY = level.getMinBuildHeight();
         // every step that can throw comes before the match is created: nothing to roll back
-        List<StartSlot> starts = areaStarts(
+        StartSites.Scanned scanned = areaScan(server, area, minY);
+        ChunkMask mask = area.shape().mask();
+        AreaStarts placed = areaStartsChecked(
                 area.shape(),
                 manifest.startSlots(),
                 scenario.slots().size(),
@@ -127,7 +131,17 @@ public final class Skirmishes {
                 player.getZ(),
                 minY,
                 level.getMaxBuildHeight() - 1,
-                areaFloors(server, area, minY));
+                areaFloors(server, area, minY),
+                scanned.ground((x, z) -> mask.contains(x >> 4, z >> 4)),
+                scanned.resources());
+        List<StartSlot> starts = placed.starts();
+        if (!placed.unqualified().isEmpty()) {
+            LOG.warn(
+                    "Area '{}': no start with wood and stone in reach for AI slots {}; the AI may not build",
+                    area.name(),
+                    placed.unqualified());
+            player.sendSystemMessage(Component.translatable("strategos.skirmish.area.no_start_resources"));
+        }
         MatchRuntime rt = server.matches().create(level, area, options);
         pending.add(new Pending(rt, playerId, scenarioId, setup, starts));
         LOG.info("Open-world skirmish {} on area '{}' with {} for {}: {}", rt.id(), area.name(), map, playerId, setup);
@@ -157,6 +171,19 @@ public final class Skirmishes {
                     pages.computeIfAbsent(pageIndex, i -> server.areas().capturedPage(area.id(), i));
             return page == null ? OptionalInt.empty() : floorAt(page, x & 15, z & 15, minY, referenceY);
         };
+    }
+
+    /**
+     * The area's captured pages read once for {@link StartSites} (AI-16): each page's slice is decoded once and dropped
+     * after its columns' floors and land and its wood and stone nodes are taken. 2,048 x 2,048 blocks take about 2.7 s,
+     * 1,024 x 1,024 about 0.6 s (StartSitesScaleTest), on the server thread, as the match's own import.
+     */
+    static StartSites.Scanned areaScan(StrategosServer server, AreaRecord area, int minY) {
+        return StartSites.scan(
+                area.shape().chunksX(),
+                area.shape().chunksZ(),
+                minY,
+                i -> server.areas().capturedSlice(area.id(), i));
     }
 
     /** The floor in page column {@code (x, z)}, or in the nearest column with one, whose Y is nearest {@code refY}. */
@@ -210,13 +237,73 @@ public final class Skirmishes {
             int minY,
             int maxY,
             Floors floors) {
+        return areaStarts(
+                shape, manifestStarts, slotCount, playerX, playerY, playerZ, minY, maxY, floors, null, List.of());
+    }
+
+    /**
+     * As above; with a {@code ground} (AI-16, M13 T15) the AI slots no manifest start serves go to {@link
+     * StartSites}: the flattest reachable window of the mask with wood and stone ({@code resources}) in reach, 160
+     * blocks from every other start. Where it finds none, the chunks farthest apart.
+     */
+    public static List<StartSlot> areaStarts(
+            AreaShape shape,
+            List<StartSlot> manifestStarts,
+            int slotCount,
+            double playerX,
+            double playerY,
+            double playerZ,
+            int minY,
+            int maxY,
+            Floors floors,
+            StartSites.@Nullable Ground ground,
+            List<StartSites.Resource> resources) {
+        return areaStartsChecked(
+                        shape,
+                        manifestStarts,
+                        slotCount,
+                        playerX,
+                        playerY,
+                        playerZ,
+                        minY,
+                        maxY,
+                        floors,
+                        ground,
+                        resources)
+                .starts();
+    }
+
+    /**
+     * The starts of {@link #areaStarts} and the AI slots whose start is not known to have wood and stone in reach
+     * ({@link AreaStarts}): the commander is told, the match still starts.
+     *
+     * @param starts one start per slot
+     * @param unqualified the AI slot indexes whose start has no wood and stone in reach: one {@link StartSites} reports
+     *     unqualified, or a farthest-chunk fallback (a manifest start is the map author's choice and is trusted)
+     */
+    public record AreaStarts(List<StartSlot> starts, List<Integer> unqualified) {}
+
+    /** As the 11-argument {@link #areaStarts}, with the unqualified AI slots. */
+    public static AreaStarts areaStartsChecked(
+            AreaShape shape,
+            List<StartSlot> manifestStarts,
+            int slotCount,
+            double playerX,
+            double playerY,
+            double playerZ,
+            int minY,
+            int maxY,
+            Floors floors,
+            StartSites.@Nullable Ground ground,
+            List<StartSites.Resource> resources) {
+        List<Integer> unqualified = new ArrayList<>();
         ChunkMask mask = shape.mask();
         int ox = shape.minBlockX();
         int oz = shape.minBlockZ();
         int y = Math.max(minY, Math.min(maxY, (int) Math.floor(playerY)));
         List<StartSlot> starts = new ArrayList<>(slotCount);
         if (slotCount <= 0) {
-            return starts;
+            return new AreaStarts(starts, unqualified);
         }
         double lx = playerX - ox;
         double lz = playerZ - oz;
@@ -227,17 +314,42 @@ public final class Skirmishes {
         }
         starts.add(new StartSlot((int) Math.floor(lx), y, (int) Math.floor(lz), ScenarioSetup.KIT_YAW));
 
-        // T15 replaces this with the site finder.
+        // The manifest's starts first, in slot order, each kept when inside the mask and MIN_START_DISTANCE from the
+        // ones before it: the generated starts of the other slots keep their distance from all of them, those of later
+        // slots too.
+        StartSlot[] bySlot = new StartSlot[slotCount];
+        bySlot[0] = starts.get(0);
+        List<StartSlot> served = new ArrayList<>(starts);
+        for (int k = 1; k < slotCount && k < manifestStarts.size(); k++) {
+            StartSlot ms = manifestStarts.get(k);
+            if (mask.containsBlock(ms.x(), ms.z()) && farFromAll(served, ms.x(), ms.z())) {
+                bySlot[k] =
+                        new StartSlot(ms.x(), floors.floorY(ms.x(), ms.z(), y).orElse(y), ms.z(), ms.yaw());
+                served.add(bySlot[k]);
+            }
+        }
+        StartSites.Picked sited = null; // StartSites' picks for the slots no manifest start serves, found once
+        int nextPick = served.size(); // the picks follow the served starts
+        List<StartSlot> placed = new ArrayList<>(served);
         int chunksX = mask.chunksX();
         int chunksZ = mask.chunksZ();
         for (int k = 1; k < slotCount; k++) {
-            if (k < manifestStarts.size()) {
-                StartSlot ms = manifestStarts.get(k);
-                if (mask.containsBlock(ms.x(), ms.z()) && farFromAll(starts, ms.x(), ms.z())) {
-                    starts.add(new StartSlot(
-                            ms.x(), floors.floorY(ms.x(), ms.z(), y).orElse(y), ms.z(), ms.yaw()));
+            if (bySlot[k] != null) {
+                continue;
+            }
+            if (ground != null) {
+                if (sited == null) {
+                    sited = StartSites.pickQualified(ground, resources, served, slotCount, 90f);
+                }
+                if (sited.starts().size() > nextPick) {
+                    if (!sited.qualified().get(nextPick)) {
+                        unqualified.add(k);
+                    }
+                    bySlot[k] = sited.starts().get(nextPick++);
+                    placed.add(bySlot[k]);
                     continue;
                 }
+                unqualified.add(k);
             }
             int bestCx = -1;
             int bestCz = -1;
@@ -250,7 +362,7 @@ public final class Skirmishes {
                     int sx = cx * ChunkMask.CHUNK + ChunkMask.CHUNK / 2;
                     int sz = cz * ChunkMask.CHUNK + ChunkMask.CHUNK / 2;
                     long minDistSq = Long.MAX_VALUE;
-                    for (StartSlot existing : starts) {
+                    for (StartSlot existing : placed) {
                         long dx = (long) sx - existing.x();
                         long dz = (long) sz - existing.z();
                         long d = dx * dx + dz * dz;
@@ -267,9 +379,12 @@ public final class Skirmishes {
             }
             int aiX = bestCx * ChunkMask.CHUNK + ChunkMask.CHUNK / 2;
             int aiZ = bestCz * ChunkMask.CHUNK + ChunkMask.CHUNK / 2;
-            starts.add(new StartSlot(aiX, floors.floorY(aiX, aiZ, y).orElse(y), aiZ, 90f));
+            bySlot[k] = new StartSlot(aiX, floors.floorY(aiX, aiZ, y).orElse(y), aiZ, 90f);
+            placed.add(bySlot[k]);
         }
-        return starts;
+        starts.clear();
+        starts.addAll(Arrays.asList(bySlot));
+        return new AreaStarts(starts, unqualified);
     }
 
     private static boolean farFromAll(List<StartSlot> starts, int x, int z) {

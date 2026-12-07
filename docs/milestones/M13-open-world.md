@@ -483,6 +483,32 @@ Findings for T15:
   columns) on savanna, LAND (no standing floor: water) on taiga, swamp and jungle. Badlands' 2,310 TERRITORY probes
   are a remote dropsite searched outside the civic centre's land.
 
+### 5.4 Measured (T15, 2026-12-07): the AI on the same terrains with start sites
+
+After T15 (`StartSites`, spread 3 for the civic centre and walls, the open ring, the site search's first look),
+`NaturalTerrainBaseTest`; start x,z, then 2 houses / dropsite / farm / 8 gathering (m:ss):
+
+| Fixture | Start | 2 houses | Dropsite | Farm | 8 gathering | Trees in the fixture |
+|---|---|---|---|---|---|---|
+| plains | 72,216 | - | 1:32 | - | - | 3 |
+| forest | 152,88 | 9:35 | 1:41 | 3:06 | 1:00 | 764 |
+| taiga | 48,120 | 4:50 | 1:36 | 3:08 | 0:50 | – |
+| desert | 160,32 | 7:04 | 1:33 | 3:11 | 0:49 | – |
+| savanna | 208,32 | 4:48 | 1:32 | 3:12 | 0:50 | – |
+| swamp | 208,128 | 7:27 | 1:33 | 3:29 | 0:49 | 117 |
+| jungle | 192,48 | 7:48 | 1:35 | 2:44 | 0:51 | 760 |
+| windswept hills | 80,88 | - | 1:30 | 3:28 | 0:54 | 24 |
+| badlands | 128,40 | 6:38 | 1:29 | 3:06 | 0:49 | – |
+| river | 224,32 | - | - | - | 0:49 | 3 |
+
+Seven terrains reach the working base by 15:00 and the test asserts it. Plains, windswept hills and river miss: no 48²
+window anywhere in them has 12 trees within 48 blocks and a stone node within 64, and the test asserts that too, so a
+miss is the terrain's. Savanna's T14 stall was the site search's step allowance (a first look asked 2,800 of 2,780
+units left); swamp and savanna were hidden by ranking flat ground above wood. The start scan costs 0.12–0.28 s for a
+512² area, 0.5 s for 1,024² and 2.5 s for 2,048², once, on the server thread. `:core:openingBalance` (1,400
+matches) moved within noise: rush 33.0 → 34.2 % wins, boom 42.3 → 42.9 %, balanced 41.3 → 41.1 %; every criterion
+holds.
+
 ## 6. Risks and fallbacks
 
 | Risk | Fallback |
@@ -649,7 +675,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T12 (2026-12-07)
 - [x] T13 (2026-12-07)
 - [x] T14 (2026-12-07)
-- [ ] T15
+- [x] T15 (2026-12-07)
 - [ ] T16
 - [ ] T17
 - [ ] T18

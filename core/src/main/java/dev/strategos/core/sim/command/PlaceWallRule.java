@@ -116,7 +116,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 continue;
             }
             state.treasury().pay(faction, state.costs().of(state.stats(), template.netIndex(), faction));
-            int baseY = segment.baseY() == Integer.MIN_VALUE ? Placing.baseY(state, b, at) : segment.baseY();
+            int baseY = Placing.baseY(state, b, at); // the highest floor under the footprint: nothing of it is dug
             int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
             state.buildings().setSlots(handle, Placing.slots(state, at));
             state.civs().rules(faction).construction().onPlaced(state, handle);
