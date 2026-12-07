@@ -30,6 +30,7 @@ import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.OutputEvent;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.SliceSource;
+import dev.strategos.core.sim.SummarySource;
 import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.TickOutputs;
@@ -93,14 +94,31 @@ public final class SimHarness implements ScenarioContext {
 
     /** As {@link #restore(MatchSnapshot, TemplateSet)}, the snapshot's terrain pages rebuilt from {@code slices}. */
     public static SimHarness restore(MatchSnapshot snapshot, TemplateSet templates, SliceSource slices) {
-        return restore(snapshot, templates, RuleCatalogue.DEFAULT, slices);
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, SliceSource)}, with {@code summaries} for evicted pages. */
+    public static SimHarness restore(
+            MatchSnapshot snapshot, TemplateSet templates, SliceSource slices, SummarySource summaries) {
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, slices, summaries);
     }
 
     /** As {@link #restore(MatchSnapshot, TemplateSet, SliceSource)}, the civilisations' rules drawn from {@code catalogue}. */
     public static SimHarness restore(
             MatchSnapshot snapshot, TemplateSet templates, RuleCatalogue catalogue, SliceSource slices) {
+        return restore(snapshot, templates, catalogue, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, RuleCatalogue, SliceSource)}, with {@code summaries}. */
+    public static SimHarness restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            SliceSource slices,
+            SummarySource summaries) {
         SimHarness h = new SimHarness(
-                MatchCore.restore(snapshot, templates, catalogue, CorePorts.of(new FixedClock(0)), slices), catalogue);
+                MatchCore.restore(snapshot, templates, catalogue, CorePorts.of(new FixedClock(0)), slices, summaries),
+                catalogue);
         for (UnitRecord unit : snapshot.units()) {
             h.bodies.place(unit.handle(), unit.x(), unit.y(), unit.z(), unit.yaw(), snapshot.tick());
         }

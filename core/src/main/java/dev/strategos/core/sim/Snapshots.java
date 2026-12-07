@@ -167,12 +167,29 @@ final class Snapshots {
      * stays unpublished with its slice hash known, and a slice that does not hash to its reference throws.
      */
     static MatchState restore(MatchSnapshot snapshot, TemplateSet templates, MatchLog log, SliceSource slices) {
-        return restore(snapshot, templates, RuleCatalogue.DEFAULT, log, slices);
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, log, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, MatchLog, SliceSource)}, with {@code summaries} for evicted pages. */
+    static MatchState restore(
+            MatchSnapshot snapshot, TemplateSet templates, MatchLog log, SliceSource slices, SummarySource summaries) {
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, log, slices, summaries);
     }
 
     /** As {@link #restore(MatchSnapshot, TemplateSet, MatchLog, SliceSource)}, the civilisations' rules made by {@code catalogue}. */
     static MatchState restore(
             MatchSnapshot snapshot, TemplateSet templates, RuleCatalogue catalogue, MatchLog log, SliceSource slices) {
+        return restore(snapshot, templates, catalogue, log, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, RuleCatalogue, MatchLog, SliceSource)}, with {@code summaries}. */
+    static MatchState restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            MatchLog log,
+            SliceSource slices,
+            SummarySource summaries) {
         int[] alive = new int[snapshot.units().size()];
         for (int i = 0; i < alive.length; i++) {
             alive[i] = snapshot.units().get(i).handle();
@@ -276,8 +293,11 @@ final class Snapshots {
         restoreLedger(state, snapshot);
         state.restoreClaims();
         Production.recount(state); // the population follows from the state (ECO-06)
+        int missingSummaries = 0;
+        int summaryTotal = 0;
         if (snapshot.residency() != null) {
-            state.restoreResidency(snapshot.residency());
+            summaryTotal = snapshot.residency().infantryHashes().size();
+            missingSummaries = state.restoreResidency(snapshot.residency(), summaries);
         }
         int missing = 0;
         PageResidency residency = state.residency();
@@ -307,6 +327,13 @@ final class Snapshots {
         state.publishAll(pages);
         state.paths().restore(snapshot.paths()); // after the pages, whose publication must not count as a change
         state.spatial().rebuild(state); // from the poses, as each tick's first rebuild does (spec M9 §1.6 row 24)
+        if (missingSummaries > 0) {
+            log.warn(
+                    snapshot.tick(),
+                    "{} of {} summary pages restored without matching summaries; marked unpublished",
+                    missingSummaries,
+                    summaryTotal);
+        }
         if (missing > 0) {
             log.info(
                     snapshot.tick(),

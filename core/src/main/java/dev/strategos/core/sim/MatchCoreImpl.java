@@ -137,6 +137,7 @@ final class MatchCoreImpl implements MatchCore {
             RuleCatalogue catalogue,
             CorePorts ports,
             SliceSource slices,
+            SummarySource summaries,
             int checkpointEvery,
             int maxJournalTicks) {
         MatchState state = Snapshots.restore(
@@ -144,7 +145,8 @@ final class MatchCoreImpl implements MatchCore {
                 templates,
                 catalogue,
                 MatchLog.forSim(snapshot.config().id()),
-                slices);
+                slices,
+                summaries);
         return new MatchCoreImpl(
                 state,
                 ports,

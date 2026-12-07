@@ -7,7 +7,6 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.protocol.FactionPresentation;
-import dev.strategos.core.protocol.WireException;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Hex64;
@@ -38,7 +37,6 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.MemberPath;
-import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.PathRequest;
 import dev.strategos.core.sim.nav.PathResult;
 import dev.strategos.core.sim.nav.PathStatus;
@@ -50,7 +48,6 @@ import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
-import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -616,23 +613,11 @@ public final class MatchSnapshotCodec {
                     TemplateId.CODEC.fieldOf("id").forGetter(MatchSnapshot.TemplateBinding::id))
             .apply(i, MatchSnapshot.TemplateBinding::new));
 
-    private static final Codec<PageSummary> PAGE_SUMMARY = Codec.BYTE_BUFFER.comapFlatMap(
-            buf -> {
-                byte[] bytes = new byte[buf.remaining()];
-                buf.slice().get(bytes);
-                try {
-                    return DataResult.success(PageSummary.decode(bytes));
-                } catch (WireException e) {
-                    return DataResult.error(() -> "invalid page summary: " + e.getMessage());
-                }
-            },
-            summary -> ByteBuffer.wrap(summary.encode()));
-
     private static final Codec<PageResidency.Saved> RESIDENCY = RecordCodecBuilder.create(i -> i.group(
                     Codec.LONG.listOf().fieldOf("summaryBits").forGetter(PageResidency.Saved::summaryBits),
                     Codec.LONG.listOf().fieldOf("lastOccupied").forGetter(PageResidency.Saved::lastOccupied),
-                    PAGE_SUMMARY.listOf().fieldOf("infantry").forGetter(PageResidency.Saved::infantrySummaries),
-                    PAGE_SUMMARY.listOf().fieldOf("large").forGetter(PageResidency.Saved::largeSummaries))
+                    Codec.LONG.listOf().fieldOf("infantryHashes").forGetter(PageResidency.Saved::infantryHashes),
+                    Codec.LONG.listOf().fieldOf("largeHashes").forGetter(PageResidency.Saved::largeHashes))
             .apply(i, PageResidency.Saved::new));
 
     private record Tail(

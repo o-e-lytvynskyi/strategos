@@ -23,6 +23,8 @@ import dev.strategos.core.sim.econ.FactionTreasury;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.formation.FormationController;
 import dev.strategos.core.sim.garrison.Garrisons;
+import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
@@ -398,6 +400,26 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public List<PageRef> pageRefs() {
         return state.pageRefs();
+    }
+
+    @Override
+    public PageState pageState(int page) {
+        return state.terrain().pageState(page);
+    }
+
+    @Override
+    public long pageSliceHash(int page) {
+        return state.terrain().pageSliceHash(page);
+    }
+
+    @Override
+    public byte @Nullable [] pageSlice(int page) {
+        return state.terrain().pageSlice(page);
+    }
+
+    @Override
+    public @Nullable PageSummary pageSummary(int page, MobilityClass mobility) {
+        return state.terrain().pageSummary(page, mobility);
     }
 
     @Override

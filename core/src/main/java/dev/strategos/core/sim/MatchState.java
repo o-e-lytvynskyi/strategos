@@ -423,8 +423,12 @@ public final class MatchState {
         terrain.evict(victims);
     }
 
-    void restoreResidency(PageResidency.Saved saved) {
-        terrain.restoreResidency(saved);
+    MatchTerrain terrain() {
+        return terrain;
+    }
+
+    int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
+        return terrain.restoreResidency(saved, summaries);
     }
 
     /** Marks a non-resident page as wanted this tick (at most one {@link PageWanted} per tick). */

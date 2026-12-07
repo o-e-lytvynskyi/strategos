@@ -21,6 +21,7 @@ import dev.strategos.mod.StrategosConfig;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.MapPackage;
+import dev.strategos.mod.server.persist.AreaTerrainStore;
 import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.Quarantine;
@@ -80,6 +81,7 @@ public final class MatchRegistry {
     private final TreeMap<Integer, MatchRuntime> matches = new TreeMap<>();
     private final Map<UUID, MatchId> seated = new HashMap<>(); // who sits where, across the matches' rosters
     private final Map<ResourceKey<Level>, MatchRegionIndex> regions = new HashMap<>();
+    private final Map<Integer, AreaTerrainStore> terrainStores = new HashMap<>();
     private @Nullable RegistryData persisted;
     private int nextId = 1; // ids while no registry blob is usable; such matches are never saved
 
@@ -151,8 +153,15 @@ public final class MatchRegistry {
         }
         MatchData data = null;
         if (saved != null) {
+            AreaTerrainStore store = bounds.mask() != null ? AreaTerrainStore.create(server, id, bounds) : null;
+            if (store != null) {
+                terrainStores.put(id.value(), store);
+            }
             data = MatchData.live(
-                    id, core::snapshot, saved::epoch, settings.reconnect().timeoutNanos());
+                    id,
+                    snapshotSupplier(core, store),
+                    saved::epoch,
+                    settings.reconnect().timeoutNanos());
             level.getDataStorage().set(MatchData.name(id), data);
             data.setDirty();
             saved.put(new MatchRecord(
@@ -432,9 +441,26 @@ public final class MatchRegistry {
                         data.loadedEpoch(),
                         record.lastEpoch());
             }
+            AreaTerrainStore loadedStore = null;
             try {
-                core = MatchCore.restore(snapshot, templates.get(), ports(MetricsSink.none(), record.id()));
+                if (snapshot.config().bounds().mask() != null) {
+                    loadedStore = AreaTerrainStore.open(
+                            server, record.id(), snapshot.config().bounds(), log);
+                    core = MatchCore.restore(
+                            snapshot,
+                            templates.get(),
+                            ports(MetricsSink.none(), record.id()),
+                            loadedStore.sliceSource(),
+                            loadedStore.summarySource());
+                    loadedStore.releaseRestoreCache();
+                    terrainStores.put(record.id().value(), loadedStore);
+                } else {
+                    core = MatchCore.restore(snapshot, templates.get(), ports(MetricsSink.none(), record.id()));
+                }
             } catch (RuntimeException e) {
+                if (loadedStore != null) {
+                    loadedStore.releaseRestoreCache();
+                }
                 reason = "its snapshot does not restore: " + e.getMessage();
             }
         }
@@ -479,7 +505,8 @@ public final class MatchRegistry {
             }
             RegistryData saved = persisted;
             long lastEpoch = record.lastEpoch();
-            data.attach(core::snapshot, saved != null ? saved::epoch : () -> lastEpoch);
+            AreaTerrainStore store = terrainStores.get(record.id().value());
+            data.attach(snapshotSupplier(core, store), saved != null ? saved::epoch : () -> lastEpoch);
         }
         register(rt);
         return rt;
@@ -545,6 +572,10 @@ public final class MatchRegistry {
 
     /** At server stop, after the levels unloaded every body: forgets every match without touching the world. */
     public void shutdown() {
+        for (AreaTerrainStore store : terrainStores.values()) {
+            store.awaitPendingWrites();
+        }
+        terrainStores.clear();
         matches.clear();
         regions.clear();
         persisted = null;
@@ -598,6 +629,11 @@ public final class MatchRegistry {
             } catch (IOException e) {
                 new MatchLog(LOG, rt.id()).error(rt.tick(), "cannot delete the blob of the disposed match", e);
             }
+        }
+        try {
+            AreaTerrainStore.deleteDirectory(AreaTerrainStore.directory(server, rt.id()));
+        } catch (IOException e) {
+            new MatchLog(LOG, rt.id()).error(rt.tick(), "cannot delete the terrain store of the disposed match", e);
         }
         RegistryData saved = persisted;
         if (saved != null && saved.quarantineReason() == null) {
@@ -664,6 +700,10 @@ public final class MatchRegistry {
     }
 
     private void drop(MatchRuntime rt) {
+        AreaTerrainStore store = terrainStores.remove(rt.id().value());
+        if (store != null) {
+            store.awaitPendingWrites();
+        }
         rt.bodies().discardAll();
         matches.remove(rt.id().value());
         regionsOf(rt.space().level()).remove(rt.id());
@@ -788,6 +828,15 @@ public final class MatchRegistry {
             throw new MatchRefusedException("no match " + id);
         }
         return rt;
+    }
+
+    private static Supplier<MatchSnapshot> snapshotSupplier(MatchCore core, @Nullable AreaTerrainStore store) {
+        return store == null
+                ? core::snapshot
+                : () -> {
+                    store.saveDirty(core.queries());
+                    return core.snapshot();
+                };
     }
 
     private MatchRegionIndex regionsOf(ResourceKey<Level> level) {

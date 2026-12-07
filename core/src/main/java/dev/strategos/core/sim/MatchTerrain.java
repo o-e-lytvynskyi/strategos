@@ -142,18 +142,64 @@ final class MatchTerrain {
         sliceBytes[page] = null;
     }
 
-    void restoreResidency(PageResidency.Saved saved) {
+    int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
         if (residency == null) {
-            return;
+            return 0;
         }
-        residency.restore(saved);
-        if (!saved.infantrySummaries().isEmpty()) {
-            surfaces = surfaces.install(saved.infantrySummaries());
+        int missing = residency.restore(saved, summaries);
+        List<PageSummary> inf = new ArrayList<>();
+        List<PageSummary> lrg = new ArrayList<>();
+        for (int p = 0; p < residency.totalPages(); p++) {
+            if (residency.isSummary(p)) {
+                inf.add(Objects.requireNonNull(residency.infantrySummary(p)));
+                lrg.add(Objects.requireNonNull(residency.largeSummary(p)));
+            }
         }
-        if (!saved.largeSummaries().isEmpty()) {
-            large.install(saved.largeSummaries());
+        if (!inf.isEmpty()) {
+            surfaces = surfaces.install(inf);
+        }
+        if (!lrg.isEmpty()) {
+            large.install(lrg);
         }
         restoringResidency = true;
+        return missing;
+    }
+
+    MatchQueries.PageState pageState(int page) {
+        if (page < 0 || page >= pageSlices.length) {
+            return MatchQueries.PageState.OUTSIDE;
+        }
+        if (residency != null) {
+            return residency.queryState(page);
+        }
+        return published.get(page) ? MatchQueries.PageState.RESIDENT : MatchQueries.PageState.UNPUBLISHED;
+    }
+
+    long pageSliceHash(int page) {
+        if (page < 0 || page >= pageSlices.length) {
+            return 0L;
+        }
+        boolean isResident = residency != null ? residency.isResident(page) : published.get(page);
+        return isResident ? pageSlices[page] : 0L;
+    }
+
+    byte @Nullable [] pageSlice(int page) {
+        if (page < 0 || page >= pageSlices.length) {
+            return null;
+        }
+        boolean isResident = residency != null ? residency.isResident(page) : published.get(page);
+        if (!isResident) {
+            return null;
+        }
+        byte[] bytes = sliceBytes[page];
+        return bytes == null ? null : bytes.clone();
+    }
+
+    @Nullable PageSummary pageSummary(int page, MobilityClass mobility) {
+        if (residency == null || page < 0 || page >= pageSlices.length || !residency.isSummary(page)) {
+            return null;
+        }
+        return mobility == MobilityClass.INFANTRY ? residency.infantrySummary(page) : residency.largeSummary(page);
     }
 
     TerrainMaterials materials() {

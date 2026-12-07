@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** M13 T5.2 since 2026-12-07 — the store (`AreaTerrainStore`).
-- **Last finished task:** T5.1 (2026-12-07).
-- **Next task:** T5.2, then T6. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
+- **In progress:** none — stopped before T6 on the owner's word (2026-12-06): its `:core:jmh :core:jmhCompare` runs only when the owner says the Mac is free.
+- **Last finished task:** T5.2 (2026-12-07).
+- **Next task:** T6, after the owner's go for JMH. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -27,8 +27,20 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-06 to 2026-12-07 — M13 T5.1
+### 2026-12-06 to 2026-12-07 — M13 T5.1, T5.2
 
+- **M13 T5.2 · PATH-13 · The store** — `AreaTerrainStore` (mod) keeps a masked match's slices and summaries in
+  region files of 32 × 32 pages under `data/strategos/areas/<match id>/`. The files are canonical and carry a CRC32.
+  At autosave, a region is dirty when a page's state or hashes changed, or when its last write failed. The server
+  thread gathers the dirty regions, and `Util.ioPool()` encodes them and writes each with an atomic move. A dropped
+  match awaits its writes, then deletes its store. The blob now keeps only the residency, the last-occupied ticks and
+  the summary hashes. Restore installs a summary only when its hash matches; a missing one leaves its page to be
+  captured again, with one warning. At 4,096 resident and 1,024 summary pages:
+  - the server-thread part takes 2.52 ms, against G's 100 ms bound (0.35 ms when nothing changed);
+  - encoding on the IO thread takes 9.49 ms;
+  - the store is 5.2 MB on disk.
+  `AreaTerrainStoreTest` has 6 tests. `verify verifySlow` is green (16 min), and `verify` again after the
+  architect's retry fix.
 - **M13 T5.1 · PATH-13 · Residency and summaries (core)** — PATH-13 in progress. An evicted page keeps its 60 edge
   columns, base, hash and frozen portal and component data (`PageSummary`). In memory that is 557 B for a flat page and
   1,997 B for a busy one; encoded, 1.4–1.8 KB. `SurfaceGrid.evict` and `install` keep `Portals` and `Components`
@@ -47,7 +59,7 @@ Newest first; one entry per session in the worklog's shape.
   - a hierarchical chain through a summary page threw in the path job;
   - routes in flight could land on newly evicted pages;
   - two `MatchTerrain` changes reached arenas.
-- **Next:** T5.2, the store.
+- **Next:** T6, after the owner's go for JMH.
 
 ### 2026-12-06 — M13 spec, T1–T4
 
@@ -111,6 +123,14 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T5.2: the store is keyed by match id** (`areas/<match id>/`) until T9 brings area ids. Undo: re-key in T9.
+- **T5.2: a region whose write failed is rewritten at the next save,** even when unchanged. This is the
+  architect's fix to the worker's version, which would have kept a failed region stale until it next changed.
+  Undo: drop `failedWrites`.
+- **T5.2: `AreaTerrainStore` takes a `Function<Runnable, CompletableFuture<Void>>`, not an executor,** because
+  `ModArchitectureTest.THREADS_ONLY_IN_SERVER_JOBS` keeps executors out of `server.persist`. Undo: none needed.
+- **trial implementer (antigravity gemini-4-hydrogen high): pass** — T5.2 (the store, about 1,100 lines with tests).
+  It followed the design and wrote no git state. The architect added one fix (the failed-write retry).
 - **T5.1: `NO_PATH`, not a new `UNREACHABLE`,** for searches that need a summary page's interior (spec §1.6 row 11 a).
   T6's coarse stretches replace it. Undo: add the status and map these cases to it.
 - **T5.1: at most 16 evictions a tick (`EVICT_PER_TICK`), and only of pages published at least once** (row 11 b).

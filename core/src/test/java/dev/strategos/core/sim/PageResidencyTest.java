@@ -9,6 +9,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.RejectReason;
@@ -34,11 +35,14 @@ import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
 
 /**
  * M13 T5.1 (slice B): open-world {@link PageResidency}, eviction order and exclusions, re-residence, {@link
@@ -352,16 +356,26 @@ final class PageResidencyTest {
                 .getOrThrow();
         assertThat(decoded).isEqualTo(raw);
 
-        // Supply slices ONLY for non-pending (RESIDENT) pages.
+        // Capture slices and summaries from MatchQueries (as AreaTerrainStore does) before restoring.
         Map<Long, byte[]> residentSlices = new TreeMap<>();
-        for (PageRef ref : decoded.pages()) {
-            if (!ref.pending()) {
-                residentSlices.put(
-                        ref.slice(),
-                        world.slice(new PageCoord(ref.x(), ref.z())).encode());
+        Map<Integer, PageSummary> infSummaries = new TreeMap<>();
+        Map<Integer, PageSummary> lrgSummaries = new TreeMap<>();
+        MatchQueries liveQueries = live.queries();
+        for (int p = 0; p < CHUNKS * CHUNKS; p++) {
+            MatchQueries.PageState st = liveQueries.pageState(p);
+            if (st == MatchQueries.PageState.RESIDENT) {
+                byte[] slice = liveQueries.pageSlice(p);
+                assertThat(slice).isNotNull();
+                residentSlices.put(liveQueries.pageSliceHash(p), slice);
+            } else if (st == MatchQueries.PageState.SUMMARY) {
+                infSummaries.put(p, liveQueries.pageSummary(p, MobilityClass.INFANTRY));
+                lrgSummaries.put(p, liveQueries.pageSummary(p, MobilityClass.LARGE));
             }
         }
-        SimHarness restored = SimHarness.restore(decoded, TemplateSet.builtin(), residentSlices::get);
+        SummarySource summarySource = (page, mobility) ->
+                mobility == MobilityClass.INFANTRY ? infSummaries.get(page) : lrgSummaries.get(page);
+
+        SimHarness restored = SimHarness.restore(decoded, TemplateSet.builtin(), residentSlices::get, summarySource);
         assertThat(restored.stateHash()).isEqualTo(live.stateHash());
 
         // Step both runs to N + 200 with identical commands and re-publications; check hash every 50 ticks.
@@ -495,9 +509,9 @@ final class PageResidencyTest {
                         .error())
                 .isPresent();
 
-        // Corrupt infantry summary count.
+        // Corrupt infantryHashes count.
         JsonObject badCount = good.deepCopy();
-        badCount.getAsJsonObject("residency").getAsJsonArray("infantry").remove(0);
+        badCount.getAsJsonObject("residency").getAsJsonArray("infantryHashes").remove(0);
         assertThat(MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, badCount), Migrations.production())
                         .error())
                 .isPresent();
@@ -590,11 +604,12 @@ final class PageResidencyTest {
         assertThat(residencyJson).isNotNull();
         int residencyJsonBytes = residencyJson.toString().getBytes(StandardCharsets.UTF_8).length;
         int rawSummaryBytes = 0;
-        for (PageSummary s : snapshot.residency().infantrySummaries()) {
-            rawSummaryBytes += s.encode().length;
-        }
-        for (PageSummary s : snapshot.residency().largeSummaries()) {
-            rawSummaryBytes += s.encode().length;
+        PageResidency evResidency = residency(evicted);
+        for (int p = 0; p < evResidency.totalPages(); p++) {
+            if (evResidency.isSummary(p)) {
+                rawSummaryBytes += evResidency.infantrySummary(p).encode().length;
+                rawSummaryBytes += evResidency.largeSummary(p).encode().length;
+            }
         }
 
         double infPerResident = (double) fullInfBytes / 144.0;
@@ -878,5 +893,109 @@ final class PageResidencyTest {
         assertThat(pState.hasPendingRebuilds()).isTrue();
         partialArena.runTicks(pageK);
         assertThat(pState.hasPendingRebuilds()).isFalse();
+    }
+
+    @Test
+    void restoreWithMissingOrMismatchedSummaryMakesPageUnpublishedWithOneWarning() {
+        VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
+        SimHarness live = openHarness();
+        live.publishAll(world);
+        live.runTicks(5);
+
+        MatchSnapshot snapshot = live.core().snapshot();
+        MatchQueries q = live.queries();
+        Map<Long, byte[]> slices = new TreeMap<>();
+        Map<Integer, PageSummary> inf = new TreeMap<>();
+        Map<Integer, PageSummary> lrg = new TreeMap<>();
+        int targetSummary = -1;
+        int otherSummary = -1;
+        int sampleResident = -1;
+        for (int p = 0; p < CHUNKS * CHUNKS; p++) {
+            switch (q.pageState(p)) {
+                case RESIDENT -> {
+                    if (sampleResident < 0) sampleResident = p;
+                    byte[] raw = q.pageSlice(p);
+                    assertThat(raw).isNotNull();
+                    slices.put(q.pageSliceHash(p), raw);
+                }
+                case SUMMARY -> {
+                    if (targetSummary < 0) targetSummary = p;
+                    else if (otherSummary < 0) otherSummary = p;
+                    inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
+                    lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                }
+                default -> {}
+            }
+        }
+        assertThat(targetSummary).isNotNegative();
+        assertThat(otherSummary).isNotNegative();
+        assertThat(sampleResident).isNotNegative();
+
+        // pageSlice returns a defensive copy: mutating it does not change core state.
+        byte[] firstCopy = q.pageSlice(sampleResident);
+        byte[] secondCopy = q.pageSlice(sampleResident);
+        firstCopy[0] ^= 0x55;
+        assertThat(q.pageSlice(sampleResident)).isEqualTo(secondCopy);
+
+        // Missing summary -> that page becomes UNPUBLISHED, one warning, no throw.
+        int missingPage = targetSummary;
+        List<String> missingWarnings = new ArrayList<>();
+        MatchState missingState = Snapshots.restore(
+                snapshot,
+                TemplateSet.builtin(),
+                new MatchLog(recordingLogger(missingWarnings), snapshot.config().id()),
+                slices::get,
+                (p, m) -> p == missingPage ? null : (m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p)));
+        assertThat(missingWarnings).hasSize(1);
+        assertThat(missingState.terrain().pageState(missingPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
+        assertThat(missingState.residency().isSummary(missingPage)).isFalse();
+        assertThat(missingState
+                        .surfaces()
+                        .page(missingPage % CHUNKS, missingPage / CHUNKS)
+                        .count(0))
+                .isZero();
+        assertThat(missingState.terrain().pageState(otherSummary)).isEqualTo(MatchQueries.PageState.SUMMARY);
+
+        // Re-capturing the unpublished page restores residency.
+        SimHarness reCaptured = SimHarness.restore(
+                snapshot,
+                TemplateSet.builtin(),
+                slices::get,
+                (p, m) -> p == missingPage ? null : (m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p)));
+        assertThat(reCaptured.queries().pageState(missingPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
+        reCaptured.publish(buildPage(world, missingPage % CHUNKS, missingPage / CHUNKS));
+        reCaptured.step();
+        assertThat(reCaptured.queries().pageState(missingPage)).isEqualTo(MatchQueries.PageState.RESIDENT);
+
+        // Mismatched summary (wrong page summary / wrong hash) -> UNPUBLISHED, one warning, no throw.
+        int mismatchedPage = targetSummary;
+        int wrongPage = otherSummary;
+        List<String> mismatchWarnings = new ArrayList<>();
+        MatchState mismatchState = Snapshots.restore(
+                snapshot,
+                TemplateSet.builtin(),
+                new MatchLog(
+                        recordingLogger(mismatchWarnings), snapshot.config().id()),
+                slices::get,
+                (p, m) -> {
+                    int lookup = p == mismatchedPage ? wrongPage : p;
+                    return m == MobilityClass.INFANTRY ? inf.get(lookup) : lrg.get(lookup);
+                });
+        assertThat(mismatchWarnings).hasSize(1);
+        assertThat(mismatchState.terrain().pageState(mismatchedPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
+    }
+
+    private static Logger recordingLogger(List<String> warnings) {
+        return (Logger) Proxy.newProxyInstance(
+                Logger.class.getClassLoader(), new Class<?>[] {Logger.class}, (proxy, method, args) -> {
+                    String name = method.getName();
+                    if (name.equals("isWarnEnabled")) {
+                        return true;
+                    }
+                    if (name.equals("warn") && args != null && args.length > 0) {
+                        warnings.add(String.valueOf(args[0]));
+                    }
+                    return name.startsWith("is") ? false : null;
+                });
     }
 }

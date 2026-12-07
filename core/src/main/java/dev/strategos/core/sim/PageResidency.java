@@ -2,7 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.Hasher;
-import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.space.ChunkMask;
 import java.util.ArrayList;
@@ -83,6 +83,15 @@ public final class PageResidency {
 
     boolean isSummary(int page) {
         return state[page] == SUMMARY;
+    }
+
+    MatchQueries.PageState queryState(int page) {
+        return switch (state[page]) {
+            case RESIDENT -> MatchQueries.PageState.RESIDENT;
+            case SUMMARY -> MatchQueries.PageState.SUMMARY;
+            case UNPUBLISHED -> MatchQueries.PageState.UNPUBLISHED;
+            default -> MatchQueries.PageState.OUTSIDE;
+        };
     }
 
     long lastOccupied(int page) {
@@ -200,32 +209,32 @@ public final class PageResidency {
         return h;
     }
 
-    /** Saved residency state of a masked match (M13 §2.3): summary bitset, last-occupied ticks, and both grids' summaries. */
+    /**
+     * Saved residency metadata of a masked match (M13 §2.3): summary bitset, last-occupied ticks, and each summary
+     * page's infantry and large {@link PageSummary#hash()} in ascending page order.
+     */
     @CoreApi
     public record Saved(
-            List<Long> summaryBits,
-            List<Long> lastOccupied,
-            List<PageSummary> infantrySummaries,
-            List<PageSummary> largeSummaries) {
+            List<Long> summaryBits, List<Long> lastOccupied, List<Long> infantryHashes, List<Long> largeHashes) {
         public Saved {
             summaryBits = List.copyOf(summaryBits);
             lastOccupied = List.copyOf(lastOccupied);
-            infantrySummaries = List.copyOf(infantrySummaries);
-            largeSummaries = List.copyOf(largeSummaries);
+            infantryHashes = List.copyOf(infantryHashes);
+            largeHashes = List.copyOf(largeHashes);
         }
     }
 
     Saved save() {
         long[] words = new long[(total + 63) >>> 6];
-        List<PageSummary> inf = new ArrayList<>();
-        List<PageSummary> lrg = new ArrayList<>();
+        List<Long> inf = new ArrayList<>();
+        List<Long> lrg = new ArrayList<>();
         List<Long> ticks = new ArrayList<>(total);
         for (int p = 0; p < total; p++) {
             ticks.add(lastOccupied[p]);
             if (state[p] == SUMMARY) {
                 words[p >>> 6] |= 1L << (p & 63);
-                inf.add(Objects.requireNonNull(infantrySummaries[p]));
-                lrg.add(Objects.requireNonNull(largeSummaries[p]));
+                inf.add(Objects.requireNonNull(infantrySummaries[p]).hash());
+                lrg.add(Objects.requireNonNull(largeSummaries[p]).hash());
             }
         }
         List<Long> bits = new ArrayList<>(words.length);
@@ -235,10 +244,15 @@ public final class PageResidency {
         return new Saved(bits, ticks, inf, lrg);
     }
 
-    void restore(Saved saved) {
+    /**
+     * Restores residency from {@code saved} and {@code summaries}; returns the count of summary pages whose summaries
+     * were missing or mismatched (those pages fall back to {@link #UNPUBLISHED}).
+     */
+    int restore(Saved saved, SummarySource summaries) {
         Arrays.fill(infantrySummaries, null);
         Arrays.fill(largeSummaries, null);
         int summaryIndex = 0;
+        int missing = 0;
         for (int p = 0; p < total; p++) {
             lastOccupied[p] = saved.lastOccupied().get(p);
             if (state[p] == OUTSIDE) {
@@ -246,15 +260,34 @@ public final class PageResidency {
             }
             boolean isSummary = (saved.summaryBits().get(p >>> 6) & (1L << (p & 63))) != 0;
             if (isSummary) {
-                state[p] = SUMMARY;
-                infantrySummaries[p] = saved.infantrySummaries().get(summaryIndex);
-                largeSummaries[p] = saved.largeSummaries().get(summaryIndex);
+                long expectedInfHash = saved.infantryHashes().get(summaryIndex);
+                long expectedLrgHash = saved.largeHashes().get(summaryIndex);
                 summaryIndex++;
+                PageSummary inf = summaries.summary(p, MobilityClass.INFANTRY);
+                PageSummary lrg = summaries.summary(p, MobilityClass.LARGE);
+                int px = p % pagesX;
+                int pz = p / pagesX;
+                if (inf != null
+                        && lrg != null
+                        && inf.coord().x() == px
+                        && inf.coord().z() == pz
+                        && lrg.coord().x() == px
+                        && lrg.coord().z() == pz
+                        && inf.hash() == expectedInfHash
+                        && lrg.hash() == expectedLrgHash) {
+                    state[p] = SUMMARY;
+                    infantrySummaries[p] = inf;
+                    largeSummaries[p] = lrg;
+                } else {
+                    state[p] = UNPUBLISHED;
+                    missing++;
+                }
             } else {
                 state[p] = UNPUBLISHED;
             }
         }
         residentCount = 0;
+        return missing;
     }
 
     /** Validates {@code saved} against {@code bounds} and {@code tick}; returns an error message or null. */
@@ -296,22 +329,10 @@ public final class PageResidency {
                 summaryCount++;
             }
         }
-        if (saved.infantrySummaries().size() != summaryCount
-                || saved.largeSummaries().size() != summaryCount) {
-            return "residency summary count mismatch: bits=" + summaryCount
-                    + ", infantry=" + saved.infantrySummaries().size()
-                    + ", large=" + saved.largeSummaries().size();
-        }
-        int k = 0;
-        for (int p = 0; p < total; p++) {
-            if ((saved.summaryBits().get(p >>> 6) & (1L << (p & 63))) != 0) {
-                PageCoord expected = new PageCoord(p % pagesX, p / pagesX);
-                if (!saved.infantrySummaries().get(k).coord().equals(expected)
-                        || !saved.largeSummaries().get(k).coord().equals(expected)) {
-                    return "residency summary at index " + k + " has wrong page coord, expected " + expected;
-                }
-                k++;
-            }
+        if (saved.infantryHashes().size() != summaryCount || saved.largeHashes().size() != summaryCount) {
+            return "residency summary hash count mismatch: bits=" + summaryCount
+                    + ", infantry=" + saved.infantryHashes().size()
+                    + ", large=" + saved.largeHashes().size();
         }
         return null;
     }
