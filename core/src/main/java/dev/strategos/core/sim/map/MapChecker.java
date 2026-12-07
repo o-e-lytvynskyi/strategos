@@ -185,7 +185,8 @@ public final class MapChecker {
             int connected = 0;
             for (int from = 0; from < nodes.length; from++) {
                 if (nodes[from] < 0) {
-                    problems.add("start " + from + " stands on no surface for " + mobility);
+                    problems.add("start " + from + " stands on no surface at Y="
+                            + in.starts().get(from).y() + " for " + mobility);
                     continue;
                 }
                 BitSet reached = grid.reachableFrom(nodes[from]);

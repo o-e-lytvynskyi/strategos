@@ -203,6 +203,8 @@ review tier B/high. The lead owns design, integration and each final verificatio
 
 ## 5. Results
 
+`GeneratedMultiplayerScene` records `populationEveryTick` evidence for the sustained load; normal-speed budget A gates its median and p99, while the 2× stress run reports A and gates C. PR #77 review fixes cover preset recovery, arena allocation, treasure protection and tie-breaking, setup error handling, map diagnostics, the setup disclosure, and the decision and verification records; deferred follow-ups and owner acceptance are listed in the branch record.
+
 The [M12 cumulative gate ledger](../testing/m12-cumulative-ledger.md) holds the complete table of verified cloud runs, artifact IDs, metrics, and external acceptance boundaries.
 
 - **Pre-M11 integrated verification (`c88e15e3`, run [47709530494](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47709530494)):** PASSED Spotless, ErrorProne, NullAway, ArchUnit, Python guards, and 4,536 JUnit tests across 575 XML suites (0 failures, 0 errors, 0 skips), including review-fix tests for arena slot preservation (`MatchRegistry.createGeneratedInArena`), multi-team victory validation (`FullSetupPlan` / `SkirmishScreen`), and overhanging voxel preservation (`GeneratedMapPackage`).

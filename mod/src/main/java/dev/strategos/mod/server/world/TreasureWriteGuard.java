@@ -6,10 +6,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Checks the live claim and the block/owner at the moment a delayed operation will be applied. */
-record TreasureWriteGuard(int id, BlockState marker, boolean removal, BooleanSupplier active) {
+record TreasureWriteGuard(int markerOwner, BlockState marker, boolean removal, BooleanSupplier active) {
+    static int ownerFor(int id) {
+        if (id <= 0) {
+            throw new IllegalArgumentException("invalid treasure id " + id);
+        }
+        return -id;
+    }
+
     boolean allows(ServerLevel level, BlockPos pos, BlockState current, int match, int ownerMatch, int owner) {
         return removal
-                ? remove(match, id, ownerMatch, owner, current.is(marker.getBlock()))
+                ? remove(match, markerOwner, ownerMatch, owner, current.is(marker.getBlock()))
                 : place(active.getAsBoolean(), owner, current.canBeReplaced(), marker.canSurvive(level, pos));
     }
 
@@ -17,7 +24,7 @@ record TreasureWriteGuard(int id, BlockState marker, boolean removal, BooleanSup
         return active && owner == 0 && replaceable && supported;
     }
 
-    static boolean remove(int match, int id, int ownerMatch, int owner, boolean sameBlock) {
-        return match == ownerMatch && owner == id && sameBlock;
+    static boolean remove(int match, int markerOwner, int ownerMatch, int owner, boolean sameBlock) {
+        return match == ownerMatch && owner == markerOwner && sameBlock;
     }
 }

@@ -12,8 +12,11 @@ import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.world.WritePriority;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Stable, bounded map-pile identities. The live column index is derived from the saved records. */
 public final class TreasureStore {
@@ -157,13 +160,15 @@ public final class TreasureStore {
         return Hasher.mix(previous, digest);
     }
 
-    /** Lower live entity index wins simultaneous contact. Each body can touch at most nine neighbouring columns. */
+    /** Closest eligible workers win simultaneous contact. Exact ties rotate among the tied factions. */
     public void collect(MatchState s) {
-        for (int i = 0; i < s.entities().highWater() && active(); i++) {
+        Map<Pile, double[]> contacts = null;
+        int factions = s.config().factions();
+        for (int i = 0; i < s.entities().highWater(); i++) {
             if (!s.entities().aliveAt(i) || s.garrisoned(i)) continue;
             int faction = s.identity().faction(i);
             if (faction < 0
-                    || faction >= s.config().factions()
+                    || faction >= factions
                     || s.outcome().defeated(faction)
                     || !s.stats().canGather(i)
                     || !s.stats().classes(i).contains("Worker")) continue;
@@ -175,20 +180,57 @@ public final class TreasureStore {
             for (int px = cx - 1; px <= cx + 1; px++) {
                 for (int pz = cz - 1; pz <= cz + 1; pz++) {
                     Pile p = columns.get(key(px, pz));
-                    if (p == null || Math.abs(y - p.y()) > Y_TOLERANCE) continue;
+                    if (p == null) continue;
+                    double dy = y - p.y();
+                    if (Math.abs(dy) > Y_TOLERANCE) continue;
                     double dx = x - (p.x() + 0.5);
                     double dz = z - (p.z() + 0.5);
-                    if (dx * dx + dz * dz > CONTACT * CONTACT) continue;
-                    int r = p.resource();
-                    long room = Long.MAX_VALUE - p.amount();
-                    if (s.treasury().stock(faction, r) > room || s.treasury().looted(faction, r) > room) continue;
-                    columns.remove(key(px, pz));
-                    spent.add(p);
-                    dirty = true;
-                    s.treasury().loot(faction, r, p.amount());
-                    s.outputs().add(p.removal());
+                    double horizontalDistance = dx * dx + dz * dz;
+                    if (horizontalDistance > CONTACT * CONTACT || !canLoot(s, faction, p)) continue;
+                    if (contacts == null) contacts = new LinkedHashMap<>();
+                    double[] distances = contacts.get(p);
+                    if (distances == null) {
+                        distances = new double[factions];
+                        Arrays.fill(distances, Double.POSITIVE_INFINITY);
+                        contacts.put(p, distances);
+                    }
+                    distances[faction] = Math.min(distances[faction], horizontalDistance + dy * dy);
                 }
             }
         }
+        if (contacts == null) return;
+        // Settle piles in first-contact order. An earlier award may have filled a faction's treasury.
+        contacts.forEach((pile, distances) -> award(s, pile, distances));
+    }
+
+    private static boolean canLoot(MatchState s, int faction, Pile pile) {
+        long room = Long.MAX_VALUE - pile.amount();
+        return s.treasury().stock(faction, pile.resource()) <= room
+                && s.treasury().looted(faction, pile.resource()) <= room;
+    }
+
+    private void award(MatchState s, Pile pile, double[] distances) {
+        double closest = Double.POSITIVE_INFINITY;
+        int tied = 0;
+        for (int faction = 0; faction < distances.length; faction++) {
+            double distance = distances[faction];
+            if (!Double.isFinite(distance) || distance > closest || !canLoot(s, faction, pile)) continue;
+            if (distance < closest) {
+                closest = distance;
+                tied = 0;
+            }
+            tied |= 1 << faction;
+        }
+        if (tied == 0) return;
+        int turn = Math.floorMod(s.tick() + pile.id(), Integer.bitCount(tied));
+        for (int i = 0; i < turn; i++) {
+            tied &= tied - 1; // discard the lowest faction bit
+        }
+        int winner = Integer.numberOfTrailingZeros(tied);
+        columns.remove(key(pile.x(), pile.z()));
+        spent.add(pile);
+        dirty = true;
+        s.treasury().loot(winner, pile.resource(), pile.amount());
+        s.outputs().add(pile.removal());
     }
 }

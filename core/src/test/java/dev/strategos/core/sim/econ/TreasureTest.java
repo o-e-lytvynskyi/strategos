@@ -31,8 +31,8 @@ class TreasureTest {
 
     @Test
     void dataDefinedRewardGoesToOneWorkerAndBothBlockWritesKeepTheirOrder() {
-        e.workers(1, new Vec2d(12, 12.5), 1, 0);
         e.workers(0, new Vec2d(13, 12.5), 1, 0);
+        e.workers(1, CENTER, 1, 0);
         spawn(PlayerSlot.ADMIN, CACHE, 12, 1, 12);
         var effects = e.h.events(WorldEffect.class);
         assertThat(effects).hasSize(2);
@@ -52,6 +52,30 @@ class TreasureTest {
         assertThat(e.s.treasury().gathered(1, iron)).isZero();
         assertThat(e.h.queries().treasures()).isEmpty();
         assertThat(e.h.replay().finalHash()).isEqualTo(e.h.stateHash());
+    }
+
+    @Test
+    void exactContactTiesRotateBetweenFactionsOnConsecutiveTicks() {
+        // Separate matches keep pile ID fixed while varying the contact tick and worker spawn order.
+        long[] factionZeroLoot = new long[2];
+        for (int delay = 0; delay < factionZeroLoot.length; delay++) {
+            factionZeroLoot[delay] = factionZeroLootFromTiedContact(delay, 0);
+            assertThat(factionZeroLootFromTiedContact(delay, 1)).isEqualTo(factionZeroLoot[delay]);
+        }
+        assertThat(factionZeroLoot).containsExactlyInAnyOrder(0, Amount.of(50));
+    }
+
+    private static long factionZeroLootFromTiedContact(int delay, int firstFaction) {
+        var scene = EconScene.flat(32, 32).build();
+        scene.workers(firstFaction, new Vec2d(12, 12.5), 1, 0);
+        scene.workers(1 - firstFaction, new Vec2d(13, 12.5), 1, 0);
+        scene.h.runTicks(delay);
+        scene.h.submit(PlayerSlot.ADMIN, new SpawnTreasure(CACHE, 12, 1, 12));
+        scene.h.step();
+        int iron = scene.s.config().rules().economy().indexOf("iron");
+        long factionZeroLoot = scene.s.treasury().looted(0, iron);
+        assertThat(factionZeroLoot + scene.s.treasury().looted(1, iron)).isEqualTo(Amount.of(50));
+        return factionZeroLoot;
     }
 
     @Test

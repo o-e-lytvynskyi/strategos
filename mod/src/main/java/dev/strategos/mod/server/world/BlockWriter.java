@@ -120,13 +120,14 @@ public final class BlockWriter {
             return;
         }
         boolean removal = target.isAir();
-        var guard = new TreasureWriteGuard(marker.id(), expected, removal, active);
+        int owner = TreasureWriteGuard.ownerFor(marker.id());
+        var guard = new TreasureWriteGuard(owner, expected, removal, active);
         var writes = writesOf(level);
         writes.markerQueued = true;
         writes.scheduler.enqueue(
                 site,
                 WritePriority.COSMETIC,
-                new Pending(pos.immutable(), target, removal ? 0 : marker.id(), true, WritePriority.COSMETIC, guard));
+                new Pending(pos.immutable(), target, removal ? 0 : owner, true, WritePriority.COSMETIC, guard));
     }
 
     /** A block state written as Minecraft prints it, such as {@code minecraft:oak_stairs[facing=east]}; cached. */

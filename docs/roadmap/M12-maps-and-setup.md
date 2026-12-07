@@ -81,7 +81,7 @@ recorded for review and does not change the pending owner decision status in ROA
 - **Tests:** L0, L1, L3 · **Fixtures:** map seed sets · **Depends on:** MAP-03 · **Size:** L ·
   **Tier:** T2
 - **Status:** done
-- **Done:** 2026-12-06 — criterion 1: `MapScriptsTest` (4 scripts × 3 sizes × 100 seeds pass fairness/reachability); criterion 2: strict 800-match AI bias matrix (`47572923928` @ `b8ac915e`, `generatorVersion=2`, Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors); criterion 3: `MapSeedSmokeTests` 80 L3 seeds (`4 × 20`) passed in `verifySlow` (`47700354166`). Post-M11 800+80 run `47725099485` also passed (22/22 jobs, max wins 23/25/31/107, 0 errors). M12 T6–T7.
+- **Done:** 2026-12-06 — criterion 1: `MapScriptsTest` (4 scripts × 3 sizes × 100 seeds pass fairness/reachability); criterion 2: strict 800-match AI bias matrix (`47572923928` @ `b8ac915e`, `generatorVersion=2`, Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors); criterion 3: `MapSeedSmokeTests` 80 L3 seeds (`4 × 20`) passed in `verifySlow` (`47700354166`). Post-M11 800+80 run `47725099485` also passed (22/22 jobs, max wins 23/25/31/107, 0 errors). `max_side_wins <= 120` bounds side skew without a draw ceiling; on Mainland, River and Highlands most games reach the time limit with 20–31 wins per side. M12 T6–T7.
 
 #### MAP-05 · Map authoring tools
 - **Value:** The owner and the community can build arenas in creative mode and share them.

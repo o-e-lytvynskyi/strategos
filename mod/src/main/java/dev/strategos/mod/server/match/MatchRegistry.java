@@ -212,8 +212,7 @@ public final class MatchRegistry {
         double floor =
                 m.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
         space.toBounds(floor);
-        saved.allocateArenaSlot();
-        return createWithPackage(
+        MatchRuntime rt = createWithPackage(
                 server.overworld(),
                 space,
                 options.withMap(mapId, floor),
@@ -223,6 +222,8 @@ public final class MatchRegistry {
                 economyRules,
                 terrain,
                 null);
+        saved.allocateArenaSlot();
+        return rt;
     }
 
     /** Launches an already prepared map with the validated configuration for the arena's next slot. */
@@ -309,7 +310,6 @@ public final class MatchRegistry {
         ResourceLocation mapId = resolveMapId(options, manifest);
         validatePopulation(manifest.population(), templateSet, checked.rules().economy());
         List<Command> acceptedCommands = List.copyOf(commands);
-        allocateSlot.run();
         MatchRuntime rt = createWithPackage(
                 level, space, options, map, mapId, templateSet, checked.rules().economy(), terrain, checked);
         try {
@@ -317,6 +317,7 @@ public final class MatchRegistry {
             for (Command command : acceptedCommands) {
                 rt.submit(PlayerSlot.ADMIN, command);
             }
+            allocateSlot.run();
             return rt;
         } catch (RuntimeException failure) {
             try {

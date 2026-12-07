@@ -100,7 +100,7 @@ final class MapCheckerTest {
             List<StartSlot> starts = List.of(new StartSlot(8, y, 16, 0f), STARTS.get(1));
             assertThat(MapChecker.check(input(w, starts, List.of(), List.of(), List.of()))
                             .problems())
-                    .anyMatch(problem -> problem.contains("start 0 stands on no surface"));
+                    .anyMatch(problem -> problem.contains("start 0 stands on no surface at Y=" + y));
         }
     }
 

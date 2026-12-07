@@ -3,6 +3,7 @@ package dev.strategos.core.client.setup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.gson.JsonParser;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.FullSetup.AiChoice;
 import dev.strategos.core.protocol.FullSetup.MapKind;
@@ -142,6 +143,65 @@ class SetupPresetsTest {
     }
 
     @Test
+    void skipsBothOlderAndNewerGeneratedPresetsAndKeepsTheCurrentOneOnSave(@TempDir Path root) throws IOException {
+        SetupPresets.save(root, FIRST, "current", SETUP);
+        Path file = path(root, FIRST);
+        var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        var entries = json.getAsJsonObject("presets");
+        var older = entries.getAsJsonObject("current").deepCopy();
+        older.addProperty("generatorVersion", MapGeneratorVersion.CURRENT - 1);
+        entries.add("older", older);
+        var newer = entries.getAsJsonObject("current").deepCopy();
+        newer.addProperty("generatorVersion", MapGeneratorVersion.CURRENT + 1);
+        entries.add("newer", newer);
+        Files.writeString(file, json.toString());
+
+        assertThat(SetupPresets.load(root, FIRST)).containsExactlyEntriesOf(Map.of("current", SETUP));
+        var loaded = SetupPresets.loadWithReport(root, FIRST);
+        assertThat(loaded.presets()).containsExactlyEntriesOf(Map.of("current", SETUP));
+        assertThat(loaded.skipped()).containsExactlyInAnyOrder("older", "newer");
+
+        SetupPresets.save(root, FIRST, "added", FullSetup.DEFAULTS);
+        var saved = SetupPresets.loadWithReport(root, FIRST);
+        assertThat(saved.presets())
+                .containsExactlyInAnyOrderEntriesOf(Map.of("current", SETUP, "added", FullSetup.DEFAULTS));
+        assertThat(saved.skipped()).isEmpty();
+    }
+
+    @Test
+    void skipsHandEditedInvalidEntriesAndKeepsValidEntriesOnSave(@TempDir Path root) throws IOException {
+        SetupPresets.save(root, FIRST, "valid", SETUP);
+        SetupPresets.save(root, FIRST, "edited", SETUP);
+        Path file = path(root, FIRST);
+        String original = Files.readString(file);
+        String generatorVersion = "\"generatorVersion\": " + MapGeneratorVersion.CURRENT;
+        for (String invalid : List.of(
+                original.replace("\"personality\": \"economic\"", "\"personality\": \"obsolete\""),
+                original.replace("\"size\": 384", "\"size\": 385"),
+                original.replace(generatorVersion + ",", ""),
+                original.replace("\"populationCap\": 175", "\"populationCap\": 1"),
+                original.replace("\"populationCap\": 175", "\"populationCap\": 1.5"),
+                original.replace("\"economic\"", "\"invalid\""))) {
+            var edited = JsonParser.parseString(invalid)
+                    .getAsJsonObject()
+                    .getAsJsonObject("presets")
+                    .get("edited");
+            var json = JsonParser.parseString(original).getAsJsonObject();
+            var entries = json.getAsJsonObject("presets");
+            entries.add("edited", edited);
+            entries.addProperty("non-object", true);
+            Files.writeString(file, json.toString());
+
+            assertThat(SetupPresets.load(root, FIRST)).containsExactlyEntriesOf(Map.of("valid", SETUP));
+            assertThat(SetupPresets.loadWithReport(root, FIRST).skipped())
+                    .containsExactlyInAnyOrder("edited", "non-object");
+            SetupPresets.save(root, FIRST, "edited", FullSetup.DEFAULTS);
+            assertThat(SetupPresets.load(root, FIRST))
+                    .containsExactlyInAnyOrderEntriesOf(Map.of("valid", SETUP, "edited", FullSetup.DEFAULTS));
+        }
+    }
+
+    @Test
     void unavailableAtomicReplacementKeepsTheOldFileAndCleansTheTemporaryFile(@TempDir Path root) throws IOException {
         SetupPresets.save(root, FIRST, "initial", SETUP);
         Path file = path(root, FIRST);
@@ -164,21 +224,12 @@ class SetupPresetsTest {
         Path path = path(root, FIRST);
         SetupPresets.save(root, FIRST, "initial", SETUP);
         String valid = Files.readString(path);
-        String generatorVersion = "\"generatorVersion\": ";
-        String currentGenerator = generatorVersion + MapGeneratorVersion.CURRENT;
         for (String invalid : List.of(
                 valid.substring(0, valid.length() - 3),
                 valid.replace("\"version\": 1", "\"version\": 2"),
                 valid.replace("\"version\": 1", "\"version\": \"1\""),
-                valid.replace("\"personality\": \"economic\"", "\"personality\": \"obsolete\""),
                 valid.replace("\"version\": 1", "\"version\": 2, \"version\": 1"),
                 valid.replace("\"version\": 1", "\"version\": /* comment */ 1"),
-                valid.replace("\"size\": 384", "\"size\": 385"),
-                valid.replace(currentGenerator, generatorVersion + 1),
-                valid.replace(currentGenerator, generatorVersion + (MapGeneratorVersion.CURRENT + 1)),
-                valid.replace(currentGenerator + ",", ""),
-                valid.replace("\"populationCap\": 175", "\"populationCap\": 1"),
-                valid.replace("\"economic\"", "\"invalid\""),
                 valid + "{}",
                 " ".repeat((1 << 20) + 1))) {
             Files.writeString(path, invalid);

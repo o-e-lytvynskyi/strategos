@@ -6,6 +6,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -55,14 +57,28 @@ public final class SetupPresets {
 
     private SetupPresets() {}
 
+    /** The immutable snapshot of usable presets and the names of entries that could not be loaded. */
+    @CoreApi
+    public record Loaded(Map<String, FullSetup> presets, List<String> skipped) {
+        public Loaded {
+            presets = Collections.unmodifiableMap(new TreeMap<>(presets));
+            skipped = List.copyOf(skipped);
+        }
+    }
+
     /** Returns an immutable snapshot. A profile with no file has no presets. */
     public static Map<String, FullSetup> load(Path configRoot, UUID profile) throws IOException {
+        return loadWithReport(configRoot, profile).presets();
+    }
+
+    /** Reads valid presets and reports skipped entries. Invalid file structure is reported as an I/O error. */
+    public static Loaded loadWithReport(Path configRoot, UUID profile) throws IOException {
         Path file = profileFile(configRoot, profile);
         byte[] bytes;
         try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             bytes = in.readNBytes(MAX_FILE_BYTES + 1);
         } catch (NoSuchFileException e) {
-            return Collections.emptyMap();
+            return new Loaded(Map.of(), List.of());
         }
         if (bytes.length > MAX_FILE_BYTES) {
             throw new IOException("setup presets exceed " + MAX_FILE_BYTES + " bytes: " + file);
@@ -83,20 +99,30 @@ public final class SetupPresets {
                     throw new IllegalArgumentException("unknown preset file version");
                 }
                 Map<String, FullSetup> presets = new TreeMap<>();
+                List<String> skipped = new ArrayList<>();
                 JsonObject values = field(root, "presets").getAsJsonObject();
                 for (var entry : values.entrySet()) {
-                    validateName(entry.getKey());
-                    presets.put(entry.getKey(), readSetup(entry.getValue().getAsJsonObject()));
+                    String name = entry.getKey();
+                    try {
+                        validateName(name);
+                        presets.put(name, readSetup(entry.getValue().getAsJsonObject()));
+                    } catch (IllegalArgumentException
+                            | JsonParseException
+                            | IllegalStateException
+                            | ClassCastException e) {
+                        skipped.add(name);
+                    }
                 }
-                return Collections.unmodifiableMap(presets);
+                return new Loaded(presets, skipped);
             }
-        } catch (IOException | IllegalArgumentException | IllegalStateException e) {
+        } catch (IOException | IllegalArgumentException | JsonParseException | IllegalStateException e) {
             throw new IOException("invalid setup presets in " + file, e);
         }
     }
 
     /**
-     * Inserts or replaces one named preset. Invalid current contents are reported without touching the profile file.
+     * Inserts or replaces one named preset, preserving other valid entries and dropping skipped entries.
+     * Invalid file structure is reported without touching the profile file.
      * Concurrent saves in this JVM serialize the read/modify/replace operation.
      */
     public static void save(Path configRoot, UUID profile, String name, FullSetup setup) throws IOException {
@@ -297,7 +323,8 @@ public final class SetupPresets {
         throw new IllegalArgumentException("expected an integer");
     }
 
-    // Minecraft ships Gson 2.10.1. Its non-lenient reader still accepts unescaped controls and mixed-case literals.
+    // Minecraft ships Gson 2.10.1. Its non-lenient reader still accepts unescaped controls and
+    // mixed-case literals.
     private static void validateJsonLexemes(String text) {
         boolean quoted = false;
         for (int i = 0; i < text.length(); i++) {
@@ -323,7 +350,8 @@ public final class SetupPresets {
             case BEGIN_OBJECT -> readObject(in, depth);
             case BEGIN_ARRAY -> readArray(in, depth);
             case STRING -> new JsonPrimitive(in.nextString());
-            case NUMBER -> new JsonPrimitive(Long.valueOf(in.nextString()));
+            // Preserve the number's text until its field can validate the integer range and syntax.
+            case NUMBER -> JsonParser.parseString(in.nextString());
             case BOOLEAN -> new JsonPrimitive(in.nextBoolean());
             case NULL -> {
                 in.nextNull();

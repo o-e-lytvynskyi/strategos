@@ -399,8 +399,8 @@ public final class SkirmishScreen extends Screen {
         disclosures = disclosureLines(level);
         int widest = disclosures.stream().mapToInt(font::width).max().orElse(0);
         int blockHeight = disclosures.size() * (font.lineHeight + 2) - 1;
-        disclosureLayout = DisclosureLayout.fit(
-                width, left(), panelWidth(), row(2) + 4, row(3) + 24, height - 42, widest + 1, blockHeight);
+        disclosureLayout =
+                DisclosureLayout.fit(left(), panelWidth(), row(3) + 24, height - 42, widest + 1, blockHeight);
     }
 
     private void renderDisclosures(GuiGraphics graphics, DisclosureLayout layout) {
@@ -416,16 +416,9 @@ public final class SkirmishScreen extends Screen {
     }
 
     record DisclosureLayout(int x, int y, float scale) {
-        private static final float MIN_SCALE = 0.1f;
-
-        static DisclosureLayout fit(
-                int screenWidth, int left, int panelWidth, int levelY, int belowY, int bottom, int width, int height) {
+        static DisclosureLayout fit(int left, int panelWidth, int belowY, int bottom, int width, int height) {
             int safeWidth = Math.max(1, width);
             int safeHeight = Math.max(1, height);
-            int beside = left + panelWidth + 12;
-            if (beside + safeWidth <= screenWidth - 8 && levelY + safeHeight <= bottom) {
-                return new DisclosureLayout(beside, levelY, 1);
-            }
             int top = belowY;
             int available = bottom - top;
             if (available <= 0) {
@@ -433,7 +426,7 @@ public final class SkirmishScreen extends Screen {
                 available = Math.max(1, (bottom + 15) - top);
             }
             float scale = Math.min(1, Math.min((float) panelWidth / safeWidth, (float) available / safeHeight));
-            return new DisclosureLayout(left, top, Math.max(MIN_SCALE, scale));
+            return new DisclosureLayout(left, top, scale);
         }
     }
 
