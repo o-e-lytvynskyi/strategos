@@ -111,6 +111,7 @@ public final class Suites {
                         CivTests.class,
                         CombatTests.class,
                         FirstPersonTests.class,
+                        FollowTicketTests.class,
                         FormationTests.class,
                         GarrisonTests.class,
                         HealTests.class,

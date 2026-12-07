@@ -537,6 +537,7 @@ public final class MatchRegistry {
     public void pause(MatchId id) {
         MatchRuntime rt = require(id);
         rt.transition(MatchLifecycle.PAUSED);
+        rt.releaseFollowTickets(); // a paused match wants no page
         ServerLevel level = server.getLevel(rt.space().level());
         if (level != null && !settings.leakTickets()) {
             spacePolicy(rt).onPause(level, id, rt.space());
@@ -558,6 +559,7 @@ public final class MatchRegistry {
         if (rt.lifecycle().canTransitionTo(MatchLifecycle.ENDED)) {
             rt.transition(MatchLifecycle.ENDED);
         }
+        rt.releaseFollowTickets(); // an ended match steps no more
         ServerLevel level = server.getLevel(rt.space().level());
         if (level != null && !settings.leakTickets()) {
             spacePolicy(rt).onPause(level, id, rt.space());
@@ -586,6 +588,7 @@ public final class MatchRegistry {
         }
         rt.importer(null);
         rt.transition(MatchLifecycle.DISPOSED);
+        rt.releaseFollowTickets();
         normalPace();
         drop(rt);
         if (rt.persistent()) {

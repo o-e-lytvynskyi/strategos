@@ -31,7 +31,7 @@ public final class OpenWorldPolicy implements SpacePolicy {
     @Override
     public void release(ServerLevel level, MatchId id, MatchSpace space) {
         setLevelAlive(level, id, space, false);
-        // HOOK (M13 T11): release follow tickets for this match.
+        // the follow tickets are the runtime's: MatchRegistry releases them when the match pauses, ends or is disposed
     }
 
     @Override

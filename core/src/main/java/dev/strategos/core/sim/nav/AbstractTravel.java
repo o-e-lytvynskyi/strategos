@@ -2,6 +2,7 @@ package dev.strategos.core.sim.nav;
 
 import dev.strategos.core.shared.Hasher;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.IntPredicate;
 import org.jspecify.annotations.Nullable;
 
@@ -36,9 +37,7 @@ public final class AbstractTravel {
     private double[] offX = new double[0];
     private double[] offZ = new double[0];
     private boolean[] redirect = new boolean[0];
-    // not saved, not hashed: when and for which page the unit last wanted one, and how often it failed to land
-    private int[] wantedPage = new int[0];
-    private long[] lastWant = new long[0];
+    // not saved, not hashed: how often the unit failed to land
     private int[] attempts = new int[0];
 
     private final IntPredicate activeTest = this::active;
@@ -139,20 +138,6 @@ public final class AbstractTravel {
         }
     }
 
-    /** The page unit {@code i} last wanted, or -1. */
-    public int wantedPage(int i) {
-        return i < wantedPage.length ? wantedPage[i] : -1;
-    }
-
-    public long lastWant(int i) {
-        return i < lastWant.length ? lastWant[i] : Long.MIN_VALUE / 2;
-    }
-
-    public void wanted(int i, int page, long tick) {
-        wantedPage[i] = page;
-        lastWant[i] = tick;
-    }
-
     /** Counts a failed attempt to land and returns the count so far. */
     public int failedLanding(int i) {
         return ++attempts[i];
@@ -199,8 +184,6 @@ public final class AbstractTravel {
         offZ[i] = offsetZ;
         redirect[i] = false;
         attempts[i] = 0;
-        wantedPage[i] = -1;
-        lastWant[i] = Long.MIN_VALUE / 2;
     }
 
     /** Where the unit is on the stretch, as of {@code tick}. */
@@ -239,20 +222,23 @@ public final class AbstractTravel {
         offX[i] = 0;
         offZ[i] = 0;
         redirect[i] = false;
-        wantedPage[i] = -1;
-        lastWant[i] = Long.MIN_VALUE / 2;
         attempts[i] = 0;
     }
 
-    /** The first page index on the stretch, from the unit's leg on, that the grid does not hold, or -1. */
+    /**
+     * The first page index the grid does not hold that the unit still has to reach, or -1: from its entry point on while
+     * the stretch is pending, from the next portal ahead while it travels, and at the last portal when it waits there.
+     */
     public int nextNonResident(int i, SurfaceGrid grid) {
         CoarseStretch s = stretch[i];
         if (s == null) {
             return -1;
         }
-        int from = active[i] ? leg[i] : 0;
-        for (int k = Math.max(from, 0); k < s.points().size(); k++) {
-            CoarseStretch.Point p = s.points().get(k);
+        List<CoarseStretch.Point> points = s.points();
+        int last = points.size() - 1;
+        int from = !active[i] ? 0 : waiting[i] ? last : Math.min(leg[i] + 1, last);
+        for (int k = from; k <= last; k++) {
+            CoarseStretch.Point p = points.get(k);
             int px = grid.nodeX(p.node()) >> 4;
             int pz = grid.nodeZ(p.node()) >> 4;
             if (!grid.resident(px, pz)) {
@@ -301,8 +287,6 @@ public final class AbstractTravel {
         offX[i] = saved.offX();
         offZ[i] = saved.offZ();
         redirect[i] = saved.redirect();
-        wantedPage[i] = -1;
-        lastWant[i] = Long.MIN_VALUE / 2; // a restored waiter wants its page again at once
         attempts[i] = 0;
     }
 
@@ -341,8 +325,7 @@ public final class AbstractTravel {
         if (size <= stretch.length) {
             return;
         }
-        int old = stretch.length;
-        int n = Math.max(size, old * 2);
+        int n = Math.max(size, stretch.length * 2);
         stretch = Arrays.copyOf(stretch, n);
         owner = Arrays.copyOf(owner, n);
         active = Arrays.copyOf(active, n);
@@ -355,10 +338,6 @@ public final class AbstractTravel {
         offX = Arrays.copyOf(offX, n);
         offZ = Arrays.copyOf(offZ, n);
         redirect = Arrays.copyOf(redirect, n);
-        wantedPage = Arrays.copyOf(wantedPage, n);
-        Arrays.fill(wantedPage, old, n, -1);
-        lastWant = Arrays.copyOf(lastWant, n);
-        Arrays.fill(lastWant, old, n, Long.MIN_VALUE / 2);
         attempts = Arrays.copyOf(attempts, n);
     }
 }

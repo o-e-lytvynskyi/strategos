@@ -244,6 +244,10 @@ public final class StateHasher {
             h = Hasher.mix(h, 0x5245534944454E54L);
             h = Hasher.mix(h, rules.residentPages());
         }
+        if (rules.followTickets() != MatchRules.DEFAULT_FOLLOW_TICKETS) { // M13 §2.6: likewise
+            h = Hasher.mix(h, 0x464F4C4C4F574B54L);
+            h = Hasher.mix(h, rules.followTickets());
+        }
 
         if (config.hasCustomCivs()) { // the civilisations by id string, in faction order; the default hashes as before
             for (int f = 0; f < config.factions(); f++) {

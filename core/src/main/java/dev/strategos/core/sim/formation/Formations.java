@@ -60,6 +60,42 @@ public final class Formations {
         double[] route = FormationRoute.join(cx, cz, plan.points());
         FormationController c = store.create(s.newGroup(), shape, route, plan.more(), targetX, targetZ);
         FormationLayout.assign(c, s, handles);
+        if (plan.stretch() != null) {
+            c.setRoute(FormationRoute.trim(route, crossingMargin(c)), true); // it crosses from there (FormationSystem)
+        }
         return c;
+    }
+
+    /**
+     * How far short of the entry of a stretch across summary pages the formation stops and crosses, in blocks: its
+     * farthest place and its look-ahead, so that no place of a member lies on a page the core does not hold.
+     */
+    static double crossingMargin(FormationController c) {
+        return c.reach() + FormationController.LOOK + 2;
+    }
+
+    /**
+     * Unit {@code i}, a formation's member, left abstract travel (CORE-09): the formation's route ended at the stretch's
+     * entry and its members took the stretch together. The first to land moves the formation's anchor to where it stands
+     * and plans the march on from there; the others, landing a moment later, find the formation walking and catch up
+     * to their places. A formation that does not stand holding did not cross, and is left alone.
+     */
+    public static void landed(MatchState s, int i) {
+        FormationController c = s.play().formations().byId(s.orders().target(i));
+        if (c == null || !c.holding()) {
+            return;
+        }
+        int confined = confined(s, c.membersCopy());
+        FormationRoute.Plan plan = FormationRoute.plan(
+                s, i, confined, c.goalX(), c.goalZ(), s.play().formations().scratch());
+        if (plan == null) {
+            return;
+        }
+        double[] route = FormationRoute.join(s.motion().x(i), s.motion().z(i), plan.points());
+        if (plan.stretch() != null) {
+            route = FormationRoute.trim(route, crossingMargin(c));
+        }
+        c.setRoute(route, plan.more());
+        c.setHolding(false);
     }
 }

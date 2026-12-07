@@ -287,7 +287,10 @@ final class CoarseStretchTest {
                 .isTrue();
         UnitView arrived = h.queries().unit(unit[0]);
         assertThat(Math.hypot(arrived.x() - (11 * 16 + 8.5), arrived.z() - 8.5)).isLessThan(2);
-        assertThat(h.events(PageWanted.class)).as("no page was needed").hasSize(wantedBefore);
+        List<PageWanted> wanted = h.events(PageWanted.class);
+        assertThat(wanted.subList(wantedBefore, wanted.size()))
+                .as("no page was needed, only the follow wants of the march across the band (T11)")
+                .allMatch(PageWanted::follow);
     }
 
     @Test

@@ -71,6 +71,9 @@ public record MatchConfig(
         if (bounds.mask() == null && rules.residentPages() != MatchRules.DEFAULT_RESIDENT_PAGES) {
             throw new IllegalArgumentException("residentPages " + rules.residentPages() + " requires a masked space");
         }
+        if (bounds.mask() == null && rules.followTickets() != MatchRules.DEFAULT_FOLLOW_TICKETS) {
+            throw new IllegalArgumentException("followTickets " + rules.followTickets() + " requires a masked space");
+        }
     }
 
     /** Faction {@code faction}'s civilisation: its entry, or the default when the list is empty. */

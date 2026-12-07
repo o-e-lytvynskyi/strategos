@@ -304,13 +304,14 @@ final class PageResidencyTest {
         // between abstractly, and at the last portal the first of them to arrive wants the page, once.
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(units), new Vec2d(24.5, 8.5)));
         assertThat(h.runUntil(() -> waiting(state, units), 3_000)).isTrue();
+        beforeEvents = h.events(PageWanted.class).size();
         h.runTicks(60);
         assertThat(h.queries().pathStats().noPath()).isZero();
         List<PageWanted> wanted = h.events(PageWanted.class);
         assertThat(wanted.subList(beforeEvents, wanted.size()))
-                .as("the page, wanted again every 40 ticks, once for both units")
-                .containsOnly(new PageWanted(1, 0))
-                .isNotEmpty();
+                .as("the page, wanted every tick as one follow want for both units' group")
+                .containsOnly(new PageWanted(1, 0, true))
+                .hasSize(60);
         for (int u : units) {
             assertThat(h.queries().unit(u).state()).isEqualTo(UnitState.WALKING);
         }
@@ -321,14 +322,15 @@ final class PageResidencyTest {
         int beforeGroupWanted = h.events(PageWanted.class).size();
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(group), new Vec2d(2 * 16 + 8.5, 8.5)));
         assertThat(h.runUntil(() -> waiting(state, group), 3_000)).isTrue();
+        beforeGroupWanted = h.events(PageWanted.class).size();
         h.runTicks(60);
 
         assertThat(h.queries().pathStats().groupRequests()).isEqualTo(1);
         List<PageWanted> afterGroup = h.events(PageWanted.class);
         assertThat(afterGroup.subList(beforeGroupWanted, afterGroup.size()))
                 .as("the first units go on wanting theirs")
-                .contains(new PageWanted(2, 0))
-                .containsOnly(new PageWanted(1, 0), new PageWanted(2, 0));
+                .contains(new PageWanted(2, 0, true))
+                .containsOnly(new PageWanted(1, 0, true), new PageWanted(2, 0, true));
     }
 
     private static boolean waiting(MatchState state, int[] units) {

@@ -622,6 +622,17 @@ public final class StrategosGameTests {
         afterBatch(level, "area_release");
     }
 
+    @AfterBatch(batch = "follow_tickets")
+    public static void afterFollowTickets(ServerLevel level) {
+        FollowTicketTests.cleanup(level);
+        afterBatch(level, "follow_tickets");
+    }
+
+    @AfterBatch(batch = "follow_tickets_shared")
+    public static void afterFollowTicketsShared(ServerLevel level) {
+        afterBatch(level, "follow_tickets_shared");
+    }
+
     @AfterBatch(batch = "coexist_blocks")
     public static void afterCoexistBlocks(ServerLevel level) {
         CoexistenceTests.cleanup(level);

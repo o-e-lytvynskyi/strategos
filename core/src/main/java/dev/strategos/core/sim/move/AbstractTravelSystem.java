@@ -12,6 +12,8 @@ import dev.strategos.core.sim.PlaceMoved;
 import dev.strategos.core.sim.Stagger;
 import dev.strategos.core.sim.StopOrdered;
 import dev.strategos.core.sim.UnitState;
+import dev.strategos.core.sim.formation.FormationController;
+import dev.strategos.core.sim.formation.Formations;
 import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.CoarseStretch;
 import dev.strategos.core.sim.nav.PathStore;
@@ -40,19 +42,18 @@ import org.jspecify.annotations.Nullable;
  * wherever its position lies on one, the unit snaps to the nearest standable surface of the component of its leg on
  * that page ({@link #snap}), its motion state is as of a fresh walk, and it asks for a path to its order's target from
  * there. A unit that reaches the stretch's last portal on a page not held waits there, and the core emits {@code
- * PageWanted} for it once. An enemy within the unit's vision wants the page it is on, once per sighting: abstract units
+ * PageWanted} for it (FollowRanking). An enemy within the unit's vision wants the page it is on, once per sighting: abstract units
  * never fight.
  *
  * <p>Registered in {@code UNIT_AI} before the unit machines think and before the path requests ask: both skip an
- * abstract unit, and a unit that materialises asks for its path in the same tick. T11 ranks the groups and caps the
- * pages wanted for them; until then only the destination page and the sighted page are wanted.
+ * abstract unit, and a unit that materialises asks for its path in the same tick. The pages a travelling or waiting unit
+ * needs are not wanted here: {@link FollowRanking} ranks the groups each tick and wants the next page of the first
+ * {@code followTickets} of them (M13 section 2.6). Only a sighting wants a page directly. A formation's members take
+ * the stretch together ({@link #begin}) at the formation's speed, and the first to materialise moves its anchor.
  */
 public final class AbstractTravelSystem implements MatchSystem {
     /** Ticks between a unit's updates: the ABSTRACT tier's period (04 §6.5). */
     static final int PERIOD = ActivityTier.ABSTRACT.period();
-
-    /** Ticks between a waiting unit's wants of the same page: the follow ticket's re-place interval. */
-    static final int REWANT = 40;
 
     /** Failed landings after which a unit lands on its portal's own node. */
     static final int PATIENCE = 3;
@@ -159,21 +160,17 @@ public final class AbstractTravelSystem implements MatchSystem {
             int pz = columnPage(motion.z(i));
             if (grid.resident(px, pz)) {
                 materialise(s, i, grid, leg, Math.min(leg + 1, last), motion.x(i), motion.z(i), false);
-            } else {
-                wantAgain(s, i, pz * grid.pagesX() + px);
-            }
+            } // else the ranking wants the page it stands on (FollowRanking)
             return;
         }
         if (travel.waiting(i)) {
             CoarseStretch.Point end = points.get(last);
             if (grid.resident(pageX(grid, end), pageZ(grid, end))) {
                 materialise(s, i, grid, last, last, end.x(), end.z(), true);
-            } else {
-                wantAgain(s, i, pageZ(grid, end) * grid.pagesX() + pageX(grid, end));
-            }
+            } // else the ranking wants its page (FollowRanking)
             return;
         }
-        double budget = (tick - travel.last(i)) * s.stats().walkSpeed(i);
+        double budget = (tick - travel.last(i)) * speed(s, i);
         while (budget > 0 && leg < last) {
             double rest = stretch.legCost(leg) - progress;
             if (budget >= rest) {
@@ -205,34 +202,40 @@ public final class AbstractTravelSystem implements MatchSystem {
         }
         place(s, i, bx + travel.offsetX(i), y, bz + travel.offsetZ(i), b.x() - a.x(), b.z() - a.z());
         if (leg >= last) {
-            travel.setWaiting(i, true);
-            wantAgain(s, i, pageZ(grid, points.get(last)) * grid.pagesX() + pageX(grid, points.get(last)));
+            travel.setWaiting(i, true); // the ranking wants its page (FollowRanking)
         } else if (leg >= 1) {
             sighting(s, i, grid, bx, bz);
         }
     }
 
-    /**
-     * Wants {@code page} for a unit that waits for it: at once, and again every {@value #REWANT} ticks (the follow ticket's
-     * re-place interval, M13 section 2.6) while it still waits, so a want that was never served, or that a restore lost, is
-     * made again. Units waiting for the same page share the want: one that another asked for within the window is not
-     * repeated.
-     */
-    private static void wantAgain(MatchState s, int i, int page) {
-        AbstractTravel travel = s.abstractTravel();
-        long tick = s.tick();
-        if (travel.wantedPage(i) == page && tick - travel.lastWant(i) < REWANT) {
-            return;
-        }
-        int high = s.entities().highWater();
-        for (int j = 0; j < high; j++) {
-            if (j != i && travel.wantedPage(j) == page && tick - travel.lastWant(j) < REWANT && travel.has(j)) {
-                travel.wanted(i, page, travel.lastWant(j)); // shares its want: asked again when that one is due
-                return;
+    /** The speed a unit travels at: its walk speed, a formation member's formation's (its slowest member's). */
+    private static double speed(MatchState s, int i) {
+        if (s.orders().kind(i) == OrderKind.FORMATION) {
+            FormationController c = s.play().formations().byId(s.orders().target(i));
+            if (c != null && c.speed() > 0) {
+                return c.speed();
             }
         }
-        s.wantPage(page);
-        travel.wanted(i, page, tick);
+        return s.stats().walkSpeed(i);
+    }
+
+    /**
+     * Puts unit {@code i}, standing near the entry of {@code stretch}, on it at once: a formation's members take the
+     * stretch together (M13 section 2.6). Its offset from the entry is its own, not capped as a lone unit's is, so that
+     * it starts exactly where it stands and the formation keeps its shape; the formation stops a margin short of the
+     * entry, which bounds the offset.
+     */
+    public static void begin(MatchState s, int i, CoarseStretch stretch) {
+        AbstractTravel travel = s.abstractTravel();
+        if (travel.active(i)) {
+            return; // it is on a stretch already
+        }
+        MotionStore motion = s.motion();
+        CoarseStretch.Point entry = stretch.points().getFirst();
+        travel.pend(i, s.entities().handleAt(i), stretch);
+        travel.enter(i, s.tick(), motion.x(i) - entry.x(), motion.z(i) - entry.z());
+        s.paths().clear(i);
+        motion.setVelocity(i, 0, 0);
     }
 
     /** One filter per faction, made again only when the faction's enemies change. */
@@ -329,7 +332,10 @@ public final class AbstractTravelSystem implements MatchSystem {
         MotionMoves.passed(motion, i);
         travel.clear(i);
         s.frame().add(s.entities().handleAt(i), nx, ny, nz, motion.yaw(i), STANDING);
-        if (s.ai().state(i) == UnitState.WALKING && s.orders().kind(i) != OrderKind.NONE) {
+        int kind = s.orders().kind(i);
+        if (kind == OrderKind.FORMATION) {
+            Formations.landed(s, i); // its place is where the formation stands: it moves its anchor here, once
+        } else if (s.ai().state(i) == UnitState.WALKING && kind != OrderKind.NONE) {
             s.paths().want(i); // the request pass of this tick asks for the path of the order it holds now
         }
     }

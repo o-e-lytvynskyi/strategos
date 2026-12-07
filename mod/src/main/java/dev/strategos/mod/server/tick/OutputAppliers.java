@@ -48,6 +48,7 @@ import dev.strategos.mod.server.net.payload.FeedbackPayload;
 import dev.strategos.mod.server.net.payload.FxPayload;
 import dev.strategos.mod.server.net.payload.MatchEventPayload;
 import dev.strategos.mod.server.world.BlockWriter;
+import dev.strategos.mod.server.world.FollowTickets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -255,9 +256,13 @@ public final class OutputAppliers {
                 case PageEvicted evicted ->
                     // M13 T5.2: drop the page's capture caches
                     rt.log().debug(out.tick(), "page ({}, {}) evicted", evicted.px(), evicted.pz());
-                case PageWanted wanted ->
-                    // M13 T11: a follow ticket
-                    rt.log().debug(out.tick(), "page ({}, {}) wanted", wanted.px(), wanted.pz());
+                case PageWanted wanted -> {
+                    if (wanted.follow()) { // CORE-09: the next page of a group across summary pages, every tick
+                        rt.followTickets(level).want(wanted.px(), wanted.pz());
+                    } else {
+                        rt.log().debug(out.tick(), "page ({}, {}) wanted", wanted.px(), wanted.pz());
+                    }
+                }
             }
         }
         if (fallen != null) {
@@ -270,6 +275,13 @@ public final class OutputAppliers {
                                 new Audience.SeesCell(rt.id(), (first.x8() >> 7) * 16, (first.z8() >> 7) * 16),
                                 new FxPayload(new Fx(rt.id().value(), List.copyOf(part))));
             }
+        }
+        FollowTickets followed = rt.existingFollowTickets();
+        if (followed != null) { // places, replaces and releases this tick's follow tickets (CORE-09, M13 section 2.6)
+            var core = rt.core();
+            followed.endTick(
+                    out.tick(),
+                    core == null ? 0 : core.queries().config().rules().followTickets());
         }
         KinematicDriver.apply(level, rt.space(), rt.bodies(), out.bodies());
         rt.bodies().tickDying();

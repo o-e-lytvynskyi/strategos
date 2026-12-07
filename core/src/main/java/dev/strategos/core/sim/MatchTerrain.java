@@ -34,6 +34,7 @@ final class MatchTerrain {
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
     private final @Nullable PageResidency residency;
     private final BitSet wantedPages = new BitSet();
+    private final BitSet followPages = new BitSet();
     private boolean restoringResidency;
 
     private record PendingEdit(int x, int y, int z, short cls, long tick) {}
@@ -109,6 +110,18 @@ final class MatchTerrain {
         if (residency != null && pageIndex >= 0 && pageIndex < pageSlices.length && residency.isSummary(pageIndex)) {
             wantedPages.set(pageIndex);
         }
+    }
+
+    /** Marks a non-resident page as followed this tick: a group's next page, ranked (CORE-09). */
+    void followPage(int pageIndex) {
+        if (residency != null && pageIndex >= 0 && pageIndex < pageSlices.length && residency.isSummary(pageIndex)) {
+            followPages.set(pageIndex);
+        }
+    }
+
+    void drainFollowPages(BitSet out) {
+        out.or(followPages);
+        followPages.clear();
     }
 
     void drainWantedPages(BitSet out) {

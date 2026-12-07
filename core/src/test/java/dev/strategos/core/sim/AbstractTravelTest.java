@@ -228,13 +228,16 @@ final class AbstractTravelTest {
         boolean waited = h.runUntil(() -> s.abstractTravel().waiting(i), 20_000);
         assertThat(waited).isTrue();
         double waitX = s.motion().x(i);
+        wantedBefore = h.events(PageWanted.class).size();
         h.runTicks(400);
         assertThat(s.abstractTravel().active(i)).isTrue();
         assertThat(s.motion().x(i)).as("it stays at the last portal").isEqualTo(waitX);
         List<PageWanted> wanted = h.events(PageWanted.class);
         List<PageWanted> mine = wanted.subList(wantedBefore, wanted.size());
-        assertThat(mine).as("the destination page only").containsOnly(new PageWanted(goalPage, 0));
-        assertThat(mine.size()).as("one want per 40-tick window while it waits").isBetween(9, 12);
+        assertThat(mine)
+                .as("the destination page only, as a follow want of the ranking, every tick it waits")
+                .containsOnly(new PageWanted(goalPage, 0, true))
+                .hasSize(400);
 
         // the page comes back: the unit materialises there and walks on to the goal
         PageBuilder builder = new PageBuilder(MobilityClass.INFANTRY);
@@ -263,14 +266,17 @@ final class AbstractTravelTest {
             if (s.abstractTravel().active(i)) {
                 assertThat(h.queries().unit(unit[0]).state()).isNotEqualTo(UnitState.COMBAT);
                 List<PageWanted> wanted = h.events(PageWanted.class);
-                sighted = wanted.size() > wantedBefore;
+                sighted = wanted.subList(wantedBefore, wanted.size()).stream().anyMatch(w -> !w.follow());
             }
         }
         assertThat(sighted)
                 .as("a page was wanted while the unit marched abstractly")
                 .isTrue();
         List<PageWanted> wanted = h.events(PageWanted.class);
-        PageWanted first = wanted.get(wantedBefore);
+        PageWanted first = wanted.subList(wantedBefore, wanted.size()).stream()
+                .filter(w -> !w.follow())
+                .findFirst()
+                .orElseThrow();
         assertThat(first.pz()).isZero();
         assertThat(first.px())
                 .as("the page the unit stands on, within sight of the enemy")
@@ -371,8 +377,8 @@ final class AbstractTravelTest {
         restored.runTicks(25);
         assertThat(restored.events(PageWanted.class)
                         .subList(before, restored.events(PageWanted.class).size()))
-                .as("the restored waiter wants its page again at its first update")
-                .contains(new PageWanted(goalPage, 0));
+                .as("the restored waiter's group is ranked again at once")
+                .contains(new PageWanted(goalPage, 0, true));
         publishPage(restored, goalPage);
         assertThat(restored.runUntil(() -> allIdle(restored, unit), 2_000)).isTrue();
         UnitView v = restored.queries().unit(unit[0]);

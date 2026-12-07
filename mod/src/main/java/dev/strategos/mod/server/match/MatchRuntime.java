@@ -37,6 +37,7 @@ import dev.strategos.mod.server.content.Scenarios;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.tick.InputCollector;
 import dev.strategos.mod.server.tick.OutputAppliers;
+import dev.strategos.mod.server.world.FollowTickets;
 import dev.strategos.mod.server.world.GateDoorBlocks;
 import dev.strategos.mod.server.world.PageJobs;
 import dev.strategos.mod.server.world.WorldReconciler;
@@ -83,6 +84,7 @@ public final class MatchRuntime {
     private final @Nullable ResourceLocation map;
     private final @Nullable Integer areaId;
     private final PageJobs pages;
+    private @Nullable FollowTickets follow;
     private final MatchRoster roster;
     private final AgentTracker agents;
     private final WorldReconciler.ClaimIndex claimIndex = new WorldReconciler.ClaimIndex();
@@ -153,6 +155,29 @@ public final class MatchRuntime {
     /** The match's terrain pages: dirtied by block changes, captured, built and delivered as inputs. */
     public PageJobs pages() {
         return pages;
+    }
+
+    /** The match's follow tickets (CORE-09), made when it first wants a page; open-world matches only. */
+    public FollowTickets followTickets(ServerLevel level) {
+        FollowTickets tickets = follow;
+        if (tickets == null) {
+            tickets = new FollowTickets(level, space, pages);
+            follow = tickets;
+        }
+        return tickets;
+    }
+
+    /** The match's follow tickets, or null while it has made none. */
+    public @Nullable FollowTickets existingFollowTickets() {
+        return follow;
+    }
+
+    /** Releases the match's follow tickets (it paused, ended or was disposed). */
+    public void releaseFollowTickets() {
+        FollowTickets tickets = follow;
+        if (tickets != null) {
+            tickets.release();
+        }
     }
 
     /** The open-world area id this match runs on, or null for arena/region matches. */
@@ -551,6 +576,7 @@ public final class MatchRuntime {
         if (lifecycle.canTransitionTo(MatchLifecycle.FAULTED)) {
             lifecycle = MatchLifecycle.FAULTED;
         }
+        releaseFollowTickets(); // a faulted match steps no more
         onLifecycleChange.run();
     }
 

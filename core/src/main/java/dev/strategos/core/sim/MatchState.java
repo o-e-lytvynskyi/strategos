@@ -438,8 +438,17 @@ public final class MatchState {
         terrain.wantPage(pageIndex);
     }
 
+    /** Marks a non-resident page as the next of a followed group (at most one follow {@link PageWanted} per tick). */
+    public void followPage(int pageIndex) {
+        terrain.followPage(pageIndex);
+    }
+
     void drainWantedPages(BitSet out) {
         terrain.drainWantedPages(out);
+    }
+
+    void drainFollowPages(BitSet out) {
+        terrain.drainFollowPages(out);
     }
 
     /** Starts a tick: its number and inputs, a cleared output list and a new body frame. */

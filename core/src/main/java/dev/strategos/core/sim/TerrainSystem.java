@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.move.FollowRanking;
 import dev.strategos.core.sim.nav.PathRequest;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.nav.PathStore;
@@ -23,6 +24,9 @@ import java.util.function.IntPredicate;
  * PageEvicted} and {@link PageWanted} in ascending page order.
  */
 final class TerrainSystem implements MatchSystem {
+    private final FollowRanking ranking = new FollowRanking();
+    private final BitSet followed = new BitSet();
+
     @Override
     public Phase phase() {
         return Phase.WORLD;
@@ -46,7 +50,7 @@ final class TerrainSystem implements MatchSystem {
         MotionStore motion = state.motion();
         for (int i = 0; i < entities.highWater(); i++) {
             if (!entities.aliveAt(i) || state.abstractTravel().active(i)) {
-                continue; // an abstract unit stands on no page the core holds, and wants its own (AbstractTravelSystem)
+                continue; // an abstract unit stands on no page the core holds; FollowRanking wants the pages it needs
             }
             int page = pageOf(motion.x(i), motion.z(i), pagesX, pagesZ);
             residency.touchOccupied(page, tick);
@@ -74,6 +78,12 @@ final class TerrainSystem implements MatchSystem {
                 state.outputs().add(new PageWanted(p % pagesX, p / pagesX));
             }
         }
+        ranking.rank(state); // CORE-09: the groups across summary pages, capped; after this tick's moves
+        state.drainFollowPages(followed);
+        for (int p = followed.nextSetBit(0); p >= 0; p = followed.nextSetBit(p + 1)) {
+            state.outputs().add(new PageWanted(p % pagesX, p / pagesX, true));
+        }
+        followed.clear();
     }
 
     private static BitSet exclusions(MatchState state, int totalPages, int pagesX, int pagesZ) {
