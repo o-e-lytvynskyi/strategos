@@ -32,8 +32,13 @@ final class FollowBook {
 
         void removeChunk(long chunk);
 
-        /** Page {@code page} was newly held: its chunks may already be loaded, so nothing would capture it. */
-        void held(int page);
+        /**
+         * Page {@code page} is held and needs capturing, being newly held or evicted by the core: its chunk may be
+         * loaded already, and then no load event will come to capture it. True once it was asked for (its chunk is
+         * loaded); false when the chunk is not accessible yet, and the book asks again at the end of every tick: a chunk
+         * a lapsed ticket left in memory comes back without a load event too.
+         */
+        boolean held(int page);
     }
 
     private static final int MAX_CHUNKS = 9;
@@ -41,6 +46,7 @@ final class FollowBook {
     private final Chunks chunks;
     private final BitSet held = new BitSet();
     private final BitSet wanted = new BitSet();
+    private final BitSet awaiting = new BitSet();
     private final long[] since;
     private final Long2IntOpenHashMap needed = new Long2IntOpenHashMap();
     private final long[] scratch = new long[MAX_CHUNKS];
@@ -55,6 +61,13 @@ final class FollowBook {
     /** Page {@code page} is wanted this tick. */
     void want(int page) {
         wanted.set(page);
+    }
+
+    /** The core dropped page {@code page} to a summary; one held is captured again. */
+    void evicted(int page) {
+        if (held.get(page)) {
+            awaiting.set(page);
+        }
     }
 
     /** The pages held now. */
@@ -85,7 +98,7 @@ final class FollowBook {
             if (!held.get(page)) {
                 if (heldCount < cap) {
                     acquire(page, tick, sink);
-                    sink.held(page);
+                    awaiting.set(page);
                 }
             } else if (tick - since[page] >= REPLACE_EVERY) {
                 int n = chunks.of(page, scratch);
@@ -93,6 +106,11 @@ final class FollowBook {
                     sink.placeChunk(scratch[k]);
                 }
                 since[page] = tick;
+            }
+        }
+        for (int page = awaiting.nextSetBit(0); page >= 0; page = awaiting.nextSetBit(page + 1)) {
+            if (!held.get(page) || sink.held(page)) {
+                awaiting.clear(page);
             }
         }
         wanted.clear();
@@ -103,6 +121,7 @@ final class FollowBook {
         for (int page = held.nextSetBit(0); page >= 0; page = held.nextSetBit(page + 1)) {
             release(page, sink);
         }
+        awaiting.clear();
         wanted.clear();
     }
 

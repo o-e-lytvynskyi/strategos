@@ -276,9 +276,14 @@ public final class OutputAppliers {
                                     changed.from(),
                                     changed.to());
                 }
-                case PageEvicted evicted ->
-                    // M13 T5.2: drop the page's capture caches
+                case PageEvicted evicted -> {
+                    // a page a follow ticket still holds is captured again: its chunks stay loaded, no load event comes
+                    var tickets = rt.existingFollowTickets();
+                    if (tickets != null) {
+                        tickets.evicted(evicted.px(), evicted.pz());
+                    }
                     rt.log().debug(out.tick(), "page ({}, {}) evicted", evicted.px(), evicted.pz());
+                }
                 case PageWanted wanted -> {
                     if (wanted.follow()) { // CORE-09: the next page of a group across summary pages, every tick
                         rt.followTickets(level).want(wanted.px(), wanted.pz());

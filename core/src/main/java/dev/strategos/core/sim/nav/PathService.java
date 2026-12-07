@@ -312,10 +312,11 @@ public final class PathService {
         PathStore.Waypoints route = PathRoutes.startFrom(s, i, fromNode, fromX, fromZ, w);
         int badPage = firstNonResidentOnRoute(s, i, route);
         if (badPage >= 0) {
-            paths.follow(i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+            // a page evicted while the job was in flight is no answer to the order: it was resident when the search
+            // ran, and eviction is no change of the terrain. The route is dropped, the page wanted, and the unit asks
+            // again after busyRetry, when the search sees a summary there and goes coarse, or the page is back
             s.wantPage(badPage);
-            s.bus().publish(new PathDelivered(handle, PathStatus.NO_PATH));
-            count(PathStatus.NO_PATH);
+            busy(s, i);
             counters.latencyTicks += latency;
             counters.latency.record(latency);
             return;

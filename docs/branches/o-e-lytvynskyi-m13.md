@@ -42,6 +42,17 @@ Newest first; one entry per session in the worklog's shape.
     loads one.
   - In the perf filter, `m_12_` stays out of `perf` and `m_13_` stays in `perfLong`.
   - The demo catalog holds both groups' chapters, and `DemoStage.dispose(restorePlayer)` releases an area first.
+- **Two flaky march failures, fixed** (found by the gate after the merge; `dd9cc645` already failed 3 of 6 runs, so
+  the earlier green was luck):
+  - A route delivered over a page that was evicted while its job was in flight dropped the unit's order with
+    `NO_PATH`. It now answers `BUSY` (spec §1.6 row 11).
+  - A follow ticket whose chunk became FULL again without `ChunkEvent.Load` never got its capture. `FollowBook` now
+    asks again each tick until the chunk is accessible, and re-captures a held page the core evicted (KB).
+
+  `materialiseoncetests|openworldmarchtests` passed 30 of 30 runs in a row; the implementer was a native Sonnet
+  agent. `verify verifySlow` is then green on the merge (19 min 5 s). The run before it died once in
+  `runGameTestSlow` with `OutOfMemoryError`, during M12's `map_tutorial_launch` at `-Xmx6G`; it did not recur.
+  Recorded, with no heap change.
 - **M13 T16 · PERF-13 · The perf gate's two causes, fixed** — the batch on the quiet Mac was red: A p99 12.40 and
   12.95 ms; INGEST p99 10.27 ms; 140 and 25 chunk loads by Strategos outside the mask. Fixes (spec §1.6 row 15):
   - Block reads go through `getChunkNow`. `Level.getBlockState` loaded the chunk and drained walkers' loads inside
@@ -353,11 +364,22 @@ Newest first; one entry per session in the worklog's shape.
      3 minutes: open world, the march, the visitor);
    - the survival session: `scripts/playtest.sh --world survival`, then the steps of §1.3.
 
-7. **The quiet-Mac runs wait for your word:** the perf batch
+7. **The quiet-Mac runs** (the owner's go came on 2026-12-08: «мак свободен, можно делать любые прогоны»): the perf batch
    `./gradlew :mod:runGameTestPerfLong -Pperf.filter=m_13_` (about 26 minutes) and `./gradlew :core:jmhCompare`. The
    hand-in follows their results.
 
+8. **`main`'s record of M12**: `docs/branches/lev1pes-m12.md` still says `ready for review` after PR #77 merged it.
+   `python3 tools/claims.py check --base origin/main` fails on that alone. A maintainer sets `Status: merged
+   2026-12-07` on `main`.
+
 ## Decisions taken
+
+- **A delivered route over a page evicted in flight answers `BUSY`**, not `NO_PATH` (row 11 amended), because
+  eviction is no change of terrain. Undo: exclude in-flight route pages from eviction in `PageResidency` instead (a
+  larger change).
+- **`docs/branches/lev1pes-m12.md` stays `ready for review` on `main`**, although PR #77 merged it.
+  `claims.py check` reports that, but the record belongs to `main`'s maintainer, so this branch leaves it alone. It is
+  listed for the owner.
 
 - **trial implementer (Claude, Sonnet, native agent, default effort): pass with two fix rounds**: the T16 perf fix.
   It found both causes, the chunk load through a JFR stack and the rebuilds, and fixed them. Round 1 was a restore

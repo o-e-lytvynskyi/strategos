@@ -65,6 +65,13 @@ public final class FollowTickets {
         }
     }
 
+    /** The core evicted page ({@code px}, {@code pz}); one held is captured again, its chunks staying loaded. */
+    public void evicted(int px, int pz) {
+        if (px >= 0 && pz >= 0 && px < pagesX && pz < pagesZ) {
+            book.evicted(pz * pagesX + px);
+        }
+    }
+
     /** Ends match tick {@code tick}: places, replaces and releases the tickets by this tick's wants, up to {@code cap}. */
     public void endTick(long tick, int cap) {
         this.tick = tick;
@@ -90,13 +97,16 @@ public final class FollowTickets {
         }
 
         @Override
-        public void held(int page) {
+        public boolean held(int page) {
             int cx = (space.origin().getX() >> 4) + page % pagesX;
             int cz = (space.origin().getZ() >> 4) + page / pagesX;
-            if (level.getChunkSource().getChunkNow(cx, cz) != null) {
-                // already loaded: no load event will come to capture the page, so it is asked for here
-                pages.chunkLoaded(cx, cz, tick);
+            if (level.getChunkSource().getChunkNow(cx, cz) == null) {
+                return false;
             }
+            // accessible: no load event will come to capture the page (it was loaded already, or came back from a
+            // lapsed ticket), so it is asked for here
+            pages.chunkLoaded(cx, cz, tick);
+            return true;
         }
     };
 

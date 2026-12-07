@@ -24,6 +24,7 @@ class FollowBookTest {
         final List<String> events = new ArrayList<>();
         final TreeSet<Long> live = new TreeSet<>();
         final List<Integer> heldPages = new ArrayList<>();
+        boolean loaded = true;
 
         @Override
         public void placeChunk(long chunk) {
@@ -37,8 +38,9 @@ class FollowBookTest {
         }
 
         @Override
-        public void held(int page) {
+        public boolean held(int page) {
             heldPages.add(page);
+            return loaded;
         }
     }
 
@@ -57,6 +59,54 @@ class FollowBookTest {
         assertThat(log.events).containsExactly("+6", "+7", "+8", "~6", "~7", "~8", "~6", "~7", "~8", "~6", "~7", "~8");
         assertThat(book.held()).isEqualTo(1);
         assertThat(log.heldPages).containsExactly(7);
+    }
+
+    @Test
+    void aHeldPageTheCoreEvictedIsCapturedAgainOnceNoMatterHowLongItIsHeld() {
+        FollowBook book = book();
+        Log log = new Log();
+        for (long tick = 1; tick <= 5; tick++) {
+            book.want(7);
+            book.reconcile(tick, 8, log);
+        }
+        assertThat(log.heldPages).containsExactly(7);
+        book.evicted(7); // the core dropped the page to a summary while its chunks stay loaded: no load event will come
+        book.evicted(9); // a page nobody holds is none of the book's business
+        book.want(7);
+        book.reconcile(6, 8, log);
+        assertThat(log.heldPages).containsExactly(7, 7);
+        book.want(7);
+        book.reconcile(7, 8, log);
+        assertThat(log.heldPages).as("once per eviction").containsExactly(7, 7);
+    }
+
+    @Test
+    void aHeldPageWhoseChunkIsNotAccessibleYetIsAskedForEveryTickUntilItIs() {
+        // a chunk that is still in memory but no longer accessible (a ticket lapsed) comes back to FULL with no load
+        // event, so the capture it needs cannot wait for one
+        FollowBook book = book();
+        Log log = new Log();
+        log.loaded = false;
+        for (long tick = 1; tick <= 3; tick++) {
+            book.want(7);
+            book.reconcile(tick, 8, log);
+        }
+        assertThat(log.heldPages).as("once a tick from holding").containsExactly(7, 7, 7);
+        log.loaded = true;
+        book.want(7);
+        book.reconcile(4, 8, log);
+        book.want(7);
+        book.reconcile(5, 8, log);
+        assertThat(log.heldPages).as("answered, then left alone").hasSize(4);
+        book.want(8);
+        book.reconcile(6, 8, log); // page 7 is no longer wanted and goes
+        log.loaded = false;
+        book.want(9);
+        book.reconcile(7, 8, log);
+        book.reconcile(8, 8, log); // nothing wanted: both released, nothing is asked for
+        int asked = log.heldPages.size();
+        book.reconcile(9, 8, log);
+        assertThat(log.heldPages).hasSize(asked);
     }
 
     @Test

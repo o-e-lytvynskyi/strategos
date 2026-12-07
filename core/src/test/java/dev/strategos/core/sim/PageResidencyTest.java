@@ -784,7 +784,7 @@ final class PageResidencyTest {
     }
 
     @Test
-    void pathDeliveryAcrossNewlyEvictedPageDropsRouteReturnsNoPathAndWantsPage() {
+    void pathDeliveryAcrossNewlyEvictedPageKeepsTheOrderAsksAgainAndWantsPage() {
         VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
         SimHarness h = openHarness();
         h.publishAll(world);
@@ -823,11 +823,13 @@ final class PageResidencyTest {
         assertThat(residency(h).isSummary(pageIndex(1, 0))).isTrue();
 
         int wantedBefore = h.events(PageWanted.class).size();
-        h.step(); // tick 11: PathJob delivered in INGEST -> crosses SUMMARY page (1, 0) -> NO_PATH + PageWanted(1, 0)
+        h.step(); // tick 11: PathJob delivered in INGEST -> crosses SUMMARY page (1, 0) -> BUSY + PageWanted(1, 0)
+        // an eviction in flight is no answer to the order (an army marching across a capped open world met it by
+        // chance): the unit keeps it, the route is dropped, and the unit asks again once the wanted page is back
         int unitIdx = dev.strategos.core.shared.Handle.index(unit[0]);
-        assertThat(state.paths().path(unitIdx).count()).isZero();
-        assertThat(h.queries().pathStats().noPath()).isEqualTo(1);
-        assertThat(h.queries().unit(unit[0]).state()).isEqualTo(UnitState.IDLE);
+        assertThat(state.paths().status(unitIdx)).isEqualTo(dev.strategos.core.sim.nav.PathStatus.BUSY);
+        assertThat(h.queries().pathStats().noPath()).isZero();
+        assertThat(h.queries().unit(unit[0]).state()).isEqualTo(UnitState.WALKING);
         List<PageWanted> wanted = h.events(PageWanted.class);
         assertThat(wanted.subList(wantedBefore, wanted.size())).contains(new PageWanted(1, 0));
     }

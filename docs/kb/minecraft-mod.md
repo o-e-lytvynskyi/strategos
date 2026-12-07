@@ -109,6 +109,9 @@ printing the seed on failure.
   around either one stay FULL with no player in range.
 - A test or demo that expects an area's chunks to unload must leave those chunks out of the count. M13's march
   chapter keeps 9 of 100 chunks around the match's level-alive anchor.
+- A chunk kept in memory after its ticket lapsed becomes FULL again when a new ticket reaches it, with no
+  `ChunkEvent.Load`. Code that waits for that event to capture a chunk waits forever. M13's follow tickets ask
+  for the capture again each tick until `getChunkNow` returns the chunk.
 - A demo client that re-enters RTS mode every tick pulls its player back into the match. Leaving must also stop the
   client from entering again (`DemoDirector.viewerAway`).
 
