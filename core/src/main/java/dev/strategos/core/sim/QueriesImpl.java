@@ -44,6 +44,7 @@ final class QueriesImpl implements MatchQueries {
     private dev.strategos.core.content.PlacementRules.@Nullable World placementWorld;
     private final NodeViews nodeViews;
     private int placementFaction;
+    private java.util.function.@Nullable IntConsumer placementProbe;
     private long placementTick;
     private long placementBuildings;
     private long placementNodes;
@@ -607,9 +608,21 @@ final class QueriesImpl implements MatchQueries {
                         faction,
                         dev.strategos.core.sim.build.Placing.params(state, template, faction))
                 .failed();
+        java.util.function.IntConsumer watcher = placementProbe;
+        if (watcher != null) {
+            watcher.accept(template << 8 | faction << 4 | (failed == null ? 15 : failed.rank()));
+        }
         return failed == null || failed == dev.strategos.core.content.PlacementRules.Rule.AFFORDABLE
                 ? null
                 : failed.name();
+    }
+
+    /**
+     * A measurement's seam, set through {@code KernelAccess} and never state: told each placement probe's verdict
+     * as {@code template << 8 | faction << 4 | rule rank}, 15 for none.
+     */
+    void watchPlacementProbes(java.util.function.@Nullable IntConsumer watcher) {
+        placementProbe = watcher;
     }
 
     /**
