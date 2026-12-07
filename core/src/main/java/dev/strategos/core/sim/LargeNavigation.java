@@ -4,6 +4,7 @@ import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
@@ -37,6 +38,7 @@ final class LargeNavigation {
     private final PageBuilder builder = new PageBuilder(MobilityClass.LARGE);
     private final BitSet changed = new BitSet();
     private final BitSet known = new BitSet();
+    private final BitSet wanted = new BitSet();
     private final IntArrayList changedPages = new IntArrayList();
     private final long[] borderSignatures;
     private final BitSet signatureKnown;
@@ -73,6 +75,32 @@ final class LargeNavigation {
     void beginTick() {
         changed.clear();
         changedPages.clear();
+        wanted.clear();
+    }
+
+    void drainWanted(BitSet dest) {
+        if (!wanted.isEmpty()) {
+            dest.or(wanted);
+            wanted.clear();
+        }
+    }
+
+    void evict(int[] victims) {
+        if (victims.length == 0) {
+            return;
+        }
+        refresh();
+        grid = grid.evict(victims);
+    }
+
+    void install(List<PageSummary> summaries) {
+        if (summaries.isEmpty()) {
+            return;
+        }
+        grid = grid.install(summaries);
+        for (PageSummary summary : summaries) {
+            known.set(summary.coord().z() * grid.pagesX() + summary.coord().x());
+        }
     }
 
     int changedCount() {
@@ -150,6 +178,7 @@ final class LargeNavigation {
             int x = index % grid.pagesX();
             int z = index / grid.pagesX();
             mark(dirty, x, z);
+            boolean wasNonResident = !grid.resident(x, z);
             VoxelSlice slice = slice(index, slices, edits, decoded);
             int direction = 0;
             for (int dx = -1; dx <= 1; dx++) {
@@ -157,7 +186,7 @@ final class LargeNavigation {
                     if (dx == 0 && dz == 0) continue;
                     long signature = slice == null ? 0 : borderSignature(slice, footprints, x, z, dx, dz);
                     int at = index * 8 + direction++;
-                    if (!signatureKnown.get(index) || borderSignatures[at] != signature) {
+                    if (!signatureKnown.get(index) || wasNonResident || borderSignatures[at] != signature) {
                         mark(dirty, x + dx, z + dz);
                     }
                     borderSignatures[at] = signature;
@@ -168,11 +197,24 @@ final class LargeNavigation {
         // Infantry rebuilding and the halo share effective slices for this publication only.
         List<SurfacePage> built = new ArrayList<>();
         for (int index = dirty.nextSetBit(0); index >= 0; index = dirty.nextSetBit(index + 1)) {
+            PageCoord coord = new PageCoord(index % grid.pagesX(), index / grid.pagesX());
+            if (!infantry.resident(coord.x(), coord.z())) continue;
             VoxelSlice slice = slice(index, slices, edits, decoded);
             if (slice == null) continue;
-            PageCoord coord = new PageCoord(index % grid.pagesX(), index / grid.pagesX());
             PageBuilder.Columns columns = columns(infantry, slices, edits, decoded, footprints, slice.base());
             SurfacePage page = builder.build(slice, footprints.of(coord), coord, columns);
+            // A neighbour in SUMMARY state has no slice, so the halo reads its columns as walls until it returns
+            // (wasNonResident above then rebuilds this page); want it so the missing halo can be filled.
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    int nx = coord.x() + dx;
+                    int nz = coord.z() + dz;
+                    if (nx >= 0 && nz >= 0 && nx < grid.pagesX() && nz < grid.pagesZ() && !infantry.resident(nx, nz)) {
+                        wanted.set(nz * grid.pagesX() + nx);
+                    }
+                }
+            }
             if (!known.get(index)
                     || !grid.resident(coord.x(), coord.z())
                     || page.hash() != grid.page(coord.x(), coord.z()).hash()) {
@@ -183,6 +225,9 @@ final class LargeNavigation {
         }
         if (!built.isEmpty()) {
             grid = grid.publishAll(built);
+            for (int w : grid.wanted()) {
+                wanted.set(w);
+            }
             changedPages.clear();
             for (int page = changed.nextSetBit(0); page >= 0; page = changed.nextSetBit(page + 1)) {
                 changedPages.add(page);

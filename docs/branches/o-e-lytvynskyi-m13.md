@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** M13 T5.1 since 2026-12-06 — slice A (the grid: `PageSummary`, `evict`, `install`) with a worker, then slice B (residency in WORLD, outputs, the blob).
-- **Last finished task:** T4 (2026-12-06).
-- **Next task:** T5.1 (residency and summaries, core), then T5.2, then T6. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
+- **In progress:** M13 T5.2 since 2026-12-07 — the store (`AreaTerrainStore`).
+- **Last finished task:** T5.1 (2026-12-07).
+- **Next task:** T5.2, then T6. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -26,6 +26,28 @@ or decided on `main`.
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-06 to 2026-12-07 — M13 T5.1
+
+- **M13 T5.1 · PATH-13 · Residency and summaries (core)** — PATH-13 in progress. An evicted page keeps its 60 edge
+  columns, base, hash and frozen portal and component data (`PageSummary`). In memory that is 557 B for a flat page and
+  1,997 B for a busy one; encoded, 1.4–1.8 KB. `SurfaceGrid.evict` and `install` keep `Portals` and `Components`
+  exact. A border shared with an evicted page reads through `link`, so a neighbour's update equals never evicting
+  (`PageEvictionTest`). `PageResidency` runs in WORLD, for a masked space only:
+  - it evicts the least recently occupied published page, at most 16 a tick;
+  - it skips pages with units, footprints, nodes, path requests, move targets, stored routes or pending rebuilds;
+  - it emits `PageEvicted` and `PageWanted`;
+  - a search into or across a summary page, or a delivered route through one, answers `NO_PATH` (spec §1.6 row 11);
+  - the optional `residentPages` rule is refused off a mask.
+  On the 144-page harness a resident page costs about 4.7 KB with its share of components and portals, and a summary
+  0.56 KB. Until T5.2, the blob carries both grids' summaries (about 2.9 KB a page). Arena configs, blobs and hashes
+  are unchanged: soak seed 10 ends on the same tick (36,333) as before. `PageResidencyTest` has 19 tests and
+  `PageEvictionTest` 6. `verify verifySlow verifySoak` is green in 3 h 24 min.
+  Reviewer (Antigravity Sonnet 5.5 high) found one blocker and two majors, all fixed before the commit:
+  - a hierarchical chain through a summary page threw in the path job;
+  - routes in flight could land on newly evicted pages;
+  - two `MatchTerrain` changes reached arenas.
+- **Next:** T5.2, the store.
 
 ### 2026-12-06 — M13 spec, T1–T4
 
@@ -89,6 +111,22 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T5.1: `NO_PATH`, not a new `UNREACHABLE`,** for searches that need a summary page's interior (spec §1.6 row 11 a).
+  T6's coarse stretches replace it. Undo: add the status and map these cases to it.
+- **T5.1: at most 16 evictions a tick (`EVICT_PER_TICK`), and only of pages published at least once** (row 11 b).
+  Undo: the constant, and `UNPUBLISHED` in `PageResidency`.
+- **T5.1: the summaries stay in the match blob until T5.2** (row 11 c). Undo: T5.2 removes them.
+- **T5.1: a large page rebuilt beside a summary page wants that page** and is rebuilt when it returns, because the
+  halo needs voxels (row 11 d). Undo: keep edge voxels in the summary.
+- **T5.1: the review fixes were not re-reviewed.** The architect read the fix diff: the search guards,
+  `SurfaceGrid.neighbour`, and `MatchTerrain`'s arena paths. Undo: a reviewer pass on 45c6b356..this commit.
+- **trial implementer (antigravity gemini-4-hydrogen high): pass** — T5.1 slice B (residency, outputs, blob; about
+  900 lines). It followed the brief and wrote no git state. The review found one blocker and two majors in it, and
+  all were fixed.
+- **trial implementer (antigravity gemini-4-hydrogen high): pass** — T5.1 review fixes (8 items, each with a test).
+  It reported why `emptyWanted` is per instance: ArchUnit forbids static arrays.
+- **trial reviewer (antigravity claude-sonnet-5-5 high, after Hydrogen): pass** — 11 findings on T5.1. The architect
+  confirmed the blocker and the arena change in code, and every finding was actionable.
 - **T5.1 slice A committed on `verify verifySlow` without `verifySoak`.** The soak (20 AI seeds, about 3 h) passed
   10 of 20 seeds on slice A before the run hit the session's 2-hour background limit and was stopped; slice A changes
   no arena (an arena never evicts; every pin unchanged). The full `verify verifySlow verifySoak` runs once on T5.1's

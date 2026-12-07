@@ -27,6 +27,7 @@ public final class SurfaceGrid {
     private final long version;
     private final Components components;
     private final Portals portals;
+    private final int[] emptyWanted;
     private final int[] wanted;
 
     /** A grid over {@code pages} and {@code summaries}; its components and portals are {@code previous}'s updated for {@code changed}. */
@@ -49,7 +50,9 @@ public final class SurfaceGrid {
         this.version = version;
         this.components = previous == null ? Components.of(this) : previous.components.update(this, changed);
         this.portals = previous == null ? Portals.of(this) : previous.portals.update(this, changed);
-        this.wanted = this.portals.wanted();
+        this.emptyWanted = previous == null ? new int[0] : previous.emptyWanted;
+        int[] portWanted = this.portals.wanted();
+        this.wanted = portWanted.length == 0 ? this.emptyWanted : portWanted;
     }
 
     /** A grid with carried-over components and portals (eviction changes no content). */
@@ -61,7 +64,8 @@ public final class SurfaceGrid {
             @Nullable PageSummary[] summaries,
             long version,
             Components components,
-            Portals portals) {
+            Portals portals,
+            int[] emptyWanted) {
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
         this.pagesX = (sizeX + 15) >> 4;
@@ -72,7 +76,8 @@ public final class SurfaceGrid {
         this.version = version;
         this.components = components;
         this.portals = portals;
-        this.wanted = new int[0];
+        this.emptyWanted = emptyWanted;
+        this.wanted = emptyWanted;
     }
 
     /** A grid of empty pages covering {@code sizeX x sizeZ} match-local columns. */
@@ -132,7 +137,7 @@ public final class SurfaceGrid {
             copySummaries[p] = PageSummary.of(this, p);
             copy[p] = null;
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version, components, portals);
+        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version, components, portals, emptyWanted);
     }
 
     /**
@@ -159,7 +164,7 @@ public final class SurfaceGrid {
 
     /** Pages (sorted, distinct) whose portal node set changed while still a summary during this grid's construction. */
     public int[] wanted() {
-        return wanted.clone();
+        return wanted.length == 0 ? emptyWanted : wanted.clone();
     }
 
     /** The portal graph of hierarchical search (PATH-08). */
@@ -272,10 +277,44 @@ public final class SurfaceGrid {
         if (!inside(nx, nz)) {
             return -1;
         }
-        if (!resident(localX >> 4, localZ >> 4) || !resident(nx >> 4, nz >> 4)) {
+        int px = localX >> 4;
+        int pz = localZ >> 4;
+        SurfacePage page = pages[pz * pagesX + px];
+        if (page == null) {
             return -1;
         }
-        return link(localX, localZ, layer, dir);
+        int npx = nx >> 4;
+        int npz = nz >> 4;
+        if (npx == px && npz == pz) {
+            return page.target(SurfacePage.column(localX & 15, localZ & 15), layer, dir);
+        }
+        SurfacePage nPage = pages[npz * pagesX + npx];
+        if (nPage == null) {
+            return -1;
+        }
+        if (Dir.diagonal(dir)
+                && (neighbour(localX, localZ, layer, Dir.left(dir)) < 0
+                        || neighbour(localX, localZ, layer, Dir.right(dir)) < 0)) {
+            return -1;
+        }
+        int from = page.surface(SurfacePage.column(localX & 15, localZ & 15), layer);
+        int lift = (nPage.base() - page.base()) * 16;
+        int ncol = SurfacePage.column(nx & 15, nz & 15);
+        int count = nPage.count(ncol);
+        int best = -1;
+        int bestRise = Integer.MAX_VALUE;
+        for (int toLayer = 0; toLayer < count; toLayer++) {
+            int to = nPage.surface(ncol, toLayer);
+            if (!PageBuilder.linkable(from, to, mobility, lift)) {
+                continue;
+            }
+            int rise = Math.abs(Surface.floor(to) + lift - Surface.floor(from));
+            if (rise < bestRise) {
+                best = toLayer;
+                bestRise = rise;
+            }
+        }
+        return best;
     }
 
     /**

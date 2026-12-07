@@ -162,6 +162,7 @@ Done-gate item 2 ("armies crossing unloaded chunks arrive on time with no duplic
 | 8 | AI-16 | 10 captured vanilla terrains | Ten 256² squares from S8's seed and biomes (plains, forest, taiga, desert, savanna, swamp, jungle, windswept hills, badlands, river), captured by a spike task (T8). They are stored as class runs for L1 and as map packages for L3 | S8's squares are documented and reproducible. Beaches are left out: a 256² beach is mostly sea |
 | 9 | This spec, §2.1 (T2) | A `SpaceShape` record and a new `OUTSIDE_AREA` refusal | `MatchBounds` gains an optional `ChunkMask`, and the existing `OUT_OF_BOUNDS` covers targets outside the mask | Every caller already holds a `MatchBounds`, and its `contains` is the one check. The refusal already means "outside the match's space" on the wire and in the UI |
 | 10 | PATH-13, §2.3 (T5) | A summary of about 200 bytes holds an evicted page | An evicted page keeps its 60 edge columns (count, surfaces, link layers, local components), its base and hash. `Portals`' node and costs and `Components`' local labels stay frozen in place, because eviction is no change of content: an update of a resident neighbour recomputes the shared edge exactly, and an arena never evicts, so it is bit-identical. In memory that is 0.5–2 KB a page; the ~200 bytes hold for the store's format. T5.1 measures both | Edges are what a neighbour's update reads (`Portals.update`, `Components.update`); without them a frozen edge could name surfaces that no longer exist |
+| 11 | This spec, T5.1 (found building it) | A search into an evicted page returns `UNREACHABLE`; eviction runs while `RESIDENT` exceeds the cap; the blob keeps only the residency and hashes | (a) The status is the existing `NO_PATH`: a goal on a non-resident page, a hierarchical chain that would cross one, and a delivered route with a waypoint or segment on one all answer `NO_PATH` and want the first such page. T6's coarse stretches replace it. (b) Only pages published at least once count as `RESIDENT` or can be evicted, at most 16 a tick (`EVICT_PER_TICK`). Eviction also skips a page with a pending rebuild or a live move target. A unit standing on a summary page wants it. (c) Until T5.2, the blob carries both grids' summaries: about 1.4 KB a page, encoded, for each grid. T5.2 moves them to the store, and the blob keeps the residency, the last-occupied ticks and the hashes, as §2.3 says. (d) A large page rebuilt beside a summary page reads the missing slice as a wall and wants that page. It is rebuilt when the page returns. (e) `residentPages` is refused for an unmasked space | (a) A new status would touch every reader of `PathStatus` for a state that T6 removes. (b) The first claim-time capture would otherwise evict thousands of empty placeholders in one tick. (c) The store is T5.2's scope. (d) The halo needs voxels, and a summary holds none. (e) The rule has no effect there |
 
 ### 1.7 Consent plan
 
@@ -473,7 +474,7 @@ Split in two (2026-12-06), with the design of §1.6 row 10.
   frozen data's edge links are kept.
 - `PageResidency` and its eviction run in WORLD, only for a masked space. They never take a page that holds a
   unit, a footprint, a node, a path job or a live stored route. The infantry and large grids are evicted together.
-- `PageEvicted` and `PageWanted` go out. A search that needs an evicted page's interior returns `UNREACHABLE` until
+- `PageEvicted` and `PageWanted` go out. A search that needs an evicted page's interior returns `NO_PATH` (§1.6 row 11) until
   T6's coarse stretches, and it wants the page.
 - Re-residence republishes the page and marks large navigation's halo dirty.
 - The blob keeps the residency bitset and the summaries.
@@ -500,7 +501,8 @@ Design detail (from the T5 design study, 2026-12-06):
 Verify: `verify verifySlow`. Size: 900.
 
 **T5.2 · The store (mod).** `AreaTerrainStore`: region files of 32 × 32 pages, written by the IO worker at
-autosave, and a restore that equals the saved residency. Includes §5's measurement against G's 100 ms. Verify:
+autosave, and a restore that equals the saved residency. The summaries move from the match blob into the store
+(§1.6 row 11 c); the blob keeps the residency, the last-occupied ticks and the hashes. Includes §5's measurement against G's 100 ms. Verify:
 `verify verifySlow`. Size: 500.
 
 #### T6 · PATH-13 · The second level and coarse stretches
@@ -566,7 +568,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T2 (2026-12-06)
 - [x] T3 (2026-12-06)
 - [x] T4 (2026-12-06)
-- [ ] T5.1
+- [x] T5.1 (2026-12-07)
 - [ ] T5.2
 - [ ] T6
 - [ ] T7

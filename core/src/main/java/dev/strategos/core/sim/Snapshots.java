@@ -114,7 +114,8 @@ final class Snapshots {
                         ? List.of()
                         : s.templates().all().stream()
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
-                                .toList());
+                                .toList(),
+                s.residency() != null ? s.residency().save() : null);
     }
 
     /** The economy ledger's counters, or none while nothing was found or taken (ECO-05). */
@@ -275,12 +276,19 @@ final class Snapshots {
         restoreLedger(state, snapshot);
         state.restoreClaims();
         Production.recount(state); // the population follows from the state (ECO-06)
+        if (snapshot.residency() != null) {
+            state.restoreResidency(snapshot.residency());
+        }
         int missing = 0;
+        PageResidency residency = state.residency();
+        int pagesX = residency != null ? residency.pagesX() : 0;
         List<TerrainPage> pages = new ArrayList<>();
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
                 state.expect(ref);
-                missing++;
+                if (residency == null || !residency.isSummary(ref.z() * pagesX + ref.x())) {
+                    missing++;
+                }
                 continue;
             }
             byte[] slice = slices.slice(ref.slice());

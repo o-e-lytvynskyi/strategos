@@ -68,6 +68,9 @@ public record MatchConfig(
             throw new IllegalArgumentException(
                     "civs lists " + civs.size() + " civilisations for " + factions + " factions");
         }
+        if (bounds.mask() == null && rules.residentPages() != MatchRules.DEFAULT_RESIDENT_PAGES) {
+            throw new IllegalArgumentException("residentPages " + rules.residentPages() + " requires a masked space");
+        }
     }
 
     /** Faction {@code faction}'s civilisation: its entry, or the default when the list is empty. */

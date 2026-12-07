@@ -47,6 +47,10 @@ public final class StateHasher {
         if (mask != null) { // an area's mask only: arena hashes stay as they were (M13 §0.3)
             h = mask.mix(h);
         }
+        PageResidency residency = s.residency();
+        if (residency != null) {
+            h = residency.mix(h);
+        }
 
         EntityStore entities = s.entities();
         IdentityStore identity = s.identity();
@@ -232,6 +236,10 @@ public final class StateHasher {
                 h = Hasher.mix(h, 1);
             }
             h = Hasher.mix(h, rules.economy().populationMax());
+        }
+        if (rules.residentPages() != MatchRules.DEFAULT_RESIDENT_PAGES) { // M13 §2.3: hashed only off its default
+            h = Hasher.mix(h, 0x5245534944454E54L);
+            h = Hasher.mix(h, rules.residentPages());
         }
 
         if (config.hasCustomCivs()) { // the civilisations by id string, in faction order; the default hashes as before

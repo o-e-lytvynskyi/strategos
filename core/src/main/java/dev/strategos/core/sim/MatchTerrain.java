@@ -4,6 +4,7 @@ import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
@@ -31,6 +32,9 @@ final class MatchTerrain {
     private final BitSet rebuild;
     private final TerrainMaterials materials;
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
+    private final @Nullable PageResidency residency;
+    private final BitSet wantedPages = new BitSet();
+    private boolean restoringResidency;
     private int[] changed = new int[4];
     private int changedCount;
 
@@ -38,6 +42,9 @@ final class MatchTerrain {
         this.state = state;
         this.surfaces = SurfaceGrid.empty(
                 state.config().bounds().sizeX(), state.config().bounds().sizeZ(), MobilityClass.INFANTRY);
+        this.residency = state.config().bounds().mask() != null
+                ? new PageResidency(state.config().bounds())
+                : null;
         this.pageSlices = new long[surfaces.pagesX() * surfaces.pagesZ()];
         this.published = new BitSet(pageSlices.length);
         this.known = new BitSet(pageSlices.length);
@@ -72,7 +79,81 @@ final class MatchTerrain {
 
     void beginTick() {
         changedCount = 0;
+        wantedPages.clear();
+        restoringResidency = false;
         large.beginTick();
+    }
+
+    @Nullable PageResidency residency() {
+        return residency;
+    }
+
+    boolean hasFootprintOnPage(int page) {
+        return footprints.any(page);
+    }
+
+    void markPendingRebuilds(BitSet out) {
+        out.or(rebuild);
+    }
+
+    boolean hasPendingRebuilds() {
+        return !rebuild.isEmpty();
+    }
+
+    void wantPage(int pageIndex) {
+        if (residency != null && pageIndex >= 0 && pageIndex < pageSlices.length && residency.isSummary(pageIndex)) {
+            wantedPages.set(pageIndex);
+        }
+    }
+
+    void drainWantedPages(BitSet out) {
+        large.drainWanted(wantedPages);
+        if (!wantedPages.isEmpty()) {
+            out.or(wantedPages);
+            wantedPages.clear();
+        }
+    }
+
+    void evict(int[] victims) {
+        if (victims.length == 0 || residency == null) {
+            return;
+        }
+        SurfaceGrid largeGrid = large.grid();
+        large.drainWanted(wantedPages);
+        PageSummary[] inf = new PageSummary[victims.length];
+        PageSummary[] lrg = new PageSummary[victims.length];
+        for (int k = 0; k < victims.length; k++) {
+            int v = victims[k];
+            inf[k] = PageSummary.of(surfaces, v);
+            lrg[k] = PageSummary.of(largeGrid, v);
+        }
+        surfaces = surfaces.evict(victims);
+        large.evict(victims);
+        residency.markEvicted(victims, inf, lrg);
+        for (int v : victims) {
+            published.clear(v);
+            clearSlice(v);
+            rebuild.clear(v);
+        }
+    }
+
+    @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
+    private void clearSlice(int page) {
+        sliceBytes[page] = null;
+    }
+
+    void restoreResidency(PageResidency.Saved saved) {
+        if (residency == null) {
+            return;
+        }
+        residency.restore(saved);
+        if (!saved.infantrySummaries().isEmpty()) {
+            surfaces = surfaces.install(saved.infantrySummaries());
+        }
+        if (!saved.largeSummaries().isEmpty()) {
+            large.install(saved.largeSummaries());
+        }
+        restoringResidency = true;
     }
 
     TerrainMaterials materials() {
@@ -116,6 +197,8 @@ final class MatchTerrain {
 
     /** Publishes a tick's rebuilt pages at once, in their order, so the grid's components are joined once. */
     public void publishAll(List<TerrainPage> pages) {
+        boolean restoring = restoringResidency;
+        restoringResidency = false;
         if (pages.isEmpty()) {
             return;
         }
@@ -123,6 +206,14 @@ final class MatchTerrain {
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());
+            boolean wasSummary = residency != null && residency.isSummary(index);
+            if (residency != null) {
+                if (restoring) {
+                    residency.restoreResident(index);
+                } else {
+                    residency.makeResident(index, state.tick());
+                }
+            }
             boolean changes = !known.get(index) || pageSlices[index] != page.sliceHash();
             pageSlices[index] = page.sliceHash();
             published.set(index);
@@ -140,17 +231,23 @@ final class MatchTerrain {
                 terrainEdits.dropUpTo(index, page.sampleTick());
                 losses(index, page.coord());
             }
-            if (terrainEdits.count(index) > 0 || footprints.any(index)) {
+            if (terrainEdits.count(index) > 0 || footprints.any(index) || (wasSummary && rebuild.get(index))) {
                 built.add(rebuilt(index, page.coord(), decoded));
-                rebuild.clear(index);
+                if (wasSummary) {
+                    rebuild.clear(index);
+                }
             } else {
                 built.add(page.page());
             }
         }
         surfaces = surfaces.publishAll(built);
+        for (int w : surfaces.wanted()) {
+            wantedPages.set(w);
+        }
         // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
         if (state.hasLiveLargeUnits() || !rebuild.isEmpty()) {
             large.publish(built, decoded);
+            large.drainWanted(wantedPages);
         } else {
             large.skip(built);
         }
@@ -180,7 +277,13 @@ final class MatchTerrain {
         }
         int index = pageIndex(PageCoord.of(x, z));
         byte[] captured = sliceBytes[index];
-        int band = y - b.minY() - (captured == null ? 0 : VoxelSlice.baseOf(captured)); // the page's own band
+        int base = captured != null
+                ? VoxelSlice.baseOf(captured)
+                : (residency != null && residency.isSummary(index)
+                        ? Objects.requireNonNull(residency.infantrySummary(index))
+                                .base()
+                        : 0);
+        int band = y - b.minY() - base; // the page's own band
         if (band < 0 || band >= VoxelSlice.MAX_HEIGHT) {
             throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
         }
@@ -224,7 +327,7 @@ final class MatchTerrain {
         List<SurfacePage> built = new ArrayList<>();
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (int i = rebuild.nextSetBit(0); i >= 0; i = rebuild.nextSetBit(i + 1)) {
-            if (sliceBytes[i] == null) {
+            if (sliceBytes[i] == null || (residency != null && residency.isSummary(i))) {
                 continue;
             }
             built.add(rebuilt(i, new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX()), decoded));
@@ -234,11 +337,23 @@ final class MatchTerrain {
             changed[changedCount++] = i;
             state.paths().pageChanged(state.tick());
         }
-        rebuild.clear();
+        if (residency == null) {
+            rebuild.clear();
+        } else {
+            for (int i = rebuild.nextSetBit(0); i >= 0; i = rebuild.nextSetBit(i + 1)) {
+                if (!residency.isSummary(i)) {
+                    rebuild.clear(i);
+                }
+            }
+        }
         if (!built.isEmpty()) {
             surfaces = surfaces.publishAll(built);
+            for (int w : surfaces.wanted()) {
+                wantedPages.set(w);
+            }
             if (state.hasLiveLargeUnits()) {
                 large.publish(built, decoded);
+                large.drainWanted(wantedPages);
             } else {
                 large.skip(built);
             }

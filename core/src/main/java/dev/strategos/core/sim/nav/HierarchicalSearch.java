@@ -48,7 +48,9 @@ final class HierarchicalSearch {
         Portals portals = grid.portals();
         int fromPage = page(grid, grid.nodeX(from), grid.nodeZ(from));
         int goalPage = page(grid, goalX, goalZ);
-        if (fromPage == goalPage) {
+        if (fromPage == goalPage
+                || !grid.resident(fromPage % grid.pagesX(), fromPage / grid.pagesX())
+                || !grid.resident(goalPage % grid.pagesX(), goalPage / grid.pagesX())) {
             return null;
         }
         Portals.Node startPage = portals.page(fromPage);
@@ -112,6 +114,9 @@ final class HierarchicalSearch {
             }
             int at = node[s];
             int p = page(grid, grid.nodeX(at), grid.nodeZ(at));
+            if (!grid.resident(p % grid.pagesX(), p / grid.pagesX())) {
+                continue; // non-resident (summary) pages have no expandable interior edges
+            }
             Portals.Node here = portals.page(p);
             int i = here.indexOf(at);
             int k = here.nodes.length;
@@ -122,7 +127,11 @@ final class HierarchicalSearch {
                 }
             }
             for (int e = here.crossStart[i]; e < here.crossStart[i + 1]; e++) {
-                relax(grid, s, here.crossNode[e], here.crossCost[e], goalX, goalZ);
+                int target = here.crossNode[e];
+                int tp = page(grid, grid.nodeX(target), grid.nodeZ(target));
+                if (grid.resident(tp % grid.pagesX(), tp / grid.pagesX())) {
+                    relax(grid, s, target, here.crossCost[e], goalX, goalZ);
+                }
             }
             if (p == goalPage && goalCost[i] < Portals.NONE) {
                 relax(grid, s, GOAL, goalCost[i], goalX, goalZ);
@@ -157,11 +166,19 @@ final class HierarchicalSearch {
         for (int c = 1; c < chain.length; c++) {
             int next = chain[c];
             int pageOfAt = page(grid, grid.nodeX(at), grid.nodeZ(at));
+            int pageX = pageOfAt % grid.pagesX();
+            int pageZ = pageOfAt / grid.pagesX();
+            if (!grid.resident(pageX, pageZ)) {
+                return null;
+            }
             GridAStar.Result step;
             if (next == GOAL) {
-                step = low.searchInPage(
-                        grid, at, goalX, goalZ, pageOfAt % grid.pagesX(), pageOfAt / grid.pagesX(), cap);
+                step = low.searchInPage(grid, at, goalX, goalZ, pageX, pageZ, cap);
             } else if (page(grid, grid.nodeX(next), grid.nodeZ(next)) != pageOfAt) {
+                int nextPage = page(grid, grid.nodeX(next), grid.nodeZ(next));
+                if (!grid.resident(nextPage % grid.pagesX(), nextPage / grid.pagesX())) {
+                    return null;
+                }
                 path = append(path, n++, next); // across the border: one link
                 cost += crossCost(grid, portals, at, next);
                 at = next;
@@ -169,7 +186,7 @@ final class HierarchicalSearch {
             } else if (next == at) {
                 continue;
             } else {
-                step = low.searchInPage(grid, at, next, pageOfAt % grid.pagesX(), pageOfAt / grid.pagesX(), cap);
+                step = low.searchInPage(grid, at, next, pageX, pageZ, cap);
             }
             expansions += step.expansions();
             if (step.status() != PathStatus.OK) {

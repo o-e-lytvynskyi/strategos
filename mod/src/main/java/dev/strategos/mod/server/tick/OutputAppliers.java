@@ -19,6 +19,8 @@ import dev.strategos.core.sim.FlameShown;
 import dev.strategos.core.sim.MatchEnded;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OutputEvent;
+import dev.strategos.core.sim.PageEvicted;
+import dev.strategos.core.sim.PageWanted;
 import dev.strategos.core.sim.ShotFired;
 import dev.strategos.core.sim.ShotLanded;
 import dev.strategos.core.sim.TechResearched;
@@ -250,6 +252,12 @@ public final class OutputAppliers {
                                     changed.from(),
                                     changed.to());
                 }
+                case PageEvicted evicted ->
+                    // M13 T5.2: drop the page's capture caches
+                    rt.log().debug(out.tick(), "page ({}, {}) evicted", evicted.px(), evicted.pz());
+                case PageWanted wanted ->
+                    // M13 T11: a follow ticket
+                    rt.log().debug(out.tick(), "page ({}, {}) wanted", wanted.px(), wanted.pz());
             }
         }
         if (fallen != null) {
@@ -304,6 +312,8 @@ public final class OutputAppliers {
                 UnitGear.class,
                 UnitRanked.class,
                 WorldEffect.class,
-                Notice.class);
+                Notice.class,
+                PageEvicted.class,
+                PageWanted.class);
     }
 }

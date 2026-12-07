@@ -7,6 +7,7 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.protocol.FactionPresentation;
+import dev.strategos.core.protocol.WireException;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Hex64;
@@ -23,6 +24,7 @@ import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.PageRef;
+import dev.strategos.core.sim.PageResidency;
 import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.UnitRecord;
 import dev.strategos.core.sim.ability.AbilityStore;
@@ -36,6 +38,7 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.MemberPath;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.PathRequest;
 import dev.strategos.core.sim.nav.PathResult;
 import dev.strategos.core.sim.nav.PathStatus;
@@ -47,6 +50,7 @@ import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -612,13 +616,34 @@ public final class MatchSnapshotCodec {
                     TemplateId.CODEC.fieldOf("id").forGetter(MatchSnapshot.TemplateBinding::id))
             .apply(i, MatchSnapshot.TemplateBinding::new));
 
-    private record Tail(PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings) {}
+    private static final Codec<PageSummary> PAGE_SUMMARY = Codec.BYTE_BUFFER.comapFlatMap(
+            buf -> {
+                byte[] bytes = new byte[buf.remaining()];
+                buf.slice().get(bytes);
+                try {
+                    return DataResult.success(PageSummary.decode(bytes));
+                } catch (WireException e) {
+                    return DataResult.error(() -> "invalid page summary: " + e.getMessage());
+                }
+            },
+            summary -> ByteBuffer.wrap(summary.encode()));
+
+    private static final Codec<PageResidency.Saved> RESIDENCY = RecordCodecBuilder.create(i -> i.group(
+                    Codec.LONG.listOf().fieldOf("summaryBits").forGetter(PageResidency.Saved::summaryBits),
+                    Codec.LONG.listOf().fieldOf("lastOccupied").forGetter(PageResidency.Saved::lastOccupied),
+                    PAGE_SUMMARY.listOf().fieldOf("infantry").forGetter(PageResidency.Saved::infantrySummaries),
+                    PAGE_SUMMARY.listOf().fieldOf("large").forGetter(PageResidency.Saved::largeSummaries))
+            .apply(i, PageResidency.Saved::new));
+
+    private record Tail(
+            PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings, Optional<PageResidency.Saved> residency) {}
 
     private static final MapCodec<Tail> TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
                     PLAY.optionalFieldOf("play", PlaySnapshot.EMPTY).forGetter(Tail::play),
                     BINDING.listOf()
                             .optionalFieldOf("templateBindings", List.of())
-                            .forGetter(Tail::bindings))
+                            .forGetter(Tail::bindings),
+                    RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency))
             .apply(i, Tail::new));
 
     /** The fields, without {@code "v"}. */
@@ -643,7 +668,7 @@ public final class MatchSnapshotCodec {
                     BUILDING.listOf().optionalFieldOf("buildings", List.of()).forGetter(MatchSnapshot::buildings),
                     Codec.LONG.listOf().optionalFieldOf("ledger", List.of()).forGetter(MatchSnapshot::ledger),
                     CARRY.listOf().optionalFieldOf("carried", List.of()).forGetter(MatchSnapshot::carried),
-                    TAIL.forGetter(s -> new Tail(s.play(), s.templateBindings())))
+                    TAIL.forGetter(s -> new Tail(s.play(), s.templateBindings(), Optional.ofNullable(s.residency()))))
             .apply(
                     i,
                     (config,
@@ -678,7 +703,8 @@ public final class MatchSnapshotCodec {
                             ledger,
                             carried,
                             tail.play(),
-                            tail.bindings())));
+                            tail.bindings(),
+                            tail.residency().orElse(null))));
 
     private MatchSnapshotCodec() {}
 
@@ -753,6 +779,13 @@ public final class MatchSnapshotCodec {
                                     && source == Damage.UNATTRIBUTED) {
                                 return DataResult.error(
                                         () -> "current locked-team shot needs its explicit source faction");
+                            }
+                        }
+                        if (snapshot.residency() != null) {
+                            String problem = PageResidency.savedProblem(
+                                    snapshot.config().bounds(), snapshot.tick(), snapshot.residency());
+                            if (problem != null) {
+                                return DataResult.error(() -> problem);
                             }
                         }
                         return DataResult.success(snapshot);

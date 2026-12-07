@@ -44,6 +44,7 @@ import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -396,9 +397,43 @@ public final class MatchState {
         return terrain.changedPage(k);
     }
 
-    /** The published pages, in page order, by the hash of the slice each was built from. */
+    /** Pages whose slice is known, in page order, for snapshots. */
     public List<PageRef> pageRefs() {
         return terrain.pageRefs();
+    }
+
+    /** Per-page residency for a masked (open-world) match; null for an arena. */
+    @Nullable PageResidency residency() {
+        return terrain.residency();
+    }
+
+    boolean hasFootprintOnPage(int pageIndex) {
+        return terrain.hasFootprintOnPage(pageIndex);
+    }
+
+    void markPendingRebuilds(BitSet out) {
+        terrain.markPendingRebuilds(out);
+    }
+
+    boolean hasPendingRebuilds() {
+        return terrain.hasPendingRebuilds();
+    }
+
+    void evictPages(int[] victims) {
+        terrain.evict(victims);
+    }
+
+    void restoreResidency(PageResidency.Saved saved) {
+        terrain.restoreResidency(saved);
+    }
+
+    /** Marks a non-resident page as wanted this tick (at most one {@link PageWanted} per tick). */
+    public void wantPage(int pageIndex) {
+        terrain.wantPage(pageIndex);
+    }
+
+    void drainWantedPages(BitSet out) {
+        terrain.drainWantedPages(out);
     }
 
     /** Starts a tick: its number and inputs, a cleared output list and a new body frame. */

@@ -30,13 +30,20 @@ public record MatchRules(
         int shortMove,
         int groupMin,
         EconomyRules economy,
-        PlayRules play) {
+        PlayRules play,
+        int residentPages) {
     /**
      * The admission window W's default, in expansion caps a tick: 80 searches at the 20,000 cap. Spike S7 set it (M1
      * T22): behind 200 requests a 100-unit order's results arrive within 4 ticks at p95, with the main thread's path work
      * at most 0.6 ms at p99 on one to four threads and on the slow-host proxy.
      */
     public static final int DEFAULT_W = 1_600_000;
+
+    /** Default cap on resident pages in an open-world match (M13 §2.3, a 1,024² area). */
+    public static final int DEFAULT_RESIDENT_PAGES = 4_096;
+
+    /** Minimum allowed resident-page cap (M13 §2.3). */
+    public static final int MIN_RESIDENT_PAGES = 64;
 
     public static final MatchRules DEFAULTS = new MatchRules(256, 4096);
 
@@ -60,7 +67,10 @@ public record MatchRules(
                     EconomyRules.CODEC
                             .optionalFieldOf("economy", EconomyRules.DEFAULTS)
                             .forGetter(MatchRules::economy),
-                    PlayRules.CODEC.optionalFieldOf("play", PlayRules.DEFAULTS).forGetter(MatchRules::play))
+                    PlayRules.CODEC.optionalFieldOf("play", PlayRules.DEFAULTS).forGetter(MatchRules::play),
+                    Codec.intRange(MIN_RESIDENT_PAGES, Integer.MAX_VALUE)
+                            .optionalFieldOf("residentPages", DEFAULT_RESIDENT_PAGES)
+                            .forGetter(MatchRules::residentPages))
             .apply(i, MatchRules::new));
 
     public MatchRules {
@@ -81,6 +91,10 @@ public record MatchRules(
         if (searchCap > admissionW || joinCap > admissionW) {
             throw new IllegalArgumentException("a search's cap " + Math.max(searchCap, joinCap)
                     + " does not fit the admission window " + admissionW + ", so it would never be admitted");
+        }
+        if (residentPages < MIN_RESIDENT_PAGES) {
+            throw new IllegalArgumentException(
+                    "residentPages " + residentPages + " must be at least " + MIN_RESIDENT_PAGES);
         }
     }
 
@@ -151,6 +165,40 @@ public record MatchRules(
                 PlayRules.DEFAULTS);
     }
 
+    /** Rules from before open-world page residency (M13): default cap of {@value #DEFAULT_RESIDENT_PAGES} pages. */
+    public MatchRules(
+            int commandsPerTick,
+            int unitCap,
+            DeliveryMode delivery,
+            int pathK,
+            int pageK,
+            int admissionW,
+            int maxOutstanding,
+            int busyRetry,
+            int searchCap,
+            int joinCap,
+            int shortMove,
+            int groupMin,
+            EconomyRules economy,
+            PlayRules play) {
+        this(
+                commandsPerTick,
+                unitCap,
+                delivery,
+                pathK,
+                pageK,
+                admissionW,
+                maxOutstanding,
+                busyRetry,
+                searchCap,
+                joinCap,
+                shortMove,
+                groupMin,
+                economy,
+                play,
+                DEFAULT_RESIDENT_PAGES);
+    }
+
     /** These rules with other play rules (MATCH-01). */
     public MatchRules withPlay(PlayRules rules) {
         return new MatchRules(
@@ -167,7 +215,8 @@ public record MatchRules(
                 shortMove,
                 groupMin,
                 economy,
-                rules);
+                rules,
+                residentPages);
     }
 
     /** These rules with another economy (ECO-01). */
@@ -186,7 +235,8 @@ public record MatchRules(
                 shortMove,
                 groupMin,
                 rules,
-                play);
+                play,
+                residentPages);
     }
 
     /** These rules with another expansion cap per search. */
@@ -205,7 +255,28 @@ public record MatchRules(
                 shortMove,
                 groupMin,
                 economy,
-                play);
+                play,
+                residentPages);
+    }
+
+    /** These rules with another resident-page cap (M13 §2.3). */
+    public MatchRules withResidentPages(int residentPages) {
+        return new MatchRules(
+                commandsPerTick,
+                unitCap,
+                delivery,
+                pathK,
+                pageK,
+                admissionW,
+                maxOutstanding,
+                busyRetry,
+                searchCap,
+                joinCap,
+                shortMove,
+                groupMin,
+                economy,
+                play,
+                residentPages);
     }
 
     private static <O> RecordCodecBuilder<O, Integer> positive(String name, int fallback, Function<O, Integer> getter) {

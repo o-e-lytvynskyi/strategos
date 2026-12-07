@@ -33,13 +33,24 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
 
     @Override
     public PathResult run(JobScratch scratch) {
+        int from = request.fromNode();
+        if (!grid.resident(grid.nodeX(from) >> 4, grid.nodeZ(from) >> 4)) {
+            return new PathResult(request.id(), PathStatus.NO_PATH, PathStore.Waypoints.NONE, 0);
+        }
+        int rawGoalX = PathService.clampColumn(request.goalX(), grid.sizeX());
+        int rawGoalZ = PathService.clampColumn(request.goalZ(), grid.sizeZ());
+        if (!grid.resident(rawGoalX >> 4, rawGoalZ >> 4)) {
+            return new PathResult(request.id(), PathStatus.NO_PATH, PathStore.Waypoints.NONE, 0);
+        }
         GridAStar search = scratch.get(GridAStar.class, GridAStar::new);
-        BitSet reachable = grid.reachableFrom(request.fromNode());
+        BitSet reachable = grid.reachableFrom(from);
         if (gates != null) {
             gates.extend(grid.components(), reachable); // PATH-12: and across the gates its faction may use
         }
         Goal goal = makeGoalReachable(grid, reachable, request.goalX(), request.goalZ());
-        int from = request.fromNode();
+        if (!grid.resident(goal.columnX() >> 4, goal.columnZ() >> 4)) {
+            return new PathResult(request.id(), PathStatus.NO_PATH, PathStore.Waypoints.NONE, goal.inspected());
+        }
         int pages = Math.max(
                 Math.abs((grid.nodeX(from) >> 4) - (goal.columnX() >> 4)),
                 Math.abs((grid.nodeZ(from) >> 4) - (goal.columnZ() >> 4)));
@@ -105,6 +116,7 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
                             || pz < 0
                             || px >= grid.pagesX()
                             || pz >= grid.pagesZ()
+                            || !grid.resident(px, pz)
                             || !grid.components().pageHas(pz * grid.pagesX() + px, reachable)) {
                         continue;
                     }

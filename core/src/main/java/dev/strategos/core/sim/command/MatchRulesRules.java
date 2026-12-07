@@ -60,6 +60,9 @@ final class MatchRulesRules {
             if (!envelope.issuer().isAdmin()) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.NOT_PERMITTED);
             }
+            if (change.key().equals("residentPages") && state.config().bounds().mask() == null) {
+                return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
+            }
             MatchRules next = changed(state.config().rules(), change.key(), change.value());
             if (next == null) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
@@ -111,6 +114,15 @@ final class MatchRulesRules {
                             default ->
                                 new PlayRules(play.victory(), play.revealMap(), play.explored(), on, play.dayNight());
                         });
+            }
+            case "residentPages" -> {
+                int cap;
+                try {
+                    cap = Integer.parseInt(value);
+                } catch (NumberFormatException e) {
+                    yield null;
+                }
+                yield cap < MatchRules.MIN_RESIDENT_PAGES ? null : rules.withResidentPages(cap);
             }
             default -> null;
         };

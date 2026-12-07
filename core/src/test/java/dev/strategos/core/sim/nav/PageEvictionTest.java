@@ -3,6 +3,7 @@ package dev.strategos.core.sim.nav;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.strategos.core.port.JobScratch;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
 import java.util.ArrayList;
@@ -275,6 +276,28 @@ class PageEvictionTest {
         assertThat(restored.wanted()).isEmpty();
         assertComponentsEqual(restored, actual);
         assertPortalsEqual(restored, actual, true);
+    }
+
+    @Test
+    void hierarchicalSearchCrossingOnlyEvictedPageReturnsNoPathWithoutThrowing() {
+        VoxelWorld world = VoxelFixtures.flat(96, 32, 16, 1);
+        SurfaceGrid full = world.grid(); // 6 x 2 pages
+        int pagesX = full.pagesX();
+        SurfaceGrid evicted = full.evict(new int[] {2, pagesX + 2}); // evict entire x=2 column
+
+        int start = full.node(8, 8, 0); // page (0, 0); goal on (5, 0) -> 5 pages >= HIERARCHICAL_PAGES
+        GridAStar flat = new GridAStar();
+        HierarchicalSearch hierarchical = new HierarchicalSearch();
+        assertThat(hierarchical.search(evicted, flat, start, 88, 8, evicted.reachableFrom(start), 20_000))
+                .isNull();
+
+        PathResult result = new PathJob(evicted, new PathRequest(1, 1, 0, start, 8.5, 8.5, 88.5, 8.5, 20_000, 0, false))
+                .run(new JobScratch());
+        assertThat(result.status()).isEqualTo(PathStatus.NO_PATH);
+
+        // Diagonal corner across an evicted orthogonal neighbour must also refuse.
+        SurfaceGrid cornerEvicted = full.evict(new int[] {1});
+        assertThat(cornerEvicted.neighbour(15, 15, 0, Dir.SE)).isEqualTo(-1);
     }
 
     private static int pageIndex(int px, int pz) {
