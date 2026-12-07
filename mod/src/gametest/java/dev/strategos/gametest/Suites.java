@@ -93,6 +93,7 @@ public final class Suites {
             default ->
                 List.of(
                         AbilityTests.class,
+                        AiFoundationTests.class,
                         AiSoak.class,
                         AiTests.class,
                         AreaClaimTests.class,

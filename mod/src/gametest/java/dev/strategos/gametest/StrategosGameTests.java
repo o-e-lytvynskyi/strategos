@@ -3,6 +3,7 @@ package dev.strategos.gametest;
 import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
+import dev.strategos.gametest.suites.OpenWorldPerf;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -318,6 +319,18 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m11_ai");
     }
 
+    @AfterBatch(batch = "perf_m13_open_world")
+    public static void afterPerfM13OpenWorld(ServerLevel level) {
+        OpenWorldPerf.cleanup(level);
+        afterBatch(level, "perf_m13_open_world");
+    }
+
+    @AfterBatch(batch = "perf_m13_open_world_cap")
+    public static void afterPerfM13OpenWorldCap(ServerLevel level) {
+        OpenWorldPerf.cleanup(level);
+        afterBatch(level, "perf_m13_open_world_cap");
+    }
+
     @AfterBatch(batch = "perf_first_loop_fast")
     public static void afterPerfFirstLoopFast(ServerLevel level) {
         afterBatch(level, "perf_first_loop_fast");
@@ -362,6 +375,11 @@ public final class StrategosGameTests {
     public static void afterAiSample(ServerLevel level) {
         level.getServer().tickRateManager().stopSprinting(); // a failed check must not leave the server sprinting
         afterBatch(level, "ai_sample");
+    }
+
+    @AfterBatch(batch = "ai_foundation")
+    public static void afterAiFoundation(ServerLevel level) {
+        afterBatch(level, "ai_foundation");
     }
 
     @AfterBatch(batch = "ai_starts")

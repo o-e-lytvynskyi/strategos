@@ -79,7 +79,7 @@ neoForge {
     def s11Native = providers.gradleProperty('s11.live').map { it == 'true' }.getOrElse(false)
     // The perf batch's two halves (M11 T18): the long scenes (the 30- and 15-minute soaks of the MVP, territory, M10 and
     // M11 matches and their stress passes) run in perfLong, every other scene in perf; m_7_ is left to its own workflow.
-    def PERF_LONG = 'mvp_|territory_|m_10_|m_11_'
+    def PERF_LONG = 'mvp_|territory_|m_10_|m_11_|m_13_'
     def PERF_FILTER = "(?!m_7_|${PERF_LONG})"
     def PERF_LONG_FILTER = "(${PERF_LONG})"
     def perfRun = { String dir, String reportDir, String defaultFilter ->
@@ -108,6 +108,9 @@ neoForge {
             systemProperty 'strategos.m10Stress.ticks', providers.gradleProperty('m10.stressTicks').getOrElse('6000')
             // [M11 T18] the M11 AI scene's length: 15 game minutes, shortened for a trial run
             systemProperty 'strategos.m11.ticks', providers.gradleProperty('m11.ticks').getOrElse('18000')
+            // [M13 T16] PERF-13's scene (15 game minutes) and its cap variant (5), shortened for a trial run
+            systemProperty 'strategos.m13.ticks', providers.gradleProperty('m13.ticks').getOrElse('18000')
+            systemProperty 'strategos.m13.capTicks', providers.gradleProperty('m13.capTicks').getOrElse('6000')
             // gates that fail on a breach; the others only report (QA-07: enabled after 5 stable runs)
             systemProperty 'strategos.perf.gates', providers.gradleProperty('perf.gates').getOrElse('a,c,d,e,g') // d from M1 T27 (QA-07: 4.7 % over five runs); c and e by the owner, 2026-10-23
             // dev only: replaces the measured foreign CPU load, for the invalid-run check (QA-07.3)
@@ -154,6 +157,14 @@ neoForge {
             server()
             gameDirectory = file(s11Native ? 'build/s11-live/server' : 'run/server')
             systemProperty 'strategos.s11.live', providers.gradleProperty('s11.live').getOrElse('false')
+            programArgument('--nogui')
+            jvmArgument('-Xmx3G')
+            systemProperty 'strategos.faults.rethrow', 'true'
+        }
+        // [M13 T17] scripts/playtest.sh --world survival: the dev server on a normal world of its own (seed 20261022)
+        serverSurvival {
+            server()
+            gameDirectory = file('run/server-survival')
             programArgument('--nogui')
             jvmArgument('-Xmx3G')
             systemProperty 'strategos.faults.rethrow', 'true'

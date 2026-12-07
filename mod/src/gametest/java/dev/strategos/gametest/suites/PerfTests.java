@@ -1107,6 +1107,27 @@ public final class PerfTests {
     }
 
     /**
+     * PERF-13 (M13 spec §2.10): a 512 x 512 area on the forest fixture, claimed, two computers at Normal and no
+     * commander, two survival walkers on loops in and out of the area, the default {@code residentPages}, for 18,000
+     * ticks (15 game minutes) paced at 20 a second. Budgets A-C and G gate (D and E are reported), and the chunk
+     * counters gate: Strategos holds tickets on at most {@code 1 + followTickets x 9} chunks, and loads none outside
+     * the mask. The report adds {@code openWorld}. Writes {@code m_13_open_world.json}.
+     */
+    @StrategosTest(batch = "perf_m13_open_world", arena = "arena_flat_48", timeoutTicks = 150_000)
+    public static void m13OpenWorld(GameTestHelper h) {
+        OpenWorldPerf.start(h, "m_13_open_world", 0, false);
+    }
+
+    /**
+     * PERF-13, the cap variant: the same scene for 6,000 ticks (five game minutes) at a cap of 256 resident pages, so
+     * eviction, summaries and follow tickets work. Writes {@code m_13_open_world_cap.json}.
+     */
+    @StrategosTest(batch = "perf_m13_open_world_cap", arena = "arena_flat_48", timeoutTicks = 150_000)
+    public static void m13OpenWorldCap(GameTestHelper h) {
+        OpenWorldPerf.start(h, "m_13_open_world_cap", OpenWorldScene.CAP, true);
+    }
+
+    /**
      * MATCH-05.4: the first loop played at 1.5 times its speed, 30 ticks a second, for 6,000
      * ticks: budget C's p95 at most 15.3 ms, so a tick still fits a 20-a-second budget's share, gates under {@code c};
      * the rest is reported. Writes {@code first_loop_fast.json}.

@@ -86,6 +86,9 @@ final class PerfVerdicts {
         // PERF-11 (the M11 scene): three computers at the top level and an idle seat, gated as the territory soak is
         boolean m11Scene = r.config().scene() instanceof M11Scene.Config;
         boolean territoryScene = r.config().scene() instanceof TerritoryScene.Config || m10Scene || m11Scene;
+        // PERF-13 (the open-world scene): A-C and G gate; D is reported, and E is: the walkers' chunks are most of its
+        // bytes
+        OpenWorldScene.Config openWorld = r.config().scene() instanceof OpenWorldScene.Config ow ? ow : null;
         long without = Percentiles.percentile(r.baseline(), 0.50);
         long[] b = Arrays.stream(r.tick()).map(t -> Math.max(0, t - without)).toArray();
         long[] c = new long[r.tick().length];
@@ -130,7 +133,7 @@ final class PerfVerdicts {
                             0.99,
                             scaled(2 * MS),
                             broken,
-                            gated("d") && !melee && !territoryScene));
+                            gated("d") && !melee && !territoryScene && openWorld == null));
             JsonArray viewers = new JsonArray();
             for (long bytes : r.viewerBytes()) {
                 long perSecond = Math.round(bytes / seconds);
@@ -139,7 +142,7 @@ final class PerfVerdicts {
                 viewer.addProperty("limit", 100 * 1024);
                 if (multiplayer) viewer.addProperty("totalGameplayBytes", bytes);
                 boolean exceeds = multiplayer ? bytes > (100 * 1024) * seconds : perSecond > 100 * 1024;
-                if (exceeds && gated("e") && !melee) {
+                if (exceeds && gated("e") && !melee && openWorld == null) {
                     broken.add("budget E: " + perSecond + " bytes per second for a viewer, above 102,400");
                 }
                 viewers.add(viewer);
@@ -195,18 +198,26 @@ final class PerfVerdicts {
                             ? "multiplayer"
                             : r.config().scene() instanceof MvpScene.Config
                                     ? "mvp"
-                                    : m11Scene
-                                            ? "m11"
-                                            : m10Scene
-                                                    ? "m10"
-                                                    : territoryScene
-                                                            ? "territory"
-                                                            : r.config().scene() instanceof BattleScene.Config
-                                                                    ? "battle"
-                                                                    : r.config().scene() instanceof EconomyScene.Config
-                                                                            ? "economy"
-                                                                            : "firstLoop",
-                    firstLoop(r, costs, b, broken, !stress && !fast && !territoryScene));
+                                    : openWorld != null
+                                            ? "m13"
+                                            : m11Scene
+                                                    ? "m11"
+                                                    : m10Scene
+                                                            ? "m10"
+                                                            : territoryScene
+                                                                    ? "territory"
+                                                                    : r.config().scene() instanceof BattleScene.Config
+                                                                            ? "battle"
+                                                                            : r.config()
+                                                                                                    .scene()
+                                                                                            instanceof
+                                                                                            EconomyScene.Config
+                                                                                    ? "economy"
+                                                                                    : "firstLoop",
+                    firstLoop(r, costs, b, broken, !stress && !fast && !territoryScene && openWorld == null));
+            if (openWorld != null) {
+                json.add("openWorld", openWorld.probe().report(broken));
+            }
             if (m11Scene && costs.thinks() != null) {
                 json.add("ai", aiGate(costs, broken));
             }
@@ -429,12 +440,15 @@ final class PerfVerdicts {
         economy.addProperty("dropsiteQueries", e.dropsites());
         economy.addProperty("dropsiteQueryNsMean", e.dropsites() == 0 ? 0 : e.dropsiteNanos() / e.dropsites());
         json.add("economyTimes", economy);
-        if (gates && gated("g") && costs.saveNanos() > scaled(100 * MS)) {
+        boolean openWorld =
+                r.config().scene() instanceof OpenWorldScene.Config; // its save gates, its per-unit A does not
+        if ((gates || openWorld) && gated("g") && costs.saveNanos() > scaled(100 * MS)) {
             broken.add("budget G: the save took " + costs.saveNanos() + " ns, above " + scaled(100 * MS));
         }
         if (r.config().scene() instanceof MvpScene.Config
                 || r.config().scene() instanceof TerritoryScene.Config
                 || r.config().scene() instanceof M10Scene.Config
+                || openWorld
                 || r.config().scene() instanceof MultiplayerScene.Config) {
             mvp(json, r, costs, b, broken, gates);
             return json;
