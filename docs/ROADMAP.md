@@ -584,7 +584,7 @@ Cards: [roadmap/M12-maps-and-setup.md](roadmap/M12-maps-and-setup.md#cards). 7 c
 | MAP-04 | Map scripts | L | MAP-03 | done |
 | MAP-05 | Map authoring tools | M | MAP-01 | done |
 | ECO-11 | Treasures | S | ECO-01, MAP-03 | done |
-| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | in_progress |
+| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | done |
 | UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | in_progress |
 | PERF-12 | Large-map gate | S | MAP-04, PERF-10 | in_progress |
 

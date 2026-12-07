@@ -81,7 +81,7 @@ recorded for review and does not change the pending owner decision status in ROA
 - **Tests:** L0, L1, L3 · **Fixtures:** map seed sets · **Depends on:** MAP-03 · **Size:** L ·
   **Tier:** T2
 - **Status:** done
-- **Done:** 2026-12-06 — criterion 1: `MapScriptsTest` (4 scripts × 3 sizes × 100 seeds pass fairness/reachability); criterion 2: strict 800-match AI bias matrix (`47572923928` @ `b8ac915e`, `generatorVersion=2`, Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors); criterion 3: `MapSeedSmokeTests` 80 L3 seeds (`4 × 20`) passed in `verifySlow` (`47700354166`). M12 T6–T7.
+- **Done:** 2026-12-06 — criterion 1: `MapScriptsTest` (4 scripts × 3 sizes × 100 seeds pass fairness/reachability); criterion 2: strict 800-match AI bias matrix (`47572923928` @ `b8ac915e`, `generatorVersion=2`, Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors); criterion 3: `MapSeedSmokeTests` 80 L3 seeds (`4 × 20`) passed in `verifySlow` (`47700354166`). Post-M11 800+80 run `47725099485` also passed (22/22 jobs, max wins 23/25/31/107, 0 errors). M12 T6–T7.
 
 #### MAP-05 · Map authoring tools
 - **Value:** The owner and the community can build arenas in creative mode and share them.
@@ -119,7 +119,8 @@ recorded for review and does not change the pending owner decision status in ROA
   4. Goldens (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** MATCH-02, CIV-01, MATCH-07 · **Size:** M ·
   **Tier:** T1
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-07 — L1 option and preset tests, L3 headless setup (`47805128885`), and M11 AI-14 personalities / AI-15 levels integration verified. L4 `m12_full_setup` strict repeats `47723886292` and `47725095290` passed all five normal frames and rejected all altered frames; owner golden sign-off remains pending.
 
 #### UI-18 · Guided tutorial
 - **Value:** A new player learns the game by playing it.

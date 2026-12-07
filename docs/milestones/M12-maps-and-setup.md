@@ -11,9 +11,7 @@ contains only the branch file; its frozen head is `dev/lev1pes/m12-claim`. Imple
 on `dev/lev1pes/m12`. This does not grant a merge, waive tests, or authorize unrelated scope.
 Architecture, ADRs and the cards remain authoritative. No changes to STATE or the worklog.
 
-M8, M9 and M10 are merged. M11 is being developed separately: MATCH-08 builds against the
-existing `SkirmishSetup`/`Levels` seam, then integrates AI-14 personalities and AI-15 levels
-when their contract is available. Never copy unfinished M11 code or invent final AI options.
+M8, M9, M10 and M11 are merged. MATCH-08 integrates AI-14 personalities and AI-15 levels through the existing setup and levels seam.
 
 ## 1. Goal, scope and demo
 
@@ -28,7 +26,7 @@ in a pause-friendly, skippable tutorial. The demo includes a seeded four-player 
 |---|---|---|
 | D-06 | Take the recommended own seeded generator | Pure deterministic generation; output is a package, not vanilla world generation. Recorded as a developer decision for review. |
 | MAP-04 | Four scripts: Mainland, River, Highlands, Forest | Within the card's four-or-five range; no ships or water-only routes. |
-| MATCH-08 | Integrate final AI levels/personalities after M11 | No reduction of acceptance; keep an explicit `AFTER-M11` at the integration seam until verified. |
+| MATCH-08 | Integrate final AI levels/personalities after M11 | Integrated and verified against M11 AI personalities and levels. |
 | Hashes | Keep terrain hash unchanged; add a package identity | Terrain hash alone cannot identify starts, resources or generation settings. |
 
 No card acceptance is removed. A named novice's L7 run and the client performance gate are
@@ -172,11 +170,11 @@ review tier B/high. The lead owns design, integration and each final verificatio
 - [x] T9 · Authored validation and export/import parity (2026-12-06).
 - [x] T10 · Treasures (2026-12-06).
 - [x] T11 · Setup model and profile presets (2026-12-06).
-- [ ] T12 · Full screen and M11 integration (UI/server/L3/L4 complete pre-M11; `AFTER-M11` personality integration pending merge of `main @ 37d710fe`).
+- [x] T12 · Full screen and M11 integration (2026-12-07; UI/server/L3/L4 verified).
 - [x] T13 · Tutorial state machine (2026-12-06).
 - [x] T14 · Tutorial runtime and headless completion (2026-12-06).
 - [x] T15 · Generation and large-map performance gates (2026-12-06).
-- [ ] T16 · Demo, cumulative verification, review and report (pre-M11 cumulative gates, independent review, and post-review verification complete; stays open for `AFTER-M11` rerun and external L7/Mac acceptance).
+- [x] T16 · Demo, cumulative verification, review and report (2026-12-07; automated gates and review complete; external L7 novice and Mac budget F remain open).
 
 ## 3. Acceptance and traceability
 
@@ -196,8 +194,7 @@ review tier B/high. The lead owns design, integration and each final verificatio
   fixed AI matrix. Fix generation instead of replacing failing seeds.
 - Large output allocations: use one bounded height field and budgeted tile conversion; measure
   512² generation and prewarm separately from the running match.
-- Missing M11 final contract: complete independent map, authoring and tutorial tasks first;
-  leave `AFTER-M11` explicit until the real integration is tested.
+- M11 AI personalities and levels are integrated and verified; external acceptance remains open.
 - Client runs are announced, sequential and bounded; inspect every changed PNG. A missing
   display uses the documented CI route, never repeated blind runs.
 - L7 needs a named novice and a timed playtest. Automated evidence cannot claim that result.
@@ -212,4 +209,5 @@ The [M12 cumulative gate ledger](../testing/m12-cumulative-ledger.md) holds the 
 - **Slow, soak, and scale perf (`47700354166`, `47664454648`, `47583715686`):** `verifySlow` PASSED (`:core:slowTest` 61/61 tests + `:mod:runGameTestSlow` 46/46 tests including all 80 L3 seed imports across Mainland/River/Highlands/Forest with `-Xmx6G`); `verifySoak` PASSED (`:core:soak` 200/200 seeds + sharded `AiSoak` seeds 1–20 with 100% journal replay); M1–M10 `:mod:runGameTestPerf` PASSED (34/34 scenes in 3h12m); `PERF-12` PASSED all A–E/G, 2× stress (`1,199` units, C p95 `9.24 ms <= 50 ms`), `384^2` generation (`0.954 s < 60 s`), and `512^2` prewarm (`<= 2.74 s < 60 s`), with `coreStateMemory` at `16.38 MB` (`<= 67.1 MB`) and paired JMH vs `484b3cba` max `cand/ctrl = 1.022x <= 1.15x` (`47695470002`).
 - **Map bias (`47572923928`):** Generator v2 passed all 22 strict matrix shards (800 AI matches across 4 scripts × 200 seeds: Mainland maxSideWins 24, River 23, Highlands 29, Forest 107 — all `<= 120`, 0 errors) plus 80 L3 physical seeds.
 - **L4 visual scenarios:** `m12_tutorial` passed strictly (`47583719432`, normal NMSE `<= 2.56e-9 <= 1e-5`, all 3 altered rejected); `m12_full_setup` passed four strict Linux llvmpipe comparisons (`47583717507`, `47584434079`, `47585023782`, and post-review `47708190294`: all 5 frames `NMSE = 0.0`, all 5 altered rejected) against `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/`, awaiting owner approval at PR hand-in.
-- **Card status:** `MAP-03`, `MAP-04`, `MAP-05`, and `ECO-11` are `done`; `MATCH-08` (`AFTER-M11` against M11 `37d710fe`), `UI-18` (L7 named novice `< 20 min` playtest), and `PERF-12` (Mac client budget F) remain `in_progress`.
+- **Post-M11 verification (2026-12-07):** Full verify `47725091011` passed 4,439 tests; slow tests passed 74/74 core and 46/46 GameTests; paired JMH passed 32/32; balance, opening balance, 800+80 map bias, PERF-12 and strict L4 scenarios passed. Independent review approved after fixes. See the ledger for exact runs and artifacts. M11 PERF-11 remains open for its AI slice.
+- **Card status:** `MAP-03`, `MAP-04`, `MAP-05`, `ECO-11`, and `MATCH-08` are `done`; `UI-18` (L7 named novice `< 20 min` playtest) and `PERF-12` (Mac client budget F) remain `in_progress`.

@@ -1,24 +1,28 @@
 # M12 on dev/lev1pes/m12
 
-**Developer:** lev1pes (Codex, GPT-6 family) · **Branch:** dev/lev1pes/m12 · **Work:** M12 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** in progress
+**Developer:** lev1pes (Codex, GPT-6 family) · **Branch:** dev/lev1pes/m12 · **Work:** M12 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** ready for review
 
 **Note:** The user in this session authorized M12 start, sending the claim, development before claim merge, and future pushes to `dev/lev1pes/m12` after green checks on 2026-12-04; [claim PR #71](https://github.com/o-e-lytvynskyi/strategos/pull/71) contains only the branch file and used frozen head `dev/lev1pes/m12-claim`, so development on `dev/lev1pes/m12` did not add code to the claim PR. This authorization does not include merging into main.
 
 ## Now
 
-- **Checkpoint (2026-12-06):** Pre-M11 M12 checkpoint closed on base `484b3cba2acb19c334313794967f7836f45bdf2a`. Full verify [47709530494](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47709530494) passed 4,536 JUnit tests (575 XMLs, 0 failures/errors/skips), all automated cumulative gates are green (including `verifySlow`, sharded `verifySoak` 20/20 + 200 core seeds, `runGameTestPerf` 34/34, `PERF-12`, `map-bias` 800+80, paired JMH vs `484b3cba`, M7/M8/S11 perf, `m12_tutorial`, `m12_full_setup`), and both independent `pro` review and post-fix `flash` follow-up review approved.
-- **Milestone:** M12, 14 of 16 spec tasks complete (`T1–T11`, `T13–T15`); `MAP-03`, `MAP-04`, `MAP-05`, `ECO-11` are `done`; `MATCH-08`, `UI-18`, `PERF-12` remain `in_progress` pending M11 integration (`AFTER-M11`), L7 novice playtest, and Mac F client perf/review.
-- **In progress:** M11 (`PR #75`, `37d710fe`) merged to `origin/main` after M12 began; `dev/lev1pes/m12` keeps explicit `AFTER-M11` markers cleanly until the owner authorizes merging `main` and completing `MATCH-08`.
-- **Next:** Await owner direction on merging `main @ 37d710fe` to complete `AFTER-M11` (`MATCH-08`), scheduling L7 novice / Mac F client checks, or opening a hand-in PR. Never merge into `main` without explicit authorization.
-- **Merged from main last:** `484b3cba` via `9452a852`. M11 (`37d710fe`) merged to `origin/main` on 2026-12-06 and awaits integration.
+- M12 incorporates `origin/main @ 6327a3e1`, including M11 PR #75 (`37d710fe`). AI-14 personalities and AI-15 levels are integrated; MATCH-08 is done.
+- All post-M11 automated gates passed and independent review approved after remediation. The milestone is ready for a hand-in PR; see `docs/testing/m12-cumulative-ledger.md` for exact evidence and the still-open M11 PERF-11 AI slice.
+- `UI-18` remains in progress for the external novice L7 playtest; `PERF-12` remains in progress for Mac budget F. Owner visual sign-off and Mac golden refresh remain open.
 
 ## Depends on unfinished work
 
-| Milestone | What this work needs from it | Plan: independent / against a contract / after | `AFTER-M<n>` markers |
-|---|---|---|---|
-| M11 | AI-14 personalities and AI-15 levels for MATCH-08 | Against the existing setup/Levels contract; add marker at integration | `AFTER-M11` at integration |
+| Milestone | What this work needs from it | Resolution |
+|---|---|---|
+| M11 | AI-14 personalities and AI-15 levels for MATCH-08 | Integrated and verified after merge of `origin/main @ 6327a3e1`. |
 
 ## Log
+
+### 2026-12-07 — Post-M11 merge, MATCH-08 integration, cloud verification and review
+
+- Merged `origin/main @ 6327a3e1` including M11 `37d710fe`; integrated AI personalities and difficulty levels and completed MATCH-08.
+- Full verify `47725091011` passed 4,439 tests; post-M11 slow tests passed 74/74 core and 46/46 GameTests, JMH passed 32/32, and balance, opening balance, map-bias 800+80, PERF-12 and L4 scenarios passed. The ledger records runs, metrics, artifacts and the separately open PERF-11 AI slice.
+- Independent review findings were fixed and follow-up spot-check approved, including the minimum GUI scale regression. External owner acceptance remains listed below.
 
 ### 2026-12-06 — Automated pre-M11 closure and independent review
 
@@ -84,14 +88,20 @@ Newest first; one entry per session in the worklog's shape.
 
 ## For the owner
 
-- `verify` completed in 6m33s, above the 5-minute target; no thresholds or checks were changed. Recommendation: accept this measured duration on this machine. A full baseline control was not run, so no runtime performance regression is inferred.
-- Worktree leftovers observed: `build/m7*`, `build/m8*`, `build/main-audit*`, `build/pr32-conflicts`; not created in this session and left untouched.
+- Sign off Linux `m12_full_setup` goldens under `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/`, including the updated `m12_setup_slots.png`, and `m12_tutorial` goldens.
+- Refresh `mod/src/devtools/goldens/macos/m11_goldens/` on Mac for the unified tabbed setup screen and sign off the result.
+- Measure Mac `PERF-14` client budget F for `PERF-12`.
+- Run the timed `< 20 min` novice L7 playtest for `UI-18`, following `docs/testing/tutorial-l7-protocol.md`.
+- Main's `perf/jmh-suite.json` omits `BorderBench.extractSection`; the official comparison used all 32 archived benchmarks directly. M11 `PERF-11` remains open: `m_11_ai` AI slice max 13.08 ms > 5 ms.
 
 ## Decisions taken
 
+- **2026-12-07 — Refresh setup slots golden:** Adopt the personally inspected Linux `m12_setup_slots.png` showing the active Aggressive personality and always-visible disclosure; two strict repeats passed. Owner sign-off remains pending; undo by restoring the previous golden with matching UI behavior.
+- **2026-12-07 — Shard core slow tests:** Run all 37 slow classes in non-overlapping shards on 2-vCPU CI because the expanded M11 suite exceeds the 20-minute task timeout; aggregate 74/74 tests with no duplicates. Undo by returning to a single run when runner capacity permits.
+
 - **2026-12-06 — Stage normalized `m12_full_setup` goldens for owner sign-off:** Adopted five normalized 640×360 Linux llvmpipe frames under `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/` after fixing the setup screen's clock/capture stability and passing four strict normal+altered runs (`47583717507`, `47584434079`, `47585023782`, `47708190294`; all normal frames `NMSE = 0.0`, all altered rejected). Remains flagged for explicit owner approval at PR review.
 - **2026-12-06 — Document `qa19` client llvmpipe 1-tick race transparently:** `cumulative-qa19` (`47664454648`) passed the authoritative server byte check (`0.54% <= 5%`, `ScenarioBot` clean disconnect) while the client scenario stopped at `ticksConnected=1599` (1 tick short of 1600 due to pre-existing M2 `ScenarioRunner.hasRenderedAllSections()` reset latency under software llvmpipe); left M2 devtools untouched and recorded both facts verbatim.
-- **2026-12-06 — Pin pre-M11 control `484b3cba` for M12 parity checks:** Following M11 PR #75 merge into remote `main` (`37d710fe`), ran paired JMH and `balanceMatrix` controls against `484b3cba` (`47695470002`), proving zero perf or balance regression attributable to M12 before `AFTER-M11` integration.
+- **2026-12-06 — Pin pre-M11 control `484b3cba` for M12 parity checks:** Following M11 PR #75 merge into remote `main` (`37d710fe`), ran paired JMH and `balanceMatrix` controls against `484b3cba` (`47695470002`), proving zero perf or balance regression attributable to M12 before M11 integration.
 - **2026-12-05 — Adopt Linux tutorial goldens under delegated "Decide and record":** accepted three personally viewed `m12_tutorial` frames after baseline [47559467557](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47559467557) and strict repeats [47560527378](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47560527378), [47561146521](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47561146521). All raw PNGs are byte-identical; all six normal comparisons have NMSE 0 at the unchanged 1e-5 limit, and all six altered frames fail. No masks. Seed42 and state hashes at80/90 match. Undo by moving the three PNGs back to `goldens-proposed`; the owner retains the review veto. This is L4 image evidence, not novice L7 acceptance.
 
 - **2026-12-05 — Reproducible authored tutorial:** use explicit seed 42 for the scripted lesson so starting positions and coaching instructions repeat; ordinary skirmishes retain their existing seed behavior. UI-18 specifies an authored lesson and does not require random starts. Assert the launch option and admitted core seed, and record state hashes at fixed capture ticks 80/90. Tutorial seed/camera GameTests passed at [47559456218](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47559456218) (2/2 XML). Undo by reverting the seed and associated lesson-contract assertions together.
@@ -117,5 +127,7 @@ Newest first; one entry per session in the worklog's shape.
 - None.
 
 ## Review
+
+Post-M11 independent review found missing JSON and levels type guards, AI disclosures, hidden slot team/civilisation preservation, and dot-segment path rejection. All four were fixed. Follow-up verified three and identified the 320x174 minimum GUI fallback; that fix passed `SkirmishDisclosureTest` and final spot-check review approved.
 
 Approved after remediation: full M12 diff review against `M12-maps-and-setup.md`, `04-architecture.md`, and ADRs raised no critical blockers; actionable findings (`MatchRegistry.createGeneratedInArena` slot leak, single-team victory setup validation in `FullSetupPlan`/`SkirmishScreen`, `GeneratedMapPackage` overhang column-fill anchor, `PerfVerdicts` §17.3 comment, CRLF cleanup) were fixed, re-verified in cloud (`47708190294`, `47709530494`), and approved on follow-up review. Note for owner: normalized Linux `m12_full_setup` goldens await formal sign-off during PR review.

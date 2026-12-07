@@ -1,6 +1,6 @@
 # M12 cumulative gate ledger
 
-Snapshot: working branch `dev/lev1pes/m12`, pre-M11 closure checkpoint integrated on base `484b3cba2acb19c334313794967f7836f45bdf2a`. Latest cloud verification [47709530494](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47709530494) passed 4,536 JUnit tests with zero failures/errors/skips across 575 XML suites, full cumulative gates (`verifySlow`, `verifySoak` 20/20 seeds + 200 core seeds, `runGameTestPerf` 34/34, `openingBalance`, `balanceSheet`, `headlessMatches`, `coreStateMemory`, `runClientSmokeJar`, `-Pcompat`, `m12_tutorial`, `m12_full_setup`, `map-bias` 800+80, `PERF-12`, M7/M8/S11 perf, paired JMH vs `484b3cba`) hold verified cloud artifacts under `build/m12-evidence-20261206/`, and both independent code review + post-fix re-review passed cleanly. External M11 (`37d710fe`, `AFTER-M11` on `MATCH-08`), L7 novice playtest (`UI-18`), and Mac F (`PERF-12`/`PERF-14`) remain outside automated pre-M11 closure.
+Snapshot: `dev/lev1pes/m12` incorporates `origin/main @ 6327a3e1`, including M11 PR #75 (`37d710fe`); MATCH-08 is integrated and ready for hand-in PR. The earlier pre-M11 evidence is retained below. External L7 novice and Mac budget F acceptance remain open.
 
 ## Automated gates (verified 2026-12-06)
 
@@ -26,9 +26,27 @@ Snapshot: working branch `dev/lev1pes/m12`, pre-M11 closure checkpoint integrate
 | L4 `m12_tutorial` strict check | `8293a4de`, [47583719432](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47583719432) | PASS (`NMSE 0.0 / 0.0 / 2.56e-9 <= 1e-5`; all 3 altered rejected) | Artifact: `15960085074`. |
 | Local Python consistency & unit suite (`roadmap.py`, `claims.py`, `tools/tests`) | Post-doc closure local run | PASS (exit 0) | Verified on final committed docs/records. |
 
-## Manual, visual, and dependency boundaries (outside automated pre-M11 closure)
+## Post-M11 gates (verified 2026-12-07)
 
-- **L7 named-novice playtest (`UI-18`):** Timed `< 20 min` novice run following `docs/testing/tutorial-l7-protocol.md` remains an external human acceptance gate.
-- **Mac `PERF-14` / budget F (`PERF-12`):** Client-frame budget F and Mac visual sign-off on `m12_full_setup` / `512^2` large-map scene require owner Mac consent execution.
-- **Golden sign-off:** Five Linux `m12_full_setup` goldens under `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/` pass four strict comparisons (`NMSE = 0.0`) and await owner approval per `docs/04-architecture.md` §16.6 during PR review.
-- **M11 `AFTER-M11` integration (`MATCH-08`):** M11 (PR #75) merged to `origin/main` (`37d710fe`) after M12 began on base `484b3cba`. Preserving explicit `AFTER-M11` markers cleanly until `main` is merged and AI personalities/levels are integrated and re-verified.
+| Gate / revision and run | Result and artifacts |
+|---|---|
+| Full `verify.yml`, `4f1c0d9b`, [47725091011](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47725091011) | PASS: 611 XMLs, 4,439 tests, zero failures/errors/skips; Spotless, ErrorProne, NullAway, ArchUnit, Python checks and playtest jar green. Artifacts `16020120869`, `16020195950`. Prior run `47722477348` at `54ddcb5c` preceded 320x174 layout polish. |
+| `:mod:runGameTestSlow`, `e6ea6ef5`, `47805128885` | PASS 46/46, 529.115 s, `--max-workers=1`, `-Xmx6G`; all 80 map seeds, Skirmish, MapAuthoring, Map and Tutorial tests. Artifact `16053801614`. |
+| `:core:slowTest`, `47810696690` shards 1/3, `47815183817` shard 2a, `47819141884` shards 2b1/2b2 | PASS: 37/37 unique slow classes, 37 XMLs, 74/74 tests, no failures/errors/skips or duplicates. Sharded because the M11 suite exceeds the 20-minute task timeout on 2-vCPU runners. Artifacts `16055984001`, `16053974469`, `16057183241`, `16058379989`, `16058389227`. |
+| Paired JMH vs M11 `37d710fe`, measurements `47725099485`, official comparison `47805128885` | PASS 32/32 matched; `:core:jmhCompare` BUILD SUCCESSFUL in 12s. Max time 1.0636x and allocation 1.0692x (MotionBench.step600), both <= 1.15x; AiThinkBench.think 155.89 / 148.85 us/op (1.0473x), allocation 1.0017x. Artifacts `16020216961`, `16051639911`. Main's `perf/jmh-suite.json` has only 31 entries, missing `BorderBench.extractSection`; the official comparison used the archived same-host 32-benchmark result pair directly. |
+| `:core:balanceMatrix` and `:core:balanceSheet`, `e6ea6ef5`, `47805128885` | PASS 1,000/1,000 matches, Flags: none; very_easy 107/77, easy 85/109, normal 84/109, hard 110/82 (bit-for-bit M11 parity), very_hard 102/83. Balance sheet clean. Artifact `16055632708`. |
+| `:core:openingBalance`, `e6ea6ef5`, `47805128885` | PASS 1,400/1,400; every criterion holds: rush-boom 62, rush-balanced 69, boom-balanced 63, easy-very_easy 138, normal-easy 155, hard-normal 126, very_hard-hard 158. Artifact `16057557860`. |
+| Map-bias 800+80, `4f1c0d9b`, `47725099485` | PASS 22/22 jobs, completeGate=true, 0 errors; generatorVersion=2, M11 adaptive AI via `AiProfileFiles.script`: Mainland 23/21/156, River 20/25/155, Highlands 23/31/146, Forest 80/107/13, all maximum wins <= 120; all 80 L3 seeds. Artifact `16020276097`. |
+| PERF-12, `5104533f`, `47718829884` | PASS all eight reports: generation 384 1.11 s < 60 s, generation 512 0.94 s, startup 512 import 3929 ms, path groupP95=3 <= 5 and workP99=0.124 ms <= 2 ms; workload, stress, network 600 and core state 384 green. Artifact `16018252189`. |
+| PERF-11 `m_11_ai`, `4f1c0d9b`, `47725099485` | M11's open PERF-11 persists: A p50 0.89 <= 5 ms, A p99 4.88 <= 10 ms, C p95 5.92 <= 23 ms; AI slice max 13.08 > 5 ms (M11 12.24 > 5 ms). Artifact `16019124453`. |
+| L4 `m12_full_setup`, `650e7f6b` `47723886292`, `4f1c0d9b` `47725095290` | PASS both strict repeats: 5/5 normal NMSE 0.0 <= 1e-5, 5/5 altered rejected (0.00213–0.00935). Updated 640x360 `m12_setup_slots.png` personally inspected, showing Aggressive personality and always-visible `No handicap and no bonus`. Artifacts `16019185806`, `16019770158`. |
+| L4 `m12_tutorial`, `5104533f` `47718823202`, `650e7f6b` `47723891568` | PASS; normal NMSE 0.0 / 0.0 / 2.71e-9 <= 1e-5, all three altered rejected. Artifacts `16016492882`, `16018588270`. |
+| L4 `m11_goldens`, `5104533f` `47718826297`, `54ddcb5c` `47722487370` | PASS on Linux Xvfb, cursor off widgets and disclosures verified across five levels. Artifact `16018575304`. Mac goldens require refresh. |
+| Independent review | Four findings fixed: JSON/levels type guards, always-visible AI disclosures, preserved hidden slot teams/civs, and rejection of dot path segments. Follow-up found minimum 320x174 GUI fallback; fixed and regression-tested in `SkirmishDisclosureTest`, then approved in final spot-check. |
+
+## Manual, visual, and dependency boundaries
+
+- **L7 named novice (`UI-18`):** timed `< 20 min` playtest under `docs/testing/tutorial-l7-protocol.md` remains open.
+- **Mac budget F (`PERF-12` / `PERF-14`):** owner Mac measurement remains open.
+- **Linux golden sign-off:** owner approval remains open for `m12_full_setup` including updated `m12_setup_slots.png`, and `m12_tutorial` goldens.
+- **Mac golden refresh:** owner refresh of `mod/src/devtools/goldens/macos/m11_goldens/` for the unified tabbed setup screen remains open.
