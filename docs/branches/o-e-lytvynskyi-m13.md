@@ -29,6 +29,15 @@ Newest first; one entry per session in the worklog's shape.
 
 ### 2026-12-07 — M13 T6–T17
 
+- **M13 T17 · The windows, run** — the window batch on this Mac. The demo `-Pdemo=m13`: 3 chapters shown, 0 failed.
+  The first run passed and still logged 100 of the area's chunks loaded while the viewer was away. Two causes: the
+  demo client entered RTS mode again every tick, which pulled the viewer home; and the chapter claimed the unload
+  without checking it. Now the client keeps out of RTS mode while the script has the viewer away
+  (`DemoDirector.viewerAway`). The march is ordered only after every area chunk not held by the match's anchor or
+  the world's spawn has unloaded, so 9 of 100 stay loaded during the march. The army arrives, with one body per
+  unit. `open_world_camera_clamp`: three runs, exit 0, the four frames byte-identical across runs. They are proposed
+  in `mod/src/devtools/goldens-proposed/macos/open_world_camera_clamp/` for the owner's approval; two smaller copies
+  are in `docs/media/m13/`.
 - **M13 T17 · The windows, code** — `scripts/playtest.sh --world flat|survival` (survival: `mod/run/server-survival`,
   a normal world of seed 20261022, run `serverSurvival`); demo chapters `open_world`, `march` and `visitor` (group
   `m13`, `-Pdemo=m13`) with `Stage` hooks to claim an area and start an open skirmish; the L4 scenario
@@ -301,6 +310,14 @@ Newest first; one entry per session in the worklog's shape.
    the warning. M13 goes on.
 
 ## Decisions taken
+
+- **T17: the march chapter counts only chunks no ticket of the level holds.** The match's level-alive anchor (a forced
+  chunk) and the world's spawn chunks stay loaded by design; every other chunk of the area must unload before the
+  army is ordered. Undo: count every chunk, with the plot moved off the anchor (impossible: the anchor is in the
+  area).
+- **T17: the camera-clamp frames are proposed, not approved.** The south frame shows no wall: the camera looks
+  north, so the south edge lies below the frame, and only the minimap's box at the bottom marks it. The other three
+  frames show the wall. Undo: none; the owner approves or rejects the proposal.
 
 - **T9: AI starts in an area are the mask chunks farthest apart** (ties by index), at the captured floor; manifest starts
   must lie in the mask and 64 blocks apart (`MIN_START_DISTANCE`, the implementer's value). T15's `StartSites`

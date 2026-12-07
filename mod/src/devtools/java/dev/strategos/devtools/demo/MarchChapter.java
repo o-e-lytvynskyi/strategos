@@ -7,8 +7,14 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.body.BodyInvariant;
+import dev.strategos.mod.server.world.OpenWorldPolicy;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import net.minecraft.server.level.DistanceManager;
+import net.minecraft.server.level.Ticket;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameRules;
 import org.slf4j.Logger;
 
 /**
@@ -51,15 +57,16 @@ final class MarchChapter implements DemoChapter {
                     st.units(Ids.INFANTRY, 0, -20, 12, ARMY, 3);
                 })
                 .until("the army", 10, st -> st.handles(0, Ids.INFANTRY).length == ARMY)
-                .say("The army is sent to the far end of the valley")
-                .run(st -> {
-                    army[0] = st.handles(0, Ids.INFANTRY);
-                    st.order(0, new Move(UnitSet.of(army[0]), st.at(GOAL_X, GOAL_Z), QueueMode.REPLACE, 0));
-                })
-                .pause(3)
                 .say("The viewer flies away, past the view distance")
                 .run(st -> {
+                    army[0] = st.handles(0, Ids.INFANTRY);
+                    DemoDirector.viewerAway(true);
                     StrategosServer.get().commanders().leave(st.server(), st.player());
+                })
+                // leaving puts the viewer back where it stood before it commanded, and the demo client leaves RTS
+                // mode; the flight comes once both settled
+                .pause(2)
+                .run(st -> {
                     st.player()
                             .teleportTo(
                                     st.level(),
@@ -69,10 +76,22 @@ final class MarchChapter implements DemoChapter {
                                     0,
                                     50);
                 })
-                .pause(15)
-                .run(st -> LOG.info("DEMO march chunks of the area still loaded while away: {}", loaded(st)))
-                .say("The chunks are unloaded; the army keeps marching")
+                .pause(5)
+                .run(st -> LOG.info(
+                        "DEMO march away at {}: {} chunks of the area loaded; tickets near it {}",
+                        st.player().blockPosition(),
+                        loaded(st),
+                        ticketsNear(st)))
+                .until("the area's chunks unloaded", 60, st -> loosely(st) == 0)
+                .run(st -> LOG.info(
+                        "DEMO march while away: {} chunks of the area loaded, all held by the match's anchor or the"
+                                + " world's spawn",
+                        loaded(st)))
+                .say("The chunks are unloaded")
+                .say("The army is sent to the far end of the valley")
+                .run(st -> st.order(0, new Move(UnitSet.of(army[0]), st.at(GOAL_X, GOAL_Z), QueueMode.REPLACE, 0)))
                 .until("the army at the far end", 150, st -> st.near(army[0], GOAL_X, GOAL_Z, 12) == ARMY)
+                .run(st -> LOG.info("DEMO march arrived; chunks of the area loaded: {}", loaded(st)))
                 .say("The viewer comes back")
                 .run(st -> {
                     st.player()
@@ -84,6 +103,7 @@ final class MarchChapter implements DemoChapter {
                                     0,
                                     50);
                     StrategosServer.get().commanders().enter(st.player(), st.rt());
+                    DemoDirector.viewerAway(false);
                 })
                 .pause(5)
                 .run(st -> {
@@ -116,5 +136,54 @@ final class MarchChapter implements DemoChapter {
             }
         }
         return n;
+    }
+
+    /**
+     * How many of the area's chunks the level holds although no ticket of its own reaches them: everything but the
+     * match's level-alive anchor (a forced chunk, FULL within 2 chunks: ForcedChunkManager.java:113-119) and the
+     * world's spawn chunks (FULL within the spawn radius plus 1: ServerLevel.java:1402-1404). Zero once the viewer's
+     * chunks unloaded.
+     */
+    private static int loosely(Stage st) {
+        ChunkPos anchor = OpenWorldPolicy.anchorChunk(st.rt().space());
+        ChunkPos spawn = new ChunkPos(st.level().getSharedSpawnPos());
+        int spawnReach = st.level().getGameRules().getInt(GameRules.RULE_SPAWN_CHUNK_RADIUS) + 1;
+        int n = 0;
+        int half = OpenWorldChapter.CHUNKS / 2;
+        for (int cx = -half; cx < half; cx++) {
+            for (int cz = -half; cz < half; cz++) {
+                ChunkPos p = new ChunkPos(
+                        (st.centre().getX() >> 4) + cx, (st.centre().getZ() >> 4) + cz);
+                boolean held = p.getChessboardDistance(anchor) <= 2
+                        || (spawnReach > 1 && p.getChessboardDistance(spawn) <= spawnReach);
+                if (!held && st.level().getChunkSource().getChunkNow(p.x, p.z) != null) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** The ticket types the distance manager holds within 16 chunks of the area's centre, with their counts. */
+    private static Map<String, Integer> ticketsNear(Stage st) {
+        Map<String, Integer> out = new TreeMap<>();
+        try {
+            DistanceManager manager = st.level().getChunkSource().chunkMap.getDistanceManager();
+            java.lang.reflect.Field field = DistanceManager.class.getDeclaredField("tickets");
+            field.setAccessible(true);
+            ChunkPos c = new ChunkPos(st.centre());
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) field.get(manager)).entrySet()) {
+                ChunkPos p = new ChunkPos((Long) e.getKey());
+                if (Math.abs(p.x - c.x) > 16 || Math.abs(p.z - c.z) > 16) {
+                    continue;
+                }
+                for (Object ticket : (Iterable<?>) e.getValue()) {
+                    out.merge(((Ticket<?>) ticket).getType().toString(), 1, Integer::sum);
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            out.put("unreadable: " + e, 0);
+        }
+        return out;
     }
 }

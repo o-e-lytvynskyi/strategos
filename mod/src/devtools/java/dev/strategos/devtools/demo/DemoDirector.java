@@ -26,6 +26,7 @@ public final class DemoDirector {
 
     private static volatile DemoScript.@Nullable Look look;
     private static final AtomicLong LOOKS = new AtomicLong();
+    private static volatile boolean viewerAway;
     private static final AtomicLong SAYS = new AtomicLong();
 
     private final MinecraftServer server;
@@ -73,6 +74,18 @@ public final class DemoDirector {
 
     public static long lookSeq() {
         return LOOKS.get();
+    }
+
+    /**
+     * Whether the script sent the viewer away from its match (M13's march): the demo client then leaves RTS mode and
+     * does not enter it again until the script brings the viewer back, so the RTS camera does not pull it home.
+     */
+    public static boolean viewerAway() {
+        return viewerAway;
+    }
+
+    static void viewerAway(boolean away) {
+        viewerAway = away;
     }
 
     /** How many lines the show has said so far. */
@@ -163,6 +176,7 @@ public final class DemoDirector {
         if (c == null || s == null) {
             return;
         }
+        viewerAway = false;
         s.command("tick sprint stop");
         s.command("tick unfreeze");
         try {

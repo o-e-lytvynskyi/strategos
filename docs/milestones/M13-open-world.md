@@ -677,7 +677,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T14 (2026-12-07)
 - [x] T15 (2026-12-07)
 - [ ] T16
-- [ ] T17
+- [x] T17 (2026-12-07)
 - [ ] T18
 
 ## 8. Acceptance checklist (M13 exit)
