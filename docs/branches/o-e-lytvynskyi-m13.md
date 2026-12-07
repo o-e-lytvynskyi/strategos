@@ -8,8 +8,8 @@
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
 - **In progress:** T6 (the second HPA\* level; the owner's go for JMH came 2026-12-07: «мак свободен, заканчивай»).
-- **Last finished task:** T7 (2026-12-07).
-- **Next task:** T6's close (JMH on a quiet Mac), then T8.
+- **Last finished task:** T8 (2026-12-07).
+- **Next task:** T6 (slice A review fixes, JMH, then slice B), then T9.
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -27,7 +27,17 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T7
+### 2026-12-07 — M13 T7, T8
+
+- **M13 T8 · AI-16 · Ten captured terrains** — the spike `terrain` (`./gradlew :mod:runSpike -Pspike=terrain`, S8's
+  seed 20261022 and polling load) captures the 256² square around the nearest place of each of ten biomes (plains,
+  forest, taiga, desert, savanna, swamp, jungle, windswept hills, badlands, river) in 35 s; DONE lists ten `found`.
+  The class runs go to `core/src/testFixtures/resources/terrain/<biome>.bin.gz` (format `STTF` v1: per page the
+  band base, per column the runs of block class and length; 1.67 MB for all ten, 103–293 KB each). `TerrainFixture`
+  (core testkit) loads one, gives its slices, bounds, grid and default start slots, and tiles fixtures into a
+  `mosaic`; `HeadlessMatch.Ground.of(fixture)` plays a headless match on one. `TerrainFixtureTest` pins each
+  fixture's summary (standable columns 53,561–65,336 of 65,536; mean surfaces per column 0.90–1.17), the round trip,
+  the mosaic and the 4 MB cap; a headless match runs 600 ticks on the forest. `verify` green.
 
 - **M13 T7 · PATH-13 · Capture without loading** — the mod reads and writes only loaded chunks
   (`ServerChunkCache#getChunkNow`). `SliceCapture` returns no job when a chunk of the page is unloaded; `PageJobs`
@@ -138,6 +148,14 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **T8: the ten L3 map packages are not committed.** The spike writes them too (640 structure files, 38 MB, through
+  the unchanged `MapImporter` format), but the repository is 105 MB in all; the class-run fixtures (1.67 MB) are the
+  committed source, and the spike regenerates the packages in 35 s. T16, the first L3 user (the forest area), takes
+  its package from the spike's output by a build step. Undo: commit `mod/src/gametest/resources/data/strategos/` from
+  a spike run.
+- **trial implementer (antigravity gemini-4-hydrogen high): fail, then pass** — T8: the first run stopped before any
+  edit because the spike dispatch (`SpikeDriver`) was not in Touch; the brief's fault. Since then briefs say "make the
+  smallest change and name the file" instead of stopping. The second run passed: the spike ran, all pins, no git writes.
 - **T7: a chunk load reconciles by scanning the match's world claims** (`reconcileChunk` filters every claim by
   chunk). It is O(claims) per load for matches without tickets; no such match exists in the mod before T9. Undo: T9
   indexes the claims by chunk when areas bring open-world matches, and T16's chunk counters measure it.
