@@ -164,6 +164,7 @@ Done-gate item 2 ("armies crossing unloaded chunks arrive on time with no duplic
 | 10 | PATH-13, §2.3 (T5) | A summary of about 200 bytes holds an evicted page | An evicted page keeps its 60 edge columns (count, surfaces, link layers, local components), its base and hash. `Portals`' node and costs and `Components`' local labels stay frozen in place, because eviction is no change of content: an update of a resident neighbour recomputes the shared edge exactly, and an arena never evicts, so it is bit-identical. In memory that is 0.5–2 KB a page; the ~200 bytes hold for the store's format. T5.1 measures both | Edges are what a neighbour's update reads (`Portals.update`, `Components.update`); without them a frozen edge could name surfaces that no longer exist |
 | 11 | This spec, T5.1 (found building it) | A search into an evicted page returns `UNREACHABLE`; eviction runs while `RESIDENT` exceeds the cap; the blob keeps only the residency and hashes | (a) The status is the existing `NO_PATH`: a goal on a non-resident page, a hierarchical chain that would cross one, and a delivered route with a waypoint or segment on one all answer `NO_PATH` and want the first such page. T6's coarse stretches replace it. (b) Only pages published at least once count as `RESIDENT` or can be evicted, at most 16 a tick (`EVICT_PER_TICK`). Eviction also skips a page with a pending rebuild or a live move target. A unit standing on a summary page wants it. (c) Until T5.2, the blob carries both grids' summaries: about 1.4 KB a page, encoded, for each grid. T5.2 moves them to the store, and the blob keeps the residency, the last-occupied ticks and the hashes, as §2.3 says. (d) A large page rebuilt beside a summary page reads the missing slice as a wall and wants that page. It is rebuilt when the page returns. (e) `residentPages` is refused for an unmasked space | (a) A new status would touch every reader of `PathStatus` for a state that T6 removes. (b) The first claim-time capture would otherwise evict thousands of empty placeholders in one tick. (c) The store is T5.2's scope. (d) The halo needs voxels, and a summary holds none. (e) The rule has no effect there |
 | 12 | This spec, §2.4 (T6, found building it) | Clusters' entrances are the level-1 portals on cluster borders; level 2 gives a corridor and level 1 runs inside it; level 2 above 16 pages | (a) Each border segment between two pages of adjacent clusters keeps one crossing per pair of page-local components, the one nearest the segment's middle: about 16 entrances a cluster instead of about 60. Page-local labels change only with the page itself, so an `update` equals a fresh build whatever the publish history. (b) The corridor is the chain's clusters widened by one ring. Level 1 runs inside it with its 4,000 cap. If it hits the cap, the chain is refined leg by leg inside each cluster, and if that fails, level 1 runs unrestricted. Every stage's expansions count. (c) Clusters exist only for a masked space. An arena never builds them and never runs level 2 | (a) All level-1 portals as entrances made level 2 hit its own cap on half the long requests (p50 3.5 ms, 28 MB on 2,048²). Global component labels would make clusters depend on publish order. (b) Legs alone forced paths through the kept entrances: up to +17 % cost, against §2.4's 1 % bound. The widened corridor keeps the bound, and the legs keep long requests complete. (c) §0.2: a level-2 path of equal cost may take other points, and arena hashes must not move |
+| 13 | This spec, §2.6 (T10, found building it) | An abstract unit moves along its stretch; on a resident page it materialises; a destination page not held makes it wait at the last portal and want the page | (a) A stretch is delivered as a `PARTIAL` path, so motion does not "arrive" at the entry; a unit enters the stretch when its prefix is spent within 10 blocks of the entry and keeps a lateral offset of at most 6. (b) A waiting unit wants its page every 40 ticks, and on its first update after a restore; an abstract unit no longer wants the page under it each tick (row 11 b). (c) A new order, a stop or a moved place redirects an abstract unit: it stops, wants the page it stands on, materialises there and takes its current order. (d) Abstract units leave the spatial index: they are neither targets nor obstacles. (e) `ActivityTier.ABSTRACT` has code 4 and period 20. (f) Formations do not enter abstract travel until T11 | (a) A spent `OK` path would end the order at the entry. (b) A want once is lost across a restart or an unserved ticket; the interval is the follow ticket's. (c) Otherwise a stop is ignored for the whole stretch, thousands of ticks. (d) §2.6: no fight between abstract units, and nothing walks round a unit that is not there. (e) Existing codes stay. (f) Size |
 
 ### 1.7 Consent plan
 
@@ -431,6 +432,56 @@ most requests pay the corridor's 4,000 expansions before the legs. Skipping the 
 T16, which measures the open-world scene. JMH (`OpenWorldPathBench`, 1,024² synthetic, 50 requests): level 1 p50
 0.60 / p99 1.31 ms, level 2 p50 0.69 / p99 1.67 ms.
 
+### 5.3 Measured (T14, 2026-12-07): the AI on ten natural terrains
+
+One AI (the shipped skirmish opening, normal) alone with an inert slot 1, 20 minutes (24,000 ticks) headless on each
+of T8's fixtures, `NaturalTerrainMeasurementTest` (`slowTest`, 19 s for eleven runs; plains is run twice for
+determinism). The AI starts at the centre of the flattest 48² window (an 8-block lattice scan, a 32-block margin; the
+span is that window's floor spread). The civic centre is handed over at the start. "Stalled" means a foundation
+without progress for 1,200 ticks. Times are m:ss; `-` is not reached in 20 minutes.
+
+| Fixture | Span | 2 houses | Dropsite | Farm | 8 gathering | Stalled | Alive at end | Finished |
+|---|---|---|---|---|---|---|---|---|
+| plains | 14 | - | 2:37 | - | - | farmstead, field, house | 11 | 2 |
+| forest | 44 | 12:17 | 3:27 | 5:10 | 1:06 | storehouse | 36 | 13 |
+| taiga | 22 | 6:42 | 1:38 | 2:52 | 0:55 | none | 42 | 20 |
+| desert | 16 | 7:36 | 2:23 | 4:12 | 0:57 | none | 47 | 15 |
+| savanna | 30 | - | - | - | - | none | 11 | 1 |
+| swamp | 10 | - | 2:50 | 4:30 | 1:06 | none | 25 | 6 |
+| jungle | 7 | 5:45 | 2:25 | 4:38 | 0:51 | none | 41 | 14 |
+| windswept hills | 4 | - | 2:02 | 3:44 | 1:55 | none | 25 | 10 |
+| badlands | 16 | 7:38 | 2:23 | 4:12 | 0:57 | none | 35 | 14 |
+| river | 12 | - | 4:34 | 15:21 | - | field ×2, house, storehouse | 25 | 6 |
+
+Placement probes refused, by the first failing rule (repeats included, since a search resumes across ticks):
+
+| Fixture | FREE | LAND | FLAT | TERRITORY | Probes taken / sent |
+|---|---|---|---|---|---|
+| plains | 44 | – | 6 | – | 5 / 4 |
+| forest | 30 | – | 455 | – | 15 / 13 |
+| taiga | 123 | 656 | 74 | – | 62 / 18 |
+| desert | 61 | 24 | 50 | – | 22 / 15 |
+| savanna | 1,213 | – | 997 | – | 827 / 0 |
+| swamp | 5 | 174 | 71 | – | 6 / 5 |
+| jungle | 143 | 241 | 25 | – | 25 / 14 |
+| windswept hills | 49 | – | 9 | – | 9 / 9 |
+| badlands | 123 | 153 | 20 | 2,310 | 18 / 13 |
+| river | 5 | 13 | 13 | – | 6 / 6 |
+
+Findings for T15:
+
+- The server refused no `PlaceBuilding` on any terrain: the AI screens sites with the placement rules first, so terrain
+  shows up as probes refused and as buildings never placed, not as refusals.
+- No fixture reaches "a working base" (two houses, a dropsite, a farm and 8 gathering) by 15:00 on all counts; five
+  reach every item but at 5:45–12:17 for the houses. The arena opening reaches it by about 9:00.
+- The dominant cause looks like resources, not placement: within 60 blocks of the start, savanna has 2 wood nodes,
+  river 1 and plains 0, and every house and farm then stalls on wood. T15 first checks whether the fixtures' trees
+  become wood nodes (`LOG`) at all, then the site finder's "wood and stone in reach" (§2.9) is the fix.
+- Savanna passed 827 probes and sent nothing: the reason is unknown and is T15's first item.
+- FLAT (spread above 2) is the main ground rule on forest and savanna, FREE (trees, grass and node blocks occupy
+  columns) on savanna, LAND (no standing floor: water) on taiga, swamp and jungle. Badlands' 2,310 TERRITORY probes
+  are a remote dropsite searched outside the civic centre's land.
+
 ## 6. Risks and fallbacks
 
 | Risk | Fallback |
@@ -592,11 +643,11 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T7 (2026-12-07)
 - [x] T8 (2026-12-07)
 - [x] T9 (2026-12-07)
-- [ ] T10
+- [x] T10 (2026-12-07)
 - [ ] T11
 - [ ] T12
-- [ ] T13
-- [ ] T14
+- [x] T13 (2026-12-07)
+- [x] T14 (2026-12-07)
 - [ ] T15
 - [ ] T16
 - [ ] T17

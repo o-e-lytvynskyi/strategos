@@ -57,7 +57,7 @@ has built it.
   2. Materialising never duplicates a unit (L3).
   3. The cap on ticketed groups holds (L1).
 - **Tests:** L0, L1, L3 · **Depends on:** CORE-06, PATH-13 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### PATH-13 · On-demand navigation for open worlds
 - **Value:** Units path well in natural terrain without loading the world around them.
@@ -73,7 +73,7 @@ has built it.
   2. Inside loaded areas, paths equal arena behaviour (L1).
   3. Memory stays within budget G (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** PATH-15, PATH-08 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### MATCH-09 · Coexistence with survival play
 - **Value:** Commanders and survival players share one world fairly.
@@ -86,7 +86,7 @@ has built it.
   2. Vanilla mobs inside the area follow the match rules (L3).
   3. A survival mock player and a commander mock player receive the same building states (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** MAP-06, BLD-07, D-08 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### AI-16 · AI on natural terrain
 - **Value:** The AI builds a working town wherever it starts (P5).
@@ -97,7 +97,7 @@ has built it.
   1. The AI builds a working base on 10 captured vanilla terrains (L1).
   2. No AI foundation is blocked by terrain in a GameTest sample (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** AI-11, MAP-06 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### PERF-13 · Open-world perf gate
 - **Value:** Strategos never slows down a survival server.

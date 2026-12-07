@@ -14,6 +14,7 @@ import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -74,7 +75,7 @@ public final class BodyEvents {
         });
     }
 
-    /** From {@code UnitEntity#hurt}, server side: M0 ignores damage; CMB-01 (M2) turns it into core damage. */
+    /** From {@code UnitEntity#hurt}, server side: damage becomes core damage (CMB-01), except from non-members and mobs (MATCH-09, {@link DamageFilter}). */
     public static void onHurt(UnitEntity body, DamageSource source, float amount) {
         StrategosServer server = StrategosServer.getOrNull();
         if (server == null) {
@@ -89,6 +90,24 @@ public final class BodyEvents {
             return;
         }
         server.faults().run(rt, "hurt", () -> {
+            Entity by = source.getEntity();
+            DamageFilter.Cause cause = DamageFilter.causeOf(by, by instanceof UnitEntity);
+            boolean member = false;
+            if (by instanceof net.minecraft.world.entity.player.Player player) {
+                MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
+                member = seat != null && seat.match() == rt;
+            }
+            if (by != null && !DamageFilter.accepts(cause, member)) {
+                rt.log()
+                        .debug(
+                                rt.tick(),
+                                "dropped {} damage to unit {} from {} {}: not a member of the match",
+                                source.getMsgId(),
+                                Handle.toString(data.handle()),
+                                cause,
+                                by.getName().getString());
+                return;
+            }
             var damage = DamageBridge.ofForMatch(server.matches(), rt, data.handle(), source, amount);
             if (damage != null) rt.damage(damage);
         });

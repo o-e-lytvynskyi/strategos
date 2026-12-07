@@ -622,6 +622,24 @@ public final class StrategosGameTests {
         afterBatch(level, "area_release");
     }
 
+    @AfterBatch(batch = "coexist_blocks")
+    public static void afterCoexistBlocks(ServerLevel level) {
+        CoexistenceTests.cleanup(level);
+        afterBatch(level, "coexist_blocks");
+    }
+
+    @AfterBatch(batch = "coexist_mobs")
+    public static void afterCoexistMobs(ServerLevel level) {
+        CoexistenceTests.cleanup(level);
+        afterBatch(level, "coexist_mobs");
+    }
+
+    @AfterBatch(batch = "coexist_views")
+    public static void afterCoexistViews(ServerLevel level) {
+        CoexistenceTests.cleanup(level);
+        afterBatch(level, "coexist_views");
+    }
+
     /** The batches of {@code runGameTestSlow}: {@code slow} and the map batches ({@code map_…}), which only it runs. */
     private static boolean slow(String batch) {
         return batch.equals(SLOW) || batch.startsWith("map_") || batch.startsWith("ai_"); // QA-11's sample is slow too

@@ -103,6 +103,7 @@ public final class Suites {
                         BodyTests.class,
                         CameraTests.class,
                         CaptureTests.class,
+                        CoexistenceTests.class,
                         CommanderPowerTests.class,
                         CommanderBoundsTests.class,
                         CommanderPairingTests.class,

@@ -186,6 +186,8 @@ public final class CombatTests {
                     state.vanilla = body.getHealth();
                     FakePlayer player = FakePlayerFactory.get(
                             h.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(new byte[] {21}), "strategos-cmb1"));
+                    // MATCH-09: only a member's blows count
+                    StrategosServer.get().matches().join(rt, player.getUUID(), new PlayerSlot(0));
                     player.moveTo(body.getX() - 1.5, body.getY(), body.getZ(), -90, 0);
                     player.attack(body);
                     Arrow arrow = new Arrow(

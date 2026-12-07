@@ -103,6 +103,7 @@ public final class Strategos {
         game.addListener(PistonEvent.Pre.class, Protection::onPiston);
         game.addListener(EntityMobGriefingEvent.class, Protection::onMobGriefing);
         game.addListener(LivingDestroyBlockEvent.class, Protection::onLivingDestroy);
+        game.addListener(PlayerInteractEvent.RightClickItem.class, Protection::onUseItem);
     }
 
     /** The listeners every data pack reload gets, made fresh for each; the engine-surface inventory reads them (B12). */

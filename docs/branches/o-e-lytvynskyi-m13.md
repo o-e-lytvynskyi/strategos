@@ -27,7 +27,35 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T6, T7, T8, T9
+### 2026-12-07 — M13 T6, T7, T8, T9, T10, T13, T14
+
+- **M13 T10 · CORE-09 · Abstract travel** — a path result with a coarse stretch is delivered as a PARTIAL path (§1.6
+  row 11's NO_PATH-and-want is gone). `AbstractTravelSystem` (UNIT_AI, before the unit machines) puts a unit on the
+  stretch when its resident prefix is spent within 10 blocks of the entry (a lateral offset of at most 6 kept, so a
+  group does not land on one point), moves it every 20 ticks at leg cost ÷ walk speed with Y from the portals' floors,
+  and materialises it on the first resident page: the nearest standable surface of the leg's component, then a fresh
+  path to its order's goal. A destination page not held makes it wait at the last portal and want the page every 40
+  ticks (also after a restore); a new order, a stop or a moved place redirects it: it stops, wants the page it stands
+  on and materialises there. An enemy in sight wants the abstract unit's page. Abstract units are out of the spatial
+  index (no target, no obstacle), do not think, still stamp vision; `ActivityTier.ABSTRACT` (code 4, period 20). The
+  stretch is saved and hashed only when present, so arena blobs and hashes are unchanged. `AbstractTravelTest` (8):
+  20 units across 42 summary pages arrive in 2,844 ticks against 2,797 all-resident and 2,747 estimated (+1.7 %,
+  +3.5 %); materialise, wait and want, sighting, stop and re-order mid-march, a restore while waiting, a stale stretch
+  after slot reuse, a snapshot mid-march. Formations do not cross summary pages yet (T11).
+
+- **M13 T14 · AI-16 · The AI on ten natural terrains, measured** — `NaturalTerrainMeasurementTest` (`slowTest`, 19 s)
+  plays the shipped opening alone for 20 minutes on each of T8's fixtures and counts placement probes refused by
+  rule, stalled foundations and the times of "a working base"; the table and findings are spec §5.3. No fixture
+  reaches the base by 15:00 on every count; the dominant cause looks like wood within reach, not ground rules, and
+  savanna sends no placement at all. A probe seam in `QueriesImpl` (null by default, no state) feeds the count.
+- **M13 T13 · MATCH-09 · Coexistence** — `DamageFilter` (mod): a unit's body takes a blow from the world, from units,
+  and from players seated in its match; a non-member's or a mob's blow, and their projectiles, are dropped (debug
+  log). The same rule drops the building crush of an explosion lit by a non-member or a mob (`Protection#onDetonate`),
+  so a creeper leaves a building's hit points alone. A filled bucket aimed into a protected block or a footprint is
+  refused (`RightClickItem`: NeoForge 21.1.264 has no bucket event). Spawns, griefing and block protection already
+  went by mask (`matches().at`). `CoexistenceTests` 1–3 (break, place, bucket, piston, TNT and flint by a survival
+  `FakePlayer`; no hostile spawn in the mask, zombies hurt no unit or building and a unit walks round one, a mob's
+  explosion crushes nothing; a survival and a commander `MockViewer` receive equal block states), `DamageFilterTest`.
 
 - **M13 T9 slice b · MAP-06 · Matches on areas, release** — an area's `MatchSpace` carries its mask, so the core runs
   residency, clusters and the store for it. `OpenWorldPolicy`: no tickets of its own but one level-alive forced chunk
@@ -223,6 +251,25 @@ Newest first; one entry per session in the worklog's shape.
 - **T9: the release test compares forced chunks with their value before the claim**, because the GameTest runner forces
   its own; the pregen check reads `DistanceManager.tickets` by reflection (`DistanceManager.java:43`), since the debug
   string shows only the first ticket. Undo: none needed; it is test-only.
+- **T10: a unit waiting for a page it never gets re-wants it every 40 ticks indefinitely** (the follow-ticket
+  interval); T11's cap decides which wants get tickets. Undo: a give-up after N windows.
+- **T10: a landing with no standable surface of the leg's component retries, and after 3 tries wants the page and
+  lands on the portal's own node** — never in another component. Undo: drop the fallback.
+- **T10: `PageResidencyTest` and `CoarseStretchTest` assert the new delivery** (a march and a want per 40-tick window)
+  instead of T5/T6's NO_PATH; a behaviour change by design, reviewed. Undo: none.
+- **trial implementer (claude sonnet-5-5 medium): pass** — T10 (a reviewer found 2 majors: orders ignored mid-march,
+  a want never repeated; both fixed with tests in one round).
+- **trial reviewer (claude sonnet-5-5): pass** — T10: 7 findings, each with a scenario; arena identity verified.
+- **T13: the damage rule holds in every match, arenas too:** a player not seated in the match no longer hurts its
+  units or crushes its buildings. `CombatTests` and `FidelityTests` now seat their `FakePlayer`. Undo: gate
+  `DamageFilter` on `rt.space().mask() != null`.
+- **T13: an explosion with no causing entity still crushes buildings** (a dispenser's TNT, as in BLD-07), like world
+  damage to a unit. Undo: treat `NONE` as dropped in open-world matches.
+- **T14: a test-only probe seam in `QueriesImpl`** (`watchPlacementProbes`, null by default, read by
+  `KernelAccess`): without it only server refusals can be counted, and there are none. Undo: delete it with the test.
+- **trial implementer (claude sonnet-5-5 medium): pass ×2** — T13 (found the bucket gap and saw both fixes fail
+  first; left the explosion crush, fixed by the orchestrator with a control run), T14 (the table, and the finding that
+  wood, not ground, drives the misses).
 - **T9: GameTests that wait for pregeneration time out at `PREGEN_TIMEOUT_TICKS` (20,000)**, not 2,000–4,000: the
   GameTest server ticks without pauses while chunk generation runs in real time (kb/minecraft-mod-gametest.md), and
   the restart test ran out in the full suite beside the soak. No check changed; a real stall still fails. Undo: a
