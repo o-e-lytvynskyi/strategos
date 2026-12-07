@@ -9,9 +9,16 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One request's search (04 §9.3): the goal made reachable, then A* over the grid as it was when the request was made,
- * in two levels when the goal is {@value #HIERARCHICAL_PAGES} pages away or more (HPA*, PATH-08) and flat otherwise,
- * then string pulling. Pure: the grid is immutable (copy-on-write), and the search's scratch belongs to the thread that runs
- * it.
+ * across three levels depending on page distance (then string pulling). Below {@value #HIERARCHICAL_PAGES} pages (or
+ * with {@code gates != null}), level 0 ({@link GridAStar}) searches flat within {@link #NEAR_CAP}, falling back to
+ * level 1 on {@code PARTIAL}. From {@value #HIERARCHICAL_PAGES} pages up (or unclustered grids), level 1 ({@link
+ * HierarchicalSearch}, PATH-08) searches the page-portal graph ({@link Portals}) and refines per page, falling back to
+ * flat A* on null. From {@value #CLUSTER_PAGES} pages up on a clustered grid, level 2 ({@link ClusterSearch}, PATH-13)
+ * finds a cluster-entrance chain and {@link HierarchicalSearch} tries {@link HierarchicalSearch.Route#CORRIDOR} (level 1
+ * restricted to the one-ring corridor around the chain), then {@link HierarchicalSearch.Route#LEGS} (cluster-by-cluster
+ * level-1 refinement of the chain), then {@link HierarchicalSearch.Route#UNRESTRICTED} level 1, and finally flat A*
+ * carrying every failed stage's expansions. Pure: the grid is immutable (copy-on-write), and the search's scratch
+ * belongs to the thread that runs it.
  */
 public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable Pass gates)
         implements PureJob<PathResult> {
@@ -26,21 +33,54 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
      */
     static final int HIERARCHICAL_PAGES = 4;
 
+    /** Goals this many pages away or more on a clustered grid use the second HPA* level first (PATH-13). */
+    static final int CLUSTER_PAGES = 16;
+
     static final int NEAR_CAP = 4_000;
 
     /** A goal point, its column, and the columns inspected to find it (counted as expansions). */
     record Goal(double x, double z, int columnX, int columnZ, int inspected) {}
 
+    private record Prepared(
+            GridAStar.Result result, @Nullable Goal goal) {}
+
     @Override
     public PathResult run(JobScratch scratch) {
+        return run(scratch, CLUSTER_PAGES);
+    }
+
+    PathResult run(JobScratch scratch, int clusterPages) {
+        Prepared prepared = prepareAndSearch(scratch, clusterPages);
+        GridAStar.Result found = prepared.result();
+        Goal goal = prepared.goal();
+        if (goal == null) {
+            return new PathResult(request.id(), found.status(), PathStore.Waypoints.NONE, found.expansions());
+        }
+        PathStore.Waypoints waypoints = StringPuller.pull(
+                grid,
+                found.nodes(),
+                found.status() == PathStatus.OK,
+                goal.x(),
+                goal.z(),
+                request.fromX(),
+                request.fromZ());
+        return new PathResult(request.id(), found.status(), waypoints, found.expansions());
+    }
+
+    /** Raw grid-node result before string pulling (used by equivalence checks). */
+    GridAStar.Result search(JobScratch scratch, int clusterPages) {
+        return prepareAndSearch(scratch, clusterPages).result();
+    }
+
+    private Prepared prepareAndSearch(JobScratch scratch, int clusterPages) {
         int from = request.fromNode();
         if (!grid.resident(grid.nodeX(from) >> 4, grid.nodeZ(from) >> 4)) {
-            return new PathResult(request.id(), PathStatus.NO_PATH, PathStore.Waypoints.NONE, 0);
+            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null);
         }
         int rawGoalX = PathService.clampColumn(request.goalX(), grid.sizeX());
         int rawGoalZ = PathService.clampColumn(request.goalZ(), grid.sizeZ());
         if (!grid.resident(rawGoalX >> 4, rawGoalZ >> 4)) {
-            return new PathResult(request.id(), PathStatus.NO_PATH, PathStore.Waypoints.NONE, 0);
+            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null);
         }
         GridAStar search = scratch.get(GridAStar.class, GridAStar::new);
         BitSet reachable = grid.reachableFrom(from);
@@ -49,8 +89,16 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
         }
         Goal goal = makeGoalReachable(grid, reachable, request.goalX(), request.goalZ());
         if (!grid.resident(goal.columnX() >> 4, goal.columnZ() >> 4)) {
-            return new PathResult(request.id(), PathStatus.NO_PATH, PathStore.Waypoints.NONE, goal.inspected());
+            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, goal.inspected()), null);
         }
+        GridAStar.Result found = search(scratch, search, reachable, from, goal, clusterPages);
+        GridAStar.Result total = new GridAStar.Result(
+                found.status(), found.nodes(), found.cost(), found.expansions() + goal.inspected());
+        return new Prepared(total, goal);
+    }
+
+    private GridAStar.Result search(
+            JobScratch scratch, GridAStar search, BitSet reachable, int from, Goal goal, int clusterPages) {
         int pages = Math.max(
                 Math.abs((grid.nodeX(from) >> 4) - (goal.columnX() >> 4)),
                 Math.abs((grid.nodeZ(from) >> 4) - (goal.columnZ() >> 4)));
@@ -58,6 +106,19 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
         GridAStar.Result found;
         if (gates != null) { // PATH-12: the portal graph knows no gates; a unit that may cross one searches flat
             found = search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap(), gates);
+        } else if (pages >= clusterPages && grid.clusters() != null) {
+            GridAStar.@Nullable Result far = hierarchical.searchClustered(
+                    grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
+            if (far != null) {
+                found = far;
+            } else {
+                found = search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap());
+                found = new GridAStar.Result(
+                        found.status(),
+                        found.nodes(),
+                        found.cost(),
+                        found.expansions() + hierarchical.lastFailedExpansions());
+            }
         } else if (pages >= HIERARCHICAL_PAGES) {
             GridAStar.@Nullable Result far =
                     hierarchical.search(grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
@@ -73,15 +134,7 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
                 }
             }
         }
-        PathStore.Waypoints waypoints = StringPuller.pull(
-                grid,
-                found.nodes(),
-                found.status() == PathStatus.OK,
-                goal.x(),
-                goal.z(),
-                request.fromX(),
-                request.fromZ());
-        return new PathResult(request.id(), found.status(), waypoints, found.expansions() + goal.inspected());
+        return found;
     }
 
     /**

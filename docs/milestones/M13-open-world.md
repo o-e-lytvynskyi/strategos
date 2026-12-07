@@ -163,6 +163,7 @@ Done-gate item 2 ("armies crossing unloaded chunks arrive on time with no duplic
 | 9 | This spec, §2.1 (T2) | A `SpaceShape` record and a new `OUTSIDE_AREA` refusal | `MatchBounds` gains an optional `ChunkMask`, and the existing `OUT_OF_BOUNDS` covers targets outside the mask | Every caller already holds a `MatchBounds`, and its `contains` is the one check. The refusal already means "outside the match's space" on the wire and in the UI |
 | 10 | PATH-13, §2.3 (T5) | A summary of about 200 bytes holds an evicted page | An evicted page keeps its 60 edge columns (count, surfaces, link layers, local components), its base and hash. `Portals`' node and costs and `Components`' local labels stay frozen in place, because eviction is no change of content: an update of a resident neighbour recomputes the shared edge exactly, and an arena never evicts, so it is bit-identical. In memory that is 0.5–2 KB a page; the ~200 bytes hold for the store's format. T5.1 measures both | Edges are what a neighbour's update reads (`Portals.update`, `Components.update`); without them a frozen edge could name surfaces that no longer exist |
 | 11 | This spec, T5.1 (found building it) | A search into an evicted page returns `UNREACHABLE`; eviction runs while `RESIDENT` exceeds the cap; the blob keeps only the residency and hashes | (a) The status is the existing `NO_PATH`: a goal on a non-resident page, a hierarchical chain that would cross one, and a delivered route with a waypoint or segment on one all answer `NO_PATH` and want the first such page. T6's coarse stretches replace it. (b) Only pages published at least once count as `RESIDENT` or can be evicted, at most 16 a tick (`EVICT_PER_TICK`). Eviction also skips a page with a pending rebuild or a live move target. A unit standing on a summary page wants it. (c) Until T5.2, the blob carries both grids' summaries: about 1.4 KB a page, encoded, for each grid. T5.2 moves them to the store, and the blob keeps the residency, the last-occupied ticks and the hashes, as §2.3 says. (d) A large page rebuilt beside a summary page reads the missing slice as a wall and wants that page. It is rebuilt when the page returns. (e) `residentPages` is refused for an unmasked space | (a) A new status would touch every reader of `PathStatus` for a state that T6 removes. (b) The first claim-time capture would otherwise evict thousands of empty placeholders in one tick. (c) The store is T5.2's scope. (d) The halo needs voxels, and a summary holds none. (e) The rule has no effect there |
+| 12 | This spec, §2.4 (T6, found building it) | Clusters' entrances are the level-1 portals on cluster borders; level 2 gives a corridor and level 1 runs inside it; level 2 above 16 pages | (a) Each border segment between two pages of adjacent clusters keeps one crossing per pair of page-local components, the one nearest the segment's middle: about 16 entrances a cluster instead of about 60. Page-local labels change only with the page itself, so an `update` equals a fresh build whatever the publish history. (b) The corridor is the chain's clusters widened by one ring. Level 1 runs inside it with its 4,000 cap. If it hits the cap, the chain is refined leg by leg inside each cluster, and if that fails, level 1 runs unrestricted. Every stage's expansions count. (c) Clusters exist only for a masked space. An arena never builds them and never runs level 2 | (a) All level-1 portals as entrances made level 2 hit its own cap on half the long requests (p50 3.5 ms, 28 MB on 2,048²). Global component labels would make clusters depend on publish order. (b) Legs alone forced paths through the kept entrances: up to +17 % cost, against §2.4's 1 % bound. The widened corridor keeps the bound, and the legs keep long requests complete. (c) §0.2: a level-2 path of equal cost may take other points, and arena hashes must not move |
 
 ### 1.7 Consent plan
 
@@ -412,6 +413,23 @@ judges the bound.
 **The spikes.** The five longest slices were 17.0, 12.6, 9.0, 8.8 and 8.3 ms. The run's G1 pauses reached 95 ms, and
 deoptimisations numbered 2,402. No single statistic (p99.9 is about the third worst) brings the 5 ms bound green, so
 T1 does not choose one. The bound stays the owner's (branch file "For the owner" item 2).
+
+### 5.2 Measured (T6, 2026-12-07): search times with the second level
+
+Requests 16–120 pages apart (200, seeded), one thread, `OpenWorldSearchMeasurementTest` (`slowTest`).
+
+| 2,048² mosaic | Entrances per cluster (mean / max) | Clusters | Level 1: OK / PARTIAL, p50 / p99 ms | Level 2: OK / PARTIAL, p50 / p99 ms | Level 2 routes: corridor / legs / unrestricted |
+|---|---|---|---|---|---|
+| T8's ten fixtures, tiled | 17.0 / 70 | 3.56 MB, built in 318 ms | 8 / 192, 1.79 / 4.68 | 144 / 56, 3.34 / 8.48 | 9 / 135 / 56 |
+| Synthetic, lakes and ridges | 14.4 / 24 | 2.05 MB, built in 136 ms | 45 / 155, 1.36 / 1.73 | 198 / 2, 1.92 / 3.49 | 50 / 148 / 2 |
+
+Level 1 alone ends most long requests at its cap (PARTIAL); level 2 completes 72–99 % of them, at about twice the
+time. Searches run off the main thread, so budget D (main-thread path work ≤ 2 ms p99) is not spent by them. Per
+request, 200 queued long requests at 3.3 ms on four worker threads take about 165 ms, about 3 ticks, inside D's
+5-tick p95 for a 100-unit order. On the natural mosaic the corridor rarely holds the level-1 search under its cap, so
+most requests pay the corridor's 4,000 expansions before the legs. Skipping the corridor for long chains is left to
+T16, which measures the open-world scene. JMH (`OpenWorldPathBench`, 1,024² synthetic, 50 requests): level 1 p50
+0.60 / p99 1.31 ms, level 2 p50 0.69 / p99 1.67 ms.
 
 ## 6. Risks and fallbacks
 

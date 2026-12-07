@@ -40,11 +40,10 @@ final class MatchTerrain {
 
     MatchTerrain(MatchState state) {
         this.state = state;
+        boolean clustered = state.config().bounds().mask() != null;
         this.surfaces = SurfaceGrid.empty(
-                state.config().bounds().sizeX(), state.config().bounds().sizeZ(), MobilityClass.INFANTRY);
-        this.residency = state.config().bounds().mask() != null
-                ? new PageResidency(state.config().bounds())
-                : null;
+                state.config().bounds().sizeX(), state.config().bounds().sizeZ(), MobilityClass.INFANTRY, clustered);
+        this.residency = clustered ? new PageResidency(state.config().bounds()) : null;
         this.pageSlices = new long[surfaces.pagesX() * surfaces.pagesZ()];
         this.published = new BitSet(pageSlices.length);
         this.known = new BitSet(pageSlices.length);

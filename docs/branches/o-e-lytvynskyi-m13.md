@@ -27,7 +27,22 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T7, T8, T9 slice a
+### 2026-12-07 — M13 T6 slice A, T7, T8, T9 slice a
+
+- **M13 T6 slice A · PATH-13 · The second HPA\* level** — `Clusters` (4 × 4 pages; entrances per border segment
+  and pair of page-local components, about 16 a cluster; intra-cluster costs by Dijkstra over the level-1 graph;
+  copy-on-write `update` that equals a fresh build whatever the publish order) exists only on a masked space's grids.
+  `PathJob` picks the grid below 4 pages, level 1 below 16, level 2 from 16 (`CLUSTER_PAGES`). Level 2's chain gives
+  a corridor widened by one ring. Level 1 runs inside it first, then leg by leg per cluster at its cap, then
+  unrestricted, with every stage's expansions counted. Across a summary page, the result is as T5.1 left it (slice B
+  adds the coarse stretch). `ClustersTest` (entrances, costs, `update` against `of` after local and far merges and
+  splits, a hand-computed one-way drop, the three routes on 6 × 6 and 12 × 6 cluster maps). `ArenaEquivalenceTest`
+  forces level 2 on the PATH-03 corpus and on synthetic and random maps: same arrival, cost within 1 %, every
+  request. Arena grids build no clusters, and every arena pin is unchanged. §5.2 has the search times: on the 2,048²
+  mosaic of T8's fixtures, level 2 completes 144 of 200 long requests (level 1 alone: 8), p50 3.3 ms off-thread.
+  JMH ran on a quiet Mac on the owner's word: `jmhCompare` is red on `MatchBusBench.publish1000` alone, a drift `main`
+  shows too ("For the owner" item 3). `verify verifySlow` green. The soak runs on the commit in
+  `../strategos-wt/soak-t6`.
 
 - **M13 T9 slice a · MAP-06 · The record, the commands, pregeneration** — new package `server.area`:
   `AreaRecord` (id, name, level, shape with its chunk mask, state, pregeneration cursor) in `AreaData` saved data
@@ -159,8 +174,39 @@ Newest first; one entry per session in the worklog's shape.
    `very_hard` computers at full population. Raising a bound is the owner's decision, so nothing is changed until then.
    PERF-11 stays `in_progress`, and M13 does not wait for the answer.
 
+3. **The JMH baseline has drifted, and `jmhCompare` is red on a kernel M13 does not touch** (T6, 2026-12-07, quiet Mac
+   on the owner's word). Only `MatchBusBench.publish1000` fails: 12.54 → 14.70 µs, +17 % against the 15 % bound.
+   `MatchBus` has not changed since M0. Run alone, the kernel reads 14.10 µs on this branch and 13.82 µs on `main`
+   (6327a3e1), 2 % apart. Other kernels drift the same way without failing: `IdleBench.step300` +12.8 %,
+   `TemplateCompileBench` +7.8 %, `CrossingBench.cross512` +7.7 %. The machine reads slower than when the baseline was
+   approved; M13 did not regress. T6's new kernels: `OpenWorldPathBench.level1` p50 0.60 / p99 1.31 ms,
+   `level2` p50 0.69 / p99 1.67 ms. Options:
+   - (a) re-baseline `perf/baseline-m4pro.json` from a fresh full run on a quiet, cool Mac (the owner approves the
+     file, as `jmhCompare` asks);
+   - (b) keep the baseline and treat the gate as red until the machine reads as before.
+
+   **Recommended: (a)**, with the run made on `main` so the baseline does not carry M13. The bound is not changed and
+   nothing is re-baselined until the owner says so. M13 goes on.
+
 ## Decisions taken
 
+- **T6: the second level runs only in a masked space** (spec §1.6 row 12 (c)); the arena keeps one level. §0.2 wins
+  over §2.4: a level-2 path of equal cost may take other points and move arena hashes. `ArenaEquivalenceTest` forces
+  it on to prove the 1 % bound. Undo: build clusters for every grid, and re-pin the arena hashes.
+- **T6: entrances by segment and page-local component, the widened corridor first, legs and unrestricted as
+  fallbacks** (§1.6 row 12 (a), (b)). The 1 % bound was kept at every step; the design changed three times against
+  it (all portals as entrances: slow; legs alone: up to +17 %). Undo: rewrite row 12 and `Clusters`.
+- **T6: the corridor-first cost on long natural requests is left to T16** (§5.2). Undo: in T6, skip the corridor
+  when the level-2 chain is long.
+- **T6: committed on `verify verifySlow` and JMH, the soak run on the commit afterwards** in its own worktree, so
+  T9 goes on meanwhile; arenas build no clusters, so the arena soak cannot see T6. A red soak is fixed before T6's
+  slice B lands. Undo: wait for the soak before committing.
+- **trial implementer (antigravity gemini-4-hydrogen high): pass ×4** — T6 slice A in four briefs (first design,
+  fewer entrances, corridor exactness, review fixes): each brief followed, its measurements reported honestly
+  (it flagged the 1 % failures itself instead of moving the bound), no git writes.
+- **trial reviewer (antigravity claude-sonnet-5-5 high, after Hydrogen): pass** — T6 slice A: found the real major
+  (entrances by global labels made clusters depend on publish order) and the tests that could not fail, and confirmed
+  arena identity by reading.
 - **T8: the ten L3 map packages are not committed.** The spike writes them too (640 structure files, 38 MB, through
   the unchanged `MapImporter` format), but the repository is 105 MB in all; the class-run fixtures (1.67 MB) are the
   committed source, and the spike regenerates the packages in 35 s. T16, the first L3 user (the forest area), takes

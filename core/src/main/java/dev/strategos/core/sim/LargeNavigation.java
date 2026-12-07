@@ -55,7 +55,7 @@ final class LargeNavigation {
 
     LargeNavigation(MatchBounds bounds, Inputs inputs) {
         this.inputs = inputs;
-        grid = SurfaceGrid.empty(bounds.sizeX(), bounds.sizeZ(), MobilityClass.LARGE);
+        grid = SurfaceGrid.empty(bounds.sizeX(), bounds.sizeZ(), MobilityClass.LARGE, bounds.mask() != null);
         int pages = grid.pagesX() * grid.pagesZ();
         borderSignatures = new long[pages * 8];
         signatureKnown = new BitSet(pages);

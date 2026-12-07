@@ -27,10 +27,14 @@ public final class SurfaceGrid {
     private final long version;
     private final Components components;
     private final Portals portals;
+    private final @Nullable Clusters clusters;
     private final int[] emptyWanted;
     private final int[] wanted;
 
-    /** A grid over {@code pages} and {@code summaries}; its components and portals are {@code previous}'s updated for {@code changed}. */
+    /**
+     * A grid over {@code pages} and {@code summaries}; its components, portals and optional clusters are {@code
+     * previous}'s updated for {@code changed}.
+     */
     private SurfaceGrid(
             int sizeX,
             int sizeZ,
@@ -39,7 +43,8 @@ public final class SurfaceGrid {
             @Nullable PageSummary[] summaries,
             long version,
             @Nullable SurfaceGrid previous,
-            int[] changed) {
+            int[] changed,
+            boolean clustered) {
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
         this.pagesX = (sizeX + 15) >> 4;
@@ -50,12 +55,17 @@ public final class SurfaceGrid {
         this.version = version;
         this.components = previous == null ? Components.of(this) : previous.components.update(this, changed);
         this.portals = previous == null ? Portals.of(this) : previous.portals.update(this, changed);
+        this.clusters = !clustered
+                ? null
+                : (previous == null || previous.clusters == null
+                        ? Clusters.of(this, this.portals)
+                        : previous.clusters.update(this, previous.portals, this.portals));
         this.emptyWanted = previous == null ? new int[0] : previous.emptyWanted;
         int[] portWanted = this.portals.wanted();
         this.wanted = portWanted.length == 0 ? this.emptyWanted : portWanted;
     }
 
-    /** A grid with carried-over components and portals (eviction changes no content). */
+    /** A grid with carried-over components, portals and clusters (eviction changes no content). */
     private SurfaceGrid(
             int sizeX,
             int sizeZ,
@@ -65,6 +75,7 @@ public final class SurfaceGrid {
             long version,
             Components components,
             Portals portals,
+            @Nullable Clusters clusters,
             int[] emptyWanted) {
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
@@ -76,12 +87,21 @@ public final class SurfaceGrid {
         this.version = version;
         this.components = components;
         this.portals = portals;
+        this.clusters = clusters;
         this.emptyWanted = emptyWanted;
         this.wanted = emptyWanted;
     }
 
-    /** A grid of empty pages covering {@code sizeX x sizeZ} match-local columns. */
+    /** A grid of empty pages covering {@code sizeX x sizeZ} match-local columns (unclustered, for arenas). */
     public static SurfaceGrid empty(int sizeX, int sizeZ, MobilityClass mobility) {
+        return empty(sizeX, sizeZ, mobility, false);
+    }
+
+    /**
+     * A grid of empty pages covering {@code sizeX x sizeZ} match-local columns; {@code clustered} adds the second
+     * HPA* level for open-world masked spaces.
+     */
+    public static SurfaceGrid empty(int sizeX, int sizeZ, MobilityClass mobility, boolean clustered) {
         int pagesX = (sizeX + 15) >> 4;
         int pagesZ = (sizeZ + 15) >> 4;
         SurfacePage[] pages = new SurfacePage[pagesX * pagesZ];
@@ -90,7 +110,8 @@ public final class SurfaceGrid {
                 pages[pz * pagesX + px] = SurfacePage.empty(new PageCoord(px, pz));
             }
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, pages, new PageSummary[pages.length], 0, null, new int[0]);
+        return new SurfaceGrid(
+                sizeX, sizeZ, mobility, pages, new PageSummary[pages.length], 0, null, new int[0], clustered);
     }
 
     /** A new grid with {@code page} in its place; this grid is unchanged. */
@@ -117,7 +138,8 @@ public final class SurfaceGrid {
             copy[idx] = page;
             copySummaries[idx] = null;
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version + changed.length, this, changed);
+        return new SurfaceGrid(
+                sizeX, sizeZ, mobility, copy, copySummaries, version + changed.length, this, changed, clusters != null);
     }
 
     /**
@@ -137,7 +159,8 @@ public final class SurfaceGrid {
             copySummaries[p] = PageSummary.of(this, p);
             copy[p] = null;
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version, components, portals, emptyWanted);
+        return new SurfaceGrid(
+                sizeX, sizeZ, mobility, copy, copySummaries, version, components, portals, clusters, emptyWanted);
     }
 
     /**
@@ -159,7 +182,8 @@ public final class SurfaceGrid {
             copy[idx] = null;
             copySummaries[idx] = summary;
         }
-        return new SurfaceGrid(sizeX, sizeZ, mobility, copy, copySummaries, version + changed.length, this, changed);
+        return new SurfaceGrid(
+                sizeX, sizeZ, mobility, copy, copySummaries, version + changed.length, this, changed, clusters != null);
     }
 
     /** Pages (sorted, distinct) whose portal node set changed while still a summary during this grid's construction. */
@@ -170,6 +194,11 @@ public final class SurfaceGrid {
     /** The portal graph of hierarchical search (PATH-08). */
     Portals portals() {
         return portals;
+    }
+
+    /** The second-level cluster graph for masked grids, or null on arenas (PATH-13). */
+    @Nullable Clusters clusters() {
+        return clusters;
     }
 
     /** Reachability over this grid's surfaces (PATH-04). */
@@ -187,6 +216,15 @@ public final class SurfaceGrid {
         int page = node / (SurfacePage.COLUMNS * SurfacePage.MAX_LAYERS);
         int column = (node / SurfacePage.MAX_LAYERS) % SurfacePage.COLUMNS;
         return components.of(this, page, column, nodeLayer(node));
+    }
+
+    /** The page-local component of a node (depends only on its own page, including summaries). */
+    int localComponent(int node) {
+        int page = node / (SurfacePage.COLUMNS * SurfacePage.MAX_LAYERS);
+        int column = (node / SurfacePage.MAX_LAYERS) % SurfacePage.COLUMNS;
+        int layer = nodeLayer(node);
+        int[] labels = components.local(page).labels;
+        return labels == null ? anyComponent(page, column, layer) : labels[column * 4 + layer];
     }
 
     /** The match's columns along X; the pages may hold up to 15 more. */
@@ -448,9 +486,9 @@ public final class SurfaceGrid {
         return node % SurfacePage.MAX_LAYERS;
     }
 
-    /** The memory of the pages and summaries as stored, with their components and portals, in bytes (budget G, S8). */
+    /** The memory of the pages and summaries as stored, with their components, portals and clusters, in bytes (budget G, S8). */
     public long bytes() {
-        long total = components.bytes() + portals.bytes();
+        long total = components.bytes() + portals.bytes() + (clusters != null ? clusters.bytes() : 0L);
         for (int p = 0; p < pages.length; p++) {
             SurfacePage page = pages[p];
             if (page != null) {
