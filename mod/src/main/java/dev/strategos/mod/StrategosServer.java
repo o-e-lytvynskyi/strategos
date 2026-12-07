@@ -45,10 +45,13 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -431,6 +434,16 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null) {
             s.trackerRefresher.chunkSent(event.getPlayer(), event.getLevel(), event.getPos());
+        }
+    }
+
+    /** A chunk loaded on a server level: release its deferred writes and refresh ticketless matches (M13 §2.5). */
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        StrategosServer s = current;
+        if (s != null && event.getLevel() instanceof ServerLevel level) {
+            ChunkPos pos = event.getChunk().getPos();
+            s.writer.onChunkLoad(level, pos.x, pos.z);
+            s.matches.onChunkLoad(level, pos.x, pos.z);
         }
     }
 

@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** none — stopped before T6 on the owner's word (2026-12-06): its `:core:jmh :core:jmhCompare` runs only when the owner says the Mac is free.
-- **Last finished task:** T5.2 (2026-12-07).
-- **Next task:** T6, after the owner's go for JMH. T6 needs `:core:jmh :core:jmhCompare`: stop and tell the owner first, and run them only on the owner's word that the Mac is free (the owner, 2026-12-06).
+- **In progress:** T6 (the second HPA\* level; the owner's go for JMH came 2026-12-07: «мак свободен, заканчивай»).
+- **Last finished task:** T7 (2026-12-07).
+- **Next task:** T6's close (JMH on a quiet Mac), then T8.
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -27,6 +27,21 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
+### 2026-12-07 — M13 T7
+
+- **M13 T7 · PATH-13 · Capture without loading** — the mod reads and writes only loaded chunks
+  (`ServerChunkCache#getChunkNow`). `SliceCapture` returns no job when a chunk of the page is unloaded; `PageJobs`
+  parks that page, dirty, until a `ChunkEvent.Load` of an overlapping chunk, so unloaded pages neither stall the
+  4-a-tick budget nor retry every tick. `BlockWriter` defers a write for an unloaded chunk to `ChunkWriteQueue` (per
+  chunk, a later write to a position replaces the earlier), and the chunk's load moves the queue into the budgeted
+  path; the shape pass and BLD-07's restore skip unloaded chunks. On a load, a match without its own tickets
+  reconciles that chunk (`WorldReconciler.reconcileChunk`) and re-captures its pages; arenas, which hold tickets, do
+  nothing new. `ChunkLoadArchTest` (`CHUNK_LOADS_ONLY_THROUGH_TICKETS`) denies `Level#getChunk`, `getChunkAt`,
+  `ServerChunkCache#getChunk` and `Level#setBlock` in `server.world`, `server.body` and `server.match`, except
+  `BlockWriter`, `MapImporter` and the future `Pregeneration`. `NoChunkLoadTests` (L3): 200 path requests on a
+  ticketless 32 × 480 match, 0 `ChunkEvent.Load` inside it, the far chunk still unloaded; a queued write applied and
+  the page captured once its chunk loads. L2: `ChunkWriteQueueTest`, `PageJobsChunkLoadTest`.
+  `verify verifySlow` green (16 min 25 s).
 ### 2026-12-06 to 2026-12-07 — M13 T5.1, T5.2
 
 - **M13 T5.2 · PATH-13 · The store** — `AreaTerrainStore` (mod) keeps a masked match's slices and summaries in
@@ -122,6 +137,17 @@ Newest first; one entry per session in the worklog's shape.
    PERF-11 stays `in_progress`, and M13 does not wait for the answer.
 
 ## Decisions taken
+
+- **T7: a chunk load reconciles by scanning the match's world claims** (`reconcileChunk` filters every claim by
+  chunk). It is O(claims) per load for matches without tickets; no such match exists in the mod before T9. Undo: T9
+  indexes the claims by chunk when areas bring open-world matches, and T16's chunk counters measure it.
+- **T7: `NoChunkLoadTests` uses a ticketless `RegionPolicy` match** (32 × 480) until T9 adds areas; T9 re-points it at
+  an area. The reconcile-on-load trigger is "the match holds no tickets", which covers areas without naming them.
+- **T7 ran in a T3 worktree beside T6 in the main checkout** (disjoint files), its gate in that worktree.
+- **trial implementer (antigravity gemini-4-hydrogen high): fail, then pass** — T7: the first run stopped before any
+  edit because `PageJobs` (which owns the capture schedule) was not in its Touch list, and asked; the brief was wrong,
+  not the worker. The second run, with the answers, passed: 21 files, the engine names re-verified with file:line,
+  no git writes.
 
 - **T5.2: the store is keyed by match id** (`areas/<match id>/`) until T9 brings area ids. Undo: re-key in T9.
 - **T5.2: a region whose write failed is rewritten at the next save,** even when unchanged. This is the

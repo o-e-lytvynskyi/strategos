@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
 public final class SliceCapture {
     private SliceCapture() {}
 
-    public static PageJob capture(ServerLevel level, MatchSpace space, PageCoord coord, BlockClassTable table) {
+    public static @Nullable PageJob capture(
+            ServerLevel level, MatchSpace space, PageCoord coord, BlockClassTable table) {
         return capture(level, space, coord, table, MaterialTable.none(), Map.of(), TerrainPage.UNKNOWN);
     }
 
@@ -34,7 +35,7 @@ public final class SliceCapture {
      * wait to make there, laid over the copied blocks, so the page is the world as the core has asked for it up to that
      * tick (M3 spec §1.6 row 5).
      */
-    public static PageJob capture(
+    public static @Nullable PageJob capture(
             ServerLevel level,
             MatchSpace space,
             PageCoord coord,
@@ -47,9 +48,10 @@ public final class SliceCapture {
 
     /**
      * As above, over the band starting {@code base} whole blocks above the space's bottom (PATH-13; 0 for an arena
-     * page): {@code base .. base + min(128, the space's height) - 1}, the slice carrying the base.
+     * page): {@code base .. base + min(128, the space's height) - 1}, the slice carrying the base; null when any chunk
+     * the page touches is not currently loaded (no partial slice, never loads a chunk).
      */
-    public static PageJob capture(
+    public static @Nullable PageJob capture(
             ServerLevel level,
             MatchSpace space,
             PageCoord coord,
@@ -74,7 +76,10 @@ public final class SliceCapture {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int cz = 0; cz < chunksZ; cz++) {
             for (int cx = 0; cx < chunksX; cx++) {
-                LevelChunk chunk = level.getChunk(chunkX0 + cx, chunkZ0 + cz);
+                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX0 + cx, chunkZ0 + cz);
+                if (chunk == null) {
+                    return null;
+                }
                 for (int s = 0; s < sections; s++) {
                     int sectionIndex = chunk.getSectionIndexFromSectionY(sectionY0 + s);
                     LevelChunkSection section = sectionIndex < 0 || sectionIndex >= chunk.getSectionsCount()

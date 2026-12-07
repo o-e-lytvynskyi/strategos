@@ -37,6 +37,7 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.level.PistonEvent;
@@ -87,6 +88,7 @@ public final class Strategos {
                 AddReloadListenerEvent.class, event -> reloadListeners().forEach(event::addListener));
         game.addListener(OnDatapackSyncEvent.class, TemplateSync::onDatapackSync);
         game.addListener(ChunkWatchEvent.Sent.class, StrategosServer::onChunkSent);
+        game.addListener(ChunkEvent.Load.class, StrategosServer::onChunkLoad);
         game.addListener(LivingIncomingDamageEvent.class, ObserverRules::onIncomingDamage);
         game.addListener(AttackEntityEvent.class, ObserverRules::onAttack);
         game.addListener(PlayerInteractEvent.RightClickBlock.class, ObserverRules::onRightClickBlock);

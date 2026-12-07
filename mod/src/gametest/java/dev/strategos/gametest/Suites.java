@@ -151,6 +151,7 @@ public final class Suites {
                         RecipientTransferTests.class,
                         CoopAuthorityTransportTests.class,
                         OrderTests.class,
+                        NoChunkLoadTests.class,
                         PathTests.class,
                         PhaseTests.class,
                         PacingTests.class,

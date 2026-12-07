@@ -341,6 +341,37 @@ public final class MatchRegistry {
         return id == null ? null : matches.get(id.value());
     }
 
+    /**
+     * Chunk {@code (chunkX, chunkZ)} loaded in {@code level}: ticketless matches covering it reconcile their claims in
+     * that chunk and mark its overlapping pages for re-capture under the existing budget (M13 §2.5, PATH-13). Arena
+     * matches hold tickets and never unload, so they are skipped.
+     */
+    public void onChunkLoad(ServerLevel level, int chunkX, int chunkZ) {
+        MatchRegionIndex index = regions.get(level.dimension());
+        if (index == null) {
+            return;
+        }
+        int[] ids = index.inChunk(chunkX, chunkZ);
+        if (ids == null) {
+            return;
+        }
+        for (int id : ids) {
+            MatchRuntime rt = matches.get(id);
+            if (rt == null || spacePolicy(rt).holdsTickets()) {
+                continue;
+            }
+            MatchLifecycle lifecycle = rt.lifecycle();
+            if (lifecycle != MatchLifecycle.RUNNING && lifecycle != MatchLifecycle.PAUSED) {
+                continue;
+            }
+            MatchCore core = rt.core();
+            if (core != null) {
+                WorldReconciler.reconcileChunk(writer, level, rt, core, chunkX, chunkZ);
+            }
+            rt.pages().chunkLoaded(chunkX, chunkZ, rt.tick());
+        }
+    }
+
     public void pause(MatchId id) {
         require(id).transition(MatchLifecycle.PAUSED);
     }

@@ -34,6 +34,7 @@ public final class PageJobs {
     private final int pagesZ;
     private final long[] firstDirty;
     private final long[] lastChange;
+    private final boolean[] waitingLoad;
     private final List<InFlight> inFlight = new ArrayList<>();
     private int dirty;
     private long captured;
@@ -52,6 +53,7 @@ public final class PageJobs {
         this.pagesZ = (space.sizeZ() + VoxelSlice.SIDE - 1) / VoxelSlice.SIDE;
         this.firstDirty = new long[pagesX * pagesZ];
         this.lastChange = new long[pagesX * pagesZ];
+        this.waitingLoad = new boolean[pagesX * pagesZ];
         Arrays.fill(firstDirty, CLEAN);
         Arrays.fill(lastChange, CLEAN);
     }
@@ -71,6 +73,39 @@ public final class PageJobs {
         lastChange[page] = tick;
     }
 
+    /**
+     * Chunk {@code (chunkX, chunkZ)} loaded on a ticketless match (M13 §2.5): any page overlapping it that waited on a
+     * chunk load is unparked (keeping its original {@code firstDirty} tick), and clean pages are dirtied at {@code tick}
+     * so they capture under {@link #PER_TICK}.
+     */
+    public void chunkLoaded(int chunkX, int chunkZ, long tick) {
+        int cx0 = chunkX << 4;
+        int cz0 = chunkZ << 4;
+        int ox = space.origin().getX();
+        int oz = space.origin().getZ();
+        int xMin = Math.max(ox, cx0);
+        int xMax = Math.min(ox + space.sizeX() - 1, cx0 + 15);
+        int zMin = Math.max(oz, cz0);
+        int zMax = Math.min(oz + space.sizeZ() - 1, cz0 + 15);
+        if (xMin > xMax || zMin > zMax) {
+            return;
+        }
+        int pxMin = (xMin - ox) / VoxelSlice.SIDE;
+        int pxMax = (xMax - ox) / VoxelSlice.SIDE;
+        int pzMin = (zMin - oz) / VoxelSlice.SIDE;
+        int pzMax = (zMax - oz) / VoxelSlice.SIDE;
+        for (int pz = pzMin; pz <= pzMax; pz++) {
+            for (int px = pxMin; px <= pxMax; px++) {
+                int page = pz * pagesX + px;
+                waitingLoad[page] = false;
+                if (firstDirty[page] == CLEAN) {
+                    firstDirty[page] = tick;
+                    lastChange[page] = tick;
+                    dirty++;
+                }
+            }
+        }
+    }
     /**
      * After the step of tick {@code tick}: captures the pages that are due, at most {@link #PER_TICK}, oldest first,
      * each with the writes match {@code match} still waits to make there laid over it, sampled at {@code tick}.
@@ -100,9 +135,13 @@ public final class PageJobs {
             JobExecutor jobs,
             BlockWriter writer,
             int match) {
-        for (int n = 0; n < PER_TICK && dirty > 0; n++) {
+        int n = 0;
+        while (n < PER_TICK && dirty > 0) {
             int page = -1;
             for (int i = 0; i < firstDirty.length; i++) {
+                if (waitingLoad[i]) {
+                    continue;
+                }
                 boolean ripe =
                         firstDirty[i] != CLEAN && (tick - lastChange[i] >= QUIET || tick - firstDirty[i] >= MAX_WAIT);
                 if (ripe && (page < 0 || firstDirty[i] < firstDirty[page])) {
@@ -112,10 +151,6 @@ public final class PageJobs {
             if (page < 0) {
                 return;
             }
-            firstDirty[page] = CLEAN;
-            lastChange[page] = CLEAN;
-            dirty--;
-            lastCaptured++;
             PageCoord coord = new PageCoord(page % pagesX, page / pagesX);
             int x0 = space.origin().getX() + coord.x() * VoxelSlice.SIDE;
             int z0 = space.origin().getZ() + coord.z() * VoxelSlice.SIDE;
@@ -124,10 +159,18 @@ public final class PageJobs {
                     match,
                     new BlockPos(x0, space.minY(), z0),
                     new BlockPos(x0 + VoxelSlice.SIDE - 1, space.maxY(), z0 + VoxelSlice.SIDE - 1));
-            inFlight.add(new InFlight(
-                    page,
-                    tick + delay,
-                    jobs.submit(SliceCapture.capture(level, space, coord, table, materials, pending, tick))));
+            PageJob job = SliceCapture.capture(level, space, coord, table, materials, pending, tick);
+            if (job == null) {
+                // Keep firstDirty unchanged and park until ChunkEvent.Load so unloaded pages never stall or spin.
+                waitingLoad[page] = true;
+                continue;
+            }
+            firstDirty[page] = CLEAN;
+            lastChange[page] = CLEAN;
+            dirty--;
+            lastCaptured++;
+            n++;
+            inFlight.add(new InFlight(page, tick + delay, jobs.submit(job)));
             captured++;
         }
     }
@@ -137,13 +180,26 @@ public final class PageJobs {
      * unknown, so every edit the core keeps still applies over them: a restart may have lost writes that were waiting.
      */
     public void prewarm(ServerLevel level, long due, BlockClassTable table, MaterialTable materials, JobExecutor jobs) {
+        long baseTick = Math.max(0, due - 1);
         for (int page = 0; page < pagesX * pagesZ; page++) {
             PageCoord coord = new PageCoord(page % pagesX, page / pagesX);
-            inFlight.add(new InFlight(
-                    page,
-                    due,
-                    jobs.submit(SliceCapture.capture(
-                            level, space, coord, table, materials, Map.of(), TerrainPage.UNKNOWN))));
+            PageJob job = SliceCapture.capture(level, space, coord, table, materials, Map.of(), TerrainPage.UNKNOWN);
+            if (job == null) {
+                if (firstDirty[page] == CLEAN) {
+                    firstDirty[page] = baseTick;
+                    lastChange[page] = baseTick;
+                    dirty++;
+                }
+                waitingLoad[page] = true;
+                continue;
+            }
+            if (firstDirty[page] != CLEAN) {
+                firstDirty[page] = CLEAN;
+                lastChange[page] = CLEAN;
+                dirty--;
+            }
+            waitingLoad[page] = false;
+            inFlight.add(new InFlight(page, due, jobs.submit(job)));
             captured++;
         }
     }

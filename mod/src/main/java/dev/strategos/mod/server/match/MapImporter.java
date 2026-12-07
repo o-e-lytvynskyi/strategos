@@ -130,6 +130,7 @@ public final class MapImporter {
             long key = ((long) (pos.getX() >> 4) << 32) | ((pos.getZ() >> 4) & 0xFFFF_FFFFL);
             LevelChunk chunk = cache.chunk;
             if (chunk == null || key != cache.key) {
+                // M13 T7: arena maps run under their own chunk tickets, so synchronous getChunk is safe here.
                 chunk = level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
                 cache.chunk = chunk;
                 cache.key = key;

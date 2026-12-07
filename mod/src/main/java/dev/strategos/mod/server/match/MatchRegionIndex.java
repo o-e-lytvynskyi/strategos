@@ -39,6 +39,11 @@ public final class MatchRegionIndex {
         });
     }
 
+    /** The ids of matches whose space covers chunk {@code (chunkX, chunkZ)}, in ascending order, or null if none. */
+    public int @Nullable [] inChunk(int chunkX, int chunkZ) {
+        return byChunk.get(ChunkPos.asLong(chunkX, chunkZ));
+    }
+
     /** The match whose space holds {@code pos}; the lowest id when two share it. */
     public @Nullable MatchId at(BlockPos pos) {
         int[] ids = byChunk.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));

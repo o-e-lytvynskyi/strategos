@@ -575,6 +575,17 @@ public final class StrategosGameTests {
         afterBatch(level, "writer_capture");
     }
 
+    @AfterBatch(batch = "no_chunk_load")
+    public static void afterNoChunkLoad(ServerLevel level) {
+        NoChunkLoadTests.cleanupListener();
+        afterBatch(level, "no_chunk_load");
+    }
+
+    @AfterBatch(batch = "no_chunk_load_reconcile")
+    public static void afterNoChunkLoadReconcile(ServerLevel level) {
+        afterBatch(level, "no_chunk_load_reconcile");
+    }
+
     /** The batches of {@code runGameTestSlow}: {@code slow} and the map batches ({@code map_…}), which only it runs. */
     private static boolean slow(String batch) {
         return batch.equals(SLOW) || batch.startsWith("map_") || batch.startsWith("ai_"); // QA-11's sample is slow too

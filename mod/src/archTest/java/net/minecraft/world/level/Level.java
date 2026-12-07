@@ -1,8 +1,18 @@
 package net.minecraft.world.level;
 
-/** A same-named stub for B7's fixture. */
+import net.minecraft.world.level.chunk.LevelChunk;
+
+/** Same-named stubs for B7 and M13 T7's fixtures. */
 public class Level {
     public boolean setBlock(Object pos, Object state, int flags) {
         return true;
+    }
+
+    public LevelChunk getChunk(int chunkX, int chunkZ) {
+        return new LevelChunk();
+    }
+
+    public LevelChunk getChunkAt(Object pos) {
+        return new LevelChunk();
     }
 }
