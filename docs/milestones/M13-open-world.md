@@ -697,4 +697,84 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 
 ## 10. Implementation results
 
-Written at T18.
+Written at the close (T18), 2026-12-07, on `dev/o-e-lytvynskyi/m13`. Items marked *pending* wait for the owner's
+quiet Mac (2026-12-07: «предупреди и не стартуй такие прогоны»).
+
+### 10.1 What was built
+
+A match can run on a claimed area of a normal survival world.
+
+- **Areas** (MAP-06): a chunk mask with a `SpacePolicy`. An area is claimed, pregenerated without ticking, and
+  released with its built blocks kept.
+- **Pages** (PATH-13): the terrain is held as pages with a band per page. Pages beyond a residency cap become
+  ~200-byte summaries, and the core rebuilds no more than a paced budget allows. A second HPA\* level of clusters
+  serves long searches. Terrain is captured from loaded chunks only, so Strategos never loads a chunk.
+- **Unloaded chunks** (CORE-09): units keep full simulation wherever the core holds the page, whether its chunk is
+  loaded or not. Over summary pages they travel abstractly and materialise once, one body per unit. Follow tickets
+  bring a ranked few groups' next pages back.
+- **Coexistence** (MATCH-09): players, mobs and explosions that are not members do not touch the match. The match
+  does not touch them.
+- **The AI on natural terrain** (AI-16): start sites with wood and stone in reach, placement on uneven ground, and a
+  commander's warning when no site qualifies.
+- **The perf gate** (PERF-13): an open-world scene in the perf batch, with chunk counters.
+- **Windows**: `scripts/playtest.sh --world survival`, the demo chapters `m13`, and the camera-clamp golden.
+
+Cards: MAP-06, CORE-09, PATH-13, MATCH-09 and AI-16 are done at their levels. PERF-13's gate waits for the quiet-Mac
+measurement (*pending*). The cards move to `done` when it passes.
+
+### 10.2 Numbers
+
+M4 Pro, unless noted.
+
+| What | Result | Bound |
+|---|---|---|
+| Search with the second level (T6, §5.2), 2,048² natural mosaic | level 2 completes 144 of 200 long requests (level 1: 8), p50 3.34 / p99 8.48 ms off the main thread | D: main-thread path work ≤ 2 ms p99 |
+| `OpenWorldPathBench` (JMH, 1,024²) | level 1 p50 0.60 / p99 1.31 ms; level 2 p50 0.69 / p99 1.67 ms | — |
+| Abstract travel (T10, L1) | 20 units over 42 summary pages: 2,844 ticks against 2,797 all-resident (+1.7 %) | +10 % |
+| The march in a real world (T12, L3) | 1,785 ticks all-resident; 1,822–1,825 at a 64-page cap before T16's pacing, 1,875 after (+5 %) | +10 % |
+| AI-16 on ten captured terrains (T14 → T15, §5.3–5.4) | a working base by 15:00 on 7 of 10; the other 3 have no qualified window and warn | the card's reading, "For the owner" item 4 |
+| `:core:openingBalance` (T15) | rush 34.2 %, boom 42.9 %, balanced 41.1 %; every criterion holds | M11's bounds |
+| `m_13_open_world`, first quiet-Mac batch (T16, before the fix) | A p99 12.40 ms, INGEST p99 10.27 ms, 140 Strategos loads outside the mask | A p99 10 ms; 0 loads: **red** |
+| `m_13_open_world_cap`, same batch | A p99 12.95 ms, 25 loads outside the mask | **red** |
+| Short functional runs after the fix (foreign load, not a verdict) | default INGEST p99 8.34 → 2.15 ms, step p99 10.08 → 3.91; cap INGEST p99 10.1 → 7.0, step p99 12.1 → 9.75; 0 loads outside the mask | — |
+| `m_13_open_world` and `_cap` after the fix | *pending* | A–C, G, the chunk policy |
+| `jmhCompare` | *pending*; red at T6 on `MatchBusBench.publish1000` only (machine drift, "For the owner" item 3) | the approved baseline |
+| `verify verifySlow` | green at dd9cc645 (18 min 2 s; T15: 17–19 min) | — |
+| `verifySoak` | green at e428c009 (T6, 3 h 30 min); the final run at dd9cc645 is in progress | — |
+
+### 10.3 Deviations
+
+Findings rows 9–15 (§1.6). Read these first:
+
+- **Row 15, paced navigation.** In an open world, a changed page's portals and clusters are rebuilt over the
+  following ticks, not at once. Searches meanwhile treat them as absent and answer `BUSY` rather than `NO_PATH`. The
+  queues are saved and hashed only while non-empty, so arenas are bit-identical and a restore runs on identically.
+- **Row 13, abstract travel.** A stretch is a `PARTIAL` path; a new order redirects an abstract unit by
+  materialising it where it stands.
+- **Row 14, follow tickets.** Blocked groups rank first. A page takes nine distance-0 tickets, counted by reference
+  per chunk, because one radius-1 ticket would make its centre chunk tick.
+- **AI-16 on wood-starved terrain** ("For the owner" item 4): asserted as a warning, not a base.
+
+### 10.4 Follow-ups
+
+1. **The health check.** These production classes are over 800 lines, base → now: `MatchRegistry` 829 → 1,095,
+   `PathService` 778 → 960, `HierarchicalSearch` 361 → 871, `MatchState` 796 → 851, `MatchSnapshotCodec` 764 → 818.
+   Splitting them is the next spec's first task. There are no new TODOs, every new `@SuppressWarnings` states its
+   reason, and no ArchUnit rule was loosened.
+2. **Unexplained hash changes.** 303 of 2,254 pages change their hash in a static world under the perf scene. They
+   are ingested correctly but were not explained.
+3. **The publishing peak.** In the cap variant, each publishing tick costs about 4 ms (`Components.update`, page
+   borders). `PageJobs.PER_TICK` 4 → 2 would halve it, but it is a spec constant.
+4. **`BUSY` routes.** Group paths and formations with an empty `BUSY` route are covered by the march GameTests only,
+   not at L1.
+5. **The south clamp frame** shows the minimap's box but not the wall, because the camera looks north. A tilted shot
+   could show it.
+6. **PERF-11's bound and the JMH baseline** ("For the owner" items 2 and 3).
+
+### 10.5 Planned against actual
+
+Planned 18 tasks of about 11,000 lines (the sizes in §7.2); T5 was split in two. Built in 26 commits, 259 files, +29,764 / −677 lines
+including tests, fixtures and docs. Over plan: T5 (residency, split into T5.1 and T5.2), T6 (the second level: the
+entrance rule and the corridor were found by measuring, rows 11–12), and T16 (the perf gate needed a second,
+unplanned task: the paced rebuilds and the chunk-load fix, three review rounds). Under or on plan: T2–T4, T7–T9,
+T12–T14, T17.

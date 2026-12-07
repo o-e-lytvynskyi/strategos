@@ -331,6 +331,20 @@ Newest first; one entry per session in the worklog's shape.
    **Recommended: (a)**: a vanilla plains square with three trees is a fair terrain, and the honest answer for it is
    the warning. M13 goes on.
 
+5. **The camera-clamp goldens, for approval.** Four frames from three runs that were byte-identical:
+   `mod/src/devtools/goldens-proposed/macos/open_world_camera_clamp/`. Two smaller copies are in `docs/media/m13/`.
+   The south frame shows no wall; "Decisions taken" says why. On a yes: `git mv` the proposal into
+   `goldens/macos/open_world_camera_clamp/`, as the devtools README says.
+
+6. **The demo** (spec [§1.3](../milestones/M13-open-world.md#13-demo-script-l7-the-owner)):
+   - the chapters: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m13 -Pscenario.timeoutSeconds=900` (about
+     3 minutes: open world, the march, the visitor);
+   - the survival session: `scripts/playtest.sh --world survival`, then the steps of §1.3.
+
+7. **The quiet-Mac runs wait for your word:** the perf batch
+   `./gradlew :mod:runGameTestPerfLong -Pperf.filter=m_13_` (about 26 minutes) and `./gradlew :core:jmhCompare`. The
+   hand-in follows their results.
+
 ## Decisions taken
 
 - **trial implementer (Claude, Sonnet, native agent, default effort): pass with two fix rounds**: the T16 perf fix.
