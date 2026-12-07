@@ -106,7 +106,8 @@ public final class IngressCorpusTests {
                             "invalid_debug_subscribe")) {
                         // Tutorial requests share unreadable with commands; full setup shares invalid_skirmish.
                         int expected = switch (reason) {
-                            case "unreadable", "invalid_skirmish" -> 6;
+                            case "unreadable" -> 6;
+                            case "invalid_skirmish" -> 8;
                             default -> 3;
                         };
                         var count = reasons.get(owner + " " + reason);

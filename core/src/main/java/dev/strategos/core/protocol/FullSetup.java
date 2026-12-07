@@ -7,6 +7,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.MapGeneratorVersion;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,7 +31,7 @@ public record FullSetup(
         List<Integer> teams,
         List<AiChoice> ai) {
     private static final int VERSION = 1;
-    private static final int MAX_PLAYERS = 4;
+    public static final int MAX_PLAYERS = 4;
     private static final int MAX_MAP_BYTES = 128;
     // Resource ids use the same ASCII grammar as lobby maps; each character occupies one wire byte.
     private static final Pattern MAP_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
@@ -99,7 +100,11 @@ public record FullSetup(
         }
     }
 
-    // AFTER-M11: apply these pinned IDs and the unpinned selection in the M11 AI factory during T12 integration.
+    /** Personality IDs that can be pinned in a full setup, in wire-code order. */
+    public static List<String> personalityIds() {
+        return Arrays.stream(Personality.values()).map(value -> value.id).toList();
+    }
+
     private enum Personality {
         BALANCED(1, "balanced"),
         AGGRESSIVE(2, "aggressive"),

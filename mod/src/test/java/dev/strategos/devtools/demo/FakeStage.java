@@ -207,7 +207,7 @@ final class FakeStage implements Stage {
         h.publishAll(riverTerrain(river));
         h.step();
         String script = skirmishProfile("");
-        var scripts = FullSetupPlan.levelScripts(templates, profile -> script);
+        var scripts = FullSetupPlan.levelScripts(templates, (profile, personality) -> script);
         for (Command command : plan.commands(null, manifest, templates, scripts)) {
             h.submit(PlayerSlot.ADMIN, command);
         }

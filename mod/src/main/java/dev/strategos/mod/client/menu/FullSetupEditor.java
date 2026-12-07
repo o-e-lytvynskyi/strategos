@@ -25,6 +25,8 @@ final class FullSetupEditor {
     boolean dayNight;
     private String generatedBaseMap = "";
     private int generatorVersion;
+    private int players;
+    // Keep choices for hidden slots in the draft. Empty and shared civilisations keep their wire representation.
     private List<CivId> civs = List.of();
     private final List<Integer> teams = new ArrayList<>();
     private final List<FullSetup.AiChoice> computers = new ArrayList<>();
@@ -46,44 +48,37 @@ final class FullSetupEditor {
         population = base.populationCap();
         visibility = base.visibility();
         dayNight = base.dayNight();
+        players = selection.players();
         civs = base.civs();
+        if (civs.size() > 1) {
+            var expanded = new ArrayList<>(civs);
+            while (expanded.size() < FullSetup.MAX_PLAYERS) {
+                expanded.add(CivId.DEFAULT);
+            }
+            civs = expanded;
+        }
         teams.clear();
         teams.addAll(selection.teams());
         computers.clear();
         computers.addAll(selection.ai());
+        for (int slot = players; slot < FullSetup.MAX_PLAYERS; slot++) {
+            teams.add(slot);
+            computers.add(FullSetup.DEFAULTS.ai().getFirst());
+        }
     }
 
     int players() {
-        return teams.size();
+        return players;
     }
 
     void setPlayers(int count) {
-        if (count != 2 && count != 4) {
+        if (count != 2 && count != FullSetup.MAX_PLAYERS) {
             throw new IllegalArgumentException("a skirmish has two or four players");
         }
-        if (count == players()) {
+        if (count == players) {
             return;
         }
-        if (civs.size() > 1) {
-            var resized = new ArrayList<>(civs.subList(0, Math.min(count, civs.size())));
-            while (resized.size() < count) {
-                resized.add(CivId.DEFAULT);
-            }
-            civs = List.copyOf(resized);
-        }
-        while (teams.size() > count) {
-            teams.removeLast();
-            computers.removeLast();
-        }
-        while (teams.size() < count) {
-            teams.add(teams.size());
-            computers.add(FullSetup.DEFAULTS.ai().getFirst());
-        }
-        for (int slot = 0; slot < count; slot++) {
-            if (teams.get(slot) >= count) {
-                teams.set(slot, slot);
-            }
-        }
+        players = count;
         authoredMap = resizedMap(authoredMap, count);
         generatedBaseMap = resizedMap(generatedBaseMap, count);
     }
@@ -100,15 +95,16 @@ final class FullSetupEditor {
     }
 
     void setCiv(int slot, CivId civilisation) {
-        List<CivId> expanded = new ArrayList<>(players());
-        for (int i = 0; i < players(); i++) {
+        List<CivId> expanded = new ArrayList<>(FullSetup.MAX_PLAYERS);
+        for (int i = 0; i < FullSetup.MAX_PLAYERS; i++) {
             expanded.add(i == slot ? civilisation : civ(i));
         }
         civs = expanded.stream().allMatch(CivId.DEFAULT::equals) ? List.of() : List.copyOf(expanded);
     }
 
     int team(int slot) {
-        return teams.get(slot);
+        int team = teams.get(slot);
+        return team < players ? team : slot;
     }
 
     void setTeam(int slot, int team) {
@@ -134,13 +130,17 @@ final class FullSetupEditor {
 
     FullSetup build() {
         boolean authored = mapKind == FullSetup.MapKind.AUTHORED;
+        List<Integer> activeTeams = new ArrayList<>(players);
+        for (int slot = 0; slot < players; slot++) {
+            activeTeams.add(team(slot));
+        }
         SkirmishSetup base = new SkirmishSetup(
                 authored ? authoredMap : generatedBaseMap,
                 ai(1).level(),
                 resources,
                 population,
                 visibility,
-                civs,
+                civs.size() <= 1 ? civs : civs.subList(0, players),
                 dayNight);
         return new FullSetup(
                 base,
@@ -148,10 +148,10 @@ final class FullSetupEditor {
                 size,
                 Long.parseLong(seed),
                 authored ? generatorVersion : MapGeneratorVersion.CURRENT,
-                players(),
+                players,
                 victory,
-                teams,
-                computers);
+                activeTeams,
+                computers.subList(0, players - 1));
     }
 
     Map<String, FullSetup> presets(Path directory, UUID profile) throws IOException {

@@ -41,6 +41,8 @@ public final class SkirmishScreen extends Screen {
     }
 
     private static final String PREFIX = "strategos.skirmish.";
+    private static final String RANDOM_PERSONALITY = "random";
+    private static final int DISCLOSURE_COLOR = 0xa0a0a0;
     private final Screen parent;
     private final FullSetupEditor edit = new FullSetupEditor();
     private Page page = Page.MAP;
@@ -50,6 +52,8 @@ public final class SkirmishScreen extends Screen {
     private Map<String, FullSetup> presets = Map.of();
     private Component status = Component.empty();
     private Component validation = Component.empty();
+    private List<Component> disclosures = List.of();
+    private @Nullable DisclosureLayout disclosureLayout;
     private @Nullable Button startButton;
     private @Nullable Button saveButton;
     private boolean valid;
@@ -63,6 +67,7 @@ public final class SkirmishScreen extends Screen {
     protected void init() {
         startButton = null;
         saveButton = null;
+        disclosureLayout = null;
         int x = left();
         int w = panelWidth();
         int half = (w - 4) / 2;
@@ -189,37 +194,33 @@ public final class SkirmishScreen extends Screen {
         }
         cycle(x, row(1), w, "civilisation", civs, selected, SkirmishScreen::civName, value -> edit.setCiv(slot, value));
         if (slot > 0) {
+            updateDisclosures(edit.ai(slot).level());
             addRenderableWidget(CycleButton.<SkirmishSetup.Level>builder(value -> label("level." + key(value)))
                     .withValues(SkirmishSetup.Level.values())
                     .withInitialValue(edit.ai(slot).level())
-                    .withTooltip(SkirmishScreen::levelTooltip)
-                    .create(
-                            x,
-                            row(2),
-                            w,
-                            20,
-                            label("level"),
-                            (button, value) -> edit.setAi(
-                                    slot,
-                                    new FullSetup.AiChoice(value, edit.ai(slot).personalityId()))));
-            // AFTER-M11: offer the merged personality catalogue. Existing presets can clear their retained choice.
-            String personality = edit.ai(slot).personalityId().orElse("default");
-            List<String> choices =
-                    personality.equals("default") ? List.of(personality) : List.of("default", personality);
+                    .withTooltip(value -> Tooltip.create(label("level." + key(value) + ".handicaps")))
+                    .create(x, row(2), w, 20, label("level"), (button, value) -> {
+                        edit.setAi(
+                                slot,
+                                new FullSetup.AiChoice(value, edit.ai(slot).personalityId()));
+                        updateDisclosures(value);
+                    }));
+            List<String> choices = new ArrayList<>();
+            choices.add(RANDOM_PERSONALITY);
+            choices.addAll(FullSetup.personalityIds());
             var personalityButton = cycle(
                     x,
                     row(3),
                     w,
                     "personality",
                     choices,
-                    personality,
+                    edit.ai(slot).personalityId().orElse(RANDOM_PERSONALITY),
                     value -> label("personality." + value),
                     value -> edit.setAi(
                             slot,
                             new FullSetup.AiChoice(
                                     edit.ai(slot).level(),
-                                    value.equals("default") ? Optional.empty() : Optional.of(value))));
-            personalityButton.active = choices.size() > 1;
+                                    value.equals(RANDOM_PERSONALITY) ? Optional.empty() : Optional.of(value))));
             personalityButton.setTooltip(Tooltip.create(label("personality.tooltip")));
         }
     }
@@ -305,16 +306,12 @@ public final class SkirmishScreen extends Screen {
         } catch (IllegalArgumentException ex) {
             validation = label(edit.validSeed() ? "invalid_map" : "invalid_seed");
         }
-        boolean explicitPersonality = IntStream.range(1, edit.players())
-                .anyMatch(i -> edit.ai(i).personalityId().isPresent());
         boolean missingOpponent = edit.victory != FullSetup.Victory.NONE && !hasDistinctTeams();
-        if (valid && explicitPersonality) {
-            validation = label("invalid_personality");
-        } else if (valid && missingOpponent) {
+        if (valid && missingOpponent) {
             validation = label("invalid_teams");
         }
         if (startButton != null) {
-            startButton.active = valid && !explicitPersonality && !missingOpponent;
+            startButton.active = valid && !missingOpponent;
         }
         if (saveButton != null) {
             saveButton.active = valid && !presetName.isBlank();
@@ -389,17 +386,55 @@ public final class SkirmishScreen extends Screen {
                 graphics.drawCenteredString(font, label("no_presets"), width / 2, row(0) + 6, 0xffffff);
             }
         }
+        DisclosureLayout layout = disclosureLayout;
+        if (layout != null) {
+            renderDisclosures(graphics, layout);
+        }
         boolean hasValidation = !validation.getString().isEmpty();
         graphics.drawCenteredString(
                 font, hasValidation ? validation : status, width / 2, height - 39, hasValidation ? 0xff7777 : 0xffffff);
     }
 
-    private static Tooltip levelTooltip(SkirmishSetup.Level level) {
-        var text = label("level." + key(level) + ".handicaps").copy();
-        for (Component line : disclosureLines(level)) {
-            text.append("\n").append(line);
+    private void updateDisclosures(SkirmishSetup.Level level) {
+        disclosures = disclosureLines(level);
+        int widest = disclosures.stream().mapToInt(font::width).max().orElse(0);
+        int blockHeight = disclosures.size() * (font.lineHeight + 2) - 1;
+        disclosureLayout = DisclosureLayout.fit(
+                width, left(), panelWidth(), row(2) + 4, row(3) + 24, height - 42, widest + 1, blockHeight);
+    }
+
+    private void renderDisclosures(GuiGraphics graphics, DisclosureLayout layout) {
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(layout.x(), layout.y(), 0);
+        pose.scale(layout.scale(), layout.scale(), 1);
+        int lineStep = font.lineHeight + 2;
+        for (int i = 0; i < disclosures.size(); i++) {
+            graphics.drawString(font, disclosures.get(i), 0, i * lineStep, DISCLOSURE_COLOR);
         }
-        return Tooltip.create(text);
+        pose.popPose();
+    }
+
+    record DisclosureLayout(int x, int y, float scale) {
+        private static final float MIN_SCALE = 0.1f;
+
+        static DisclosureLayout fit(
+                int screenWidth, int left, int panelWidth, int levelY, int belowY, int bottom, int width, int height) {
+            int safeWidth = Math.max(1, width);
+            int safeHeight = Math.max(1, height);
+            int beside = left + panelWidth + 12;
+            if (beside + safeWidth <= screenWidth - 8 && levelY + safeHeight <= bottom) {
+                return new DisclosureLayout(beside, levelY, 1);
+            }
+            int top = belowY;
+            int available = bottom - top;
+            if (available <= 0) {
+                top = Math.max(0, belowY - 2);
+                available = Math.max(1, (bottom + 15) - top);
+            }
+            float scale = Math.min(1, Math.min((float) panelWidth / safeWidth, (float) available / safeHeight));
+            return new DisclosureLayout(left, top, Math.max(MIN_SCALE, scale));
+        }
     }
 
     /** What the chosen level is denied or given, one line each (AI-15): {@link AiDisclosures}'s records, as text. */

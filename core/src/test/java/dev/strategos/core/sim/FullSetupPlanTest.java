@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.MapGeneration;
 import dev.strategos.core.content.MapManifest;
@@ -33,15 +34,17 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Rng;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.map.MapGenerationRequest;
+import dev.strategos.core.testkit.AiProfileFiles;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -57,6 +60,9 @@ class FullSetupPlanTest {
             new StartSlot(320, 14, 320, 90),
             new StartSlot(40, 14, 320, 0),
             new StartSlot(320, 14, 40, 180));
+    private static final Path DATA = Path.of(System.getProperty("strategos.repoRoot", ".."))
+            .resolve("mod/src/main/resources/data/strategos/strategos");
+    private static final String SHIPPED_SCRIPT = AiProfileFiles.script(DATA, Levels.PROFILE);
     private static final String SKIRMISH_SCRIPT = """
         {
           "ratio": {"food": 2, "wood": 2},
@@ -222,7 +228,11 @@ class FullSetupPlanTest {
                     assertThat(faction).isEqualTo(actualChoices.size() + 1);
                     assertThat(civ).isEqualTo(CivId.DEFAULT);
                     actualChoices.add(choice);
-                    return Levels.resolve(SKIRMISH_SCRIPT, choice.level().name().toLowerCase(Locale.ROOT));
+                    return Levels.resolve(
+                            SHIPPED_SCRIPT,
+                            choice.level().id(),
+                            "",
+                            choice.personalityId().orElse(""));
                 });
 
         assertThat(actualChoices).containsExactlyElementsOf(choices);
@@ -239,9 +249,12 @@ class FullSetupPlanTest {
         assertThat(commands)
                 .filteredOn(SetAi.class::isInstance)
                 .containsExactly(
-                        new SetAi(new FactionSlot(1), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "easy")),
-                        new SetAi(new FactionSlot(2), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "normal")),
-                        new SetAi(new FactionSlot(3), Levels.PROFILE, Levels.resolve(SKIRMISH_SCRIPT, "very_hard")));
+                        new SetAi(
+                                new FactionSlot(1),
+                                Levels.PROFILE,
+                                Levels.resolve(SHIPPED_SCRIPT, "easy", "", "defensive")),
+                        new SetAi(new FactionSlot(2), Levels.PROFILE, Levels.resolve(SHIPPED_SCRIPT, "normal")),
+                        new SetAi(new FactionSlot(3), Levels.PROFILE, Levels.resolve(SHIPPED_SCRIPT, "very_hard")));
     }
 
     @Test
@@ -252,7 +265,7 @@ class FullSetupPlanTest {
                 null,
                 manifest(MAP, 384, STARTS, Optional.empty()),
                 TEMPLATES,
-                FullSetupPlan.levelScripts(TEMPLATES, Map.of(Levels.PROFILE, SKIRMISH_SCRIPT)::get));
+                FullSetupPlan.levelScripts(TEMPLATES, (profile, personality) -> SKIRMISH_SCRIPT));
 
         TemplateId centre = new TemplateId("strategos:building/civic_centre");
         assertThat(commands.stream().filter(SpawnBuilding.class::isInstance).map(SpawnBuilding.class::cast))
@@ -267,29 +280,48 @@ class FullSetupPlanTest {
     void refusesCustomComputerProfilesThatDoNotImplementTheSelectedLevel() {
         CivId nomad = new CivId("test:nomad");
         TemplateSet templates = withCustomCiv(nomad, "nomad");
-        var scripts = FullSetupPlan.levelScripts(templates, profile -> CUSTOM_SCRIPT);
+        var scripts = FullSetupPlan.levelScripts(templates, (profile, personality) -> CUSTOM_SCRIPT);
         assertThat(scripts.resolve(1, nomad, choice(Level.NORMAL))).isEqualTo(CUSTOM_SCRIPT);
         assertThatThrownBy(() -> scripts.resolve(1, nomad, choice(Level.HARD)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("computer strategy does not support hard in slot 1");
 
-        var malformed = FullSetupPlan.levelScripts(templates, profile -> "[");
+        var malformed = FullSetupPlan.levelScripts(templates, (profile, personality) -> "[");
         assertThatThrownBy(() -> malformed.resolve(1, nomad, choice(Level.NORMAL)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("invalid computer strategy for profile nomad");
+                .hasMessageContaining("invalid computer strategy for profile nomad");
+        assertThatThrownBy(() -> scripts.resolve(1, nomad, new AiChoice(Level.NORMAL, Optional.of("economic"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("nomad")
+                .hasMessageContaining("economic");
+    }
+
+    @Test
+    void refusesNonObjectComputerProfilesAndLevelTables() {
+        CivId nomad = new CivId("test:nomad");
+        TemplateSet templates = withCustomCiv(nomad, "nomad");
+        for (String json : List.of("[]", "null", "{\"levels\":[]}", "{\"levels\":null}", "{\"levels\":1}")) {
+            var scripts = FullSetupPlan.levelScripts(templates, (profile, personality) -> json);
+            String detail = json.startsWith("{") ? "levels must be an object" : "expected an object";
+            assertThatThrownBy(() -> scripts.resolve(1, nomad, choice(Level.NORMAL)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("invalid computer strategy for profile nomad")
+                    .hasMessageContaining(detail);
+            assertThatThrownBy(() -> Levels.resolve(json, Level.NORMAL.id()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(json.startsWith("{") ? detail : "script must be an object");
+        }
     }
 
     @Test
     void appliesFullSetupPlanWithCustomCivilisationAndLevelsToARealMatchCore() {
         CivId nomad = new CivId("test:nomad");
-        TemplateSet templates = withCustomCiv(nomad, "nomad");
+        TemplateSet templates = withCustomCiv(nomad, "test:nomad");
         List<CivId> civs = List.of(CivId.DEFAULT, CivId.DEFAULT, nomad, CivId.DEFAULT);
         List<AiChoice> ai = List.of(
-                new AiChoice(Level.EASY, Optional.of("defensive")),
-                choice(Level.NORMAL),
-                new AiChoice(Level.HARD, Optional.of("aggressive")));
+                new AiChoice(Level.VERY_EASY, Optional.of("defensive")), choice(Level.NORMAL), choice(Level.VERY_HARD));
         FullSetup selection = new FullSetup(
-                base(Level.EASY, Visibility.EXPLORED, true, civs),
+                base(Level.VERY_EASY, Visibility.EXPLORED, true, civs),
                 MapKind.AUTHORED,
                 384,
                 42L,
@@ -303,8 +335,13 @@ class FullSetupPlanTest {
         MatchConfig config = plan.config(ID, placed, map);
         assertThat(config.civs()).containsExactlyElementsOf(civs);
 
-        Map<String, String> byProfile = Map.of(Levels.PROFILE, SKIRMISH_SCRIPT, "nomad", CUSTOM_SCRIPT);
-        FullSetupPlan.AiScripts scripts = FullSetupPlan.levelScripts(templates, byProfile::get);
+        FullSetupPlan.AiScripts scripts = FullSetupPlan.levelScripts(templates, (profile, personality) -> {
+            if (profile.equals("test:nomad")) {
+                return CUSTOM_SCRIPT;
+            }
+            assertThat(profile).isEqualTo(Levels.PROFILE);
+            return AiProfileFiles.script(DATA, profile, personality);
+        });
         List<Command> commands = plan.commands(null, map, templates, scripts);
 
         MatchCore core = MatchCore.create(config, templates, CorePorts.of(() -> 0L));
@@ -357,18 +394,34 @@ class FullSetupPlanTest {
         assertThat(savedAi).hasSize(3);
         assertThat(savedAi.get(0).faction()).isEqualTo(1);
         assertThat(savedAi.get(0).profile()).isEqualTo(Levels.PROFILE);
-        assertThat(savedAi.get(0).script()).isEqualTo(Levels.resolve(SKIRMISH_SCRIPT, "easy"));
-        assertThat(StrategyScript.parse(savedAi.get(0).script()).level().name()).isEqualTo("easy");
+        assertThat(JsonParser.parseString(savedAi.get(0).script()))
+                .isEqualTo(JsonParser.parseString(Levels.resolve(SHIPPED_SCRIPT, "very_easy", "", "defensive")));
         assertThat(savedAi.get(1).faction()).isEqualTo(2);
-        assertThat(savedAi.get(1).profile()).isEqualTo("nomad");
+        assertThat(savedAi.get(1).profile()).isEqualTo("test:nomad");
         assertThat(savedAi.get(1).script()).isEqualTo(CUSTOM_SCRIPT);
         assertThat(savedAi.get(2).faction()).isEqualTo(3);
         assertThat(savedAi.get(2).profile()).isEqualTo(Levels.PROFILE);
-        assertThat(savedAi.get(2).script()).isEqualTo(Levels.resolve(SKIRMISH_SCRIPT, "hard"));
-        assertThat(StrategyScript.parse(savedAi.get(2).script()).level().name()).isEqualTo("hard");
+        assertThat(savedAi.get(2).script()).isEqualTo(Levels.resolve(SHIPPED_SCRIPT, "very_hard"));
 
-        core.step(TickInputs.empty(2));
-        assertThat(core.queries().tick()).isEqualTo(2);
+        MatchCore replay = MatchCore.create(config, templates, CorePorts.of(() -> 0L));
+        replay.step(new TickInputs(1, events));
+        for (int tick = 2; tick <= 80; tick++) {
+            core.step(TickInputs.empty(tick));
+            replay.step(TickInputs.empty(tick));
+        }
+        FactionSlot randomSlot = new FactionSlot(3);
+        var personalities = StrategyScript.parse(savedAi.get(2).script()).personalities();
+        int draw = Rng.below(config.seed(), Streams.PERSONALITY, 0, randomSlot.value(), 0, personalities.size());
+        assertThat(core.queries().computerStyle(new FactionSlot(1)).personality())
+                .isEqualTo("defensive");
+        assertThat(core.queries().computerStyle(randomSlot).personality())
+                .isEqualTo(personalities.get(draw).name());
+        assertThat(replay.queries().computerStyle(randomSlot))
+                .isEqualTo(core.queries().computerStyle(randomSlot));
+        MatchCore reloaded = MatchCore.restore(core.snapshot(), templates, CorePorts.of(() -> 0L));
+        reloaded.step(TickInputs.empty(81));
+        assertThat(reloaded.queries().computerStyle(randomSlot))
+                .isEqualTo(core.queries().computerStyle(randomSlot));
     }
 
     @Test
@@ -404,7 +457,7 @@ class FullSetupPlanTest {
         MapManifest map = manifest(MAP, 384, STARTS, Optional.empty());
         Scenario.Slot slot = new Scenario.Slot("human", Map.of(), List.of());
         FullSetupPlan.AiScripts validScripts =
-                FullSetupPlan.levelScripts(TEMPLATES, Map.of(Levels.PROFILE, SKIRMISH_SCRIPT)::get);
+                FullSetupPlan.levelScripts(TEMPLATES, (profile, personality) -> SKIRMISH_SCRIPT);
 
         assertThatThrownBy(() -> plan.config(ID, new MatchBounds(384, 384, -64, -32, -50), map))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -424,9 +477,57 @@ class FullSetupPlanTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> plan.commands(null, map, TEMPLATES, (faction, civ, choice) -> "{"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() ->
-                        plan.commands(null, map, TEMPLATES, FullSetupPlan.levelScripts(TEMPLATES, profile -> null)))
+        assertThatThrownBy(() -> plan.commands(
+                        null, map, TEMPLATES, FullSetupPlan.levelScripts(TEMPLATES, (profile, personality) -> null)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void resolvesEveryShippedDifficultyAndPersonalityWithinTheJournalLimit() {
+        var scripts = FullSetupPlan.levelScripts(
+                TEMPLATES, (profile, personality) -> AiProfileFiles.script(DATA, profile, personality));
+        for (Level level : Level.values()) {
+            for (String personality : List.of("", "balanced", "aggressive", "defensive", "economic")) {
+                var choice = new AiChoice(level, Optional.of(personality).filter(id -> !id.isEmpty()));
+                var json = scripts.resolve(1, CivId.DEFAULT, choice);
+                var script = StrategyScript.parse(json);
+                assertThat(script.level().name()).isEqualTo(level.id());
+                assertThat(script.personality()).isEqualTo(personality);
+                assertThat(script.personalities())
+                        .extracting(StrategyScript.Personality::name)
+                        .containsExactlyElementsOf(FullSetup.personalityIds());
+            }
+        }
+    }
+
+    @Test
+    void replacesAnAuthoredPinWhenChoosingARandomOrDifferentPersonality() {
+        CivId nomad = new CivId("test:nomad");
+        TemplateSet templates = withCustomCiv(nomad, "test:nomad");
+        String authored = Levels.resolve(SHIPPED_SCRIPT, "normal", "", "balanced");
+        var scripts = FullSetupPlan.levelScripts(templates, (profile, personality) -> authored);
+        assertThat(StrategyScript.parse(scripts.resolve(1, nomad, choice(Level.NORMAL)))
+                        .personality())
+                .isEmpty();
+        var pinned = new AiChoice(Level.NORMAL, Optional.of("economic"));
+        assertThat(StrategyScript.parse(scripts.resolve(1, nomad, pinned)).personality())
+                .isEqualTo("economic");
+    }
+
+    @Test
+    void enforcesTheResolvedScriptUtf8Limit() {
+        CivId nomad = new CivId("test:nomad");
+        TemplateSet templates = withCustomCiv(nomad, "test:nomad");
+        String custom = CUSTOM_SCRIPT.replace("\"build\":[]", "\"build\":[],\"note\":\"example\"");
+        String exact = custom + " ".repeat(SetAi.SCRIPT_BYTES - custom.length());
+        var atLimit = FullSetupPlan.levelScripts(templates, (profile, personality) -> exact);
+        assertThat(atLimit.resolve(1, nomad, choice(Level.NORMAL))).isEqualTo(exact);
+
+        String oversized = exact.replace("example", "\u00e9xample");
+        var tooLarge = FullSetupPlan.levelScripts(templates, (profile, personality) -> oversized);
+        assertThatThrownBy(() -> tooLarge.resolve(1, nomad, choice(Level.NORMAL)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("oversized");
     }
 
     @Test
@@ -435,7 +536,7 @@ class FullSetupPlanTest {
                 FullSetupPlan.create(setup(Visibility.FOG, false, List.of()), MatchRules.DEFAULTS, TEMPLATES);
         MapManifest map = manifest(MAP, 384, STARTS, Optional.empty());
         FullSetupPlan.AiScripts scripts =
-                FullSetupPlan.levelScripts(TEMPLATES, Map.of(Levels.PROFILE, SKIRMISH_SCRIPT)::get);
+                FullSetupPlan.levelScripts(TEMPLATES, (profile, personality) -> SKIRMISH_SCRIPT);
         for (Map<String, Long> resources : List.of(Map.of("wood", Grant.MAX / 2 + 1), Map.of("unknown", 1L))) {
             Scenario.Slot slot = new Scenario.Slot("human", resources, List.of());
             Scenario scenario = new Scenario(MAP, "none", List.of(slot, slot));

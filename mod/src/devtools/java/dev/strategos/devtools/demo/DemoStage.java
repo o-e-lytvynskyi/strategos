@@ -24,7 +24,6 @@ import dev.strategos.mod.server.command.StrategosCommands;
 import dev.strategos.mod.server.content.AiProfiles;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
 import dev.strategos.mod.server.content.MapPackage;
-import dev.strategos.mod.server.content.Scenarios;
 import dev.strategos.mod.server.jobs.MapGenerationJobs;
 import dev.strategos.mod.server.match.MatchOptions;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -216,8 +215,10 @@ public final class DemoStage implements Stage {
                     manifest.sizeZ(),
                     floorY - manifest.minY(),
                     manifest.minY() + manifest.height() - 1 - floorY);
-            FullSetupPlan.AiScripts scripts =
-                    FullSetupPlan.levelScripts(pending.templates(), profile -> Scenarios.script(server, profile));
+            FullSetupPlan.AiScripts scripts = FullSetupPlan.levelScripts(
+                    pending.templates(),
+                    (profile, personality) ->
+                            AiProfiles.compose(server.getResourceManager(), profile, pending.templates(), personality));
             List<Command> commands = pending.plan().commands(null, manifest, pending.templates(), scripts);
             MatchRuntime rt = StrategosServer.get()
                     .matches()

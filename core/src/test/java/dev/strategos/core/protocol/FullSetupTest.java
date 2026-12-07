@@ -58,6 +58,26 @@ class FullSetupTest {
     }
 
     @Test
+    void everyLevelAndPersonalityCombinationKeepsItsVersionOneCodes() {
+        List<Level> levels = List.of(Level.EASY, Level.NORMAL, Level.HARD, Level.VERY_EASY, Level.VERY_HARD);
+        List<String> personalities = List.of("", "balanced", "aggressive", "defensive", "economic");
+        assertThat(FullSetup.personalityIds()).containsExactlyElementsOf(personalities.subList(1, 5));
+        for (int level = 0; level < levels.size(); level++) {
+            for (int personality = 0; personality < personalities.size(); personality++) {
+                AiChoice choice = new AiChoice(
+                        levels.get(level),
+                        Optional.of(personalities.get(personality)).filter(id -> !id.isEmpty()));
+                var setup = new FullSetup(
+                        base(List.of()), MapKind.AUTHORED, 384, 0, 2, Victory.NONE, List.of(0, 1), List.of(choice));
+                byte[] bytes = assertRoundTrips(setup);
+                assertThat(bytes[0]).isEqualTo((byte) 1);
+                assertThat(bytes[bytes.length - 2]).isEqualTo((byte) level);
+                assertThat(bytes[bytes.length - 1]).isEqualTo((byte) personality);
+            }
+        }
+    }
+
+    @Test
     void listsAreOrderedImmutableAndIsolateEachSlot() {
         List<Integer> mutableTeams = new ArrayList<>(TEAMS);
         List<AiChoice> mutableAi = new ArrayList<>(AI);

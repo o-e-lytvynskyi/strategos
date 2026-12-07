@@ -16,6 +16,40 @@ import org.junit.jupiter.api.io.TempDir;
 
 class FullSetupEditorTest {
     @Test
+    void keepsHiddenSlotsWhenChangingPlayerCount() {
+        var edit = new FullSetupEditor();
+        edit.setPlayers(4);
+        var second = new FullSetup.AiChoice(SkirmishSetup.Level.VERY_EASY, Optional.of("balanced"));
+        var third = new FullSetup.AiChoice(SkirmishSetup.Level.VERY_HARD, Optional.of("economic"));
+        edit.setAi(2, second);
+        edit.setAi(3, third);
+        CivId romans = new CivId("strategos:romans");
+        CivId gauls = new CivId("strategos:gauls");
+        edit.setCiv(2, romans);
+        edit.setCiv(3, gauls);
+        edit.setTeam(2, 1);
+        edit.setTeam(3, 2);
+        for (var level : SkirmishSetup.Level.values()) {
+            for (String personality : List.of("", "balanced", "aggressive", "defensive", "economic")) {
+                var first =
+                        new FullSetup.AiChoice(level, Optional.of(personality).filter(id -> !id.isEmpty()));
+                edit.setAi(1, first);
+                edit.setPlayers(2);
+                FullSetup two = edit.build();
+                assertThat(two.ai()).containsExactly(first);
+                assertThat(two.teams()).containsExactly(0, 1);
+                assertThat(two.base().civs()).containsExactly(CivId.DEFAULT, CivId.DEFAULT);
+                edit.setPlayers(4);
+                FullSetup four = edit.build();
+                assertThat(four.ai()).containsExactly(first, second, third);
+                assertThat(four.teams()).containsExactly(0, 1, 1, 2);
+                assertThat(four.base().civs()).containsExactly(CivId.DEFAULT, CivId.DEFAULT, romans, gauls);
+                assertThat(four.base().level()).isEqualTo(level);
+            }
+        }
+    }
+
+    @Test
     void initialSelectionIsTheDefaultTwoClickSkirmish() {
         assertThat(new FullSetupEditor().build()).isEqualTo(FullSetup.DEFAULTS);
     }

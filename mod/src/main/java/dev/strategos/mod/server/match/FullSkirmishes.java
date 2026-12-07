@@ -10,6 +10,7 @@ import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.content.AiProfiles;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
 import dev.strategos.mod.server.content.MapPackage;
 import dev.strategos.mod.server.content.MapPackageLoader;
@@ -95,10 +96,6 @@ public final class FullSkirmishes {
     }
 
     private void queue(StrategosServer server, FullSetup setup, UUID sender, Placer placer) {
-        // AFTER-M11: apply the selected or seed-derived personality through the merged AI factory.
-        if (setup.ai().stream().anyMatch(choice -> choice.personalityId().isPresent())) {
-            throw new MatchRefusedException("computer personalities are unavailable");
-        }
         try {
             TemplateSet templates = server.templates().set();
             FullSetupPlan plan =
@@ -147,11 +144,16 @@ public final class FullSkirmishes {
 
     private static FullSetupPlan.AiScripts pinScripts(
             StrategosServer server, FullSetup setup, FullSetupPlan plan, TemplateSet templates) {
-        FullSetupPlan.AiScripts load =
-                FullSetupPlan.levelScripts(templates, profile -> Scenarios.script(server.server(), profile));
+        var resources = server.server().getResourceManager();
+        FullSetupPlan.AiScripts load = FullSetupPlan.levelScripts(
+                templates, (profile, personality) -> AiProfiles.compose(resources, profile, templates, personality));
         List<String> scripts = new ArrayList<>(setup.ai().size());
         for (int slot = 1; slot < setup.players(); slot++) {
-            scripts.add(load.resolve(slot, plan.civs().get(slot), setup.ai().get(slot - 1)));
+            try {
+                scripts.add(load.resolve(slot, plan.civs().get(slot), setup.ai().get(slot - 1)));
+            } catch (IllegalArgumentException invalid) {
+                throw new MatchRefusedException("computer slot " + (slot + 1) + ": " + invalid.getMessage());
+            }
         }
         List<String> captured = List.copyOf(scripts);
         return (slot, civ, choice) -> captured.get(slot - 1);

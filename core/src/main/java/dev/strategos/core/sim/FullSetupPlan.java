@@ -1,6 +1,9 @@
 package dev.strategos.core.sim;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.MapGeneration;
 import dev.strategos.core.content.MapManifest;
@@ -28,10 +31,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 
 /** A validated full setup ready to apply to an authored or seeded map. */
@@ -158,40 +160,52 @@ public final class FullSetupPlan {
     }
 
     /**
-     * Resolves each selected level from profile JSON. The skirmish profile applies {@link Levels}; other profiles
-     * must declare the requested level in their script.
-     *
-     * <p>AFTER-M11: integrate AI-14 personalities and AI-15 levels when M11 merges.
+     * Loads the profile with the requested personality. Profiles with a level table use {@link Levels}; a fixed
+     * script must already declare the requested level.
      */
-    public static AiScripts levelScripts(TemplateSet templates, Function<String, @Nullable String> scriptsByProfile) {
+    public static AiScripts levelScripts(
+            TemplateSet templates, BiFunction<String, String, @Nullable String> composedScripts) {
         Objects.requireNonNull(templates);
-        Objects.requireNonNull(scriptsByProfile);
+        Objects.requireNonNull(composedScripts);
         return (faction, civ, choice) -> {
             CivDef definition = templates.civ(civ);
             if (definition == null) {
                 throw new IllegalArgumentException("no civilisation " + civ.value());
             }
             String profile = definition.aiProfile();
-            // AFTER-M11: integrate AI-14 personalities and AI-15 levels when M11 merges (choice.personalityId()).
-            String level = choice.level().name().toLowerCase(Locale.ROOT);
+            String personality = choice.personalityId().orElse("");
             String script;
-            String actualLevel;
             try {
-                String raw = scriptsByProfile.apply(profile);
-                script = raw != null && Levels.PROFILE.equals(profile) ? Levels.resolve(raw, level) : raw;
-                actualLevel = script == null
-                        ? ""
-                        : StrategyScript.parse(script).level().name();
+                String composed = composedScripts.apply(profile, personality);
+                if (composed == null) {
+                    throw new IllegalArgumentException("missing computer strategy");
+                }
+                JsonElement root = JsonParser.parseString(composed);
+                if (!root.isJsonObject()) {
+                    throw new IllegalArgumentException("invalid computer strategy: expected an object");
+                }
+                JsonObject json = root.getAsJsonObject();
+                // An inline profile can carry its own pin. Full setup always supplies the selection.
+                if (personality.isEmpty() && json.has("personality")) {
+                    json.remove("personality");
+                    composed = json.toString();
+                }
+                if (json.has("levels")) {
+                    if (!json.get("levels").isJsonObject()) {
+                        throw new IllegalArgumentException("invalid computer strategy: levels must be an object");
+                    }
+                    script = Levels.resolve(composed, choice.level().id(), "", personality);
+                } else if (!personality.isEmpty()) {
+                    json.addProperty("personality", personality);
+                    script = json.toString();
+                } else {
+                    script = composed;
+                }
             } catch (JsonParseException | IllegalArgumentException | IllegalStateException e) {
-                throw new IllegalArgumentException("invalid computer strategy for profile " + profile, e);
-            }
-            if (script == null) {
-                throw new IllegalArgumentException("missing computer strategy for profile " + profile);
-            }
-            if (!actualLevel.equals(level)) {
                 throw new IllegalArgumentException(
-                        "computer strategy does not support " + level + " in slot " + faction);
+                        "invalid computer strategy for profile " + profile + ": " + e.getMessage(), e);
             }
+            validateAiScript(profile, script, faction, choice);
             return script;
         };
     }
@@ -226,12 +240,9 @@ public final class FullSetupPlan {
                 throw new IllegalArgumentException("no civilisation " + civ.value());
             }
             String profile = definition.aiProfile();
-            String script = scripts.resolve(faction, civ, setup.ai().get(faction - 1));
-            if (!validAiText(profile, SetAi.PROFILE_BYTES) || !validAiText(script, SetAi.SCRIPT_BYTES)) {
-                throw new IllegalArgumentException(
-                        "missing or oversized computer profile or strategy for faction " + faction);
-            }
-            validateAiScript(script, faction);
+            FullSetup.AiChoice choice = setup.ai().get(faction - 1);
+            String script = scripts.resolve(faction, civ, choice);
+            validateAiScript(profile, script, faction, choice);
             out.add(new SetAi(new FactionSlot(faction), profile, script));
         }
         return List.copyOf(out);
@@ -288,11 +299,25 @@ public final class FullSetupPlan {
                 script, setup.size(), setup.seed(), setup.players(), setup.generatorVersion()));
     }
 
-    private static void validateAiScript(String script, int faction) {
+    private static void validateAiScript(String profile, String script, int faction, FullSetup.AiChoice choice) {
+        if (!validAiText(profile, SetAi.PROFILE_BYTES) || !validAiText(script, SetAi.SCRIPT_BYTES)) {
+            throw new IllegalArgumentException(
+                    "missing or oversized computer profile or strategy for faction " + faction);
+        }
+        StrategyScript parsed;
         try {
-            StrategyScript.parse(script);
-        } catch (JsonParseException | IllegalArgumentException e) {
-            throw new IllegalArgumentException("invalid computer strategy for faction " + faction, e);
+            parsed = StrategyScript.parse(script);
+        } catch (JsonParseException | IllegalArgumentException | IllegalStateException e) {
+            throw new IllegalArgumentException(
+                    "invalid computer strategy for profile " + profile + ": " + e.getMessage(), e);
+        }
+        String level = choice.level().id();
+        if (!parsed.level().name().equals(level)) {
+            throw new IllegalArgumentException("computer strategy does not support " + level + " in slot " + faction);
+        }
+        if (!parsed.personality().equals(choice.personalityId().orElse(""))) {
+            throw new IllegalArgumentException(
+                    "computer strategy does not match the personality choice in slot " + faction);
         }
     }
 

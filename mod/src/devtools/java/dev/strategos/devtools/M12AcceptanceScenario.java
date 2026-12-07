@@ -19,7 +19,6 @@ import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.menu.ArenaWorldLauncher;
 import dev.strategos.mod.client.menu.SkirmishScreen;
 import dev.strategos.mod.client.rts.RtsScreen;
-import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -190,9 +189,12 @@ final class M12AcceptanceScenario implements Scenario {
                 expectChoice(setup, "slot", 1);
                 click(setup, cycle(setup, "level"));
                 expectChoice(setup, "level", SkirmishSetup.Level.HARD);
-                expectChoice(setup, "personality", "default");
-                // AFTER-M11: exercise the catalogue instead when the personality contract is available.
-                require(!cycle(setup, "personality").active, "the default-only personality control is enabled");
+                expectChoice(setup, "personality", "random");
+                require(cycle(setup, "personality").active, "the personality selector is disabled");
+                click(setup, cycle(setup, "personality"));
+                click(setup, cycle(setup, "personality"));
+                expectChoice(setup, "personality", "aggressive");
+                require(button(setup, SKIRMISH + "start").active, "Start rejected a pinned personality");
                 captureSetup(setup, ctx, "m12_setup_slots");
                 menu = Menu.PRESETS;
             }
@@ -212,10 +214,16 @@ final class M12AcceptanceScenario implements Scenario {
                 expectRules(setup);
                 press(setup, SKIRMISH + "page.slots");
                 expectChoice(setup, "level", SkirmishSetup.Level.HARD);
+                expectChoice(setup, "personality", "aggressive");
+                click(setup, cycle(setup, "personality"));
                 press(setup, SKIRMISH + "page.presets");
                 expectChoice(setup, "preset", PRESET);
                 press(setup, SKIRMISH + "load_preset");
                 expectMap(setup);
+                press(setup, SKIRMISH + "page.slots");
+                click(setup, cycle(setup, "slot"));
+                expectChoice(setup, "level", SkirmishSetup.Level.HARD);
+                expectChoice(setup, "personality", "aggressive");
                 menu = Menu.START;
             }
             case START -> {
@@ -402,13 +410,29 @@ final class M12AcceptanceScenario implements Scenario {
                             && q.diplomacy().teamOf(new FactionSlot(0)) == 0
                             && q.diplomacy().teamOf(new FactionSlot(1)) == 1,
                     "the server teams are wrong");
-            var levels = core.journal().nonEmptyTicks().stream()
+            var computers = core.journal().nonEmptyTicks().stream()
                     .flatMap(inputs -> inputs.events().stream())
                     .filter(event -> event instanceof CommandEnvelope command && command.command() instanceof SetAi)
                     .map(event -> (SetAi) ((CommandEnvelope) event).command())
-                    .map(ai -> StrategyScript.parse(ai.script()).level().name())
                     .toList();
-            require(levels.equals(List.of("hard")), "the server AI levels are " + levels);
+            FactionSlot opponent = new FactionSlot(1);
+            require(
+                    computers.size() == 1 && computers.getFirst().faction().equals(opponent),
+                    "the server did not journal one strategy for the opponent");
+            var saved = core.snapshot().play().ai();
+            require(
+                    saved.size() == 1
+                            && saved.getFirst()
+                                    .script()
+                                    .equals(computers.getFirst().script()),
+                    "the active AI script differs from the journal");
+            var script = StrategyScript.parse(saved.getFirst().script());
+            require(
+                    script.level().name().equals("hard") && script.personality().equals("aggressive"),
+                    "the journaled strategy did not retain Hard and Aggressive");
+            require(
+                    q.computerStyle(opponent).personality().equals("aggressive"),
+                    "the opponent did not play the pinned personality");
             require(
                     match.tick() == FIRST_CAPTURE_TICK
                             && server.tickRateManager().isFrozen(),

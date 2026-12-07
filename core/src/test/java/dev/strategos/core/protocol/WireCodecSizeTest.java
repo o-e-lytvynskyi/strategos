@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.shared.AbilityId;
+import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
@@ -72,6 +74,32 @@ class WireCodecSizeTest {
         assertThat(2 + widestBatched + (CommandEnvelope.WIRE.maxSize() - COMMANDS.maxSize()))
                 .as("every command a player sends fits the batch")
                 .isLessThan(Limits.BATCH_BYTES);
+    }
+
+    @Test
+    void theFullSetupBoundStillFitsFourSlotsAtEitherEndOfTheLadder() {
+        var base = new SkirmishSetup(
+                "x:" + "p".repeat(126),
+                SkirmishSetup.Level.VERY_HARD,
+                SkirmishSetup.StartResources.HIGH,
+                200,
+                SkirmishSetup.Visibility.REVEALED,
+                Collections.nCopies(4, new CivId("x:" + "c".repeat(CivId.MAX_BYTES - 2))),
+                true);
+        var setup = new FullSetup(
+                base,
+                FullSetup.MapKind.HIGHLANDS,
+                512,
+                Long.MIN_VALUE,
+                4,
+                FullSetup.Victory.CONQUEST,
+                List.of(0, 1, 2, 3),
+                List.of(
+                        new FullSetup.AiChoice(SkirmishSetup.Level.VERY_HARD, Optional.of("economic")),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.VERY_EASY, Optional.of("balanced")),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, Optional.empty())));
+        assertThat(size(FullSetup.WIRE, setup)).isEqualTo(FullSetup.WIRE.maxSize());
+        assertThat(roundTrip(FullSetup.WIRE, setup)).isEqualTo(setup);
     }
 
     @Test
@@ -429,8 +457,8 @@ class WireCodecSizeTest {
         assertThat(CommandBatch.WIRE.maxSize()).as("commands").isEqualTo(4 * 1024);
         assertThat(MatchJoin.WIRE.maxSize()).as("match_join").isLessThanOrEqualTo(4 * 1024);
         assertThat(SkirmishSetup.WIRE.maxSize())
-                .as(
-                        "skirmish: the map, the options, up to 16 civilisation ids (CIV-01), the day-and-night byte (MATCH-16)")
+                .as("skirmish: the map, the options, up to 16 civilisation ids (CIV-01), the day-and-night byte"
+                        + " (MATCH-16)")
                 .isEqualTo(3 + 128 + 1 + 1 + 5 + 1 + 1 + 16 * (1 + 48) + 1);
         assertThat(MatchStateMsg.WIRE.maxSize())
                 .as("match_state")

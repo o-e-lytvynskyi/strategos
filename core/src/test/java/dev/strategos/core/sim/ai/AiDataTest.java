@@ -69,6 +69,13 @@ class AiDataTest {
     }
 
     @Test
+    void retainsAnInlinePersonalityCatalogue() {
+        String inline = compose(RUSH);
+        String composedAgain = compose(inline, Map.of(), Map.of());
+        assertThat(JsonParser.parseString(composedAgain)).isEqualTo(JsonParser.parseString(inline));
+    }
+
+    @Test
     void theOpeningsAndEveryPersonalityComeInlineAndNoneIsPinnedUnlessAsked() {
         JsonObject script = JsonParser.parseString(compose(RUSH)).getAsJsonObject();
 

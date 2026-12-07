@@ -8,10 +8,12 @@ import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Rng;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.InputEvent;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.Streams;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.ai.StrategyScript;
@@ -268,9 +270,9 @@ public final class SkirmishTests {
                 FullSetup.Victory.CIVIC_CENTRE,
                 List.of(0, 1, 0, 1),
                 List.of(
-                        new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.empty()),
-                        new FullSetup.AiChoice(SkirmishSetup.Level.EASY, Optional.empty()),
-                        new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, Optional.empty())));
+                        new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.of("defensive")),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.VERY_EASY, Optional.empty()),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.VERY_HARD, Optional.of("economic"))));
         int before = server.matches().all().size();
         Thread serverThread = Thread.currentThread();
         server.fullSkirmishes().start(server, setup, player.player(), (map, plan, commands, classes, materials) -> {
@@ -326,17 +328,6 @@ public final class SkirmishTests {
                                 "wrong visibility or day and night");
                         check(play.victory() == PlayRules.Victory.CIVIC_CENTRE, "wrong victory");
                         check(q.diplomacy().teamsLocked(), "teams are not locked");
-                        var levels = new ArrayList<String>();
-                        for (TickInputs tick : core(rt).journal().nonEmptyTicks()) {
-                            for (InputEvent event : tick.events()) {
-                                if (event instanceof CommandEnvelope c && c.command() instanceof SetAi ai) {
-                                    levels.add(StrategyScript.parse(ai.script())
-                                            .level()
-                                            .name());
-                                }
-                            }
-                        }
-                        check(levels.equals(List.of("hard", "easy", "normal")), "wrong AI levels: " + levels);
                         for (int slot = 0; slot < setup.players(); slot++) {
                             FactionSlot faction = new FactionSlot(slot);
                             check(
@@ -349,11 +340,54 @@ public final class SkirmishTests {
                             check(stock == 1_000_000L, "wrong starting resources in slot " + slot + ": " + stock);
                         }
                         check(q.buildings().size() >= 4, "the generated match has no starter centres");
+                    } catch (RuntimeException failure) {
+                        server.matches().dispose(rt.id());
+                        throw failure;
+                    }
+                })
+                .thenExecuteAfter(80, () -> {
+                    var rt = server.matches().seatOf(player.player().getUUID()).match();
+                    try {
+                        verifyFullSetupComputers(rt, setup);
                     } finally {
                         server.matches().dispose(rt.id());
                     }
                 })
                 .thenSucceed();
+    }
+
+    private static void verifyFullSetupComputers(MatchRuntime rt, FullSetup setup) {
+        var core = core(rt);
+        List<SetAi> computers = core.journal().nonEmptyTicks().stream()
+                .flatMap(tick -> tick.events().stream())
+                .filter(event -> event instanceof CommandEnvelope c && c.command() instanceof SetAi)
+                .map(event -> (SetAi) ((CommandEnvelope) event).command())
+                .toList();
+        check(computers.size() == setup.ai().size(), "wrong number of journaled computers");
+        var active = core.snapshot().play().ai();
+        check(active.size() == computers.size(), "wrong number of active computers");
+        for (int i = 0; i < computers.size(); i++) {
+            var ai = computers.get(i);
+            var choice = setup.ai().get(i);
+            var faction = new FactionSlot(i + 1);
+            var saved = active.get(i);
+            check(saved.faction() == faction.value() && saved.script().equals(ai.script()), "wrong active script");
+            var script = StrategyScript.parse(saved.script());
+            check(
+                    ai.faction().equals(faction) && ai.profile().equals(Levels.PROFILE),
+                    "wrong computer faction or profile");
+            check(script.level().name().equals(choice.level().id()), "wrong journaled level for " + faction);
+            check(script.personality().equals(choice.personalityId().orElse("")), "wrong journaled pin for " + faction);
+            var catalogue = script.personalities();
+            check(catalogue.size() == 4 && !script.openings().isEmpty(), "strategy is not self-contained");
+            String expected = choice.personalityId().orElseGet(() -> {
+                int draw = Rng.below(setup.seed(), Streams.PERSONALITY, 0, faction.value(), 0, catalogue.size());
+                return catalogue.get(draw).name();
+            });
+            check(
+                    core.queries().computerStyle(faction).personality().equals(expected),
+                    "wrong personality for " + faction);
+        }
     }
 
     @StrategosTest(batch = "skirmish_payload", timeoutTicks = 200)

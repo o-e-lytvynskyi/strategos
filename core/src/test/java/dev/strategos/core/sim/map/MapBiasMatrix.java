@@ -36,11 +36,11 @@ import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.nav.SliceMaterials;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.JournalFiles;
 import dev.strategos.core.testkit.ProvingGround;
 import dev.strategos.core.testkit.SimHarness;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -163,15 +163,11 @@ public final class MapBiasMatrix {
 
     static String readSkirmishScript() {
         Path repo = Path.of(System.getProperty("strategos.repoRoot", ".."));
-        Path file = repo.resolve("mod/src/main/resources/data/strategos/strategos/ai/skirmish.json");
-        if (!Files.exists(file)) {
-            file = Path.of("mod/src/main/resources/data/strategos/strategos/ai/skirmish.json");
+        Path data = repo.resolve("mod/src/main/resources/data/strategos/strategos");
+        if (!Files.isDirectory(data)) {
+            data = Path.of("mod/src/main/resources/data/strategos/strategos");
         }
-        try {
-            return Files.readString(file);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot read ai/skirmish.json from " + file, e);
-        }
+        return AiProfileFiles.script(data, "skirmish");
     }
 
     static String normalSkirmishScript() {

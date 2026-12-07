@@ -19,6 +19,44 @@ import org.junit.jupiter.api.Test;
 
 class FullSetupPayloadTest {
     @Test
+    void streamCodecAcceptsEveryAiChoiceAndRejectsUnknownWireCodes() {
+        var defaults = FullSetup.DEFAULTS;
+        List<String> personalities = List.of("", "balanced", "aggressive", "defensive", "economic");
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.NEOFORGE);
+        try {
+            for (var level : SkirmishSetup.Level.values()) {
+                for (String personality : personalities) {
+                    var choice = new FullSetup.AiChoice(
+                            level, Optional.of(personality).filter(id -> !id.isEmpty()));
+                    var payload = new FullSetupPayload(new FullSetup(
+                            defaults.base(),
+                            defaults.mapKind(),
+                            defaults.size(),
+                            defaults.seed(),
+                            defaults.players(),
+                            defaults.victory(),
+                            defaults.teams(),
+                            List.of(choice)));
+                    FullSetupPayload.STREAM_CODEC.encode(buf, payload);
+                    assertThat(FullSetupPayload.STREAM_CODEC.decode(buf)).isEqualTo(payload);
+                    assertThat(buf.readableBytes()).isZero();
+                    buf.clear();
+                }
+            }
+            var payload = new FullSetupPayload(defaults);
+            for (int offset : List.of(1, 2)) {
+                FullSetupPayload.STREAM_CODEC.encode(buf, payload);
+                buf.setByte(buf.writerIndex() - offset, 5);
+                assertThat(FullSetupPayload.STREAM_CODEC.decode(buf).setup()).isNull();
+                assertThat(buf.readableBytes()).isZero();
+                buf.clear();
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     void boundedFullSetupUsesItsOwnRegisteredClientIntent() {
         var base = new SkirmishSetup(
                 SkirmishSetup.TEAM_SKIRMISH,

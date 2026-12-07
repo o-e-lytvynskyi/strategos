@@ -66,6 +66,30 @@ class SetupPresetsTest {
     }
 
     @Test
+    void everyLevelAndPersonalitySurvivesSaveAndLoad(@TempDir Path root) throws IOException {
+        FullSetup defaults = FullSetup.DEFAULTS;
+        List<String> personalities = List.of("", "balanced", "aggressive", "defensive", "economic");
+        for (Level level : Level.values()) {
+            for (String personality : personalities) {
+                String name = level.id() + "/" + personality;
+                var choice = new AiChoice(level, Optional.of(personality).filter(id -> !id.isEmpty()));
+                var setup = new FullSetup(
+                        defaults.base(),
+                        defaults.mapKind(),
+                        defaults.size(),
+                        defaults.seed(),
+                        defaults.players(),
+                        defaults.victory(),
+                        defaults.teams(),
+                        List.of(choice));
+                SetupPresets.save(root, FIRST, name, setup);
+                assertThat(SetupPresets.load(root, FIRST)).containsEntry(name, setup);
+            }
+        }
+        assertThat(SetupPresets.load(root, FIRST)).hasSize(25);
+    }
+
+    @Test
     void namesAreJsonKeysAndReplacementLeavesOnlyTheProfileFile(@TempDir Path directory) throws IOException {
         Path root = directory.resolve("presets");
         String name = "../outside\\blue \"tree\"";
@@ -146,6 +170,7 @@ class SetupPresetsTest {
                 valid.substring(0, valid.length() - 3),
                 valid.replace("\"version\": 1", "\"version\": 2"),
                 valid.replace("\"version\": 1", "\"version\": \"1\""),
+                valid.replace("\"personality\": \"economic\"", "\"personality\": \"obsolete\""),
                 valid.replace("\"version\": 1", "\"version\": 2, \"version\": 1"),
                 valid.replace("\"version\": 1", "\"version\": /* comment */ 1"),
                 valid.replace("\"size\": 384", "\"size\": 385"),
