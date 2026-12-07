@@ -4,7 +4,8 @@ Date: 2026-12-06
 
 ## Status
 
-Proposed (2026-12-06, with the M13 spec). It becomes Accepted at M13 T12, when the march tests pass at both caps.
+Accepted (2026-12-07, M13 T12: `OpenWorldMarchTests` and `MaterialiseOnceTests` pass at the default cap and at a
+cap of 64 pages). Proposed 2026-12-06 with the M13 spec.
 
 ## Context
 

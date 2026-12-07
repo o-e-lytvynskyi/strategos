@@ -27,7 +27,28 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T6, T7, T8, T9, T10, T13, T14
+### 2026-12-07 — M13 T6, T7, T8, T9, T10, T11, T12, T13, T14
+
+- **M13 T12 · CORE-09 · The march in a real world** — `BodyInvariant.onePerHandle` (mod): at most one live body per
+  handle, and every registry body is the level's body for its handle; checked at every materialisation when
+  `strategos.bodyInvariant` is set (GameTests) and always in a restore. `OpenWorldMarchTests.armyCrossesUnloadedChunks`:
+  20 walkers cross a 30-chunk area whose far chunks are asserted unloaded; 1,785 ticks with every page resident,
+  1,822–1,825 at a cap of 64 pages (+2 %). `MaterialiseOnceTests`, both caps: chunks under the army loaded and unloaded
+  every 100 ticks, and a save and restart at tick 600; never two bodies for one handle, unit count constant, the army
+  arrives. ADR-0034 Accepted. T6's soak (`verifySoak` on e428c009, 3 h 30 min) passed.
+
+- **M13 T11 · CORE-09 · Follow tickets** — `FollowRanking` (core, WORLD phase) ranks the groups whose stretch holds a
+  summary page (a formation, an order's units, or a lone unit): blocked groups first (a unit waiting at its destination
+  page or redirected), then attack orders, larger groups and the lower id; the first `followTickets` (a match rule,
+  8, at least 1, refused on arenas) get `PageWanted(follow)` for their next non-resident page, and a page granted this
+  tick is shared without a slot. Each unit's next page is cached until its stretch or its grid changes.
+  `FollowTickets` (mod) puts nine `strategos:follow` region tickets at distance 0 (FULL, not ticking, lifespan 100)
+  on a wanted page's 3 × 3 chunks, counted per chunk across overlapping pages, re-placed every 40 ticks, released at
+  pause, end, fault and dispose; a page's first ticket captures an already-loaded centre chunk. Formations cross as a
+  group at their speed from where their members stand; the first to land re-anchors. `FollowTicketCapTest` (30 groups,
+  the order, blocked first, shared pages), `FormationCrossingTest` (a crossing within 3 % of the all-resident time, a
+  landing while others cross, a death mid-crossing), `FollowBookTest`, GameTests `FollowTicketTests` (the live ticket
+  count within the cap, none after the end; two adjacent pages keep their shared chunks).
 
 - **M13 T10 · CORE-09 · Abstract travel** — a path result with a coarse stretch is delivered as a PARTIAL path (§1.6
   row 11's NO_PATH-and-want is gone). `AbstractTravelSystem` (UNIT_AI, before the unit machines) puts a unit on the
@@ -260,6 +281,18 @@ Newest first; one entry per session in the worklog's shape.
 - **trial implementer (claude sonnet-5-5 medium): pass** — T10 (a reviewer found 2 majors: orders ignored mid-march,
   a want never repeated; both fixed with tests in one round).
 - **trial reviewer (claude sonnet-5-5): pass** — T10: 7 findings, each with a scenario; arena identity verified.
+- **T11: `FollowTicketCapTest` asserts distinct pages granted (≤ cap, and the cap full while groups wait), not groups**:
+  groups wanting one page share it. The card's "at most `followTickets` ticketed" is what it measures. Undo: none.
+- **T11: wants from sightings and landing failures get no ticket**; they are captured when a player or a follow ticket
+  loads the page. T12's march tests show whether that suffices. Undo: route them through the ranking.
+- **trial implementer (claude sonnet-5-5 medium): pass** — T11 (review: 2 majors, ticket sharing across overlapping
+  pages and blocked groups starved; fixed with tests in one round).
+- **T11's gate was red once on `AreaTerrainStoreTest.measureStoreAt4096ResidentAnd1024SummaryPages`** (198 ms against
+  G's 100 ms) while two workers ran `openingBalance` and GameTests beside it; alone it passed. The threshold is
+  unchanged; a wall-clock bound in the L2 suite is load-sensitive, and T16 measures G on a quiet Mac. Undo: none.
+- **T12: `BodyInvariant` in production runs only in a restore**; per materialisation it runs behind the system
+  property the GameTests set (the architecture test forbids a static switch). Undo: call it always.
+- **trial implementer (claude sonnet-5-5 medium): pass** — T12, first round.
 - **T13: the damage rule holds in every match, arenas too:** a player not seated in the match no longer hurts its
   units or crushes its buildings. `CombatTests` and `FidelityTests` now seat their `FakePlayer`. Undo: gate
   `DamageFilter` on `rt.space().mask() != null`.

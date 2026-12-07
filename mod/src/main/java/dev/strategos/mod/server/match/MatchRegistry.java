@@ -23,6 +23,7 @@ import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.area.AreaRecord;
 import dev.strategos.mod.server.area.AreaRegistry;
 import dev.strategos.mod.server.area.AreaState;
+import dev.strategos.mod.server.body.BodyInvariant;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.MapPackage;
 import dev.strategos.mod.server.content.MapPackageLoader;
@@ -744,6 +745,7 @@ public final class MatchRegistry {
             for (int handle : core.queries().unitHandles()) {
                 rt.bodies().want(handle);
             }
+            BodyInvariant.onePerHandle(rt.id(), rt.bodies(), level); // always: a restore is rare
             RegistryData saved = persisted;
             long lastEpoch = record.lastEpoch();
             AreaTerrainStore store = terrainStores.get(record.id().value());

@@ -633,6 +633,24 @@ public final class StrategosGameTests {
         afterBatch(level, "follow_tickets_shared");
     }
 
+    @AfterBatch(batch = "march_cross")
+    public static void afterMarchCross(ServerLevel level) {
+        OpenWorldMarchTests.cleanup(level);
+        afterBatch(level, "march_cross");
+    }
+
+    @AfterBatch(batch = "materialise_reload")
+    public static void afterMaterialiseReload(ServerLevel level) {
+        MaterialiseOnceTests.cleanupReload(level);
+        afterBatch(level, "materialise_reload");
+    }
+
+    @AfterBatch(batch = "materialise_restart")
+    public static void afterMaterialiseRestart(ServerLevel level) {
+        MaterialiseOnceTests.cleanupRestart(level);
+        afterBatch(level, "materialise_restart");
+    }
+
     @AfterBatch(batch = "coexist_blocks")
     public static void afterCoexistBlocks(ServerLevel level) {
         CoexistenceTests.cleanup(level);

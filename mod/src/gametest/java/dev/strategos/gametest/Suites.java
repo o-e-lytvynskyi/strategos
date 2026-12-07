@@ -131,6 +131,8 @@ public final class Suites {
                         FidelityTests.class,
                         JournalTests.class,
                         MapTests.class,
+                        MaterialiseOnceTests.class,
+                        OpenWorldMarchTests.class,
                         NavTests.class,
                         NetTests.class,
                         MultiplayerKitTests.class,
