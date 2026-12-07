@@ -77,6 +77,16 @@ class BlockClassTableTest {
     }
 
     @Test
+    void aCollisionlessTorchCannotBeReplacedByAMapMarker() {
+        short torch = TABLE.classOf(Blocks.TORCH.defaultBlockState());
+        assertThat(BlockClass.is(torch, BlockClass.PASSABLE)).isTrue();
+        assertThat(BlockClass.is(torch, BlockClass.NO_REPLACEMENT)).isTrue();
+        var override = new NavClassOverride(Optional.empty(), List.of("slow"), List.of());
+        assertThat(override.apply(torch)).isEqualTo((short) (torch | BlockClass.SLOW));
+        assertThat(TABLE.classOf(Blocks.AIR.defaultBlockState())).isEqualTo(BlockClass.AIR);
+    }
+
+    @Test
     void aNavClassOverrideWinsAndIsValidated() {
         NavClassOverride override = new NavClassOverride(Optional.of(16), List.of("standable"), List.of("leaves"));
         BlockClassTable table = BlockClassTable.build(block -> Blocks.OAK_LEAVES.equals(block) ? override : null);

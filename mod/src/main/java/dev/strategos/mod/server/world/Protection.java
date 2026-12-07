@@ -129,11 +129,13 @@ public final class Protection {
             if (owner == 0) {
                 return false;
             }
-            MatchRuntime rt = s.matches().at(level, pos);
-            if (rt != null) {
-                double d = Math.sqrt(pos.getCenter().distanceToSqr(centre));
-                crush.computeIfAbsent(rt, k -> new Int2DoubleRBTreeMap())
-                        .addTo(owner, CRUSH * Math.max(0, 1 - d / reach));
+            if (owner > 0) {
+                MatchRuntime rt = s.matches().at(level, pos);
+                if (rt != null) {
+                    double d = Math.sqrt(pos.getCenter().distanceToSqr(centre));
+                    crush.computeIfAbsent(rt, k -> new Int2DoubleRBTreeMap())
+                            .addTo(owner, CRUSH * Math.max(0, 1 - d / reach));
+                }
             }
             return true;
         });

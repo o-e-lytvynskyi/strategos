@@ -67,7 +67,8 @@ public final class DemoCatalog {
             new DefendChapter(),
             new OpenWorldChapter(),
             new MarchChapter(),
-            new VisitorChapter());
+            new VisitorChapter(),
+            new RiverChapter());
 
     private DemoCatalog() {}
 

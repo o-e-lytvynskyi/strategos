@@ -122,7 +122,6 @@ public final class AiData {
                 blocks.add(personality(file(PERSONALITIES_DIR, id), id, personalityFiles, openingIds));
             }
         }
-        script.remove("personalities");
         script.remove("defaultPersonality");
         if (blocks.size() > 0) {
             script.add("personalities", blocks);

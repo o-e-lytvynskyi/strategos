@@ -11,7 +11,7 @@
   owner's word (2026-12-07: «предупреди и не стартуй такие прогоны»). So does `:core:jmhCompare`.
 - **Last finished task:** T17 (2026-12-07).
 - **Next:** the perf batch and `jmhCompare` on the owner's go, `verifySoak`, spec §10, and the hand-in.
-- **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
+- **Merged from main last:** 15d6787e (2026-12-07, M12 maps and game setup, PR #77).
 
 ## Depends on unfinished work
 
@@ -30,6 +30,18 @@ Newest first; one entry per session in the worklog's shape.
 
 ### 2026-12-07 — M13 T6–T17
 
+- **Merge of `origin/main` (M12, PR #77)** — 20 files conflicted, every one resolved by keeping both sides' intent:
+  - `MatchRecord` carries M12's `minimumSnapshotTick` and M13's `areaId`, both optional.
+  - `MatchRegistry` takes M12's create paths (generated, configured, population checks) with M13's `SpacePolicy`.
+    `MatchMaps` was replaced by M12's `loadMap`, and `ArenaMatches` keeps only the sized slot.
+  - `BlockWriter` takes M12's treasure-marker guard on top of M13's chunk deferral. The guard reads the loaded
+    chunk, not `Level.getBlockState`.
+  - `WorldReconciler` clears spent-treasure markers through `getChunkNow`, in the full reconcile and per chunk on
+    load.
+  - `MapAuthoringValidator` (M12) refuses a check whose pages have chunks that are not loaded, since a capture never
+    loads one.
+  - In the perf filter, `m_12_` stays out of `perf` and `m_13_` stays in `perfLong`.
+  - The demo catalog holds both groups' chapters, and `DemoStage.dispose(restorePlayer)` releases an area first.
 - **M13 T16 · PERF-13 · The perf gate's two causes, fixed** — the batch on the quiet Mac was red: A p99 12.40 and
   12.95 ms; INGEST p99 10.27 ms; 140 and 25 chunk loads by Strategos outside the mask. Fixes (spec §1.6 row 15):
   - Block reads go through `getChunkNow`. `Level.getBlockState` loaded the chunk and drained walkers' loads inside

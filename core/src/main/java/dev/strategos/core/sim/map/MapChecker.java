@@ -8,6 +8,7 @@ import dev.strategos.core.content.TerrainJob;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.econ.Deposits;
 import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.nav.Dir;
@@ -44,7 +45,7 @@ public final class MapChecker {
     private MapChecker() {}
 
     /** A resource where it lies: a tree's logs, a bush, a deposit or animals, in the templates' amounts. */
-    public record Site(String resource, int x, int z, double amount) {}
+    public record Site(String resource, double x, double z, double amount) {}
 
     /** The ground's top block of a column, and whether nothing stands on it. */
     public interface Columns {
@@ -94,6 +95,10 @@ public final class MapChecker {
             problems.add("fewer than two starts");
             return new Report(problems, measures);
         }
+        if (in.starts().size() > MatchConfig.MAX_FACTIONS) {
+            problems.add("more than " + MatchConfig.MAX_FACTIONS + " starts");
+            return new Report(problems, measures);
+        }
         resources(in, problems, measures);
         reach(in, problems, measures);
         dropsites(in, problems, measures);
@@ -126,14 +131,18 @@ public final class MapChecker {
                 int x = at.x() + e.dx();
                 int z = at.z() + e.dz();
                 if (Deposits.isDeposit(templates, t.netIndex())) {
-                    String resource = text(templates, t.netIndex(), Deposits.RESOURCE);
-                    sites.add(new Site(resource, x, z, number(templates, t.netIndex(), Deposits.AMOUNT)));
+                    sites.add(depositSite(templates, t.netIndex(), x, z));
                 } else if (Livestock.isFauna(templates, t.netIndex())) {
                     sites.add(new Site("food", x, z, number(templates, t.netIndex(), Livestock.MEAT) * e.count()));
                 }
             }
         }
         return sites;
+    }
+
+    static Site depositSite(TemplateSet templates, int netIndex, int x, int z) {
+        return new Site(
+                text(templates, netIndex, Deposits.RESOURCE), x, z, number(templates, netIndex, Deposits.AMOUNT));
     }
 
     private static void resources(Input in, List<String> problems, List<String> measures) {
@@ -171,22 +180,29 @@ public final class MapChecker {
                 problems.add("no surface grid for " + mobility);
                 continue;
             }
-            int first = node(grid, in.starts().getFirst());
-            if (first < 0) {
-                problems.add("start 0 stands on no surface for " + mobility);
-                continue;
-            }
-            BitSet reached = grid.reachableFrom(first);
-            int missed = 0;
-            for (int k = 1; k < in.starts().size(); k++) {
-                int n = node(grid, in.starts().get(k));
-                if (n < 0 || !reached.get(grid.component(n))) {
-                    problems.add("start " + k + " is not reached from start 0 by " + mobility);
-                    missed++;
+            int[] nodes =
+                    in.starts().stream().mapToInt(start -> node(grid, start)).toArray();
+            int connected = 0;
+            for (int from = 0; from < nodes.length; from++) {
+                if (nodes[from] < 0) {
+                    problems.add("start " + from + " stands on no surface at Y="
+                            + in.starts().get(from).y() + " for " + mobility);
+                    continue;
+                }
+                BitSet reached = grid.reachableFrom(nodes[from]);
+                for (int to = 0; to < nodes.length; to++) {
+                    if (from == to || nodes[to] < 0) {
+                        continue;
+                    }
+                    if (reached.get(grid.component(nodes[to]))) {
+                        connected++;
+                    } else {
+                        problems.add("start " + to + " is not reached from start " + from + " by " + mobility);
+                    }
                 }
             }
-            measures.add("reach " + mobility + ": " + (in.starts().size() - 1 - missed) + " of "
-                    + (in.starts().size() - 1) + " other starts");
+            measures.add("reach " + mobility + ": " + connected + " of " + (nodes.length * (nodes.length - 1))
+                    + " directed start pairs");
         }
     }
 
@@ -426,7 +442,20 @@ public final class MapChecker {
     }
 
     private static int node(SurfaceGrid grid, StartSlot s) {
-        return node(grid, s.x(), s.y(), s.z());
+        if (!grid.inside(s.x(), s.z())) {
+            return -1;
+        }
+        // A start is placed at its declared Y, whereas waypoints may snap to the closest surface.
+        long floor = (long) s.y() * 16;
+        for (int layer = 0; layer < grid.count(s.x(), s.z()); layer++) {
+            int surface = grid.surface(s.x(), s.z(), layer);
+            if (Surface.passable(surface)
+                    && Surface.floor(surface) == floor
+                    && Surface.headroom(surface) >= grid.mobility().clearance()) {
+                return grid.node(s.x(), s.z(), layer);
+            }
+        }
+        return -1;
     }
 
     /** The node of the passable surface in column ({@code x}, {@code z}) whose floor is nearest the bottom of {@code y}. */

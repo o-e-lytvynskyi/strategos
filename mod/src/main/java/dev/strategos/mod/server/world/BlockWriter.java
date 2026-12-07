@@ -2,16 +2,20 @@ package dev.strategos.mod.server.world;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.strategos.core.protocol.FxKind;
+import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.world.WritePriority;
 import dev.strategos.core.sim.world.WriteScheduler;
 import dev.strategos.core.sim.world.WriteSite;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
@@ -27,6 +31,8 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The only writer of blocks (rule B7, ADR-0021, BLD-15): every block Strategos places or removes goes through here.
@@ -46,11 +52,14 @@ import org.jspecify.annotations.Nullable;
  */
 public final class BlockWriter {
     public static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    private static final Logger LOG = LoggerFactory.getLogger(BlockWriter.class);
+    private static final int MAX_UNKNOWN_STATES = 256;
 
     private int budget;
     private final int importBudget;
     private final Map<ResourceKey<Level>, LevelWrites> levels = new HashMap<>();
     private final Map<String, BlockState> states = new HashMap<>();
+    private final Set<String> unknownStates = new HashSet<>();
     private final OwnWrite ownWrite = new OwnWrite();
     private int left;
     private long placements;
@@ -64,7 +73,13 @@ public final class BlockWriter {
     }
 
     /** A write waiting: where, what, who protects it (0 for nobody), whether the shape pass covers it, its priority. */
-    record Pending(BlockPos pos, BlockState state, int owner, boolean shaped, WritePriority priority) {}
+    record Pending(
+            BlockPos pos,
+            BlockState state,
+            int owner,
+            boolean shaped,
+            WritePriority priority,
+            @Nullable TreasureWriteGuard marker) {}
 
     /** A write waiting in the per-chunk queue for an unloaded chunk, paired with its site. */
     record Deferred(WriteSite site, Pending pending) {}
@@ -92,6 +107,7 @@ public final class BlockWriter {
         final ProtectedBlockIndex protectedBlocks = new ProtectedBlockIndex();
         final Map<WriteSite, LongOpenHashSet> written = new HashMap<>();
         final Map<Integer, List<Written>> fx = new TreeMap<>();
+        boolean markerQueued;
     }
 
     public BlockWriter(int budget, int importBudget) {
@@ -118,7 +134,7 @@ public final class BlockWriter {
             BlockPos pos,
             BlockState state,
             int owner) {
-        Pending write = new Pending(pos.immutable(), state, owner, priority != WritePriority.IMPORT, priority);
+        Pending write = new Pending(pos.immutable(), state, owner, priority != WritePriority.IMPORT, priority, null);
         if (chunkLoaded) {
             writes.scheduler.enqueue(site, priority, write);
         } else {
@@ -166,7 +182,8 @@ public final class BlockWriter {
                 writes.scheduler.enqueue(
                         d.site(),
                         d.priority(),
-                        new Pending(d.pos(), state, d.owner(), d.priority() != WritePriority.IMPORT, d.priority()));
+                        new Pending(
+                                d.pos(), state, d.owner(), d.priority() != WritePriority.IMPORT, d.priority(), null));
             }
         });
     }
@@ -176,6 +193,29 @@ public final class BlockWriter {
                 chunkX,
                 chunkZ,
                 d -> writes.scheduler.enqueue(d.site(), d.pending().priority(), d.pending()));
+    }
+
+    /** A deferred neutral marker. The active predicate always reads the match's current completed state. */
+    public void enqueueMarker(
+            ServerLevel level,
+            WriteSite site,
+            BlockPos pos,
+            BlockState target,
+            WorldEffect.Marker marker,
+            BooleanSupplier active) {
+        BlockState expected = tryState(marker.block());
+        if (expected == null) {
+            return;
+        }
+        boolean removal = target.isAir();
+        int owner = TreasureWriteGuard.ownerFor(marker.id());
+        var guard = new TreasureWriteGuard(owner, expected, removal, active);
+        var writes = writesOf(level);
+        writes.markerQueued = true;
+        writes.scheduler.enqueue(
+                site,
+                WritePriority.COSMETIC,
+                new Pending(pos.immutable(), target, removal ? 0 : owner, true, WritePriority.COSMETIC, guard));
     }
 
     /** A block state written as Minecraft prints it, such as {@code minecraft:oak_stairs[facing=east]}; cached. */
@@ -191,6 +231,29 @@ public final class BlockWriter {
             return parsed;
         } catch (CommandSyntaxException e) {
             throw new IllegalArgumentException("not a block state: " + text + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    /** Like {@link #state(String)}, returning null and logging once when {@code text} is unknown or malformed. */
+    public @Nullable BlockState tryState(String text) {
+        BlockState cached = states.get(text);
+        if (cached != null) {
+            return cached;
+        }
+        if (unknownStates.contains(text)) {
+            return null;
+        }
+        try {
+            BlockState parsed = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), text, false)
+                    .blockState();
+            states.put(text, parsed);
+            return parsed;
+        } catch (CommandSyntaxException e) {
+            if (unknownStates.size() < MAX_UNKNOWN_STATES) {
+                unknownStates.add(text);
+            }
+            LOG.warn("ignoring unknown or unparseable block state '{}': {}", text, e.getMessage());
+            return null;
         }
     }
 
@@ -274,6 +337,7 @@ public final class BlockWriter {
         if (matchRunning) {
             left -= count[0];
         }
+        if (writes.scheduler.pending() == 0) writes.markerQueued = false;
         for (WriteSite site : emptied) {
             shapePass(level, writes.written.remove(site));
         }
@@ -288,6 +352,17 @@ public final class BlockWriter {
                 level.getChunkSource().getChunkNow(w.pos().getX() >> 4, w.pos().getZ() >> 4);
         if (chunk == null) {
             writes.deferred.enqueue(site.match(), w.pos(), new Deferred(site, w));
+            return false;
+        }
+        var guard = w.marker();
+        if (guard != null
+                && !guard.allows(
+                        level,
+                        w.pos(),
+                        chunk.getBlockState(w.pos()),
+                        site.match(),
+                        writes.protectedBlocks.matchOf(w.pos()),
+                        writes.protectedBlocks.owner(w.pos()))) {
             return false;
         }
         Observer o = observer;
@@ -430,6 +505,9 @@ public final class BlockWriter {
         if (writes == null || (writes.scheduler.pending() == 0 && writes.deferred.pending() == 0)) {
             return out;
         }
+        // Prior writes to the same position affect both the block and its protection, including a pickup
+        // that frees a position for a newer pile. These maps contain only the requested capture box.
+        Map<BlockPos, Integer> owners = writes.markerQueued ? new HashMap<>() : null;
         writes.scheduler.forEachPending(match, w -> {
             BlockPos p = w.pos();
             if (p.getX() >= min.getX()
@@ -438,7 +516,17 @@ public final class BlockWriter {
                     && p.getY() <= max.getY()
                     && p.getZ() >= min.getZ()
                     && p.getZ() <= max.getZ()) {
+                var guard = w.marker();
+                if (guard != null && owners != null) {
+                    BlockState projected = out.get(p);
+                    int ownerMatch = projected == null ? writes.protectedBlocks.matchOf(p) : match;
+                    int owner = projected == null ? writes.protectedBlocks.owner(p) : owners.getOrDefault(p, 0);
+                    BlockState here = projected == null ? loadedState(level, p) : projected;
+                    if (here != null // an unloaded chunk is never read here; its write decides when it lands
+                            && !guard.allows(level, p, here, match, ownerMatch, owner)) return;
+                }
                 out.put(p, w.state());
+                if (owners != null) owners.put(p, w.owner());
             }
         });
         writes.deferred.forEachIn(

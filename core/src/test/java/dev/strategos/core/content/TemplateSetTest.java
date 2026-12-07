@@ -36,7 +36,7 @@ class TemplateSetTest {
                 .as("ids sort the worker after the infantry: M2's indices stay")
                 .isEqualTo(2);
         assertThat(worker.classes()).containsExactly("Builder", "Gatherer", "Organic", "Unit", "Worker");
-        assertThat(set.all()).hasSize(27);
+        assertThat(set.all()).hasSize(28);
         assertThat(set.all().subList(0, 3)).containsExactly(walker, infantry, worker);
         assertThat(set.all().subList(3, 7))
                 .as("the buildings, appended after M2's pinned units, in id order")
@@ -198,10 +198,10 @@ class TemplateSetTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> set(new UnitTemplate(walker.id(), 0, walker.bodyType(), 0, 0.6f, 1.8f)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(27)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(28)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher — pin after M5+M6 merge;
+    // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher - pin after M5+M6 merge;
     // M9 T2: the buildings' TerritoryInfluence (TERR-01); M9 T5: Placement/territory (TERR-02); M9 T10: the garrison's
     // heal and ejectBelow, the houses' and the tower's holders (BLD-10); M9 T7: Capturable and Capture (CMB-10).
     // M9 T11, T13: unchanged (the sentry tower, the palisade and its gate are in the tech set only, BLD-12, BLD-13).
@@ -218,7 +218,8 @@ class TemplateSetTest {
     // holders (BLD-10); M9 T7: Capturable and Capture, Town's garrison regeneration (CMB-10); M9 T11: the sentry tower,
     // its blueprint, its place on the Village worker's list and its Upgrade (BLD-12); M9 T13: the palisade and its
     // gate, the worker's list (BLD-13). Rebaselined after merging M5 combat content into BuiltinTemplates.
-    private static final String BUILTIN_VERSION = "dc3b4420f0b695562e8355650b902c17d31ed8d4fae039632748c16d5d8535c6";
+    // ECO-11 appends the iron cache; excluding that one template reproduces the previous 27-template SHA.
+    private static final String BUILTIN_VERSION = "2588ba61dd66e9c61481fc11df7e7d9580e4e5de1736527942fab0d308f41dcf";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

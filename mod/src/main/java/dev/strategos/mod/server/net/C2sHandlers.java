@@ -3,6 +3,7 @@ package dev.strategos.mod.server.net;
 import dev.strategos.core.protocol.MatchControl;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.match.FullSkirmishes;
 import dev.strategos.mod.server.match.LobbyUnavailableException;
 import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchRegistry;
@@ -10,6 +11,7 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.net.payload.CameraJumpPayload;
 import dev.strategos.mod.server.net.payload.CommandsPayload;
 import dev.strategos.mod.server.net.payload.DebugSubscribePayload;
+import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.LobbyActionPayload;
 import dev.strategos.mod.server.net.payload.LobbyReplyPayload;
 import dev.strategos.mod.server.net.payload.MatchControlPayload;
@@ -241,6 +243,30 @@ public final class C2sHandlers {
         } catch (MatchRefusedException e) {
             server.net().rejected(player, IngressReason.SKIRMISH_REFUSED);
             player.sendSystemMessage(Component.literal("[Strategos] skirmish refused: " + e.getMessage()));
+        }
+    }
+
+    /** Full solo setup, subject to the same connection authentication, quota and permissions as legacy skirmish. */
+    public static void fullSetup(FullSetupPayload payload, IPayloadContext context) {
+        StrategosServer server = StrategosServer.getOrNull();
+        if (server == null || !(context.player() instanceof ServerPlayer player)) return;
+        var setup = payload.setup();
+        if (setup == null) {
+            server.net().refused(player, IngressReason.INVALID_SKIRMISH);
+            return;
+        }
+        if (!server.net().allowAuxiliaryIntent(player)) return;
+        if (!server.server().isSingleplayerOwner(player.getGameProfile()) && !player.hasPermissions(2)) {
+            server.net().rejected(player, IngressReason.SKIRMISH_PERMISSION);
+            return;
+        }
+        try {
+            server.fullSkirmishes().start(server, setup, player);
+        } catch (MatchRefusedException refused) {
+            FullSkirmishes.refuse(server, player, refused.getMessage());
+        } catch (RuntimeException failure) {
+            LOG.warn("Could not start the configured skirmish for {}", player.getScoreboardName(), failure);
+            FullSkirmishes.refuse(server, player, null);
         }
     }
 

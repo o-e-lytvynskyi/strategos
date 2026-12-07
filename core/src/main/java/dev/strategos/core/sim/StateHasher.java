@@ -179,6 +179,7 @@ public final class StateHasher {
         if (!s.garrison().empty()) { // only once a unit is inside a building (BLD-16)
             h = s.garrison().mix(h);
         }
+        h = s.play().treasures().mix(h);
         ShotStore shots = s.shots();
         if (!shots.pristine()) {
             h = Hasher.mix(h, 0x53484f5453L);

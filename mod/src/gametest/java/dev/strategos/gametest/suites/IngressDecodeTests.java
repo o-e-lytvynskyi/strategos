@@ -23,6 +23,7 @@ import dev.strategos.mod.server.net.payload.CameraJumpPayload;
 import dev.strategos.mod.server.net.payload.CommandsPayload;
 import dev.strategos.mod.server.net.payload.DebugSubscribePayload;
 import dev.strategos.mod.server.net.payload.FeedbackPayload;
+import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.LobbyActionPayload;
 import dev.strategos.mod.server.net.payload.MatchControlPayload;
 import dev.strategos.mod.server.net.payload.ModeSwitchPayload;
@@ -58,6 +59,7 @@ public final class IngressDecodeTests {
                 empty(h, ModeSwitchPayload.STREAM_CODEC),
                 empty(h, MatchControlPayload.STREAM_CODEC),
                 empty(h, SkirmishPayload.STREAM_CODEC),
+                empty(h, FullSetupPayload.STREAM_CODEC),
                 empty(h, TemplateAckPayload.STREAM_CODEC),
                 empty(h, UiQueryPayload.STREAM_CODEC),
                 empty(h, DebugSubscribePayload.STREAM_CODEC));

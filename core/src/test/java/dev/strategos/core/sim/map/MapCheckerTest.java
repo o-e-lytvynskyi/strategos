@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.strategos.core.content.MapWaypoint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TerrainJob;
+import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.NavOverlay;
 import dev.strategos.core.sim.nav.SurfaceGrid;
@@ -13,6 +14,7 @@ import dev.strategos.core.testkit.VoxelWorld;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -42,6 +44,15 @@ final class MapCheckerTest {
 
     private static MapChecker.Input input(
             VoxelWorld w, List<MapChecker.Site> sites, List<Map<String, MapWaypoint>> drops, List<TerrainJob> jobs) {
+        return input(w, STARTS, sites, drops, jobs);
+    }
+
+    private static MapChecker.Input input(
+            VoxelWorld w,
+            List<StartSlot> starts,
+            List<MapChecker.Site> sites,
+            List<Map<String, MapWaypoint>> drops,
+            List<TerrainJob> jobs) {
         Map<MobilityClass, SurfaceGrid> grids = new EnumMap<>(MobilityClass.class);
         for (MobilityClass m : MobilityClass.values()) {
             grids.put(m, w.grid(m, NavOverlay.EMPTY));
@@ -61,7 +72,7 @@ final class MapCheckerTest {
                 return groundTop(x, z) == FLOOR;
             }
         };
-        return new MapChecker.Input(STARTS, grids, columns, sites, drops, jobs);
+        return new MapChecker.Input(starts, grids, columns, sites, drops, jobs);
     }
 
     /** Wood behind each start, out of the other's 48 blocks. */
@@ -83,10 +94,57 @@ final class MapCheckerTest {
     }
 
     @Test
+    void aStartRequiresSupportAtItsDeclaredHeight() {
+        VoxelWorld w = world(12, 17);
+        for (int y : List.of(FLOOR, FLOOR + 2)) {
+            List<StartSlot> starts = List.of(new StartSlot(8, y, 16, 0f), STARTS.get(1));
+            assertThat(MapChecker.check(input(w, starts, List.of(), List.of(), List.of()))
+                            .problems())
+                    .anyMatch(problem -> problem.contains("start 0 stands on no surface at Y=" + y));
+        }
+    }
+
+    @Test
+    void aStartRequiresClearanceAtItsDeclaredHeight() {
+        VoxelWorld w = world(12, 17);
+        w.fill(7, FLOOR + 2, 15, 9, FLOOR + 2, 17, VoxelFixtures.SOLID);
+
+        assertThat(MapChecker.check(input(w, List.of(), List.of(), List.of())).problems())
+                .anyMatch(problem -> problem.contains("start 0 stands on no surface"));
+    }
+
+    @Test
     void aWallWithoutAGapLeavesTheEastStartUnreached() {
         assertThat(MapChecker.check(input(world(), List.of(), List.of(), List.of()))
                         .problems())
                 .anyMatch(p -> p.contains("start 1 is not reached"));
+    }
+
+    @Test
+    void rejectsMoreStartsThanTheMaximumNumberOfFactions() {
+        List<StartSlot> starts = IntStream.rangeClosed(0, MatchConfig.MAX_FACTIONS)
+                .mapToObj(x -> new StartSlot(x, FLOOR + 1, 8, 0f))
+                .toList();
+        MapChecker.Report report = MapChecker.check(input(world(), starts, List.of(), List.of(), List.of()));
+
+        assertThat(report.problems()).containsExactly("more than " + MatchConfig.MAX_FACTIONS + " starts");
+        assertThat(report.measures()).isEmpty();
+    }
+
+    @Test
+    void aDownhillOnlyRouteDoesNotConnectTheStartsInBothDirections() {
+        VoxelWorld w = new VoxelWorld(32, 16, 16);
+        w.fill(0, 0, 0, 31, FLOOR, 15, VoxelFixtures.SOLID);
+        w.fill(0, FLOOR + 1, 0, 15, FLOOR + 2, 15, VoxelFixtures.SOLID);
+        List<StartSlot> starts = List.of(new StartSlot(8, FLOOR + 3, 8, 0f), new StartSlot(24, FLOOR + 1, 8, 0f));
+
+        // Infantry can descend this ledge; the larger footprint cannot cross it in either direction.
+        assertThat(MapChecker.check(input(w, starts, List.of(), List.of(), List.of()))
+                        .problems())
+                .containsExactly(
+                        "start 0 is not reached from start 1 by INFANTRY",
+                        "start 1 is not reached from start 0 by LARGE",
+                        "start 0 is not reached from start 1 by LARGE");
     }
 
     @Test

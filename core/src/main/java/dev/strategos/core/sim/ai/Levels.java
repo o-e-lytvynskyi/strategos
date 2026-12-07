@@ -99,9 +99,23 @@ public final class Levels {
 
     /** Level {@code level}'s knobs in {@code skirmishJson}; a missing level or a malformed one throws. */
     public static Knobs knobs(String skirmishJson, String level) {
-        JsonObject root = JsonParser.parseString(skirmishJson).getAsJsonObject();
-        JsonObject levels = root.has("levels") ? root.getAsJsonObject("levels") : new JsonObject();
-        if (!levels.has(level)) {
+        return knobs(scriptObject(skirmishJson), level);
+    }
+
+    private static JsonObject scriptObject(String skirmishJson) {
+        JsonElement root = JsonParser.parseString(skirmishJson);
+        if (!(root instanceof JsonObject script)) {
+            throw new IllegalArgumentException("the skirmish script must be an object");
+        }
+        return script;
+    }
+
+    private static Knobs knobs(JsonObject script, String level) {
+        JsonElement table = script.get("levels");
+        if (table != null && !table.isJsonObject()) {
+            throw new IllegalArgumentException("the skirmish script's levels must be an object");
+        }
+        if (!(table instanceof JsonObject levels) || !levels.has(level)) {
             throw new IllegalArgumentException("the skirmish script has no level '" + level + "'");
         }
         Knobs k = Knobs.CODEC
@@ -125,8 +139,8 @@ public final class Levels {
 
     /** As above, with the personality {@code personality} pinned too ("" draws it, as in play). */
     public static String resolve(String skirmishJson, String level, String opening, String personality) {
-        Knobs k = knobs(skirmishJson, level);
-        JsonObject script = JsonParser.parseString(skirmishJson).getAsJsonObject();
+        JsonObject script = scriptObject(skirmishJson);
+        Knobs k = knobs(script, level);
         script.remove("levels");
         JsonObject pace = new JsonObject();
         pace.addProperty("name", level);

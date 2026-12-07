@@ -21,6 +21,9 @@ final class TerrainMaterials {
     private final int pagesZ;
     private final byte[][] sliceBytes;
     private final TerrainEdits terrainEdits;
+    // One decoded page reused across a map population batch; publish replaces the backing byte array.
+    private int markerPage = -1;
+    private @Nullable VoxelSlice markerSlice;
 
     TerrainMaterials(MatchBounds bounds, int pagesX, int pagesZ, byte[][] sliceBytes, TerrainEdits terrainEdits) {
         this.bounds = bounds;
@@ -69,6 +72,35 @@ final class TerrainMaterials {
         }
         out.sort((a, c) -> Long.compare(a[0], c[0]));
         return out;
+    }
+
+    void published(int page) {
+        if (markerPage == page) markerSlice = null;
+    }
+
+    boolean supportsMarker(int x, int y, int z) {
+        if (!bounds.contains(x, z) || y <= bounds.minY() || y > bounds.maxY()) return false;
+        int page = (z >> 4) * pagesX + (x >> 4);
+        byte[] bytes = sliceBytes[page];
+        if (bytes == null) return false;
+        VoxelSlice slice = markerSlice;
+        if (slice == null || page != markerPage) {
+            slice = VoxelSlice.decode(bytes);
+            markerPage = page;
+            markerSlice = slice;
+        }
+        int band = y - bounds.minY();
+        if (band >= slice.height()) return false;
+        short floor = effectiveClass(slice, page, x & 15, band - 1, z & 15);
+        return BlockClass.top(floor) == 16
+                && BlockClass.is(floor, BlockClass.STANDABLE)
+                && !BlockClass.is(floor, BlockClass.HAZARD | BlockClass.WATER | BlockClass.LAVA)
+                && effectiveClass(slice, page, x & 15, band, z & 15) == BlockClass.AIR;
+    }
+
+    private short effectiveClass(VoxelSlice slice, int page, int x, int y, int z) {
+        int latest = terrainEdits.classAt(page, TerrainEdits.cell(x, y, z));
+        return latest >= 0 ? (short) latest : slice.get(x, y, z);
     }
 
     /**

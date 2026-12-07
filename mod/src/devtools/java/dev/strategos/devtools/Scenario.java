@@ -18,7 +18,15 @@ interface Scenario {
     }
 
     /**
-     * On the title screen, before each world: true when the scenario opened a world itself (the runner then waits for
+     * On the client thread before each world, starting at the title screen. Return true when ready for the runner
+     * to open a world. Return false to keep working next tick, including on a menu opened from the title screen.
+     */
+    default boolean prepareTitle(Minecraft mc, ScenarioContext ctx) {
+        return true;
+    }
+
+    /**
+     * After title preparation, before each world: true when the scenario opened a world itself (the runner then waits for
      * it to load); false for the runner's flat creative world named {@link #worldName()}.
      */
     default boolean openWorld(Minecraft mc) {

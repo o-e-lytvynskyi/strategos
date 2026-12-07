@@ -104,16 +104,18 @@ public final class OutputAppliers {
                             && fell.z() >= 0
                             && fell.x() < rt.space().sizeX()
                             && fell.z() < rt.space().sizeZ()) {
-                        if (fallen == null) {
-                            fallen = new ArrayList<>();
+                        BlockState state = StrategosServer.get().writer().tryState(fell.state());
+                        if (state != null) {
+                            if (fallen == null) {
+                                fallen = new ArrayList<>();
+                            }
+                            fallen.add(Fx.Event.block(
+                                    FxKind.BLOCK_BREAK,
+                                    fell.x(),
+                                    fell.y() - rt.space().origin().getY(),
+                                    fell.z(),
+                                    Block.getId(state)));
                         }
-                        BlockState state = StrategosServer.get().writer().state(fell.state());
-                        fallen.add(Fx.Event.block(
-                                FxKind.BLOCK_BREAK,
-                                fell.x(),
-                                fell.y() - rt.space().origin().getY(),
-                                fell.z(),
-                                Block.getId(state)));
                     }
                 }
                 case CarcassLeft left -> {} // its UnitDied kept the body
@@ -219,9 +221,17 @@ public final class OutputAppliers {
                         }
                         state = current == null ? null : BlockWriter.withProperties(current, effect.state());
                     } else {
-                        state = writer.state(effect.state());
+                        state = writer.tryState(effect.state());
                     }
-                    if (state != null) { // properties the block standing there lacks: someone replaced it
+                    var marker = effect.marker();
+                    if (state != null && marker != null) {
+                        writer.enqueueMarker(
+                                level, new WriteSite(rt.id().value(), effect.site()), pos, state, marker, () -> {
+                                    var core = rt.core();
+                                    return core != null
+                                            && core.queries().activeTreasureId(effect.x(), effect.z()) == marker.id();
+                                });
+                    } else if (state != null) { // properties the block standing there lacks: someone replaced it
                         writer.enqueue(
                                 level,
                                 new WriteSite(rt.id().value(), effect.site()),

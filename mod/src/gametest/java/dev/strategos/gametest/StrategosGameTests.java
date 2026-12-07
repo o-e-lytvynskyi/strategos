@@ -4,6 +4,7 @@ import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
 import dev.strategos.gametest.suites.OpenWorldPerf;
+import dev.strategos.gametest.suites.PerfTests;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -558,6 +559,118 @@ public final class StrategosGameTests {
         afterBatch(level, "map_skirmish");
     }
 
+    @AfterBatch(batch = "map_generated")
+    public static void afterMapGenerated(ServerLevel level) {
+        afterBatch(level, "map_generated");
+    }
+
+    @AfterBatch(batch = "map_authoring")
+    public static void afterMapAuthoring(ServerLevel level) {
+        afterBatch(level, "map_authoring");
+    }
+
+    @AfterBatch(batch = "map_authoring_invalid")
+    public static void afterMapAuthoringInvalid(ServerLevel level) {
+        afterBatch(level, "map_authoring_invalid");
+    }
+
+    @AfterBatch(batch = "map_authoring_identifiers")
+    public static void afterMapAuthoringIdentifiers(ServerLevel level) {
+        afterBatch(level, "map_authoring_identifiers");
+    }
+
+    @AfterBatch(batch = "map_deposit_height")
+    public static void afterMapDepositHeight(ServerLevel level) {
+        afterBatch(level, "map_deposit_height");
+    }
+
+    @AfterBatch(batch = "map_full_population")
+    public static void afterMapFullPopulation(ServerLevel level) {
+        afterBatch(level, "map_full_population");
+    }
+
+    @AfterBatch(batch = "map_full_skirmish_setup")
+    public static void afterMapFullSkirmishSetup(ServerLevel level) {
+        afterBatch(level, "map_full_skirmish_setup");
+    }
+
+    @AfterBatch(batch = "map_generated_dense_population")
+    public static void afterMapGeneratedDensePopulation(ServerLevel level) {
+        afterBatch(level, "map_generated_dense_population");
+    }
+
+    @AfterBatch(batch = "map_generated_deposit_height")
+    public static void afterMapGeneratedDepositHeight(ServerLevel level) {
+        afterBatch(level, "map_generated_deposit_height");
+    }
+
+    @AfterBatch(batch = "map_generated_factions")
+    public static void afterMapGeneratedFactions(ServerLevel level) {
+        afterBatch(level, "map_generated_factions");
+    }
+
+    @AfterBatch(batch = "map_seed_forest")
+    public static void afterMapSeedForest(ServerLevel level) {
+        afterBatch(level, "map_seed_forest");
+    }
+
+    @AfterBatch(batch = "map_seed_highlands")
+    public static void afterMapSeedHighlands(ServerLevel level) {
+        afterBatch(level, "map_seed_highlands");
+    }
+
+    @AfterBatch(batch = "map_seed_mainland")
+    public static void afterMapSeedMainland(ServerLevel level) {
+        afterBatch(level, "map_seed_mainland");
+    }
+
+    @AfterBatch(batch = "map_seed_river")
+    public static void afterMapSeedRiver(ServerLevel level) {
+        afterBatch(level, "map_seed_river");
+    }
+
+    @AfterBatch(batch = "map_startup_snapshot_floor")
+    public static void afterMapStartupSnapshotFloor(ServerLevel level) {
+        afterBatch(level, "map_startup_snapshot_floor");
+    }
+
+    @AfterBatch(batch = "map_tutorial_launch")
+    public static void afterMapTutorialLaunch(ServerLevel level) {
+        afterBatch(level, "map_tutorial_launch");
+    }
+
+    @AfterBatch(batch = "perf_m12_startup")
+    public static void afterPerfM12Startup(ServerLevel level) {
+        afterBatch(level, "perf_m12_startup");
+    }
+
+    @AfterBatch(batch = "perf_m12_workload")
+    public static void afterPerfM12Workload(ServerLevel level) {
+        PerfTests.releaseM12BaselineChunks(level);
+        afterBatch(level, "perf_m12_workload");
+    }
+
+    @AfterBatch(batch = "perf_m12_workload_stress")
+    public static void afterPerfM12WorkloadStress(ServerLevel level) {
+        PerfTests.releaseM12BaselineChunks(level);
+        afterBatch(level, "perf_m12_workload_stress");
+    }
+
+    @AfterBatch(batch = "perf_m12_path_latency")
+    public static void afterPerfM12PathLatency(ServerLevel level) {
+        afterBatch(level, "perf_m12_path_latency");
+    }
+
+    @AfterBatch(batch = "perf_m12_network")
+    public static void afterPerfM12Network(ServerLevel level) {
+        afterBatch(level, "perf_m12_network");
+    }
+
+    @AfterBatch(batch = "tutorial_runtime")
+    public static void afterTutorialRuntime(ServerLevel level) {
+        afterBatch(level, "tutorial_runtime");
+    }
+
     @AfterBatch(batch = "pacing")
     public static void afterPacing(ServerLevel level) {
         afterBatch(level, "pacing");
@@ -685,6 +798,11 @@ public final class StrategosGameTests {
     public static void afterCoexistViews(ServerLevel level) {
         CoexistenceTests.cleanup(level);
         afterBatch(level, "coexist_views");
+    }
+
+    @AfterBatch(batch = "writer_treasures")
+    public static void afterWriterTreasures(ServerLevel level) {
+        afterBatch(level, "writer_treasures");
     }
 
     /** The batches of {@code runGameTestSlow}: {@code slow} and the map batches ({@code map_…}), which only it runs. */

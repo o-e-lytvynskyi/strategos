@@ -399,6 +399,7 @@ final class MatchTerrain {
                 state.paths().pageChanged(state.tick());
             }
             sliceBytes[index] = page.slice();
+            materials.published(index);
             decoded[index] = null; // A repeated capture in this publication replaces its effective slice too.
             if (pendingEdits != null && pendingEdits[index] != null) {
                 List<PendingEdit> pending = pendingEdits[index];

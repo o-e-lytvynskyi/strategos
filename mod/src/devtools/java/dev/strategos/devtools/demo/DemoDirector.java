@@ -5,10 +5,13 @@ import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -24,14 +27,34 @@ public final class DemoDirector {
     /** Ticks on a new plot before its setup: the player's chunks there load and send. */
     private static final int ARRIVE = 60;
 
+    private static final String STOP_REASON = "server stopped during the chapter";
+
     private static volatile DemoScript.@Nullable Look look;
     private static final AtomicLong LOOKS = new AtomicLong();
     private static volatile boolean viewerAway;
     private static final AtomicLong SAYS = new AtomicLong();
 
+    /** The live resource boundary where the client scenario asks the server to stop. */
+    public enum AbortAt {
+        NONE,
+        GENERATION,
+        IMPORT;
+
+        /** Whether the observed stop matches the requested abort and ended only River for that reason. */
+        public boolean acceptsStop(AbortAt stoppedAt, List<String> shown, List<String> failures) {
+            return this != NONE
+                    && this == stoppedAt
+                    && shown.isEmpty()
+                    && failures.equals(List.of("river: " + STOP_REASON));
+        }
+    }
+
     private final MinecraftServer server;
     private final ServerPlayer player;
     private final List<DemoChapter> chapters;
+    private final AbortAt abortAt;
+    private final Consumer<ServerTickEvent.Post> tickListener = this::onTick;
+    private final Consumer<ServerStoppingEvent> stoppingListener = this::onStopping;
     private final List<String> failures = new ArrayList<>();
     private final List<String> shown = new ArrayList<>();
     private int next;
@@ -42,21 +65,38 @@ public final class DemoDirector {
     private int inStep;
     private int arriving;
     private volatile boolean finished;
+    private volatile boolean abortReady;
+    private volatile boolean abortBoundaryAtStop;
+    private volatile AbortAt verifiedAbortAt = AbortAt.NONE;
 
-    public DemoDirector(MinecraftServer server, ServerPlayer player, List<DemoChapter> chapters) {
+    public DemoDirector(MinecraftServer server, ServerPlayer player, List<DemoChapter> chapters, AbortAt abortAt) {
         this.server = server;
         this.player = player;
         this.chapters = List.copyOf(chapters);
+        this.abortAt = abortAt;
     }
 
     /** Starts the show: it runs off the server's ticks. */
     public void start() {
         player.setGameMode(GameType.SPECTATOR);
-        NeoForge.EVENT_BUS.addListener(this::onTick);
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, tickListener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ServerStoppingEvent.class, stoppingListener);
     }
 
     public boolean finished() {
         return finished;
+    }
+
+    public boolean abortReady() {
+        return abortReady;
+    }
+
+    public boolean abortBoundaryAtStop() {
+        return abortBoundaryAtStop;
+    }
+
+    public AbortAt verifiedAbortAt() {
+        return verifiedAbortAt;
     }
 
     public List<String> failures() {
@@ -108,7 +148,7 @@ public final class DemoDirector {
     }
 
     private void onTick(ServerTickEvent.Post event) {
-        if (finished) {
+        if (event.getServer() != server || finished || abortReady) {
             return;
         }
         if (chapter == null) {
@@ -125,15 +165,53 @@ public final class DemoDirector {
         }
         try {
             if (step >= steps.size()) {
-                end(null);
+                end(null, false);
             } else if (steps.get(step).tick(s, inStep++)) {
                 step++;
                 inStep = 0;
             }
+            if (atAbortBoundary(s)) {
+                if (abortAt == AbortAt.IMPORT) {
+                    // The level tick cannot flush import writes while frozen, so this stays PREPARING.
+                    server.tickRateManager().setFrozen(true);
+                }
+                abortReady = true;
+            }
         } catch (RuntimeException e) {
             LOG.warn("DEMO chapter {} failed; {}", chapter.id(), describe(s), e);
-            end(e.getMessage() == null ? e.toString() : e.getMessage());
+            end(e.getMessage() == null ? e.toString() : e.getMessage(), false);
         }
+    }
+
+    private boolean atAbortBoundary(DemoStage s) {
+        return switch (abortAt) {
+            case NONE -> false;
+            case GENERATION -> s.generationBlocked();
+            case IMPORT -> s.matchImporting();
+        };
+    }
+
+    private void onStopping(ServerStoppingEvent event) {
+        if (event.getServer() != server) {
+            return;
+        }
+        try {
+            DemoStage active = stage;
+            abortBoundaryAtStop = abortReady && active != null && atAbortBoundary(active);
+            boolean cleaned = end(STOP_REASON, true);
+            if (abortBoundaryAtStop && cleaned) {
+                verifiedAbortAt = abortAt;
+            }
+        } finally {
+            finish();
+        }
+    }
+
+    private void finish() {
+        NeoForge.EVENT_BUS.unregister(tickListener);
+        NeoForge.EVENT_BUS.unregister(stoppingListener);
+        finished = true;
+        LOG.info("DEMO finished: {} shown, {} failed", shown.size(), failures.size());
     }
 
     private static String describe(DemoStage s) {
@@ -146,12 +224,11 @@ public final class DemoDirector {
 
     private void begin() {
         if (next >= chapters.size()) {
-            finished = true;
-            LOG.info("DEMO finished: {} shown, {} failed", shown.size(), failures.size());
+            finish();
             return;
         }
         DemoChapter c = chapters.get(next);
-        DemoStage s = new DemoStage(server, player, next);
+        DemoStage s = new DemoStage(server, player, next, abortAt == AbortAt.GENERATION);
         next++;
         chapter = c;
         stage = s;
@@ -170,19 +247,35 @@ public final class DemoDirector {
         look(new DemoScript.Look(s.centre().getX() + 0.5, s.centre().getZ() + 0.5, 60));
     }
 
-    private void end(@Nullable String failure) {
+    private boolean end(@Nullable String failure, boolean stopping) {
         DemoChapter c = chapter;
         DemoStage s = stage;
         if (c == null || s == null) {
-            return;
+            return false;
+        }
+        RuntimeException cleanup = null;
+        if (!stopping) {
+            try {
+                s.command("tick sprint stop");
+                s.command("tick unfreeze");
+            } catch (RuntimeException e) {
+                cleanup = e;
+            }
         }
         viewerAway = false;
-        s.command("tick sprint stop");
-        s.command("tick unfreeze");
         try {
-            s.dispose();
+            s.dispose(!stopping);
         } catch (RuntimeException e) {
-            LOG.warn("DEMO chapter {} left its match behind", c.id(), e);
+            if (cleanup == null) {
+                cleanup = e;
+            } else {
+                cleanup.addSuppressed(e);
+            }
+        }
+        if (cleanup != null) {
+            LOG.warn("DEMO chapter {} cleanup failed", c.id(), cleanup);
+            String detail = "cleanup failed: " + cleanup;
+            failure = failure == null ? detail : failure + "; " + detail;
         }
         if (failure == null) {
             shown.add(c.id());
@@ -198,5 +291,6 @@ public final class DemoDirector {
         }
         chapter = null;
         stage = null;
+        return cleanup == null;
     }
 }

@@ -1,0 +1,126 @@
+package dev.strategos.core.content;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import dev.strategos.core.shared.TemplateId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+final class MapPopulationTest {
+    private static final TemplateId QUARRY = new TemplateId("strategos:building/quarry");
+    private static final String TERRAIN_HASH = "0".repeat(64);
+    private static final MapObject NODE = new MapObject(QUARRY, 16, 5, 16);
+
+    @Test
+    void oldManifestsRoundTripWithoutAddingFields() {
+        MapManifest old = new MapManifest(
+                "strategos:test",
+                256,
+                256,
+                64,
+                32,
+                "minecraft:stone",
+                32,
+                List.of("minecraft:air"),
+                List.of(),
+                Map.of(),
+                1,
+                TERRAIN_HASH);
+        JsonObject json = encode(old);
+        assertThat(json.has("population")).isFalse();
+        assertThat(json.has("generation")).isFalse();
+        MapManifest decoded = MapManifest.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertThat(decoded).isEqualTo(old);
+        assertThat(decoded.population()).isEqualTo(MapPopulation.EMPTY);
+        assertThat(decoded.generation()).isEmpty();
+    }
+
+    @Test
+    void metadataRoundTripsAndChangesPackageIdentityIndependentlyOfTerrain() {
+        ArrayList<MapObject> nodes = new ArrayList<>(List.of(NODE));
+        MapPopulation population = new MapPopulation(nodes, List.of());
+        nodes.clear();
+        assertThat(population.nodes()).containsExactly(NODE);
+        MapManifest populated = manifest(population, Long.MIN_VALUE);
+        assertThat(MapManifest.CODEC.parse(JsonOps.INSTANCE, encode(populated)).getOrThrow())
+                .isEqualTo(populated);
+        assertThat(encode(populated).getAsJsonObject("generation").get("seed").getAsLong())
+                .isEqualTo(Long.MIN_VALUE);
+        assertThat(encode(manifest(population, Long.MAX_VALUE))
+                        .getAsJsonObject("generation")
+                        .get("seed")
+                        .getAsLong())
+                .isEqualTo(Long.MAX_VALUE);
+        assertThat(populated.terrainHash())
+                .isEqualTo(manifest(MapPopulation.EMPTY, Long.MIN_VALUE).terrainHash());
+        assertThat(populated.packageHash())
+                .isNotEqualTo(manifest(MapPopulation.EMPTY, Long.MIN_VALUE).packageHash());
+        assertThat(populated.packageHash())
+                .isNotEqualTo(manifest(population, Long.MAX_VALUE).packageHash());
+    }
+
+    @Test
+    void invalidCoordinatesPositionsAndMetadataAreRejected() {
+        assertThatIllegalArgumentException().isThrownBy(() -> new MapObject(QUARRY, -1, 5, 16));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() ->
+                        manifest(new MapPopulation(List.of(new MapObject(QUARRY, 16, 32, 16)), List.of()), 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new MapPopulation(List.of(NODE), List.of(NODE)));
+        assertThatIllegalArgumentException().isThrownBy(() -> new MapGeneration("unknown", 1, 1));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new MapGeneration("mainland", 1, MapGeneration.CURRENT_VERSION + 1));
+
+        JsonObject json = encode(manifest(new MapPopulation(List.of(NODE), List.of()), 1));
+        for (String seed : List.of("1.5", "9223372036854775808")) {
+            JsonObject generation = json.getAsJsonObject("generation");
+            generation.add("seed", JsonParser.parseString(seed));
+            assertThat(MapManifest.CODEC.parse(JsonOps.INSTANCE, json).error())
+                    .as(seed)
+                    .isPresent();
+        }
+        json.getAsJsonObject("generation").addProperty("seed", 1);
+        for (String invalidNode : List.of(
+                "{\"template\":\"UPPERCASE\",\"x\":16,\"y\":5,\"z\":16}",
+                "{\"template\":\"strategos:building/quarry\",\"x\":256,\"y\":5,\"z\":16}",
+                "{\"template\":\"strategos:building/quarry\",\"x\":16,\"y\":32,\"z\":16}")) {
+            json.getAsJsonObject("population").add("nodes", JsonParser.parseString("[" + invalidNode + "]"));
+            assertThat(MapManifest.CODEC.parse(JsonOps.INSTANCE, json).error())
+                    .as(invalidNode)
+                    .isPresent();
+        }
+    }
+
+    private static MapManifest manifest(MapPopulation population, long seed) {
+        return new MapManifest(
+                "strategos:test",
+                256,
+                256,
+                64,
+                32,
+                "minecraft:stone",
+                32,
+                List.of("minecraft:air"),
+                List.of(new StartSlot(8, 5, 8, 0), new StartSlot(20, 5, 8, 0)),
+                Map.of(),
+                1,
+                TERRAIN_HASH,
+                List.of(),
+                List.of(),
+                population,
+                Optional.of(new MapGeneration("mainland", seed, 1)));
+    }
+
+    private static JsonObject encode(MapManifest manifest) {
+        return MapManifest.CODEC
+                .encodeStart(JsonOps.INSTANCE, manifest)
+                .getOrThrow()
+                .getAsJsonObject();
+    }
+}

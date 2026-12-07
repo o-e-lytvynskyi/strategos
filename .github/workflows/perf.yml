@@ -18,6 +18,10 @@ on:
         description: PERF-15 20-minute 4x150 fog-edge skirmish, exact A-E budgets, 2x stress and JMH
         type: boolean
         default: false
+      m12:
+        description: MAP-03 generation and PERF-12 512-square startup, twenty-minute A-E/G and 2x stress
+        type: boolean
+        default: false
       s11:
         description: Run the four M7 S11 bandwidth scenes with fixed measurement windows
         type: boolean
@@ -32,7 +36,7 @@ on:
         default: false
 
 concurrency:
-  group: perf-${{ github.ref }}-${{ inputs.m8 && 'm8' || inputs.m7 && 'm7' || inputs.s11 && 's11' || inputs.template_diagnostic && 'template-diagnostic' || inputs.paired_jmh && 'paired-jmh' || 'standard' }}
+  group: perf-${{ github.ref }}-${{ inputs.m12 && 'm12' || inputs.m8 && 'm8' || inputs.m7 && 'm7' || inputs.s11 && 's11' || inputs.template_diagnostic && 'template-diagnostic' || inputs.paired_jmh && 'paired-jmh' || 'standard' }}
   cancel-in-progress: true
 
 permissions:
@@ -40,7 +44,7 @@ permissions:
 
 jobs:
   perf:
-    if: (github.event_name == 'workflow_dispatch' && !inputs.paired_jmh && !inputs.template_diagnostic && !inputs.s11 && !inputs.m7 && !inputs.m8) || (github.event.pull_request.draft == false && github.event.label.name == 'perf')
+    if: (github.event_name == 'workflow_dispatch' && !inputs.paired_jmh && !inputs.template_diagnostic && !inputs.s11 && !inputs.m7 && !inputs.m8 && !inputs.m12) || (github.event.pull_request.draft == false && github.event.label.name == 'perf')
     runs-on: ubuntu-24.04
     # Outlive the existing 150-minute process bound plus build/report overhead; all measured gates stay unchanged.
     timeout-minutes: 180
@@ -174,6 +178,55 @@ jobs:
             mod/build/reports/perf/path_budget_d.json
             mod/build/gametest-perf/logs/
             mod/build/test-results/gametest-perf/
+  m12:
+    if: github.event_name == 'workflow_dispatch' && inputs.m12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+      - name: Record host and commit
+        run: |
+          mkdir -p build/m12-measurement
+          git rev-parse HEAD > build/m12-measurement/commit.txt
+          lscpu > build/m12-measurement/cpu.txt
+          java -version 2> build/m12-measurement/java.txt
+      - name: Run generation, startup, workloads and focused D/E
+        run: >-
+          ./gradlew --console=plain --max-workers=2 :mod:runGameTestPerf
+          '-Pperf.filter=m_12_(startup|workload|workload_stress|path_latency|network)$'
+          -Pperf.gates=a,b,c,d,e,g -Pperf.ciFactor=1
+      - name: Check budget G for core state
+        run: ./gradlew --console=plain --max-workers=2 :core:coreStateMemory
+      - name: Require measured reports
+        run: |
+          test -s core/build/reports/perf/m12_core_state_384.json
+          test -s mod/build/reports/perf/m12_generation_384.json
+          test -s mod/build/reports/perf/m12_generation_512.json
+          test -s mod/build/reports/perf/m12_startup_512.json
+          test -s mod/build/reports/perf/m12_workload.json
+          test -s mod/build/reports/perf/m12_workload_stress.json
+          test -s mod/build/reports/perf/m12_path_latency.json
+          test -s mod/build/reports/perf/m12_network_600.json
+      - name: M12 workload reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m12-perf-reports
+          retention-days: 14
+          path: |
+            build/m12-measurement/
+            core/build/reports/perf/m12_core_state_384.json
+            mod/build/reports/perf/m12_*.json
+            mod/build/gametest-perf/logs/
+            mod/build/test-results/gametest-perf/
+
   s11:
     if: github.event_name == 'workflow_dispatch' && inputs.s11
     runs-on: ubuntu-24.04
