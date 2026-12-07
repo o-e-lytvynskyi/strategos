@@ -9,6 +9,7 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.econ.FactionTreasury;
 import dev.strategos.core.sim.econ.TreasureTemplate;
 import dev.strategos.core.sim.nav.BlockClass;
@@ -31,6 +32,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -187,11 +189,11 @@ public final class WriterTests {
         BlockState air = Blocks.AIR.defaultBlockState();
         writer.enqueue(level, builder, WritePriority.CONSTRUCTION, support, stone, 0);
         writer.flush(level, 0, true);
-        var old = new dev.strategos.core.sim.WorldEffect.Marker(1, "minecraft:heavy_weighted_pressure_plate");
+        var old = new WorldEffect.Marker(1, "minecraft:heavy_weighted_pressure_plate");
         writer.enqueueMarker(level, marker, at, plate, old, () -> active.get() == 1);
         writer.startTick();
         writer.flush(level, 1, true);
-        check(h, writer.protectedBlocks(level).owner(at) == 1, "original pressure plate did not arrive");
+        check(h, writer.protectedBlocks(level).owner(at) == -1, "original pressure plate did not arrive");
         active.set(0);
         writer.enqueueMarker(level, marker, at, air, old, () -> false);
         writer.enqueueMarker(level, marker, at, plate, old, () -> false);
@@ -215,7 +217,7 @@ public final class WriterTests {
         writer.startTick();
         writer.flush(level, 21, true);
         active.set(2);
-        var next = new dev.strategos.core.sim.WorldEffect.Marker(2, old.block());
+        var next = new WorldEffect.Marker(2, old.block());
         writer.enqueueMarker(level, marker, at, air, old, () -> false);
         writer.enqueueMarker(level, marker, at, plate, next, () -> active.get() == 2);
         check(h, plate.equals(writer.pendingIn(level, match, at, at).get(at)), "capture lost replacement pile");
@@ -224,8 +226,56 @@ public final class WriterTests {
             writer.flush(level, tick, true);
         }
         check(h, level.getBlockState(at).is(plate.getBlock()), "replacement pile did not appear");
-        check(h, writer.protectedBlocks(level).owner(at) == 2, "replacement pile lost protection");
+        check(h, writer.protectedBlocks(level).owner(at) == -2, "replacement pile lost protection");
         h.succeed();
+    }
+
+    @StrategosTest(timeoutTicks = 200)
+    public static void anExplosionSparesATreasureAndItsMatchingUnitHandle(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MatchRuntime rt = MatchFixture.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        BlockWriter writer = StrategosServer.get().writer();
+        WriteSite markerSite = new WriteSite(rt.id().value(), -1);
+        BlockPos pos = rt.space().origin().offset(16, 1, 16);
+        level.setBlockAndUpdate(pos.below(), Blocks.OBSIDIAN.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), Blocks.DIRT.defaultBlockState());
+        BlockState plate = Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE.defaultBlockState();
+        h.startSequence()
+                .thenWaitUntil(
+                        () -> check(h, !Units.core(rt).queries().pageRefs().isEmpty(), "terrain not published"))
+                .thenExecute(() -> rt.submit(
+                        PlayerSlot.ADMIN,
+                        new SpawnUnits(TemplateSet.WORKER, Units.FACTION, new Vec2d(4.5, 16.5), 1, 0)))
+                .thenWaitUntil(() -> check(h, Units.handles(rt).length == 1, "worker did not spawn"))
+                .thenExecute(() -> {
+                    int handle = Units.handles(rt)[0];
+                    // Entity handles encode a generation. Give the test marker that exact id to exercise the collision.
+                    var marker = new WorldEffect.Marker(handle, "minecraft:heavy_weighted_pressure_plate");
+                    writer.enqueueMarker(level, markerSite, pos, plate, marker, () -> true);
+                })
+                .thenWaitUntil(() -> check(h, level.getBlockState(pos).is(plate.getBlock()), "marker did not arrive"))
+                .thenExecute(() -> {
+                    level.explode(
+                            null,
+                            pos.getX() + 0.5,
+                            pos.getY() + 0.5,
+                            pos.getZ() + 0.5,
+                            3f,
+                            Level.ExplosionInteraction.TNT);
+                    check(h, level.getBlockState(pos.east()).isAir(), "explosion did not destroy the control block");
+                    check(h, level.getBlockState(pos).is(plate.getBlock()), "explosion destroyed the marker");
+                })
+                .thenExecuteAfter(2, () -> {
+                    check(h, Units.handles(rt).length == 1, "explosion killed the distant worker");
+                    int handle = Units.handles(rt)[0];
+                    var queries = Units.core(rt).queries();
+                    check(
+                            h,
+                            queries.hitPoints(handle) == queries.maxHitPoints(handle),
+                            "distant worker took crush damage");
+                    check(h, writer.protectedBlocks(level).owner(pos) == -handle, "marker lost protection");
+                })
+                .thenSucceed();
     }
 
     /**

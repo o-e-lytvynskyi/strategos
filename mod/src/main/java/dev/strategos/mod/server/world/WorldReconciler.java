@@ -43,7 +43,9 @@ public final class WorldReconciler {
                 rewritten++;
             }
             if (claim.owner() != 0 && !want.isAir()) {
-                index.protect(pos, rt.id().value(), claim.owner());
+                WorldEffect.Marker marker = claim.marker();
+                int owner = marker == null ? claim.owner() : TreasureWriteGuard.ownerFor(marker.id());
+                index.protect(pos, rt.id().value(), owner);
                 kept++;
             } else {
                 index.release(pos);

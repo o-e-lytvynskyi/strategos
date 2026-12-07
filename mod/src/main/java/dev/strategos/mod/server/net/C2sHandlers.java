@@ -264,6 +264,9 @@ public final class C2sHandlers {
             server.fullSkirmishes().start(server, setup, player);
         } catch (MatchRefusedException refused) {
             FullSkirmishes.refuse(server, player, refused.getMessage());
+        } catch (RuntimeException failure) {
+            LOG.warn("Could not start the configured skirmish for {}", player.getScoreboardName(), failure);
+            FullSkirmishes.refuse(server, player, null);
         }
     }
 

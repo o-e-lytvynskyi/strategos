@@ -31,15 +31,16 @@ class TreasureWriteGuardTest {
         var builder = new WriteSite(1, 5);
         var owner = new AtomicInteger();
         var active = new AtomicInteger(7);
+        int markerOwner = TreasureWriteGuard.ownerFor(7);
         Runnable spawn = () -> {
-            if (TreasureWriteGuard.place(active.get() == 7, owner.get(), true, true)) owner.set(7);
+            if (TreasureWriteGuard.place(active.get() == 7, owner.get(), true, true)) owner.set(markerOwner);
         };
         Runnable pickup = () -> {
-            if (TreasureWriteGuard.remove(1, 7, 1, owner.get(), true)) owner.set(0);
+            if (TreasureWriteGuard.remove(1, markerOwner, 1, owner.get(), true)) owner.set(0);
         };
         queue.enqueue(marker, WritePriority.COSMETIC, spawn);
         queue.drain(0, 1, (site, write) -> write.run());
-        assertThat(owner).hasValue(7);
+        assertThat(owner).hasValue(markerOwner);
         active.set(0);
         queue.enqueue(marker, WritePriority.COSMETIC, pickup);
         queue.enqueue(marker, WritePriority.COSMETIC, spawn);
@@ -51,9 +52,10 @@ class TreasureWriteGuardTest {
 
     @Test
     void bothTheMatchingOwnerAndMarkerBlockAreRequiredForRemoval() {
-        assertThat(TreasureWriteGuard.remove(1, 7, 1, 7, true)).isTrue();
-        assertThat(TreasureWriteGuard.remove(1, 7, 2, 7, true)).isFalse();
-        assertThat(TreasureWriteGuard.remove(1, 7, 1, 7, false)).isFalse();
+        assertThat(TreasureWriteGuard.remove(1, -7, 1, -7, true)).isTrue();
+        assertThat(TreasureWriteGuard.remove(1, -7, 2, -7, true)).isFalse();
+        assertThat(TreasureWriteGuard.remove(1, -7, 1, -7, false)).isFalse();
+        assertThat(TreasureWriteGuard.remove(1, -7, 1, 7, true)).isFalse();
         assertThat(TreasureWriteGuard.place(false, 0, true, true)).isFalse();
         assertThat(TreasureWriteGuard.place(true, 0, true, false)).isFalse();
         assertThat(TreasureWriteGuard.place(true, 0, false, true)).isFalse();

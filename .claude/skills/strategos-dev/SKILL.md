@@ -29,7 +29,6 @@ every claim — your GitHub login (`o-e-lytvynskyi`, `lev1pes`, …), as in docs
 Explicit session restrictions take precedence over command examples below. Under a cloud-only
 restriction, execute every required build/test gate in the cloud and record its commit and result;
 local source inspection and edits do not replace those gates. Standalone source formatting is an edit.
-When publishing or repairing cloud-only development snapshots, read [Cloud validation and snapshot repair](../../../docs/kb/cloud-validation.md). This guidance does not apply to ordinary local runs or read-only reviews.
 For a read-only review request, inspect only: skip lock writes, branch updates, builds, edits,
 commits and pushes. The implementation loop applies only when development is authorized.
 

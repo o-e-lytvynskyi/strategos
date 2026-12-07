@@ -23,6 +23,7 @@
 - Merged `origin/main @ 6327a3e1` including M11 `37d710fe`; integrated AI personalities and difficulty levels and completed MATCH-08.
 - Full verify `47725091011` passed 4,439 tests; post-M11 slow tests passed 74/74 core and 46/46 GameTests, JMH passed 32/32, and balance, opening balance, map-bias 800+80, PERF-12 and L4 scenarios passed. The ledger records runs, metrics, artifacts and the separately open PERF-11 AI slice.
 - Independent review findings were fixed and follow-up spot-check approved, including the minimum GUI scale regression. External owner acceptance remains listed below.
+- **Task delivery:** T1: `0938686b` (spec) and `6a8df42b` (claim PR #71); T2: `c0493974`; T3–T4 and T6: `ce145cee` and `455c7948`, finalized in `6576a1c3`; T5, T7–T11 and T13–T15: `6576a1c3`; T12 (M11 integration / `MATCH-08`): `459d5b77`, after `origin/main` merge `6ea7b672`; T16 (post-M11 verification and records): `34e2921d`, followed by PR #77 maintainer review fixes (cloud verify `47910486382`, aligned `m12_full_setup` strict repeats `47911538243` & `47912451264`, `m11_goldens` `47910506469`).
 
 ### 2026-12-06 — Automated pre-M11 closure and independent review
 
@@ -88,6 +89,8 @@ Newest first; one entry per session in the worklog's shape.
 
 ## For the owner
 
+- **CI capacity:** After M11 expanded `:core:slowTest` to 37 classes, the single task hits its 20-minute Gradle timeout on 2-vCPU GitHub runners (`47725099485`, `47805128885`). Should a follow-up PR commit a checked shard selector and completeness aggregator in `nightly.yml`, or raise the task timeout?
+- **PR #77 follow-up claims:** async authored map loading, a global `pending()` deadline and failure-path tests (`FullSkirmishes`, Minors #4/#9); per-player namespace, cooldown, logout eviction and permission tests for `/strategos map` (`MapCommands`/`MapDrafts`, Minor #5); atomic temp-directory swap in `MapExporter` (Minor #7); move test-only synchronous `createGenerated*` helpers and add an L3 test for `createConfiguredInArena` (`MatchRegistry`, remaining Minor #8); eager personality validation in `FullSetupPlan.create` (Minor #11); `tools/m12_perf_reports.py` validator and `PerfVerdicts` §1.6 D rows for `GeneratedMultiplayerScene` (remaining Minor #14); export-to-restore coverage with population and a `WorldReconciler` spent-treasure test.
 - Sign off Linux `m12_full_setup` goldens under `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/`, including the updated `m12_setup_slots.png`, and `m12_tutorial` goldens.
 - Refresh `mod/src/devtools/goldens/macos/m11_goldens/` on Mac for the unified tabbed setup screen and sign off the result.
 - Measure Mac `PERF-14` client budget F for `PERF-12`.
@@ -97,7 +100,8 @@ Newest first; one entry per session in the worklog's shape.
 ## Decisions taken
 
 - **2026-12-07 — Refresh setup slots golden:** Adopt the personally inspected Linux `m12_setup_slots.png` showing the active Aggressive personality and always-visible disclosure; two strict repeats passed. Owner sign-off remains pending; undo by restoring the previous golden with matching UI behavior.
-- **2026-12-07 — Shard core slow tests:** Run all 37 slow classes in non-overlapping shards on 2-vCPU CI because the expanded M11 suite exceeds the 20-minute task timeout; aggregate 74/74 tests with no duplicates. Undo by returning to a single run when runner capacity permits.
+- **2026-12-07 — One-off core slow-test cloud evidence:** Runs `47810696690`, `47815183817` and `47819141884` sharded verification only on the private cloud-check branch, covering all 37/37 unique `@Tag("slow")` classes and 74/74 tests with no duplicates or drops. This was one-off evidence, not a committed repository change: `:core:slowTest` in `core/build.gradle` remains a single task with a 20-minute timeout, and `.github/workflows/nightly.yml` remains unchanged.
+- **2026-12-07 — GameTest slow batch capacity:** Against pre-M12 control `484b3cba`, before M12's 80 L3 map-seed imports, M12 added `MapSeedSmokeTests` (4 scripts × 20 physical 256²–384² imports), `MapAuthoringTests`, `SkirmishTests`, and `TutorialTests`, raising `:mod:runGameTestSlow` to 46 tests. Sequential map imports require over 4 GiB peak heap; the batch takes about 8.8–10.3 minutes on 2-vCPU CI runners (617.8 s pre-M11 in `47700354166`, 529.1 s post-M11 in `47805128885`), exceeding the original 10-minute guard and default JVM heap. Set the task timeout to 30 minutes and heap to `-Xmx6G`. Undo by reverting `mod/build.gradle`'s `runGameTestSlow` timeout to 10 minutes and heap to default once `MapSeedSmokeTests` (80 L3 seeds) is sharded into a separate slow batch.
 
 - **2026-12-06 — Stage normalized `m12_full_setup` goldens for owner sign-off:** Adopted five normalized 640×360 Linux llvmpipe frames under `mod/src/devtools/goldens/linux-llvmpipe/m12_full_setup/` after fixing the setup screen's clock/capture stability and passing four strict normal+altered runs (`47583717507`, `47584434079`, `47585023782`, `47708190294`; all normal frames `NMSE = 0.0`, all altered rejected). Remains flagged for explicit owner approval at PR review.
 - **2026-12-06 — Document `qa19` client llvmpipe 1-tick race transparently:** `cumulative-qa19` (`47664454648`) passed the authoritative server byte check (`0.54% <= 5%`, `ScenarioBot` clean disconnect) while the client scenario stopped at `ticksConnected=1599` (1 tick short of 1600 due to pre-existing M2 `ScenarioRunner.hasRenderedAllSections()` reset latency under software llvmpipe); left M2 devtools untouched and recorded both facts verbatim.
@@ -127,6 +131,8 @@ Newest first; one entry per session in the worklog's shape.
 - None.
 
 ## Review
+
+PR #77 maintainer findings fixed in this PR: all three Majors (the 30-minute/`-Xmx6G` decision with attribution and undo; core sharding identified as one-off evidence and CI capacity raised above; `SetupPresets.load` per-entry resilience and stale generated preset tests); stale post-M12 marker removed from `AiDisclosure.java`; task-to-commit mapping above; `m12_setup_slots.png` disclosure aligned inside the button column below Personality; `BlockWriter`/`Protection` negative owner namespace for treasure markers and explosion GameTest (Minor #6); `MatchRegistry` deferred arena slot allocation (Minor #8); `C2sHandlers.fullSetup` `RuntimeException` catch (Minor #10); `MapChecker` expected Y in the missing-surface diagnostic (Minor #12); `TreasureStore` distance and faction-neutral tie-breaking with a two-faction test (Minor #15); `.claude/skills/strategos-dev/SKILL.md` restored to `origin/main` and unused `tools/validation-runtime-cache.init.gradle` dropped (Minor #16); and the `PERF-12` dispatch-only and `MAP-04` draw-rate documentation notes (Minors #13–#14). Remaining follow-up claims are listed under For the owner.
 
 Post-M11 independent review found missing JSON and levels type guards, AI disclosures, hidden slot team/civilisation preservation, and dot-segment path rejection. All four were fixed. Follow-up verified three and identified the 320x174 minimum GUI fallback; that fix passed `SkirmishDisclosureTest` and final spot-check review approved.
 
