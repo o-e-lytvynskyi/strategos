@@ -15,6 +15,7 @@ import dev.strategos.core.sim.PageWanted;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.UnitState;
+import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -249,7 +250,7 @@ final class CoarseStretchTest {
     }
 
     @Test
-    void pathServiceDeliveryAcrossSummaryBandYieldsNoPathAndWantsFirstBandPage() {
+    void pathServiceDeliveryAcrossSummaryBandMarchesAbstractlyAndArrives() {
         VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
         int cap = 64;
         MatchRules rules = MatchRules.DEFAULTS
@@ -274,17 +275,19 @@ final class CoarseStretchTest {
 
         int[] unit = h.spawn(new FactionSlot(0), new Vec2d(8.5, 8.5), 1, 0);
         int wantedBefore = h.events(PageWanted.class).size();
-        // Move from resident (0, 0) to resident (11, 0) across summary band (1..10, 0).
+        // Move from resident (0, 0) to resident (11, 0) across summary band (1..10, 0): T10 delivers the stretch as a
+        // path, and the unit crosses it abstractly instead of being refused (M13 section 1.6 row 11 no longer applies).
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(unit), new Vec2d(11 * 16 + 8.5, 8.5)));
         h.runTicks(rules.pathK() + 2);
 
-        assertThat(h.queries().pathStats().noPath()).isEqualTo(1);
-        assertThat(h.queries().unit(unit[0]).state()).isEqualTo(UnitState.IDLE);
-        List<PageWanted> wanted = h.events(PageWanted.class);
-        List<PageWanted> newWanted = wanted.subList(wantedBefore, wanted.size());
-        // First non-resident page on the route from (0, 0) to (11, 0) is (1, 0) (or (0, 1) if south first — on flat
-        // ground straight east from (8.5, 8.5) to (184.5, 8.5), it crosses (1, 0)).
-        assertThat(newWanted).containsExactly(new PageWanted(1, 0));
+        assertThat(h.queries().pathStats().noPath()).isZero();
+        assertThat(h.queries().unit(unit[0]).state()).isEqualTo(UnitState.WALKING);
+        assertThat(h.runUntil(() -> h.queries().unit(unit[0]).state() == UnitState.IDLE, 3_000))
+                .as("the unit arrives")
+                .isTrue();
+        UnitView arrived = h.queries().unit(unit[0]);
+        assertThat(Math.hypot(arrived.x() - (11 * 16 + 8.5), arrived.z() - 8.5)).isLessThan(2);
+        assertThat(h.events(PageWanted.class)).as("no page was needed").hasSize(wantedBefore);
     }
 
     @Test

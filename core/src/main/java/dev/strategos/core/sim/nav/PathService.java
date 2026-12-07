@@ -294,22 +294,13 @@ public final class PathService {
             PathStore.Waypoints w) {
         PathStore paths = s.paths();
         int i = Handle.index(handle);
-        if (!s.entities().isAlive(handle) || paths.request(i) != r.requestId()) {
+        if (!s.entities().isAlive(handle)
+                || paths.request(i) != r.requestId()
+                || s.abstractTravel().active(i)) {
             counters.superseded++;
             return;
         }
         if (join == MemberPath.NONE) {
-            if (r.coarse() != null) {
-                // T10: abstract travel replaces this §1.6 row 11 fallback when coarse stretches are consumed.
-                long latency = s.tick() - paths.lastRequest(i);
-                paths.follow(i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
-                s.wantPage(r.coarse().pages()[0]);
-                s.bus().publish(new PathDelivered(handle, PathStatus.NO_PATH));
-                count(PathStatus.NO_PATH);
-                counters.latencyTicks += latency;
-                counters.latency.record(latency);
-                return;
-            }
             counters.unjoined++;
             paths.want(i); // this tick's request pass asks for its own
             return;
@@ -320,10 +311,6 @@ public final class PathService {
         long latency = s.tick() - paths.lastRequest(i);
         PathStore.Waypoints route = PathRoutes.startFrom(s, i, fromNode, fromX, fromZ, w);
         int badPage = firstNonResidentOnRoute(s, i, route);
-        // T10: abstract travel consumes r.coarse(); until then, treat a coarse stretch as §1.6 row 11.
-        if (badPage < 0 && r.coarse() != null) {
-            badPage = r.coarse().pages()[0];
-        }
         if (badPage >= 0) {
             paths.follow(i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
             s.wantPage(badPage);
@@ -333,13 +320,21 @@ public final class PathService {
             counters.latency.record(latency);
             return;
         }
-        paths.follow(i, route, r.status());
+        CoarseStretch stretch = r.coarse();
+        // a route that ends at a coarse stretch's entry is a partial one: the unit goes on there (AbstractTravelSystem)
+        PathStatus delivered = stretch != null && r.status() == PathStatus.OK ? PathStatus.PARTIAL : r.status();
+        paths.follow(i, route, delivered);
+        if (stretch != null && r.status() != PathStatus.NO_PATH) {
+            s.abstractTravel().pend(i, handle, stretch); // CORE-09: the unit walks the prefix, then the stretch
+        } else {
+            s.abstractTravel().unpend(i);
+        }
         boolean broken = paths.lastPageChange() > q.tick() && !PathRoutes.walkable(s, i);
-        s.bus().publish(new PathDelivered(handle, r.status()));
+        s.bus().publish(new PathDelivered(handle, delivered));
         if (broken) {
             s.bus().publish(new PathInvalidated(handle)); // terrain changed in flight and broke the route
         }
-        count(r.status());
+        count(delivered);
         counters.latencyTicks += latency;
         counters.latency.record(latency);
     }
@@ -456,6 +451,9 @@ public final class PathService {
                 continue;
             }
             boolean wanted = paths.takeWanted(i);
+            if (s.abstractTravel().active(i)) {
+                continue; // CORE-09: it asks for a path of its own where it leaves the stretch
+            }
             if (s.ai().state(i) != UnitState.WALKING || orders.kind(i) == OrderKind.NONE) {
                 continue;
             }
@@ -617,7 +615,7 @@ public final class PathService {
                 int m = members.getInt(k);
                 int gpx = clampColumn(s.orders().targetX(m), grid.sizeX()) >> 4;
                 int gpz = clampColumn(s.orders().targetZ(m), grid.sizeZ()) >> 4;
-                if (!grid.resident(gpx, gpz)) {
+                if (goalBlocked(grid, gpx, gpz)) {
                     if (resident == null) {
                         resident = new IntArrayList(members.size());
                         for (int j = 0; j < k; j++) {
@@ -680,7 +678,7 @@ public final class PathService {
         }
         int gpx = clampColumn(gx, grid.sizeX()) >> 4;
         int gpz = clampColumn(gz, grid.sizeZ()) >> 4;
-        if (!grid.resident(gpx, gpz)) {
+        if (goalBlocked(grid, gpx, gpz)) {
             counters.requests++;
             decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
             s.wantPage(gpz * grid.pagesX() + gpx);
@@ -834,7 +832,7 @@ public final class PathService {
         }
         int gpx = clampColumn(goal.placeX(), grid.sizeX()) >> 4;
         int gpz = clampColumn(goal.placeZ(), grid.sizeZ()) >> 4;
-        if (!grid.resident(gpx, gpz)) {
+        if (goalBlocked(grid, gpx, gpz)) {
             for (GroupPaths.Member m : standing) {
                 decide(s, Handle.index(m.handle()), PathStore.Waypoints.NONE, PathStatus.NO_PATH);
             }
@@ -888,7 +886,7 @@ public final class PathService {
         double gz = s.orders().targetZ(i);
         int gpx = clampColumn(gx, grid.sizeX()) >> 4;
         int gpz = clampColumn(gz, grid.sizeZ()) >> 4;
-        if (!grid.resident(gpx, gpz)) {
+        if (goalBlocked(grid, gpx, gpz)) {
             decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
             s.wantPage(gpz * grid.pagesX() + gpx);
             return;
@@ -944,6 +942,15 @@ public final class PathService {
             }
         }
         return best < 0 ? -1 : grid.node(cx, cz, best);
+    }
+
+    /**
+     * Whether a goal on page ({@code px}, {@code pz}) cannot be searched for: the page is not resident and the grid has
+     * no clusters. On a masked grid a goal on a summary page is searched, and its path ends in a coarse stretch (PATH-13,
+     * CORE-09); anywhere else it is refused and the page wanted (M13 §1.6 row 11).
+     */
+    private static boolean goalBlocked(SurfaceGrid grid, int px, int pz) {
+        return !grid.resident(px, pz) && grid.clusters() == null;
     }
 
     /** The column holding coordinate {@code v}, kept inside {@code 0 .. limit - 1}. */

@@ -9,6 +9,7 @@ import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import java.util.Arrays;
 import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,12 +67,29 @@ public final class UnitGrid {
     /** As {@link #rebuild(EntityStore, MotionStore, IdentityStore)}, but the units inside a building (BLD-16) are left out. */
     public void rebuild(
             EntityStore entities, MotionStore motion, IdentityStore identity, @Nullable GarrisonStore garrison) {
-        fill(entities, motion, identity, garrison);
+        rebuild(entities, motion, identity, garrison, null);
+    }
+
+    /**
+     * As above, and the units {@code hidden} names are left out too: units on an abstract march (CORE-09) are neither
+     * found nor in anyone's way.
+     */
+    public void rebuild(
+            EntityStore entities,
+            MotionStore motion,
+            IdentityStore identity,
+            @Nullable GarrisonStore garrison,
+            @Nullable IntPredicate hidden) {
+        fill(entities, motion, identity, garrison, hidden);
         builtAt = motion.writes();
     }
 
     private void fill(
-            EntityStore entities, MotionStore motion, IdentityStore identity, @Nullable GarrisonStore garrison) {
+            EntityStore entities,
+            MotionStore motion,
+            IdentityStore identity,
+            @Nullable GarrisonStore garrison,
+            @Nullable IntPredicate hidden) {
         int highWater = entities.highWater();
         if (highWater > cellOf.length) {
             grow(highWater);
@@ -92,6 +110,15 @@ public final class UnitGrid {
         if (garrison != null && !garrison.empty()) { // units inside a building are in no cell (BLD-16)
             for (int i = 0; i < highWater; i++) {
                 if (cellOf[i] >= 0 && garrison.inside(i)) {
+                    start[cellOf[i] + 1]--;
+                    cellOf[i] = -1;
+                    n--;
+                }
+            }
+        }
+        if (hidden != null) {
+            for (int i = 0; i < highWater; i++) {
+                if (cellOf[i] >= 0 && hidden.test(i)) {
                     start[cellOf[i] + 1]--;
                     cellOf[i] = -1;
                     n--;

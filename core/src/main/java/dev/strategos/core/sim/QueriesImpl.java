@@ -438,6 +438,9 @@ final class QueriesImpl implements MatchQueries {
             return ActivityTier.IDLE;
         }
         int i = Handle.index(handle);
+        if (state.abstractTravel().active(i)) {
+            return ActivityTier.ABSTRACT;
+        }
         return ActivityTier.of(state.ai().state(i), state.scratch().tiers().recent(i, state.tick()));
     }
 
@@ -446,7 +449,9 @@ final class QueriesImpl implements MatchQueries {
         int[] counts = new int[ActivityTier.values().length];
         EntityStore entities = state.entities();
         for (int i = 0; i < entities.highWater(); i++) {
-            if (entities.aliveAt(i)) {
+            if (entities.aliveAt(i) && state.abstractTravel().active(i)) {
+                counts[ActivityTier.ABSTRACT.code()]++;
+            } else if (entities.aliveAt(i)) {
                 counts[
                         ActivityTier.of(
                                         state.ai().state(i),

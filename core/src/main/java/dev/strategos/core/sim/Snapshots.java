@@ -56,7 +56,8 @@ final class Snapshots {
                     s.paths().unitPath(i),
                     motion.extra(i),
                     orders.saved(i),
-                    s.health().damage(i)));
+                    s.health().damage(i),
+                    s.abstractTravel().save(i, entities.handleAt(i))));
         }
         ExperienceStore.Saved ranked = s.play().experience().save(entities);
         return new MatchSnapshot(
@@ -253,6 +254,9 @@ final class Snapshots {
             state.paths().set(index, unit.path());
             state.motion().setExtra(index, unit.motion());
             state.health().setDamage(index, unit.damage());
+            if (unit.travel() != null) {
+                state.abstractTravel().restore(index, unit.handle(), unit.travel());
+            }
         }
         state.pendingCommands().addAll(snapshot.pendingCommands());
         state.terrainEdits().restore(snapshot.terrainEdits()); // before the pages, whose publication applies them

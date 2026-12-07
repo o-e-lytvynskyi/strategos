@@ -45,8 +45,8 @@ final class TerrainSystem implements MatchSystem {
         EntityStore entities = state.entities();
         MotionStore motion = state.motion();
         for (int i = 0; i < entities.highWater(); i++) {
-            if (!entities.aliveAt(i)) {
-                continue;
+            if (!entities.aliveAt(i) || state.abstractTravel().active(i)) {
+                continue; // an abstract unit stands on no page the core holds, and wants its own (AbstractTravelSystem)
             }
             int page = pageOf(motion.x(i), motion.z(i), pagesX, pagesZ);
             residency.touchOccupied(page, tick);

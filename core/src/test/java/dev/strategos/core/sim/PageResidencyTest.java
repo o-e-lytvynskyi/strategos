@@ -290,7 +290,7 @@ final class PageResidencyTest {
     }
 
     @Test
-    void moveOrderToGoalOnSummaryPageYieldsNoPathAndOnePageWanted() {
+    void moveOrderToGoalOnSummaryPageMarchesAbstractlyAndWantsItOnce() {
         VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
         SimHarness h = openHarness();
         h.publishAll(world);
@@ -298,33 +298,46 @@ final class PageResidencyTest {
 
         int[] units = h.spawn(F0, new Vec2d(8 * 16 + 8.5, 7 * 16 + 8.5), 2, 2.0);
         int beforeEvents = h.events(PageWanted.class).size();
+        MatchState state = KernelAccess.state(h.core());
 
-        // Both units ordered to the same SUMMARY page (1, 0): must yield NO_PATH and at most one PageWanted(1, 0).
+        // Both units ordered to the same SUMMARY page (1, 0): the goal is searched (T10), the units cross the pages
+        // between abstractly, and at the last portal the first of them to arrive wants the page, once.
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(units), new Vec2d(24.5, 8.5)));
-        h.step();
-
-        assertThat(h.queries().pathStats().noPath()).isEqualTo(2);
-        assertThat(h.queries().pathStats().expansions()).isZero();
+        assertThat(h.runUntil(() -> waiting(state, units), 3_000)).isTrue();
+        h.runTicks(60);
+        assertThat(h.queries().pathStats().noPath()).isZero();
         List<PageWanted> wanted = h.events(PageWanted.class);
-        assertThat(wanted.subList(beforeEvents, wanted.size())).containsExactly(new PageWanted(1, 0));
+        assertThat(wanted.subList(beforeEvents, wanted.size()))
+                .as("the page, wanted again every 40 ticks, once for both units")
+                .containsOnly(new PageWanted(1, 0))
+                .isNotEmpty();
+        for (int u : units) {
+            assertThat(h.queries().unit(u).state()).isEqualTo(UnitState.WALKING);
+        }
 
-        // Unit settles to IDLE without searching into the evicted page.
-        assertThat(h.queries().unit(units[0]).state()).isEqualTo(UnitState.IDLE);
-
-        // Group request (>= groupMin = 8) to SUMMARY page (2, 0): every member NO_PATH, one PageWanted(2, 0).
+        // A group (>= groupMin = 8) to SUMMARY page (2, 0): one group request, the members wait for the page, and it
+        // is wanted once for all of them.
         int[] group = h.spawn(F0, new Vec2d(8 * 16 + 8.5, 7 * 16 + 8.5), MatchRules.DEFAULTS.groupMin(), 2.0);
         int beforeGroupWanted = h.events(PageWanted.class).size();
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(group), new Vec2d(2 * 16 + 8.5, 8.5)));
-        h.step();
+        assertThat(h.runUntil(() -> waiting(state, group), 3_000)).isTrue();
+        h.runTicks(60);
 
-        assertThat(h.queries().pathStats().noPath()).isEqualTo(2 + MatchRules.DEFAULTS.groupMin());
-        assertThat(h.queries().pathStats().groupRequests()).isZero();
-        assertThat(h.queries().pathStats().expansions()).isZero();
+        assertThat(h.queries().pathStats().groupRequests()).isEqualTo(1);
         List<PageWanted> afterGroup = h.events(PageWanted.class);
-        assertThat(afterGroup.subList(beforeGroupWanted, afterGroup.size())).containsExactly(new PageWanted(2, 0));
-        for (int u : group) {
-            assertThat(h.queries().unit(u).state()).isEqualTo(UnitState.IDLE);
+        assertThat(afterGroup.subList(beforeGroupWanted, afterGroup.size()))
+                .as("the first units go on wanting theirs")
+                .contains(new PageWanted(2, 0))
+                .containsOnly(new PageWanted(1, 0), new PageWanted(2, 0));
+    }
+
+    private static boolean waiting(MatchState state, int[] units) {
+        for (int u : units) {
+            if (!state.abstractTravel().waiting(dev.strategos.core.shared.Handle.index(u))) {
+                return false;
+            }
         }
+        return true;
     }
 
     @Test

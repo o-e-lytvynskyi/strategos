@@ -6,6 +6,7 @@ import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.unitai.ActivityTier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -74,7 +75,7 @@ public final class Invariants {
             if (unit.state() == UnitState.WALKING && target == null) {
                 problems.add(name + " is WALKING without a target");
             }
-            String stuck = progress(handle, unit, target, tick);
+            String stuck = progress(handle, unit, target, tick, q.tier(handle) == ActivityTier.ABSTRACT);
             if (stuck != null) {
                 problems.add(name + stuck);
             }
@@ -83,11 +84,12 @@ public final class Invariants {
     }
 
     /** Tracks a walking unit's distance to its target; a message when it made no progress for too long. */
-    private @Nullable String progress(int handle, UnitView unit, @Nullable Vec2d target, long tick) {
+    private @Nullable String progress(
+            int handle, UnitView unit, @Nullable Vec2d target, long tick, boolean abstractTravel) {
         int i = Handle.index(handle);
         ensure(i);
-        if (unit.state() != UnitState.WALKING || target == null) {
-            tracked[i] = Handle.NONE;
+        if (unit.state() != UnitState.WALKING || target == null || abstractTravel) {
+            tracked[i] = Handle.NONE; // an abstract march moves on its own cadence, and may wait for a page (CORE-09)
             return null;
         }
         double dx = target.x() - unit.x();

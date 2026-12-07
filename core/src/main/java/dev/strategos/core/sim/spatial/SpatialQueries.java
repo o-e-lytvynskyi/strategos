@@ -38,7 +38,14 @@ public final class SpatialQueries implements MatchSystem {
     }
 
     public void rebuild(MatchState state) {
-        units.rebuild(state.entities(), state.motion(), state.identity(), state.garrison());
+        units.rebuild(
+                state.entities(),
+                state.motion(),
+                state.identity(),
+                state.garrison(),
+                state.abstractTravel().noneActive()
+                        ? null
+                        : state.abstractTravel().activeTest());
     }
 
     /** Whether the grid still holds every unit where it stands ({@link UnitGrid#matches}). */

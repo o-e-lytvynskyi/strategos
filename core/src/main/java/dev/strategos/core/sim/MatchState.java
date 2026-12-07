@@ -29,6 +29,7 @@ import dev.strategos.core.sim.econ.NodeIndex;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -78,6 +79,7 @@ public final class MatchState {
     private final GarrisonStore garrison = new GarrisonStore();
     private final AiStateStore ai = new AiStateStore();
     private final PathStore paths = new PathStore();
+    private final AbstractTravel abstractTravel = new AbstractTravel();
     private final HealthStore health = new HealthStore();
     private final ShotStore shots = new ShotStore();
     private final Treasury treasury;
@@ -727,6 +729,11 @@ public final class MatchState {
 
     public AiStateStore ai() {
         return ai;
+    }
+
+    /** Units travelling across pages the core holds only as summaries (CORE-09). */
+    public AbstractTravel abstractTravel() {
+        return abstractTravel;
     }
 
     public PathStore paths() {

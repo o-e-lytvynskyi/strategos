@@ -94,6 +94,9 @@ public final class StateHasher {
                 if (s.health().damage(i) != 0) { // only once a unit is hurt, so older states keep their hashes
                     h = Hasher.mix(h, Double.doubleToLongBits(s.health().damage(i)));
                 }
+                if (!s.abstractTravel().empty()) { // only while a unit holds a stretch: arenas never do (CORE-09)
+                    h = s.abstractTravel().mix(h, i, entities.handleAt(i));
+                }
             }
         }
 

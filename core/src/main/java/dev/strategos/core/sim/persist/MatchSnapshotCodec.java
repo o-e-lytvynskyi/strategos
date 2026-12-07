@@ -36,6 +36,8 @@ import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.nav.AbstractTravel;
+import dev.strategos.core.sim.nav.CoarseStretch;
 import dev.strategos.core.sim.nav.MemberPath;
 import dev.strategos.core.sim.nav.PathRequest;
 import dev.strategos.core.sim.nav.PathResult;
@@ -129,13 +131,45 @@ public final class MatchSnapshotCodec {
                     WAYPOINTS.fieldOf("waypoints").forGetter(MemberPath::waypoints))
             .apply(i, MemberPath::new));
 
+    private static final Codec<CoarseStretch.Point> STRETCH_POINT = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("node").forGetter(CoarseStretch.Point::node),
+                    Codec.DOUBLE.fieldOf("x").forGetter(CoarseStretch.Point::x),
+                    Codec.DOUBLE.fieldOf("z").forGetter(CoarseStretch.Point::z),
+                    Codec.INT.fieldOf("floor").forGetter(CoarseStretch.Point::absFloor))
+            .apply(i, CoarseStretch.Point::new));
+
+    /** A coarse path across summary pages (CORE-09), in a result in flight or a unit marching on it. */
+    private static final Codec<CoarseStretch> STRETCH = RecordCodecBuilder.create(i -> i.group(
+                    STRETCH_POINT.listOf().fieldOf("points").forGetter(CoarseStretch::points),
+                    DOUBLES.fieldOf("legCosts").forGetter(CoarseStretch::legCosts),
+                    INTS.fieldOf("pages").forGetter(CoarseStretch::pages))
+            .apply(i, CoarseStretch::new));
+
+    private static final Codec<AbstractTravel.Saved> TRAVEL = RecordCodecBuilder.create(i -> i.group(
+                    STRETCH.fieldOf("stretch").forGetter(AbstractTravel.Saved::stretch),
+                    Codec.BOOL.optionalFieldOf("active", false).forGetter(AbstractTravel.Saved::active),
+                    Codec.INT.optionalFieldOf("leg", 0).forGetter(AbstractTravel.Saved::leg),
+                    Codec.DOUBLE.optionalFieldOf("progress", 0.0).forGetter(AbstractTravel.Saved::progress),
+                    Codec.LONG.optionalFieldOf("last", 0L).forGetter(AbstractTravel.Saved::last),
+                    Codec.LONG.optionalFieldOf("since", 0L).forGetter(AbstractTravel.Saved::since),
+                    Codec.BOOL.optionalFieldOf("waiting", false).forGetter(AbstractTravel.Saved::waiting),
+                    Codec.BOOL.optionalFieldOf("alerted", false).forGetter(AbstractTravel.Saved::alerted),
+                    Codec.DOUBLE.optionalFieldOf("offX", 0.0).forGetter(AbstractTravel.Saved::offX),
+                    Codec.DOUBLE.optionalFieldOf("offZ", 0.0).forGetter(AbstractTravel.Saved::offZ),
+                    Codec.BOOL.optionalFieldOf("redirect", false).forGetter(AbstractTravel.Saved::redirect))
+            .apply(i, AbstractTravel.Saved::new));
+
     private static final Codec<PathResult> RESULT = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("requestId").forGetter(PathResult::requestId),
                     PathStatus.CODEC.fieldOf("status").forGetter(PathResult::status),
                     WAYPOINTS.fieldOf("waypoints").forGetter(PathResult::waypoints),
                     Codec.INT.fieldOf("expansions").forGetter(PathResult::expansions),
-                    MEMBER_PATH.listOf().optionalFieldOf("members", List.of()).forGetter(PathResult::members))
-            .apply(i, PathResult::new));
+                    MEMBER_PATH.listOf().optionalFieldOf("members", List.of()).forGetter(PathResult::members),
+                    STRETCH.optionalFieldOf("coarse").forGetter(r -> Optional.ofNullable(r.coarse())))
+            .apply(
+                    i,
+                    (id, status, waypoints, expansions, members, coarse) ->
+                            new PathResult(id, status, waypoints, expansions, members, coarse.orElse(null))));
 
     private static final Codec<PathStore.Delivery> DELIVERY = RecordCodecBuilder.create(i -> i.group(
                     REQUEST.fieldOf("request").forGetter(PathStore.Delivery::request),
@@ -265,10 +299,11 @@ public final class MatchSnapshotCodec {
                     UNIT_PATH.optionalFieldOf("path", PathStore.UnitPath.NONE).forGetter(UnitRecord::path),
                     MOTION.optionalFieldOf("motion", MotionStore.Extra.NONE).forGetter(UnitRecord::motion),
                     ORDERS.forGetter(UnitRecord::orders),
-                    Codec.DOUBLE.optionalFieldOf("damage", 0.0).forGetter(UnitRecord::damage))
+                    Codec.DOUBLE.optionalFieldOf("damage", 0.0).forGetter(UnitRecord::damage),
+                    TRAVEL.optionalFieldOf("travel").forGetter(u -> Optional.ofNullable(u.travel())))
             .apply(
                     i,
-                    (handle, template, faction, x, y, z, yaw, ai, target, path, motion, orders, damage) ->
+                    (handle, template, faction, x, y, z, yaw, ai, target, path, motion, orders, damage, travel) ->
                             new UnitRecord(
                                     handle,
                                     template,
@@ -282,7 +317,8 @@ public final class MatchSnapshotCodec {
                                     path,
                                     motion,
                                     orders,
-                                    damage)));
+                                    damage,
+                                    travel.orElse(null))));
 
     private static final Codec<PageRef> PAGE = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("x").forGetter(PageRef::x),

@@ -31,6 +31,11 @@ public record CoarseStretch(List<Point> points, double[] legCosts, int[] pages) 
         }
     }
 
+    /** The cost of leg {@code k}, from point {@code k} to point {@code k + 1}, without copying the array. */
+    public double legCost(int k) {
+        return legCosts[k];
+    }
+
     @Override
     public double[] legCosts() {
         return legCosts.clone();
