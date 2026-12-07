@@ -5,6 +5,7 @@ import dev.strategos.core.port.PureJob;
 import dev.strategos.core.shared.DetMath;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -42,7 +43,12 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
     record Goal(double x, double z, int columnX, int columnZ, int inspected) {}
 
     private record Prepared(
-            GridAStar.Result result, @Nullable Goal goal) {}
+            GridAStar.Result result,
+            @Nullable Goal goal,
+            @Nullable CoarseStretch coarse) {}
+
+    private record SearchOutcome(
+            GridAStar.Result result, @Nullable CoarseStretch coarse) {}
 
     @Override
     public PathResult run(JobScratch scratch) {
@@ -56,15 +62,16 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
         if (goal == null) {
             return new PathResult(request.id(), found.status(), PathStore.Waypoints.NONE, found.expansions());
         }
+        CoarseStretch coarse = prepared.coarse();
         PathStore.Waypoints waypoints = StringPuller.pull(
                 grid,
                 found.nodes(),
-                found.status() == PathStatus.OK,
+                found.status() == PathStatus.OK && coarse == null,
                 goal.x(),
                 goal.z(),
                 request.fromX(),
                 request.fromZ());
-        return new PathResult(request.id(), found.status(), waypoints, found.expansions());
+        return new PathResult(request.id(), found.status(), waypoints, found.expansions(), List.of(), coarse);
     }
 
     /** Raw grid-node result before string pulling (used by equivalence checks). */
@@ -75,66 +82,103 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
     private Prepared prepareAndSearch(JobScratch scratch, int clusterPages) {
         int from = request.fromNode();
         if (!grid.resident(grid.nodeX(from) >> 4, grid.nodeZ(from) >> 4)) {
-            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null);
+            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null, null);
         }
         int rawGoalX = PathService.clampColumn(request.goalX(), grid.sizeX());
         int rawGoalZ = PathService.clampColumn(request.goalZ(), grid.sizeZ());
-        if (!grid.resident(rawGoalX >> 4, rawGoalZ >> 4)) {
-            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null);
+        boolean rawGoalResident = grid.resident(rawGoalX >> 4, rawGoalZ >> 4);
+        if (!rawGoalResident && (grid.clusters() == null || gates != null)) {
+            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null, null);
         }
         GridAStar search = scratch.get(GridAStar.class, GridAStar::new);
         BitSet reachable = grid.reachableFrom(from);
         if (gates != null) {
             gates.extend(grid.components(), reachable); // PATH-12: and across the gates its faction may use
         }
-        Goal goal = makeGoalReachable(grid, reachable, request.goalX(), request.goalZ());
-        if (!grid.resident(goal.columnX() >> 4, goal.columnZ() >> 4)) {
-            return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, goal.inspected()), null);
+        Goal goal;
+        if (!rawGoalResident) {
+            int rawGoalPage = (rawGoalZ >> 4) * grid.pagesX() + (rawGoalX >> 4);
+            if (!grid.components().pageHas(rawGoalPage, reachable)) {
+                return new Prepared(new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, 0), null, null);
+            }
+            goal = new Goal(request.goalX(), request.goalZ(), rawGoalX, rawGoalZ, 0);
+        } else {
+            goal = makeGoalReachable(grid, reachable, request.goalX(), request.goalZ());
+            if (!grid.resident(goal.columnX() >> 4, goal.columnZ() >> 4)) {
+                return new Prepared(
+                        new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, goal.inspected()), null, null);
+            }
         }
-        GridAStar.Result found = search(scratch, search, reachable, from, goal, clusterPages);
+        SearchOutcome outcome = search(scratch, search, reachable, from, goal, clusterPages, rawGoalResident);
+        GridAStar.Result found = outcome.result();
         GridAStar.Result total = new GridAStar.Result(
                 found.status(), found.nodes(), found.cost(), found.expansions() + goal.inspected());
-        return new Prepared(total, goal);
+        return new Prepared(total, goal, outcome.coarse());
     }
 
-    private GridAStar.Result search(
-            JobScratch scratch, GridAStar search, BitSet reachable, int from, Goal goal, int clusterPages) {
+    private SearchOutcome search(
+            JobScratch scratch,
+            GridAStar search,
+            BitSet reachable,
+            int from,
+            Goal goal,
+            int clusterPages,
+            boolean goalResident) {
         int pages = Math.max(
                 Math.abs((grid.nodeX(from) >> 4) - (goal.columnX() >> 4)),
                 Math.abs((grid.nodeZ(from) >> 4) - (goal.columnZ() >> 4)));
         HierarchicalSearch hierarchical = scratch.get(HierarchicalSearch.class, HierarchicalSearch::new);
-        GridAStar.Result found;
         if (gates != null) { // PATH-12: the portal graph knows no gates; a unit that may cross one searches flat
-            found = search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap(), gates);
-        } else if (pages >= clusterPages && grid.clusters() != null) {
+            return new SearchOutcome(
+                    search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap(), gates), null);
+        }
+        if (!goalResident) {
+            GridAStar.@Nullable Result far = (pages >= clusterPages && grid.clusters() != null)
+                    ? hierarchical.searchClustered(
+                            grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap())
+                    : hierarchical.search(grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
+            if (far != null) {
+                return new SearchOutcome(far, hierarchical.lastCoarse());
+            }
+            return new SearchOutcome(
+                    new GridAStar.Result(PathStatus.NO_PATH, new int[0], 0, hierarchical.lastFailedExpansions()), null);
+        }
+        if (pages >= clusterPages && grid.clusters() != null) {
             GridAStar.@Nullable Result far = hierarchical.searchClustered(
                     grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
             if (far != null) {
-                found = far;
-            } else {
-                found = search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap());
-                found = new GridAStar.Result(
-                        found.status(),
-                        found.nodes(),
-                        found.cost(),
-                        found.expansions() + hierarchical.lastFailedExpansions());
+                return new SearchOutcome(far, hierarchical.lastCoarse());
             }
-        } else if (pages >= HIERARCHICAL_PAGES) {
+            GridAStar.Result flat = search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap());
+            return new SearchOutcome(
+                    new GridAStar.Result(
+                            flat.status(),
+                            flat.nodes(),
+                            flat.cost(),
+                            flat.expansions() + hierarchical.lastFailedExpansions()),
+                    null);
+        }
+        if (pages >= HIERARCHICAL_PAGES) {
             GridAStar.@Nullable Result far =
                     hierarchical.search(grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
-            found = far != null ? far : search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap());
-        } else {
-            found = search.search(grid, from, goal.columnX(), goal.columnZ(), Math.min(request.cap(), NEAR_CAP));
-            if (found.status() == PathStatus.PARTIAL && pages > 0) {
-                GridAStar.@Nullable Result far = hierarchical.search(
-                        grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
-                if (far != null) { // a near goal behind a long detour
-                    found = new GridAStar.Result(
-                            far.status(), far.nodes(), far.cost(), far.expansions() + found.expansions());
-                }
+            return far != null
+                    ? new SearchOutcome(far, hierarchical.lastCoarse())
+                    : new SearchOutcome(search.search(grid, from, goal.columnX(), goal.columnZ(), request.cap()), null);
+        }
+        GridAStar.Result found =
+                search.search(grid, from, goal.columnX(), goal.columnZ(), Math.min(request.cap(), NEAR_CAP));
+        if ((found.status() == PathStatus.PARTIAL || (found.status() == PathStatus.NO_PATH && grid.clusters() != null))
+                && pages > 0) {
+            GridAStar.@Nullable Result far =
+                    hierarchical.search(grid, search, from, goal.columnX(), goal.columnZ(), reachable, request.cap());
+            if (far != null) { // a near goal behind a long detour or across a summary band
+                return new SearchOutcome(
+                        new GridAStar.Result(
+                                far.status(), far.nodes(), far.cost(), far.expansions() + found.expansions()),
+                        hierarchical.lastCoarse());
             }
         }
-        return found;
+        return new SearchOutcome(found, null);
     }
 
     /**

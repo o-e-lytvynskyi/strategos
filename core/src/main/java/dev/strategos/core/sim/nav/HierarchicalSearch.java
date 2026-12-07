@@ -1,8 +1,11 @@
 package dev.strategos.core.sim.nav;
 
 import dev.strategos.core.shared.HotPath;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,6 +43,8 @@ final class HierarchicalSearch {
     private int lastRefineExpansions;
     private int failedExpansions;
     private Route lastRoute = Route.UNRESTRICTED;
+    private @Nullable CoarseStretch lastCoarse;
+    private int lastChainLength;
 
     private int[] node = new int[1_024];
     private double[] g = new double[1_024];
@@ -81,6 +86,18 @@ final class HierarchicalSearch {
         return failedExpansions;
     }
 
+    @Nullable CoarseStretch lastCoarse() {
+        return lastCoarse;
+    }
+
+    int[] lastChain() {
+        return fullChain;
+    }
+
+    int lastChainLength() {
+        return lastChainLength;
+    }
+
     private GridAStar.@Nullable Result search(
             SurfaceGrid grid,
             GridAStar low,
@@ -92,12 +109,15 @@ final class HierarchicalSearch {
             boolean clustered) {
         lastRoute = Route.UNRESTRICTED;
         failedExpansions = 0;
+        lastCoarse = null;
+        lastChainLength = 0;
         Portals portals = grid.portals();
         int fromPage = page(grid, grid.nodeX(from), grid.nodeZ(from));
         int goalPage = page(grid, goalX, goalZ);
+        boolean allowSummaries = grid.clusters() != null;
         if (fromPage == goalPage
                 || !grid.resident(fromPage % grid.pagesX(), fromPage / grid.pagesX())
-                || !grid.resident(goalPage % grid.pagesX(), goalPage / grid.pagesX())) {
+                || (!allowSummaries && !grid.resident(goalPage % grid.pagesX(), goalPage / grid.pagesX()))) {
             return null;
         }
         Portals.Node startPage = portals.page(fromPage);
@@ -115,15 +135,32 @@ final class HierarchicalSearch {
         for (int i = 0; i < startPage.nodes.length; i++) {
             startCost[i] = dijkstra.distance(grid, startPage.nodes[i]);
         }
-        int[] goals = goalSurfaces(grid, goalX, goalZ, reachable);
-        if (goals.length == 0) {
-            failedExpansions = expansions;
-            return null;
-        }
-        dijkstra.to(grid, goalPage % grid.pagesX(), goalPage / grid.pagesX(), goals);
-        expansions += dijkstra.popped();
-        for (int i = 0; i < endPage.nodes.length; i++) {
-            goalCost[i] = dijkstra.distance(grid, endPage.nodes[i]);
+        if (grid.resident(goalPage % grid.pagesX(), goalPage / grid.pagesX())) {
+            int[] goals = goalSurfaces(grid, goalX, goalZ, reachable);
+            if (goals.length == 0) {
+                failedExpansions = expansions;
+                return null;
+            }
+            dijkstra.to(grid, goalPage % grid.pagesX(), goalPage / grid.pagesX(), goals);
+            expansions += dijkstra.popped();
+            for (int i = 0; i < endPage.nodes.length; i++) {
+                goalCost[i] = dijkstra.distance(grid, endPage.nodes[i]);
+            }
+        } else {
+            boolean anyGoalPortal = false;
+            for (int i = 0; i < endPage.nodes.length; i++) {
+                int pNode = endPage.nodes[i];
+                if (reachable.get(grid.component(pNode))) {
+                    goalCost[i] = GridAStar.octile(grid.nodeX(pNode), grid.nodeZ(pNode), goalX, goalZ);
+                    anyGoalPortal = true;
+                } else {
+                    goalCost[i] = Portals.NONE;
+                }
+            }
+            if (!anyGoalPortal) {
+                failedExpansions = expansions;
+                return null;
+            }
         }
 
         Clusters clusters = clustered ? grid.clusters() : null;
@@ -147,7 +184,18 @@ final class HierarchicalSearch {
                 if (chainFound) {
                     buildCorridor(grid, clusters, startCluster, goalCluster);
                     GridAStar.Result corridorResult = searchLevel1(
-                            grid, low, portals, clusters, startPage, from, goalX, goalZ, goalPage, cap, expansions);
+                            grid,
+                            low,
+                            portals,
+                            clusters,
+                            allowSummaries,
+                            startPage,
+                            from,
+                            goalX,
+                            goalZ,
+                            goalPage,
+                            cap,
+                            expansions);
                     if (corridorResult != null) {
                         lastRoute = Route.CORRIDOR;
                         return corridorResult;
@@ -164,8 +212,8 @@ final class HierarchicalSearch {
                 }
             }
         }
-        GridAStar.Result unrestricted =
-                searchLevel1(grid, low, portals, null, startPage, from, goalX, goalZ, goalPage, cap, expansions);
+        GridAStar.Result unrestricted = searchLevel1(
+                grid, low, portals, null, allowSummaries, startPage, from, goalX, goalZ, goalPage, cap, expansions);
         if (unrestricted == null) {
             failedExpansions = expansions + stageExpansions;
         }
@@ -252,9 +300,6 @@ final class HierarchicalSearch {
             int cu = clusters.clusterOf(grid, u);
             int cv = clusters.clusterOf(grid, v);
             if (cu != cv) {
-                if (!grid.resident(grid.nodeX(v) >> 4, grid.nodeZ(v) >> 4)) {
-                    return null;
-                }
                 fullChain = append(fullChain, fullLen++, v);
             } else if (u != v) {
                 int len = searchClusterLeg(
@@ -315,9 +360,6 @@ final class HierarchicalSearch {
             int goalPage,
             int hx,
             int hz) {
-        if (legFrom >= 0 && !grid.resident(grid.nodeX(legFrom) >> 4, grid.nodeZ(legFrom) >> 4)) {
-            return -1;
-        }
         int cx = targetCluster % clusters.clustersX();
         int cz = targetCluster / clusters.clustersX();
         int px0 = cx * Clusters.SIDE;
@@ -363,7 +405,7 @@ final class HierarchicalSearch {
             int p = page(grid, grid.nodeX(at), grid.nodeZ(at));
             int px = p % grid.pagesX();
             int pz = p / grid.pagesX();
-            if (px < px0 || px >= px1 || pz < pz0 || pz >= pz1 || !grid.resident(px, pz)) {
+            if (px < px0 || px >= px1 || pz < pz0 || pz >= pz1) {
                 continue;
             }
             Portals.Node here = portals.page(p);
@@ -380,7 +422,7 @@ final class HierarchicalSearch {
                 int tp = page(grid, grid.nodeX(target), grid.nodeZ(target));
                 int tpx = tp % grid.pagesX();
                 int tpz = tp / grid.pagesX();
-                if (tpx >= px0 && tpx < px1 && tpz >= pz0 && tpz < pz1 && grid.resident(tpx, tpz)) {
+                if (tpx >= px0 && tpx < px1 && tpz >= pz0 && tpz < pz1) {
                     relax(grid, s, target, here.crossCost[e], hx, hz);
                 }
             }
@@ -410,6 +452,7 @@ final class HierarchicalSearch {
             GridAStar low,
             Portals portals,
             @Nullable Clusters corridorClusters,
+            boolean allowSummaries,
             Portals.Node startPage,
             int from,
             int goalX,
@@ -459,8 +502,9 @@ final class HierarchicalSearch {
             int p = page(grid, grid.nodeX(at), grid.nodeZ(at));
             int px = p % grid.pagesX();
             int pz = p / grid.pagesX();
-            if (!grid.resident(px, pz) || (corridorClusters != null && !inCorridor(corridorClusters, px, pz))) {
-                continue; // non-resident (summary) pages have no expandable interior edges
+            if ((!allowSummaries && !grid.resident(px, pz))
+                    || (corridorClusters != null && !inCorridor(corridorClusters, px, pz))) {
+                continue; // unclustered grids skip non-resident pages; clustered grids expand through summaries
             }
             Portals.Node here = portals.page(p);
             int i = here.indexOf(at);
@@ -476,7 +520,8 @@ final class HierarchicalSearch {
                 int tp = page(grid, grid.nodeX(target), grid.nodeZ(target));
                 int tpx = tp % grid.pagesX();
                 int tpz = tp / grid.pagesX();
-                if (grid.resident(tpx, tpz) && (corridorClusters == null || inCorridor(corridorClusters, tpx, tpz))) {
+                if ((allowSummaries || grid.resident(tpx, tpz))
+                        && (corridorClusters == null || inCorridor(corridorClusters, tpx, tpz))) {
                     relax(grid, s, target, here.crossCost[e], goalX, goalZ);
                 }
             }
@@ -526,16 +571,23 @@ final class HierarchicalSearch {
             int chainLength,
             PathStatus status,
             int baseExpansions) {
+        lastCoarse = null;
+        int firstSummary = firstSummaryIndex(grid, chain, chainLength);
+        if (firstSummary == 1) {
+            lastRefineExpansions = 0;
+            return null; // chain[1] must lie on the resident start page
+        }
+        int prefixLength = firstSummary < 0 ? chainLength : firstSummary;
         int expansions = baseExpansions;
         int gridExpansions = 0;
         lastRefineExpansions = 0;
-        // refinement, step by step
+        // refinement, step by step, over the resident prefix only
         int[] path = new int[64];
         int n = 0;
         path[n++] = from;
         double cost = 0;
         int at = from;
-        for (int c = 1; c < chainLength; c++) {
+        for (int c = 1; c < prefixLength; c++) {
             int next = chain[c];
             int pageOfAt = page(grid, grid.nodeX(at), grid.nodeZ(at));
             int pageX = pageOfAt % grid.pagesX();
@@ -575,7 +627,72 @@ final class HierarchicalSearch {
             cost += step.cost();
             at = nodes[nodes.length - 1];
         }
+        if (firstSummary >= 0) {
+            lastCoarse = buildCoarseStretch(grid, portals, chain, chainLength, firstSummary);
+        }
+        lastChainLength = chainLength;
         return new GridAStar.Result(status, Arrays.copyOf(path, n), cost, expansions);
+    }
+
+    private static int firstSummaryIndex(SurfaceGrid grid, int[] chain, int chainLength) {
+        for (int c = 1; c < chainLength; c++) {
+            int n = chain[c];
+            if (n < 0) {
+                break;
+            }
+            int p = page(grid, grid.nodeX(n), grid.nodeZ(n));
+            if (!grid.resident(p % grid.pagesX(), p / grid.pagesX())) {
+                return c;
+            }
+        }
+        return -1;
+    }
+
+    private static CoarseStretch buildCoarseStretch(
+            SurfaceGrid grid, Portals portals, int[] chain, int chainLength, int firstSummary) {
+        int entryIdx = firstSummary - 1;
+        int endIdx = firstSummary;
+        while (endIdx + 1 < chainLength && chain[endIdx + 1] >= 0) {
+            int nextNode = chain[endIdx + 1];
+            int nextPage = page(grid, grid.nodeX(nextNode), grid.nodeZ(nextNode));
+            if (grid.resident(nextPage % grid.pagesX(), nextPage / grid.pagesX())) {
+                endIdx++;
+                break;
+            }
+            endIdx++;
+        }
+        int count = endIdx - entryIdx + 1;
+        List<CoarseStretch.Point> points = new ArrayList<>(count);
+        double[] legCosts = new double[count - 1];
+        IntArrayList pages = new IntArrayList();
+        for (int idx = entryIdx; idx <= endIdx; idx++) {
+            int node = chain[idx];
+            points.add(new CoarseStretch.Point(
+                    node, grid.nodeX(node) + 0.5, grid.nodeZ(node) + 0.5, grid.anyAbsFloor(node)));
+            if (idx > entryIdx) {
+                legCosts[idx - entryIdx - 1] = abstractLegCost(grid, portals, chain[idx - 1], node);
+                int p = page(grid, grid.nodeX(node), grid.nodeZ(node));
+                if (!grid.resident(p % grid.pagesX(), p / grid.pagesX()) && !pages.contains(p)) {
+                    pages.add(p);
+                }
+            }
+        }
+        return new CoarseStretch(points, legCosts, pages.toIntArray());
+    }
+
+    private static double abstractLegCost(SurfaceGrid grid, Portals portals, int from, int to) {
+        int fp = page(grid, grid.nodeX(from), grid.nodeZ(from));
+        int tp = page(grid, grid.nodeX(to), grid.nodeZ(to));
+        if (fp != tp) {
+            return crossCost(grid, portals, from, to);
+        }
+        Portals.Node here = portals.page(fp);
+        int i = here.indexOf(from);
+        int j = here.indexOf(to);
+        if (i < 0 || j < 0) {
+            throw new IllegalStateException("portal node missing on page " + fp + ": " + from + " -> " + to);
+        }
+        return here.cost[i * here.nodes.length + j];
     }
 
     /** The goal column's surfaces in {@code reachable} components, as grid nodes. */

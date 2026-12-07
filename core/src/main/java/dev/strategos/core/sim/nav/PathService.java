@@ -299,6 +299,17 @@ public final class PathService {
             return;
         }
         if (join == MemberPath.NONE) {
+            if (r.coarse() != null) {
+                // T10: abstract travel replaces this §1.6 row 11 fallback when coarse stretches are consumed.
+                long latency = s.tick() - paths.lastRequest(i);
+                paths.follow(i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+                s.wantPage(r.coarse().pages()[0]);
+                s.bus().publish(new PathDelivered(handle, PathStatus.NO_PATH));
+                count(PathStatus.NO_PATH);
+                counters.latencyTicks += latency;
+                counters.latency.record(latency);
+                return;
+            }
             counters.unjoined++;
             paths.want(i); // this tick's request pass asks for its own
             return;
@@ -309,6 +320,10 @@ public final class PathService {
         long latency = s.tick() - paths.lastRequest(i);
         PathStore.Waypoints route = PathRoutes.startFrom(s, i, fromNode, fromX, fromZ, w);
         int badPage = firstNonResidentOnRoute(s, i, route);
+        // T10: abstract travel consumes r.coarse(); until then, treat a coarse stretch as §1.6 row 11.
+        if (badPage < 0 && r.coarse() != null) {
+            badPage = r.coarse().pages()[0];
+        }
         if (badPage >= 0) {
             paths.follow(i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
             s.wantPage(badPage);

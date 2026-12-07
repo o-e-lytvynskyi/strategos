@@ -251,8 +251,8 @@ class ClustersTest {
     }
 
     @Test
-    void nonResidentSummaryColumnAcrossLongClusteredSearchKeepsNoPathBehaviour() {
-        // 20 x 4 pages (1,280 x 64? no, 320 x 64): start at page (0, 1), goal at page (19, 1) -> 19 >= CLUSTER_PAGES.
+    void nonResidentSummaryColumnAcrossLongClusteredSearchProducesCoarseStretch() {
+        // 20 x 4 pages (320 x 64): start at page (0, 1), goal at page (19, 1) -> 19 >= CLUSTER_PAGES.
         int pagesX = 20;
         int pagesZ = 4;
         VoxelWorld w = VoxelFixtures.flat(pagesX * 16, pagesZ * 16, 16, 1);
@@ -279,11 +279,12 @@ class ClustersTest {
                         evicted,
                         new PathRequest(1, 1, 0, from, 8.5, 24.5, (pagesX - 1) * 16 + 8.5, 24.5, 20_000, 0, false))
                 .run(new JobScratch());
-        assertThat(result.status()).isEqualTo(PathStatus.NO_PATH);
-        GridAStar.Result flatOnly = new GridAStar().search(evicted, from, (pagesX - 1) * 16 + 8, 24, 20_000);
-        assertThat(result.expansions()).isGreaterThan(flatOnly.expansions());
+        assertThat(result.status()).isEqualTo(PathStatus.OK);
+        assertThat(result.coarse()).isNotNull();
+        assertThat(result.coarse().pages()).hasSize(1);
+        assertThat(result.coarse().pages()[0] % pagesX).isEqualTo(8);
 
-        // Non-resident start or non-resident raw goal returns NO_PATH with 0 expansions.
+        // Non-resident start still returns NO_PATH with 0 expansions.
         int nonResidentStart = full.node(8 * 16 + 4, 24, 0);
         PathResult startEvicted = new PathJob(
                         evicted,
@@ -302,12 +303,16 @@ class ClustersTest {
                 .run(new JobScratch());
         assertThat(startEvicted.status()).isEqualTo(PathStatus.NO_PATH);
         assertThat(startEvicted.expansions()).isZero();
+        assertThat(startEvicted.coarse()).isNull();
 
+        // Reachable goal on a non-resident summary page returns OK with a stretch ending on a portal of that page.
         PathResult goalEvicted = new PathJob(
                         evicted, new PathRequest(3, 1, 0, from, 8.5, 24.5, 8 * 16 + 4.5, 24.5, 20_000, 0, false))
                 .run(new JobScratch());
-        assertThat(goalEvicted.status()).isEqualTo(PathStatus.NO_PATH);
-        assertThat(goalEvicted.expansions()).isZero();
+        assertThat(goalEvicted.status()).isEqualTo(PathStatus.OK);
+        assertThat(goalEvicted.coarse()).isNotNull();
+        int goalEndNode = goalEvicted.coarse().points().getLast().node();
+        assertThat(evicted.nodeX(goalEndNode) >> 4).isEqualTo(8);
     }
 
     @Test
@@ -455,28 +460,59 @@ class ClustersTest {
         // Stage minimums: start/goal page Dijkstras (>=2) + ClusterSearch (>=9) + corridor (>=24) + refinement (>=368).
         assertThat(corridorResult.expansions()).isGreaterThan(2 + 9 + 24 + 368);
 
-        // Request 3 (c): evicting px = 12 across cz = 2..5 (pz = 8..23) blocks CORRIDOR and LEGS, forcing UNRESTRICTED
-        // to route north through cz = 0.
+        // Request 3 (c): a winding interior in px = 12 across cz = 2..5 (pz = 8..23) exceeds per-page cap = 100
+        // during refinement in CORRIDOR and LEGS, forcing UNRESTRICTED to route north through cz = 0.
         int pagesX = 24;
-        int[] victims = new int[16];
-        for (int i = 0; i < 16; i++) {
-            victims[i] = (8 + i) * pagesX + 12;
+        int pagesZ = 24;
+        int size = pagesX * VoxelSlice.SIDE;
+        VoxelWorld snakeWorld = VoxelFixtures.flat(size, size, 16, 1);
+        for (int k = 1; k <= 5; k++) {
+            int bx = k * 64;
+            snakeWorld.fill(bx - 15, 0, 1, bx + 14, 15, 1, VoxelFixtures.AIR);
+            snakeWorld.fill(bx - 15, 1, 2, bx + 14, 1, 15, VoxelFixtures.WATER);
+            snakeWorld.fill(bx, 0, 16, bx, 15, 63, VoxelFixtures.AIR);
         }
-        SurfaceGrid evicted = grid.evict(victims);
-        GridAStar.Result evictedL1 =
-                l1.search(evicted, new GridAStar(), fromDetour, 376, 200, evicted.reachableFrom(fromDetour), 20_000);
-        assertThat(evictedL1).isNotNull();
-        assertThat(evictedL1.status()).isEqualTo(PathStatus.OK);
+        snakeWorld.fill(128, 0, 16, 255, 15, 127, VoxelFixtures.AIR);
+        snakeWorld.fill(128, 1, 128, 255, 1, size - 1, VoxelFixtures.WATER);
+        for (int pz = 8; pz < 24; pz++) {
+            int z0 = pz * 16;
+            for (int lx = 2; lx <= 12; lx += 2) {
+                int x = 12 * 16 + lx;
+                if (((lx / 2) & 1) == 1) {
+                    snakeWorld.fill(x, 1, z0, x, 4, z0 + 14, VoxelFixtures.SOLID);
+                } else {
+                    snakeWorld.fill(x, 1, z0 + 1, x, 4, z0 + 15, VoxelFixtures.SOLID);
+                }
+            }
+        }
+        SurfaceGrid blockedCorridor = publishAll(snakeWorld, pagesX, pagesZ);
+        int perPageCap = 100;
+        GridAStar.Result unresL1 = l1.search(
+                blockedCorridor,
+                new GridAStar(),
+                fromDetour,
+                376,
+                200,
+                blockedCorridor.reachableFrom(fromDetour),
+                perPageCap);
+        assertThat(unresL1).isNotNull();
+        assertThat(unresL1.status()).isEqualTo(PathStatus.OK);
 
         HierarchicalSearch l2Unrestricted = new HierarchicalSearch();
         GridAStar.Result unrestrictedResult = l2Unrestricted.searchClustered(
-                evicted, new GridAStar(), fromDetour, 376, 200, evicted.reachableFrom(fromDetour), 20_000);
+                blockedCorridor,
+                new GridAStar(),
+                fromDetour,
+                376,
+                200,
+                blockedCorridor.reachableFrom(fromDetour),
+                perPageCap);
         assertThat(unrestrictedResult).isNotNull();
         assertThat(unrestrictedResult.status()).isEqualTo(PathStatus.OK);
         assertThat(l2Unrestricted.lastRoute()).isEqualTo(HierarchicalSearch.Route.UNRESTRICTED);
-        assertThat(unrestrictedResult.cost()).isCloseTo(evictedL1.cost(), within(EPSILON));
+        assertThat(unrestrictedResult.cost()).isCloseTo(unresL1.cost(), within(EPSILON));
         // Unrestricted runs on top of level-2 Dijkstras + A* + failed corridor + failed legs.
-        assertThat(unrestrictedResult.expansions()).isGreaterThan(evictedL1.expansions());
+        assertThat(unrestrictedResult.expansions()).isGreaterThan(unresL1.expansions());
     }
 
     @Test

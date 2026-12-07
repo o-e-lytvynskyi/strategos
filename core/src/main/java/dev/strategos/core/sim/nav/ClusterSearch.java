@@ -301,13 +301,12 @@ final class ClusterSearch {
         heapAt[s] = i;
     }
 
-    /** Forward/backward Dijkstra over the level-1 portal graph inside a single cluster. */
+    /** Forward/backward Dijkstra over the level-1 portal graph inside a single cluster (including summary pages). */
     private static final class ClusterDijkstra {
         private static final int MAX_CLUSTER_PAGES = Clusters.SIDE * Clusters.SIDE;
 
         private final Portals.Node[] pageNodes = new Portals.Node[MAX_CLUSTER_PAGES];
         private final int[] pageOffset = new int[MAX_CLUSTER_PAGES];
-        private final boolean[] pageResident = new boolean[MAX_CLUSTER_PAGES];
 
         private int[] vertexPage = new int[256];
         private int[] vertexLocal = new int[256];
@@ -366,9 +365,6 @@ final class ClusterSearch {
                     break;
                 }
                 int lp = vertexPage[u];
-                if (!pageResident[lp]) {
-                    continue;
-                }
                 double du = dist[u];
                 int li = vertexLocal[u];
                 Portals.Node pn = pageNodes[lp];
@@ -386,11 +382,9 @@ final class ClusterSearch {
                     int vpz = grid.nodeZ(v) >> 4;
                     if (vpx >= px0 && vpx < px1 && vpz >= pz0 && vpz < pz1) {
                         int vlp = (vpz - pz0) * Clusters.SIDE + (vpx - px0);
-                        if (pageResident[vlp]) {
-                            int vIdx = pageNodes[vlp].indexOf(v);
-                            if (vIdx >= 0) {
-                                relax(pageOffset[vlp] + vIdx, du + pn.crossCost[e]);
-                            }
+                        int vIdx = pageNodes[vlp].indexOf(v);
+                        if (vIdx >= 0) {
+                            relax(pageOffset[vlp] + vIdx, du + pn.crossCost[e]);
                         }
                     }
                 }
@@ -419,9 +413,6 @@ final class ClusterSearch {
             int edgeCount = 0;
             for (int u = 0; u < total; u++) {
                 int lp = vertexPage[u];
-                if (!pageResident[lp]) {
-                    continue;
-                }
                 Portals.Node pn = pageNodes[lp];
                 int li = vertexLocal[u];
                 for (int e = pn.crossStart[li]; e < pn.crossStart[li + 1]; e++) {
@@ -430,20 +421,18 @@ final class ClusterSearch {
                     int vpz = grid.nodeZ(v) >> 4;
                     if (vpx >= px0 && vpx < px1 && vpz >= pz0 && vpz < pz1) {
                         int vlp = (vpz - pz0) * Clusters.SIDE + (vpx - px0);
-                        if (pageResident[vlp]) {
-                            int vIdx = pageNodes[vlp].indexOf(v);
-                            if (vIdx >= 0) {
-                                int vDense = pageOffset[vlp] + vIdx;
-                                if (edgeCount == edgeTo.length) {
-                                    edgeTo = Arrays.copyOf(edgeTo, edgeCount * 2);
-                                    edgeCost = Arrays.copyOf(edgeCost, edgeCount * 2);
-                                    edgeNext = Arrays.copyOf(edgeNext, edgeCount * 2);
-                                }
-                                edgeTo[edgeCount] = u;
-                                edgeCost[edgeCount] = pn.crossCost[e];
-                                edgeNext[edgeCount] = head[vDense];
-                                head[vDense] = edgeCount++;
+                        int vIdx = pageNodes[vlp].indexOf(v);
+                        if (vIdx >= 0) {
+                            int vDense = pageOffset[vlp] + vIdx;
+                            if (edgeCount == edgeTo.length) {
+                                edgeTo = Arrays.copyOf(edgeTo, edgeCount * 2);
+                                edgeCost = Arrays.copyOf(edgeCost, edgeCount * 2);
+                                edgeNext = Arrays.copyOf(edgeNext, edgeCount * 2);
                             }
+                            edgeTo[edgeCount] = u;
+                            edgeCost[edgeCount] = pn.crossCost[e];
+                            edgeNext[edgeCount] = head[vDense];
+                            head[vDense] = edgeCount++;
                         }
                     }
                 }
@@ -471,9 +460,6 @@ final class ClusterSearch {
                     break;
                 }
                 int lp = vertexPage[v];
-                if (!pageResident[lp]) {
-                    continue;
-                }
                 double dv = dist[v];
                 int li = vertexLocal[v];
                 Portals.Node pn = pageNodes[lp];
@@ -498,7 +484,6 @@ final class ClusterSearch {
             for (int pz = pz0; pz < pz1; pz++) {
                 for (int px = px0; px < px1; px++) {
                     int lp = (pz - pz0) * Clusters.SIDE + (px - px0);
-                    pageResident[lp] = grid.resident(px, pz);
                     Portals.Node pn = portals.page(pz * pagesX + px);
                     pageNodes[lp] = pn;
                     pageOffset[lp] = total;

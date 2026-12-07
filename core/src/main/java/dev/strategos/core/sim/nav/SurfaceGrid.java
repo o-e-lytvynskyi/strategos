@@ -300,6 +300,13 @@ public final class SurfaceGrid {
         return absFloor(nodeX(node), nodeZ(node), nodeLayer(node));
     }
 
+    /** As {@link #absFloor(int)}, reading edge columns of evicted pages from their summaries. */
+    int anyAbsFloor(int node) {
+        int x = nodeX(node);
+        int z = nodeZ(node);
+        return anyBase(x, z) * 16 + Surface.floor(anySurface(x, z, nodeLayer(node)));
+    }
+
     /** Whether the match-local column is in the match. */
     public boolean inside(int localX, int localZ) {
         return localX >= 0 && localZ >= 0 && localX < sizeX && localZ < sizeZ;
