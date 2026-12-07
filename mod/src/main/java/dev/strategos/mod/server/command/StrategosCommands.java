@@ -13,6 +13,7 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.area.AreaCommands;
 import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -54,6 +55,7 @@ public final class StrategosCommands {
                 .requires(source -> source.hasPermission(2))
                 .then(MatchCommands.match())
                 .then(MatchCommands.skirmish())
+                .then(AreaCommands.area())
                 .then(MapCommands.map())
                 .then(UnitCommands.spawn())
                 .then(BuildCommands.build())

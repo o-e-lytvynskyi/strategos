@@ -305,6 +305,10 @@ public final class MatchRegistry {
         if (other != null) {
             throw new MatchRefusedException("match space overlaps match " + other + " within " + MARGIN + " blocks");
         }
+        Integer area = regionsOf(space.level()).overlappingArea(space, MARGIN);
+        if (area != null) {
+            throw new MatchRefusedException("match space overlaps area #" + area + " within " + MARGIN + " blocks");
+        }
     }
 
     public @Nullable MatchRuntime get(MatchId id) {
@@ -870,7 +874,7 @@ public final class MatchRegistry {
                 };
     }
 
-    private MatchRegionIndex regionsOf(ResourceKey<Level> level) {
+    public MatchRegionIndex regionsOf(ResourceKey<Level> level) {
         return regions.computeIfAbsent(level, k -> new MatchRegionIndex());
     }
 }

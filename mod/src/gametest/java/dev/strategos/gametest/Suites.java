@@ -95,6 +95,7 @@ public final class Suites {
                         AbilityTests.class,
                         AiSoak.class,
                         AiTests.class,
+                        AreaClaimTests.class,
                         ArenaTests.class,
                         AvoidTests.class,
                         BuildTests.class,

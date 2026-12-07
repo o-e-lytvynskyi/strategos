@@ -9,7 +9,7 @@
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
 - **In progress:** T6 (the second HPA\* level; the owner's go for JMH came 2026-12-07: «мак свободен, заканчивай»).
 - **Last finished task:** T8 (2026-12-07).
-- **Next task:** T6 (slice A review fixes, JMH, then slice B), then T9.
+- **Next task:** T6 (JMH, then slice B), T9 slice b.
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -27,7 +27,20 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T7, T8
+### 2026-12-07 — M13 T7, T8, T9 slice a
+
+- **M13 T9 slice a · MAP-06 · The record, the commands, pregeneration** — new package `server.area`:
+  `AreaRecord` (id, name, level, shape with its chunk mask, state, pregeneration cursor) in `AreaData` saved data
+  through `AreaRegistry`; `AreaShapes` validates a claim (chunk alignment, 8 × 8 chunks to 2,048², the PNG mask under
+  `config/strategos/masks/` one pixel per chunk, no path traversal, 2 chunks between masks, no overlap with an arena
+  slot or a running match); `/strategos area claim|release|list|info` (level 2). `Pregeneration` keeps at most 128
+  chunks in flight per area under `strategos:pregen` region tickets, polls `hasChunk` then `getChunkNow` (`hasChunk`
+  turns true at ticket level 33 before generation ends, `ServerChunkCache.java:259`), captures each finished chunk's
+  page (an area page is a chunk) with its band base, releases the ticket, persists the cursor, and yields at 10 ms a
+  tick; the area becomes READY when the mask is done. `MatchRegionIndex` indexes areas by mask. Tests: `AreaShapesTest`,
+  `AreaRecordTest`, `MatchRegionIndexTest`, and `AreaClaimTests` (L3: an L-shaped 8 × 8-chunk claim to READY in
+  170–220 ms with no pregen ticket left; a reload mid-claim resumes from the cursor). `verify verifySlow` green.
+  Slice b moves the captured pages from memory to the store (keyed by area) and adds matches on areas and release.
 
 - **M13 T8 · AI-16 · Ten captured terrains** — the spike `terrain` (`./gradlew :mod:runSpike -Pspike=terrain`, S8's
   seed 20261022 and polling load) captures the 256² square around the nearest place of each of ten biomes (plains,

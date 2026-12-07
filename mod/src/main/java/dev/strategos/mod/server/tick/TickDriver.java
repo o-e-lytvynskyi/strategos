@@ -32,6 +32,8 @@ public final class TickDriver {
             server.mapImports().tick();
             server.skirmishes().tick(server);
             server.lobby().tick();
+            server.pregeneration()
+                    .tick(server.server(), server.areas(), server.blockClasses(), server.materials(), server.jobs());
         }
     }
 

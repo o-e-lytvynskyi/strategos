@@ -10,6 +10,8 @@ import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.mod.registry.ModDataMaps;
+import dev.strategos.mod.server.area.AreaRegistry;
+import dev.strategos.mod.server.area.Pregeneration;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.commander.CommanderService;
@@ -79,6 +81,8 @@ public final class StrategosServer {
     private final FaultBarrier faults;
     private final Protection protection = new Protection();
     private final MatchRegistry matches;
+    private final AreaRegistry areas;
+    private final Pregeneration pregeneration = new Pregeneration();
     private final BlockWriter writer;
     private final MapImports mapImports = new MapImports();
     private final JobExecutor jobs;
@@ -117,6 +121,7 @@ public final class StrategosServer {
                 jobs,
                 () -> templates.set(),
                 this::economy);
+        this.areas = new AreaRegistry(this.matches::regionsOf);
         this.matches.onUnseated(uuid -> {
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player != null) {
@@ -164,6 +169,16 @@ public final class StrategosServer {
 
     public MatchRegistry matches() {
         return matches;
+    }
+
+    /** The server's claimed open-world areas (MAP-06). */
+    public AreaRegistry areas() {
+        return areas;
+    }
+
+    /** The per-tick area pregeneration runner (MAP-06). */
+    public Pregeneration pregeneration() {
+        return pregeneration;
     }
 
     /** Where page and path jobs run: the {@code strategos-path-N} pool, or inline with {@code pathThreads = 0}. */
@@ -480,6 +495,7 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null) {
             s.matches.loadPersisted();
+            s.areas.loadPersisted(s.server);
             s.arena = ArenaWorld.onStarted(s.server, s.matches.persisted(), s.writer);
         }
     }
@@ -513,6 +529,8 @@ public final class StrategosServer {
     public static void onStopped(ServerStoppedEvent event) {
         StrategosServer s = current;
         if (s != null) {
+            s.pregeneration.shutdown();
+            s.areas.shutdown();
             s.matches.shutdown();
             if (s.jobs instanceof AutoCloseable pool) {
                 try {

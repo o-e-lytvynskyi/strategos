@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * found with real positions and the match's waiting writes, and builds the page. It holds no level,
  * chunk or entity (rule {@code JOBS_NEVER_TOUCH_THE_LEVEL}), so it runs on any thread with the same result.
  */
-final class PageJob implements PureJob<TerrainPage> {
+public final class PageJob implements PureJob<TerrainPage> {
     private final PageCoord coord;
     private final int x0;
     private final int z0;
