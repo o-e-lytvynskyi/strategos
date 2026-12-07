@@ -196,6 +196,32 @@ public interface Stage {
         return n;
     }
 
+    /**
+     * Claims a square area of {@code chunks} chunks a side round the plot's middle (M13 MAP-06) and returns its name;
+     * pregeneration and the page builds run on the server's ticks, {@link #areaProgress} tells how far they are.
+     */
+    default String claimArea(String name, int chunks) {
+        throw new UnsupportedOperationException("this stage claims no areas");
+    }
+
+    /** Whether the area {@code name} is READY: pregenerated, its pages built, free for a match. */
+    default boolean areaReady(String name) {
+        throw new UnsupportedOperationException("this stage claims no areas");
+    }
+
+    /** A line for the screen: how far the claim of {@code name} has come. */
+    default String areaProgress(String name) {
+        throw new UnsupportedOperationException("this stage claims no areas");
+    }
+
+    /**
+     * Starts {@code strategos:open_skirmish} with one computer player on the READY area {@code name}, the watching
+     * player at the plot's middle as slot 0; this stage's match from then on. The area is released with the stage.
+     */
+    default MatchRuntime openSkirmish(String name) {
+        throw new UnsupportedOperationException("this stage starts no area matches");
+    }
+
     /** The match at a glance, for a failed chapter's log: units by state, nodes near the middle, the treasuries. */
     default String describe() {
         MatchQueries q = queries();

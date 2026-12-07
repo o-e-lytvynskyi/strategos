@@ -27,7 +27,34 @@ or decided on `main`.
 
 Newest first; one entry per session in the worklog's shape.
 
-### 2026-12-07 — M13 T6, T7, T8, T9, T10, T11, T12, T13, T14
+### 2026-12-07 — M13 T6–T17
+
+- **M13 T17 · The windows, code** — `scripts/playtest.sh --world flat|survival` (survival: `mod/run/server-survival`,
+  a normal world of seed 20261022, run `serverSurvival`); demo chapters `open_world`, `march` and `visitor` (group
+  `m13`, `-Pdemo=m13`) with `Stage` hooks to claim an area and start an open skirmish; the L4 scenario
+  `open_world_camera_clamp` (the RTS camera pushed past each edge of an 8 × 8 chunk area stops at the box edge plus
+  `CameraLimits.MARGIN`). The window runs follow in the consent batch.
+- **M13 T16 · PERF-13 · The open-world scene, code** — `perftests.m_13_open_world` (a 512² area on the forest mosaic,
+  imported a row of pages per tick and claimed; two AIs at Normal on `StartSites` starts; two survival walkers on
+  loops across the area's edges; 15 minutes) and `m_13_open_world_cap` (5 minutes at 256 resident pages), both in
+  `perfLong`. Gates A, B, C and G; D and E reported (the walkers' chunks are most of E's bytes). Chunk counters: the
+  chunks holding a Strategos ticket each tick (≤ 1 + `followTickets` × 9), loads attributed to Strategos (a Strategos
+  ticket at load, or a Strategos frame on the stack) and none outside the mask. A short functional run of both
+  variants is green (9 follow tickets and 10 with the level-alive one at the cap). The measurement follows on a
+  quiet Mac.
+
+- **M13 T15 · AI-16 · Sites and placement on natural terrain** — `StartSites` (core, `sim.map`): an AI's start in an
+  open-world match is the 48² window, on a stride-8 lattice, with at least 90 % land (tree columns are land; water,
+  hazards and drops are not), wood (12 trees within 48) and stone (a node within 64) in reach, 160 blocks from every
+  other start; qualified windows first, then the kit's roughness, wood, cost and id. `StartSites.scan` reads each page
+  once (0.5 s for 1,024²). An area skirmish whose AI start is not qualified tells the commander and starts anyway. The
+  civic centre and walls take a spread of 3 (the foundation fills to the highest floor; a wall's base is its highest
+  column, so nothing is dug); a new footprint keeps a walkable ring to the civic centre's component (75 % open);
+  the site search's first look may overrun its step allowance once, within the think cap (savanna sent nothing before).
+  `NodeDiscovery` decodes each page once. `NaturalTerrainBaseTest` (seven terrains reach the working base by 15:00;
+  plains, windswept hills and river are proven to have no qualified window), `StartSitesTest`, `StartSitesScaleTest`,
+  `SiteRingTest`, `SkirmishStartsTest`, wall and parity tests, `AiFoundationTests` (taiga, jungle and forest, 192²
+  crops, 20 foundations each, none refused or stalled by terrain). Spec §5.4.
 
 - **M13 T12 · CORE-09 · The march in a real world** — `BodyInvariant.onePerHandle` (mod): at most one live body per
   handle, and every registry body is the level's body for its handle; checked at every materialisation when
@@ -262,11 +289,22 @@ Newest first; one entry per session in the worklog's shape.
    **Recommended: (a)**, with the run made on `main` so the baseline does not carry M13. The bound is not changed and
    nothing is re-baselined until the owner says so. M13 goes on.
 
+4. **AI-16's working base on wood-starved terrain** ([spec §5.4](../milestones/M13-open-world.md#54-measured-t15-2026-12-07-the-ai-on-the-same-terrains-with-start-sites)).
+   Seven of the ten captured terrains reach the base by 15:00 and are asserted. Plains, windswept hills and river
+   (3, 24 and 3 trees on the whole 256² square) cannot: no window has wood and stone in reach, and the test asserts
+   that instead. An area skirmish without such a start warns the commander. Options:
+   - (a) keep this reading of the card, as built;
+   - (b) recapture those three biomes at squares with trees (S8's seed, other coordinates);
+   - (c) make the AI build from other materials when wood is absent (new scope).
+
+   **Recommended: (a)**: a vanilla plains square with three trees is a fair terrain, and the honest answer for it is
+   the warning. M13 goes on.
+
 ## Decisions taken
 
 - **T9: AI starts in an area are the mask chunks farthest apart** (ties by index), at the captured floor; manifest starts
-  must lie in the mask and 64 blocks apart (`MIN_START_DISTANCE`, the implementer's value). T15's site finder replaces
-  both. Undo: T15.
+  must lie in the mask and 64 blocks apart (`MIN_START_DISTANCE`, the implementer's value). T15's `StartSites`
+  replaced the first; the farthest chunks remain its fallback. Undo: none.
 - **T9: `open_skirmish` keeps `iron_mine`, not first_skirmish's `iron_mine_large`**, which sits 148 blocks from slot 0
   and can fall outside a small mask. Undo: add it back to the scenario.
 - **T9: the release test compares forced chunks with their value before the claim**, because the GameTest runner forces
@@ -293,6 +331,21 @@ Newest first; one entry per session in the worklog's shape.
 - **T12: `BodyInvariant` in production runs only in a restore**; per materialisation it runs behind the system
   property the GameTests set (the architecture test forbids a static switch). Undo: call it always.
 - **trial implementer (claude sonnet-5-5 medium): pass** — T12, first round.
+- **T15: "the AI places 40 foundations" is read as across the three terrains**: each places 20 (60 in all); taiga's
+  reach holds 26–36 sites. Undo: a larger crop and 40 each.
+- **T15: the working-base test exempts a terrain only when no window in it is qualified** (plains, windswept hills,
+  river: 3, 24 and 3 trees). Recorded for the owner's veto in "For the owner". Undo: other fixtures for those biomes.
+- **T15: `openingBalance` moved within noise** (1,400 matches: rush 33.0 → 34.2 %, boom 42.3 → 42.9 %, balanced
+  41.3 → 41.1 %, every criterion holds); not bisected. Undo: bisect the ring, spread-3 and first-look rules.
+- **T15: the AI command pin's battle line is re-recorded** (`ai/attack-commands-golden.txt`): the site search's
+  first look (the savanna fix) lets the barracks' first walk start one think earlier (tick 6,080, not 6,100: the same
+  site and command); the builders assigned then differ and the stream drifts (2,020 → 1,716 commands). Bisected: the
+  other T15 rules leave the line unchanged; first_loop and skirmish lines are identical. Undo: revert the first look.
+- **T15: the start scan stays on the server thread** (0.5 s at 1,024², 2.5 s at 2,048², once per skirmish start).
+  Undo: a worker future if 2,048² areas become common.
+- **trial implementer (claude sonnet-5-5 medium): pass after two rounds** — T15 (round 1 found savanna's stall and
+  the wood-scarce fixtures; the review found 5 majors: tree columns counted as non-land, flat-over-wood ranking, an
+  exemption without proof, a buried spread-3 wall, a doubled decode; all fixed with tests).
 - **T13: the damage rule holds in every match, arenas too:** a player not seated in the match no longer hurts its
   units or crushes its buildings. `CombatTests` and `FidelityTests` now seat their `FakePlayer`. Undo: gate
   `DamageFilter` on `rt.space().mask() != null`.

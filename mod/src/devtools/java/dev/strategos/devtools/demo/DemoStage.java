@@ -6,6 +6,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.Command;
+import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandResult;
@@ -14,7 +15,11 @@ import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.ai.Levels;
+import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.area.AreaRecord;
+import dev.strategos.mod.server.area.AreaShape;
+import dev.strategos.mod.server.area.AreaState;
 import dev.strategos.mod.server.command.StrategosCommands;
 import dev.strategos.mod.server.content.AiProfiles;
 import dev.strategos.mod.server.match.MatchOptions;
@@ -53,6 +58,7 @@ public final class DemoStage implements Stage {
     private final ServerPlayer player;
     private final BlockPos centre;
     private @Nullable MatchRuntime match;
+    private @Nullable String area;
 
     DemoStage(MinecraftServer server, ServerPlayer player, int plot) {
         this.server = server;
@@ -266,8 +272,63 @@ public final class DemoStage implements Stage {
         return player;
     }
 
-    /** Ends the plot's match for good, if it made one. */
+    @Override
+    public String claimArea(String name, int chunks) {
+        int origin = -chunks / 2;
+        AreaShape shape = new AreaShape(
+                (centre.getX() >> 4) + origin,
+                (centre.getZ() >> 4) + origin,
+                ChunkMask.of(chunks, chunks, (x, z) -> true));
+        StrategosServer.get().areas().claim(level.dimension(), name, shape);
+        area = name;
+        return name;
+    }
+
+    private AreaRecord areaRecord(String name) {
+        return Objects.requireNonNull(StrategosServer.get().areas().byName(name), "no live area " + name);
+    }
+
+    @Override
+    public boolean areaReady(String name) {
+        return areaRecord(name).state() == AreaState.READY;
+    }
+
+    @Override
+    public String areaProgress(String name) {
+        AreaRecord r = areaRecord(name);
+        return "Area " + name + ": " + r.state() + ", " + r.pregenCursor() + " / "
+                + r.shape().chunkCount() + " chunks";
+    }
+
+    @Override
+    public MatchRuntime openSkirmish(String name) {
+        StrategosServer server = StrategosServer.get();
+        SkirmishSetup setup = new SkirmishSetup(
+                "strategos:open_skirmish",
+                SkirmishSetup.Level.EASY,
+                SkirmishSetup.StartResources.MAP,
+                SkirmishSetup.DEFAULT_POPULATION,
+                SkirmishSetup.Visibility.REVEALED);
+        // slot 0 starts where the player stands: the plot's middle, on the ground
+        player.teleportTo(level, centre.getX() + 0.5, floor(), centre.getZ() + 0.5, 0, 50);
+        MatchRuntime rt = server.skirmishes().startOnArea(server, setup, areaRecord(name), player);
+        match = rt;
+        return rt;
+    }
+
+    /** Ends the plot's match for good, if it made one; releases the area it claimed. */
     void dispose() {
+        String claimed = area;
+        if (claimed != null) {
+            area = null;
+            StrategosServer.get().commanders().leave(server, player);
+            match = null;
+            AreaRecord r = StrategosServer.get().areas().byName(claimed);
+            if (r != null && r.state() != AreaState.CLAIMING) {
+                StrategosServer.get().areas().release(claimed);
+            }
+            return;
+        }
         MatchRuntime rt = match;
         if (rt != null) {
             StrategosServer.get().commanders().leave(server, player);

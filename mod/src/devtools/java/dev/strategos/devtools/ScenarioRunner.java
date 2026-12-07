@@ -113,6 +113,7 @@ public final class ScenarioRunner {
             case "m10_goldens" -> new M10GoldensScenario();
             case "m11_goldens" -> new M11GoldensScenario();
             case "skirmish_flow" -> new SkirmishFlowScenario();
+            case "open_world_camera_clamp" -> new OpenWorldCameraClampScenario();
             case "m7-lobby" -> new LobbyScenario();
             case "m7-results" -> new CoalitionResultScenario();
             case "m7-coop" -> new CoopControlScenario();
