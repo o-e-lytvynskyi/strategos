@@ -649,12 +649,20 @@ public final class MatchSnapshotCodec {
                     TemplateId.CODEC.fieldOf("id").forGetter(MatchSnapshot.TemplateBinding::id))
             .apply(i, MatchSnapshot.TemplateBinding::new));
 
+    private static final Codec<PageResidency.Nav> NAV = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.listOf().optionalFieldOf("pending", List.of()).forGetter(PageResidency.Nav::pending),
+                    Codec.INT.listOf().optionalFieldOf("fresh", List.of()).forGetter(PageResidency.Nav::fresh),
+                    Codec.INT.listOf().optionalFieldOf("dirty", List.of()).forGetter(PageResidency.Nav::dirty),
+                    Codec.INT.optionalFieldOf("busy", 0).forGetter(PageResidency.Nav::busy))
+            .apply(i, PageResidency.Nav::new));
+
     private static final Codec<PageResidency.Saved> RESIDENCY = RecordCodecBuilder.create(i -> i.group(
                     Codec.LONG.listOf().fieldOf("summaryBits").forGetter(PageResidency.Saved::summaryBits),
                     Codec.LONG.listOf().fieldOf("lastOccupied").forGetter(PageResidency.Saved::lastOccupied),
                     Codec.LONG.listOf().fieldOf("infantryHashes").forGetter(PageResidency.Saved::infantryHashes),
-                    Codec.LONG.listOf().fieldOf("largeHashes").forGetter(PageResidency.Saved::largeHashes))
-            .apply(i, PageResidency.Saved::new));
+                    Codec.LONG.listOf().fieldOf("largeHashes").forGetter(PageResidency.Saved::largeHashes),
+                    NAV.optionalFieldOf("nav").forGetter(r -> Optional.ofNullable(r.nav())))
+            .apply(i, (bits, last, inf, lrg, nav) -> new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null))));
 
     private record Tail(
             PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings, Optional<PageResidency.Saved> residency) {}

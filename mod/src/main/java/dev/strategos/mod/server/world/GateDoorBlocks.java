@@ -64,7 +64,10 @@ public final class GateDoorBlocks {
                             space.origin().getX() + (column >>> 16),
                             door.baseY() + layer,
                             space.origin().getZ() + (column & 0xFFFF));
-                    BlockState now = level.getBlockState(pos);
+                    BlockState now = BlockWriter.loadedState(level, pos);
+                    if (now == null) {
+                        continue; // its chunk is not loaded: the pass after the load asks again
+                    }
                     if (!(now.getBlock() instanceof FenceGateBlock)) {
                         asked.remove(pos.asLong());
                         continue;

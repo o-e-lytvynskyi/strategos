@@ -50,6 +50,7 @@ public final class StateHasher {
         PageResidency residency = s.residency();
         if (residency != null) {
             h = residency.mix(h);
+            h = s.mixPace(h);
         }
 
         EntityStore entities = s.entities();

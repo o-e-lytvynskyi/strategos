@@ -194,6 +194,14 @@ public final class MatchState {
         return terrain.navigationBytes();
     }
 
+    long publications() {
+        return terrain.publications();
+    }
+
+    long publicationsChanged() {
+        return terrain.publicationsChanged();
+    }
+
     public int changedPageCount(MobilityClass mobility) {
         return terrain.changedPageCount(mobility);
     }
@@ -405,6 +413,18 @@ public final class MatchState {
     }
 
     /** Per-page residency for a masked (open-world) match; null for an arena. */
+    PageResidency.@Nullable Saved saveResidency() {
+        return terrain.saveResidency();
+    }
+
+    void restorePace(PageResidency.@Nullable Nav nav) {
+        terrain.restorePace(nav);
+    }
+
+    long mixPace(long h) {
+        return terrain.mixPace(h);
+    }
+
     @Nullable PageResidency residency() {
         return terrain.residency();
     }

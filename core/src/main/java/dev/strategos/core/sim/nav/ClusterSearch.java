@@ -126,6 +126,9 @@ final class ClusterSearch {
                 }
             }
             for (int e = here.crossStart[i]; e < here.crossStart[i + 1]; e++) {
+                if (clusters.dirty(clusters.clusterOf(grid, here.crossNode[e]))) {
+                    continue; // waiting for its rebuild: absent at level 2
+                }
                 relax(grid, s, here.crossNode[e], here.crossCost[e], goalX, goalZ);
             }
             if (c == goalCluster && goalEntranceCost[i] < Portals.NONE) {

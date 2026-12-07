@@ -111,6 +111,12 @@ public record PathJob(SurfaceGrid grid, PathRequest request, GateLinks.@Nullable
         }
         SearchOutcome outcome = search(scratch, search, reachable, from, goal, clusterPages, rawGoalResident);
         GridAStar.Result found = outcome.result();
+        if (found.status() == PathStatus.NO_PATH && grid.backlog() > 0) {
+            // a paced grid still catching up with published pages has no second level for the page it stands on or
+            // heads for: the flat search that stands in gives up at its cap, which is not "no path" (the components
+            // are exact, so a goal they rule out was answered above): ask again once the backlog has settled
+            found = new GridAStar.Result(PathStatus.BUSY, found.nodes(), found.cost(), found.expansions());
+        }
         GridAStar.Result total = new GridAStar.Result(
                 found.status(), found.nodes(), found.cost(), found.expansions() + goal.inspected());
         return new Prepared(total, goal, outcome.coarse());

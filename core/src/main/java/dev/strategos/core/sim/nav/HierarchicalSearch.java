@@ -120,6 +120,9 @@ final class HierarchicalSearch {
                 || (!allowSummaries && !grid.resident(goalPage % grid.pagesX(), goalPage / grid.pagesX()))) {
             return null;
         }
+        if (portals.pending(fromPage) || portals.pending(goalPage)) {
+            return null; // a paced grid has not settled the page's nodes yet: the caller searches flat
+        }
         Portals.Node startPage = portals.page(fromPage);
         Portals.Node endPage = portals.page(goalPage);
         if (startCost.length < startPage.nodes.length) {
@@ -167,7 +170,8 @@ final class HierarchicalSearch {
         if (clusters != null) {
             int startCluster = clusters.clusterOfPage(fromPage % grid.pagesX(), fromPage / grid.pagesX());
             int goalCluster = clusters.clusterOfPage(goalPage % grid.pagesX(), goalPage / grid.pagesX());
-            if (startCluster != goalCluster) {
+            // a cluster waiting for its rebuild is absent at level 2: an end in one searches level 1 alone
+            if (startCluster != goalCluster && !clusters.dirty(startCluster) && !clusters.dirty(goalCluster)) {
                 boolean chainFound = clusterSearch.findChain(
                         grid,
                         clusters,
@@ -503,6 +507,7 @@ final class HierarchicalSearch {
             int px = p % grid.pagesX();
             int pz = p / grid.pagesX();
             if ((!allowSummaries && !grid.resident(px, pz))
+                    || portals.pending(p)
                     || (corridorClusters != null && !inCorridor(corridorClusters, px, pz))) {
                 continue; // unclustered grids skip non-resident pages; clustered grids expand through summaries
             }
@@ -521,6 +526,7 @@ final class HierarchicalSearch {
                 int tpx = tp % grid.pagesX();
                 int tpz = tp / grid.pagesX();
                 if ((allowSummaries || grid.resident(tpx, tpz))
+                        && !portals.pending(tp)
                         && (corridorClusters == null || inCorridor(corridorClusters, tpx, tpz))) {
                     relax(grid, s, target, here.crossCost[e], goalX, goalZ);
                 }

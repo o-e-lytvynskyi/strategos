@@ -205,9 +205,22 @@ public final class OutputAppliers {
                     BlockWriter writer = StrategosServer.get().writer();
                     BlockPos origin = rt.space().origin();
                     BlockPos pos = new BlockPos(origin.getX() + effect.x(), effect.y(), origin.getZ() + effect.z());
-                    BlockState state = effect.propertiesOnly()
-                            ? BlockWriter.withProperties(level.getBlockState(pos), effect.state())
-                            : writer.state(effect.state());
+                    BlockState state;
+                    if (effect.propertiesOnly()) { // set on the block standing there
+                        BlockState current = BlockWriter.loadedState(level, pos);
+                        if (current == null) { // an unloaded chunk: the last one per block waits for its load
+                            writer.enqueueProperties(
+                                    level,
+                                    new WriteSite(rt.id().value(), effect.site()),
+                                    effect.priority(),
+                                    pos,
+                                    effect.state(),
+                                    effect.owner());
+                        }
+                        state = current == null ? null : BlockWriter.withProperties(current, effect.state());
+                    } else {
+                        state = writer.state(effect.state());
+                    }
                     if (state != null) { // properties the block standing there lacks: someone replaced it
                         writer.enqueue(
                                 level,

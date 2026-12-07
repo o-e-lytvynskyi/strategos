@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.junit.jupiter.api.Test;
 
@@ -107,5 +108,65 @@ class ChunkWriteQueueTest {
         List<BlockState> states = new ArrayList<>();
         writer.drain(writes, 0, WriteScheduler.BUDGET, (s, p) -> states.add(p.state()));
         assertThat(states).containsExactly(Blocks.STONE.defaultBlockState(), Blocks.AIR.defaultBlockState());
+    }
+
+    @Test
+    void thePropertiesOfAnUnloadedBlockWaitForItsChunkAndTheLastOneWins() {
+        BlockWriter writer = new BlockWriter(WriteScheduler.BUDGET, 1024);
+        BlockWriter.LevelWrites writes = BlockWriter.newLevelWrites();
+        WriteSite site = new WriteSite(1, 1);
+        BlockPos crop = new BlockPos(35, 64, 19); // chunk (2, 1)
+        BlockPos replaced = new BlockPos(36, 64, 19);
+        BlockPos elsewhere = new BlockPos(80, 64, 19); // chunk (5, 1)
+
+        assertThat(writer.enqueueProperties(writes, site, WritePriority.CONSTRUCTION, crop, "[age=1]", 0))
+                .isTrue();
+        assertThat(writer.enqueueProperties(writes, site, WritePriority.CONSTRUCTION, crop, "[age=2]", 0))
+                .isTrue();
+        writer.enqueueProperties(writes, site, WritePriority.CONSTRUCTION, replaced, "[age=3]", 0);
+        writer.enqueueProperties(writes, site, WritePriority.CONSTRUCTION, elsewhere, "[age=3]", 0);
+        assertThat(writes.properties.pending()).as("one per block").isEqualTo(3);
+        assertThat(writes.scheduler.pending())
+                .as("nothing is written before the load")
+                .isZero();
+
+        BlockState wheat = Blocks.WHEAT.defaultBlockState();
+        writer.onChunkLoad(writes, 2, 1, pos -> pos.equals(replaced) ? Blocks.STONE.defaultBlockState() : wheat);
+
+        List<BlockState> written = new ArrayList<>();
+        writes.scheduler.forEachPending(1, w -> written.add(w.state()));
+        assertThat(written)
+                .as("the crop's last age; the replaced block lacks the property")
+                .hasSize(1);
+        assertThat(written.getFirst().getValue(CropBlock.AGE)).isEqualTo(2);
+        assertThat(writes.properties.pending())
+                .as("the other chunk's still waits")
+                .isEqualTo(1);
+
+        writes.properties.dropMatch(1);
+        assertThat(writes.properties.pending())
+                .as("a match's end drops what it kept")
+                .isZero();
+    }
+
+    @Test
+    void thePropertiesKeptForUnloadedChunksAreBounded() {
+        BlockWriter writer = new BlockWriter(WriteScheduler.BUDGET, 1024);
+        BlockWriter.LevelWrites writes = BlockWriter.newLevelWrites();
+        WriteSite site = new WriteSite(1, 1);
+        for (int i = 0; i < BlockWriter.PROPERTY_CAP; i++) {
+            assertThat(writer.enqueueProperties(
+                            writes, site, WritePriority.CONSTRUCTION, new BlockPos(i, 64, 0), "[age=1]", 0))
+                    .isTrue();
+        }
+        assertThat(writer.enqueueProperties(
+                        writes, site, WritePriority.CONSTRUCTION, new BlockPos(-1, 64, 0), "[age=1]", 0))
+                .as("a further block is dropped")
+                .isFalse();
+        assertThat(writer.enqueueProperties(
+                        writes, site, WritePriority.CONSTRUCTION, new BlockPos(0, 64, 0), "[age=2]", 0))
+                .as("a block already kept is replaced")
+                .isTrue();
+        assertThat(writes.properties.pending()).isEqualTo(BlockWriter.PROPERTY_CAP);
     }
 }

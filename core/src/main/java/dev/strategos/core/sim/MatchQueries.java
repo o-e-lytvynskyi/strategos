@@ -140,6 +140,15 @@ public interface MatchQueries {
         return surfaces().bytes();
     }
 
+    /** Pages published since the match began, and those whose slice differed from the known one (PERF-13's counters). */
+    default long pagePublications() {
+        return 0;
+    }
+
+    default long pagePublicationsChanged() {
+        return 0;
+    }
+
     /** The published pages by the hash of their slices, in page order. */
     List<PageRef> pageRefs();
 

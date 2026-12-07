@@ -1,7 +1,10 @@
 package dev.strategos.core.sim.nav;
 
 import dev.strategos.core.shared.HotPath;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Second-level HPA* graph (PATH-13, M13 T6): groups of {@value #SIDE} × {@value #SIDE} pages ({@code cz * clustersX +
@@ -14,6 +17,10 @@ import java.util.Arrays;
  * where unreachable), and each entrance's kept inter-cluster crossings with their costs. Summary pages take part
  * through their frozen {@link Portals.Node}, {@link Portals.Border}, and {@link Components.Local} without checking
  * residency.
+ *
+ * <p>A paced grid ({@link SurfaceGrid.Pacing}) marks the clusters it must rebuild <em>dirty</em> and rebuilds a few per
+ * tick, lowest index first ({@link #settle}); searches treat a dirty cluster as absent. A cluster holding a page whose
+ * portals are pending ({@link Portals#pending}) stays dirty until they are settled.
  */
 @HotPath
 final class Clusters {
@@ -48,11 +55,92 @@ final class Clusters {
     private final int clustersX;
     private final int clustersZ;
     private final Cluster[] clusters;
+    private final @Nullable BitSet dirty;
+    private final int @Nullable [] dirtyOrder;
+    private final @Nullable BitSet held;
 
     private Clusters(int clustersX, int clustersZ, Cluster[] clusters) {
+        this(clustersX, clustersZ, clusters, null, null);
+    }
+
+    /**
+     * {@code dirty}: clusters waiting for a rebuild (a paced grid marks every cluster a published page can touch, so
+     * no other cluster is stale and the set is all the state there is to save). {@code held}: clusters holding a page
+     * whose portals are pending, which no search may use either, though nothing about them needs a rebuild until those
+     * settle; derived from the portals.
+     */
+    private Clusters(
+            int clustersX, int clustersZ, Cluster[] clusters, int @Nullable [] dirtyOrder, @Nullable BitSet held) {
         this.clustersX = clustersX;
         this.clustersZ = clustersZ;
         this.clusters = clusters;
+        if (dirtyOrder == null || dirtyOrder.length == 0) {
+            this.dirty = null;
+            this.dirtyOrder = null;
+        } else {
+            BitSet waiting = new BitSet(clusters.length);
+            for (int c : dirtyOrder) {
+                waiting.set(c);
+            }
+            this.dirty = waiting;
+            this.dirtyOrder = dirtyOrder;
+        }
+        this.held = held == null || held.isEmpty() ? null : held;
+    }
+
+    /**
+     * The queue after a change: the old queue without the clusters no longer in {@code marks}, then those newly in it
+     * (against the old marks) by index; null when nothing waits.
+     */
+    private int @Nullable [] queue(BitSet marks) {
+        IntArrayList out = new IntArrayList(marks.cardinality());
+        if (dirtyOrder != null) {
+            for (int c : dirtyOrder) {
+                if (marks.get(c)) {
+                    out.add(c);
+                }
+            }
+        }
+        for (int c = marks.nextSetBit(0); c >= 0; c = marks.nextSetBit(c + 1)) {
+            if (dirty == null || !dirty.get(c)) {
+                out.add(c);
+            }
+        }
+        return out.isEmpty() ? null : out.toIntArray();
+    }
+
+    /** Whether cluster {@code index} waits for a rebuild, or for pending portals: level 2 treats it as absent. */
+    boolean dirty(int index) {
+        return (dirty != null && dirty.get(index)) || (held != null && held.get(index));
+    }
+
+    /** How many clusters wait for a rebuild (not counting those only held by pending pages). */
+    int waitingCount() {
+        return dirty == null ? 0 : dirty.cardinality();
+    }
+
+    /** How many clusters wait for {@link #settle}, or for the portals of their pages. */
+    int dirtyCount() {
+        if (dirty == null) {
+            return held == null ? 0 : held.cardinality();
+        }
+        BitSet all = (BitSet) dirty.clone();
+        if (held != null) {
+            all.or(held);
+        }
+        return all.cardinality();
+    }
+
+    /** The clusters holding a page of {@code waiting}, or null when none does. */
+    private @Nullable BitSet holding(SurfaceGrid grid, @Nullable BitSet waiting) {
+        if (waiting == null) {
+            return null;
+        }
+        BitSet clusterSet = new BitSet(clusters.length);
+        for (int p = waiting.nextSetBit(0); p >= 0; p = waiting.nextSetBit(p + 1)) {
+            clusterSet.set(clusterOfPage(p % grid.pagesX(), p / grid.pagesX()));
+        }
+        return clusterSet;
     }
 
     /** Builds every cluster of {@code grid} from {@code portals} afresh. */
@@ -71,14 +159,11 @@ final class Clusters {
 
     /**
      * Updates clusters containing a page whose {@link Portals.Node} instance changed (and any adjacent cluster whose
-     * kept border crossings with a rebuilt cluster changed), sharing every other cluster unchanged.
+     * kept border crossings with a rebuilt cluster changed), sharing every other cluster unchanged. Whatever was dirty
+     * is rebuilt too, so the result equals a fresh build.
      */
     Clusters update(SurfaceGrid grid, Portals oldPortals, Portals newPortals) {
-        Cluster[] next = clusters.clone();
-        boolean[] dirty = new boolean[clusters.length];
-        int[] queue = new int[clusters.length];
-        int qHead = 0;
-        int qTail = 0;
+        BitSet marks = dirty == null ? new BitSet(clusters.length) : (BitSet) dirty.clone();
         int pagesX = grid.pagesX();
         int pagesZ = grid.pagesZ();
         for (int cz = 0; cz < clustersZ; cz++) {
@@ -88,21 +173,93 @@ final class Clusters {
                 int px0 = cx * SIDE;
                 int px1 = Math.min(px0 + SIDE, pagesX);
                 if (clusterDirty(oldPortals, newPortals, pagesX, px0, px1, pz0, pz1)) {
-                    int idx = cz * clustersX + cx;
-                    dirty[idx] = true;
-                    queue[qTail++] = idx;
+                    marks.set(cz * clustersX + cx);
                 }
             }
         }
-        if (qTail == 0) {
-            return new Clusters(clustersX, clustersZ, next);
+        return rebuild(grid, newPortals, marks, Integer.MAX_VALUE, true);
+    }
+
+    /**
+     * A paced publication of {@code changed} pages: every cluster holding one of them or a page next to one (those are
+     * the pages whose portals are redone, and a border between two clusters changes with either side) is marked dirty,
+     * and nothing is rebuilt. The marks need no cluster's content, so a restored grid with the same marks continues
+     * as this one does.
+     */
+    Clusters mark(SurfaceGrid grid, int[] changed, Portals newPortals) {
+        BitSet marks = dirty == null ? new BitSet(clusters.length) : (BitSet) dirty.clone();
+        int pagesX = grid.pagesX();
+        int pagesZ = grid.pagesZ();
+        for (int p : changed) {
+            int px = p % pagesX;
+            int pz = p / pagesX;
+            marks.set(clusterOfPage(px, pz));
+            if (px > 0) marks.set(clusterOfPage(px - 1, pz));
+            if (px + 1 < pagesX) marks.set(clusterOfPage(px + 1, pz));
+            if (pz > 0) marks.set(clusterOfPage(px, pz - 1));
+            if (pz + 1 < pagesZ) marks.set(clusterOfPage(px, pz + 1));
         }
-        Builder builder = new Builder();
-        while (qHead < qTail) {
-            int idx = queue[qHead++];
+        return new Clusters(clustersX, clustersZ, clusters, queue(marks), holding(grid, newPortals.pendingPages()));
+    }
+
+    /** These clusters with {@code held} recomputed from {@code portals} (a page settled early, an eviction). */
+    Clusters held(SurfaceGrid grid, Portals portals) {
+        return new Clusters(clustersX, clustersZ, clusters, dirtyOrder, holding(grid, portals.pendingPages()));
+    }
+
+    /** These clusters with exactly the clusters of {@code queue} dirty, in that order (a restore: the rest is built afresh). */
+    Clusters withDirty(SurfaceGrid grid, Portals portals, int[] queue) {
+        return new Clusters(clustersX, clustersZ, clusters, queue, holding(grid, portals.pendingPages()));
+    }
+
+    /** The dirty clusters, oldest first, or null when none is. */
+    int @Nullable [] dirtyOrder() {
+        return dirtyOrder;
+    }
+
+    /** The dirty clusters as a set, or null when none is. */
+    @Nullable BitSet dirtyClusters() {
+        return dirty;
+    }
+
+    /**
+     * This graph with up to {@code budget} of its dirty clusters rebuilt from {@code portals}, longest-waiting first; a
+     * cluster with a pending page waits. Returns this graph, allocating nothing, when nothing is rebuildable and
+     * {@code portalsSettled} is false (the pending pages, so the held clusters, are as they were).
+     */
+    Clusters settle(SurfaceGrid grid, Portals portals, int budget, boolean portalsSettled) {
+        if (dirty == null || nextRebuildable(dirty, portals.pendingPages(), grid.pagesX(), grid.pagesZ()) < 0) {
+            return portalsSettled ? held(grid, portals) : this;
+        }
+        return rebuild(grid, portals, (BitSet) dirty.clone(), budget, false);
+    }
+
+    /** {@code cascade}: a rebuilt cluster whose kept crossings no longer match a neighbour's dirties it too. */
+    private Clusters rebuild(SurfaceGrid grid, Portals portals, BitSet marks, int budget, boolean cascade) {
+        Cluster[] next = clusters.clone();
+        @Nullable Builder builder = null;
+        BitSet rebuilt = new BitSet(clusters.length);
+        int built = 0;
+        int pagesX = grid.pagesX();
+        int pagesZ = grid.pagesZ();
+        BitSet waiting = portals.pendingPages();
+        while (built < budget) {
+            int idx = nextRebuildable(marks, waiting, pagesX, pagesZ);
+            if (idx < 0) {
+                break;
+            }
             int cx = idx % clustersX;
             int cz = idx / clustersX;
-            next[idx] = builder.build(grid, newPortals, cx, cz, clustersX, clustersZ);
+            marks.clear(idx);
+            rebuilt.set(idx);
+            if (builder == null) {
+                builder = new Builder();
+            }
+            next[idx] = builder.build(grid, portals, cx, cz, clustersX, clustersZ);
+            built++;
+            if (!cascade) {
+                continue;
+            }
             for (int dir = 0; dir < 4; dir++) {
                 int ncx = cx + (dir == 0 ? -1 : dir == 1 ? 1 : 0);
                 int ncz = cz + (dir == 2 ? -1 : dir == 3 ? 1 : 0);
@@ -110,13 +267,46 @@ final class Clusters {
                     continue;
                 }
                 int nc = ncz * clustersX + ncx;
-                if (!dirty[nc] && builder.neighbourMismatch(grid, idx, dir, clustersX, next[nc])) {
-                    dirty[nc] = true;
-                    queue[qTail++] = nc;
+                if (!marks.get(nc)
+                        && !rebuilt.get(nc)
+                        && builder.neighbourMismatch(grid, idx, dir, clustersX, next[nc])) {
+                    marks.set(nc);
                 }
             }
         }
-        return new Clusters(clustersX, clustersZ, next);
+        return new Clusters(clustersX, clustersZ, next, queue(marks), holding(grid, waiting));
+    }
+
+    /** The longest-waiting dirty cluster none of whose pages has pending portals, or -1. */
+    private int nextRebuildable(BitSet marks, @Nullable BitSet waiting, int pagesX, int pagesZ) {
+        if (dirtyOrder != null) {
+            for (int idx : dirtyOrder) {
+                if (marks.get(idx)
+                        && (waiting == null
+                                || !holdsPending(waiting, pagesX, pagesZ, idx % clustersX, idx / clustersX))) {
+                    return idx;
+                }
+            }
+        }
+        for (int idx = marks.nextSetBit(0); idx >= 0; idx = marks.nextSetBit(idx + 1)) {
+            if (waiting == null || !holdsPending(waiting, pagesX, pagesZ, idx % clustersX, idx / clustersX)) {
+                return idx;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean holdsPending(BitSet waiting, int pagesX, int pagesZ, int cx, int cz) {
+        int pz1 = Math.min(cz * SIDE + SIDE, pagesZ);
+        int px1 = Math.min(cx * SIDE + SIDE, pagesX);
+        for (int pz = cz * SIDE; pz < pz1; pz++) {
+            for (int px = cx * SIDE; px < px1; px++) {
+                if (waiting.get(pz * pagesX + px)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean clusterDirty(

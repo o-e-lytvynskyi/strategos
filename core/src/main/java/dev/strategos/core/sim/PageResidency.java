@@ -215,12 +215,40 @@ public final class PageResidency {
      */
     @CoreApi
     public record Saved(
-            List<Long> summaryBits, List<Long> lastOccupied, List<Long> infantryHashes, List<Long> largeHashes) {
+            List<Long> summaryBits,
+            List<Long> lastOccupied,
+            List<Long> infantryHashes,
+            List<Long> largeHashes,
+            @Nullable Nav nav) {
         public Saved {
             summaryBits = List.copyOf(summaryBits);
             lastOccupied = List.copyOf(lastOccupied);
             infantryHashes = List.copyOf(infantryHashes);
             largeHashes = List.copyOf(largeHashes);
+        }
+
+        public Saved(
+                List<Long> summaryBits, List<Long> lastOccupied, List<Long> infantryHashes, List<Long> largeHashes) {
+            this(summaryBits, lastOccupied, infantryHashes, largeHashes, null);
+        }
+
+        /** The same residency with {@code navigation} left waiting (absent when nothing waits). */
+        Saved with(@Nullable Nav navigation) {
+            return new Saved(summaryBits, lastOccupied, infantryHashes, largeHashes, navigation);
+        }
+    }
+
+    /**
+     * What the infantry grid's paced rebuilding still has to do when the match is saved (M13 T16b): the pages whose
+     * portals wait, those among them that changed themselves, the dirty clusters, and the ticks running that published
+     * pages. Written only while something waits, so a match without a backlog saves and hashes as before.
+     */
+    @CoreApi
+    public record Nav(List<Integer> pending, List<Integer> fresh, List<Integer> dirty, int busy) {
+        public Nav {
+            pending = List.copyOf(pending);
+            fresh = List.copyOf(fresh);
+            dirty = List.copyOf(dirty);
         }
     }
 

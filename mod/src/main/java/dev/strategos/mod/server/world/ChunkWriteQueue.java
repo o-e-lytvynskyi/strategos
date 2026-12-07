@@ -34,6 +34,12 @@ final class ChunkWriteQueue<W> {
         }
     }
 
+    /** Whether a write waits for {@code pos}. */
+    boolean contains(BlockPos pos) {
+        Long2ObjectLinkedOpenHashMap<Entry<W>> chunk = byChunk.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
+        return chunk != null && chunk.containsKey(pos.asLong());
+    }
+
     void drainChunk(int chunkX, int chunkZ, Consumer<W> out) {
         Long2ObjectLinkedOpenHashMap<Entry<W>> chunk = byChunk.remove(ChunkPos.asLong(chunkX, chunkZ));
         if (chunk == null) {

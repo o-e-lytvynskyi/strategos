@@ -1,5 +1,6 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
@@ -9,6 +10,8 @@ import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -42,13 +45,30 @@ final class MatchTerrain {
     private final @Nullable List<PendingEdit> @Nullable [] pendingEdits;
     private int[] changed = new int[4];
     private int changedCount;
+    private long publications;
+    private int busyStreak;
+    private long publicationsChanged;
+
+    /**
+     * How an open-world match's navigation graphs catch up with its pages: per tick, 8 pages' abstract nodes and 1
+     * cluster (the chunk loads' re-captures reach the core at most 4 pages a tick); the claim's prewarm and a restore,
+     * more than 64 pages at once, are built at once (M13 T16b).
+     */
+    static final SurfaceGrid.Pacing NAVIGATION_PACING = new SurfaceGrid.Pacing(8, 1, 64);
+
+    /** How many ticks running that publish pages may put the clusters' rebuilding off. */
+    private static final int STREAK = 3;
 
     @SuppressWarnings("unchecked")
     MatchTerrain(MatchState state) {
         this.state = state;
         boolean clustered = state.config().bounds().mask() != null;
         this.surfaces = SurfaceGrid.empty(
-                state.config().bounds().sizeX(), state.config().bounds().sizeZ(), MobilityClass.INFANTRY, clustered);
+                state.config().bounds().sizeX(),
+                state.config().bounds().sizeZ(),
+                MobilityClass.INFANTRY,
+                clustered,
+                clustered ? NAVIGATION_PACING : null);
         this.residency = clustered ? new PageResidency(state.config().bounds()) : null;
         this.pageSlices = new long[surfaces.pagesX() * surfaces.pagesZ()];
         this.published = new BitSet(pageSlices.length);
@@ -88,6 +108,89 @@ final class MatchTerrain {
         wantedPages.clear();
         restoringResidency = false;
         large.beginTick();
+    }
+
+    /** The residency as saved, with the paced rebuilding's backlog while there is one (M13 T16b). */
+    PageResidency.@Nullable Saved saveResidency() {
+        if (residency == null) {
+            return null;
+        }
+        PageResidency.Saved saved = residency.save();
+        SurfaceGrid.PaceState pace = surfaces.pace();
+        if (pace == null && busyStreak == 0) {
+            return saved;
+        }
+        SurfaceGrid.PaceState waiting =
+                pace == null ? new SurfaceGrid.PaceState(new IntArrayList(), new BitSet(), new IntArrayList()) : pace;
+        return saved.with(new PageResidency.Nav(
+                indices(waiting.pending()), indices(waiting.fresh()), indices(waiting.dirty()), busyStreak));
+    }
+
+    private static List<Integer> indices(IntList queue) {
+        List<Integer> out = new ArrayList<>(queue.size());
+        for (int k = 0; k < queue.size(); k++) {
+            out.add(queue.getInt(k));
+        }
+        return out;
+    }
+
+    private static List<Integer> indices(BitSet set) {
+        List<Integer> out = new ArrayList<>(set.cardinality());
+        for (int i = set.nextSetBit(0); i >= 0; i = set.nextSetBit(i + 1)) {
+            out.add(i);
+        }
+        return out;
+    }
+
+    private static IntList queue(List<Integer> indices) {
+        IntArrayList out = new IntArrayList(indices.size());
+        for (int i : indices) {
+            out.add(i);
+        }
+        return out;
+    }
+
+    private static BitSet bits(List<Integer> indices) {
+        BitSet out = new BitSet();
+        for (int i : indices) {
+            out.set(i);
+        }
+        return out;
+    }
+
+    /** Leaves the grid's backlog as it was saved: built from the pages, waiting in the saved order. */
+    void restorePace(PageResidency.@Nullable Nav nav) {
+        if (nav == null) {
+            busyStreak = 0; // the restoring publication counted as a busy tick
+            return;
+        }
+        surfaces = surfaces.withPace(
+                new SurfaceGrid.PaceState(queue(nav.pending()), bits(nav.fresh()), queue(nav.dirty())));
+        busyStreak = nav.busy();
+    }
+
+    /** Mixes the backlog into {@code h}: nothing while none waits, so such matches hash as before. */
+    long mixPace(long h) {
+        SurfaceGrid.PaceState pace = surfaces.pace();
+        if (pace == null && busyStreak == 0) {
+            return h;
+        }
+        h = Hasher.mix(h, 0x50414345424B4C47L);
+        h = Hasher.mix(h, busyStreak);
+        if (pace != null) {
+            for (int k = 0; k < pace.pending().size(); k++) {
+                h = Hasher.mix(h, pace.pending().getInt(k));
+            }
+            h = Hasher.mix(h, -1);
+            for (int p = pace.fresh().nextSetBit(0); p >= 0; p = pace.fresh().nextSetBit(p + 1)) {
+                h = Hasher.mix(h, p);
+            }
+            h = Hasher.mix(h, -2);
+            for (int k = 0; k < pace.dirty().size(); k++) {
+                h = Hasher.mix(h, pace.dirty().getInt(k));
+            }
+        }
+        return h;
     }
 
     @Nullable PageResidency residency() {
@@ -263,6 +366,10 @@ final class MatchTerrain {
     public void publishAll(List<TerrainPage> pages) {
         boolean restoring = restoringResidency;
         restoringResidency = false;
+        // A tick that publishes pages leaves the clusters' rebuilding to a quieter one, up to STREAK ticks running.
+        boolean quiet = pages.isEmpty() || busyStreak >= STREAK;
+        busyStreak = pages.isEmpty() ? 0 : Math.min(busyStreak + 1, STREAK);
+        surfaces = surfaces.settle(quiet);
         if (pages.isEmpty()) {
             return;
         }
@@ -279,6 +386,8 @@ final class MatchTerrain {
                 }
             }
             boolean changes = !known.get(index) || pageSlices[index] != page.sliceHash();
+            publications++;
+            if (changes) publicationsChanged++;
             pageSlices[index] = page.sliceHash();
             published.set(index);
             known.set(index);
@@ -314,25 +423,38 @@ final class MatchTerrain {
                 terrainEdits.dropUpTo(index, page.sampleTick());
                 losses(index, page.coord());
             }
+            SurfacePage next;
             if (terrainEdits.count(index) > 0 || footprints.any(index) || (wasSummary && rebuild.get(index))) {
-                built.add(rebuilt(index, page.coord(), decoded));
+                next = rebuilt(index, page.coord(), decoded);
                 if (wasSummary) {
                     rebuild.clear(index);
                 }
             } else {
-                built.add(page.page());
+                next = page.page();
             }
+            // A masked space's chunk loads capture pages again and again; one that stayed as it was changes nothing
+            // (M13 §1.6 row 3), so it is not rebuilt into the graphs. Arenas publish every page they are given.
+            if (!changes
+                    && residency != null
+                    && !wasSummary
+                    && surfaces.resident(page.coord().x(), page.coord().z())
+                    && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
+                continue;
+            }
+            built.add(next);
         }
-        surfaces = surfaces.publishAll(built);
-        for (int w : surfaces.wanted()) {
-            wantedPages.set(w);
-        }
-        // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
-        if (state.hasLiveLargeUnits() || !rebuild.isEmpty()) {
-            large.publish(built, decoded);
-            large.drainWanted(wantedPages);
-        } else {
-            large.skip(built);
+        if (!built.isEmpty()) {
+            surfaces = surfaces.publishAll(built, restoring);
+            for (int w : surfaces.wanted()) {
+                wantedPages.set(w);
+            }
+            // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
+            if (state.hasLiveLargeUnits() || !rebuild.isEmpty()) {
+                large.publish(built, decoded);
+                large.drainWanted(wantedPages);
+            } else {
+                large.skip(built);
+            }
         }
         if (!state.nodes().discovered() && allExpectedPagesKnown()) {
             state.discoverNodes(sliceBytes);
@@ -490,6 +612,15 @@ final class MatchTerrain {
                     "page " + c + " outside the match's " + surfaces.pagesX() + " x " + surfaces.pagesZ() + " pages");
         }
         return c.z() * surfaces.pagesX() + c.x();
+    }
+
+    /** Pages published since the match began, and those among them whose slice differed from the one known (PERF-13). */
+    public long publications() {
+        return publications;
+    }
+
+    public long publicationsChanged() {
+        return publicationsChanged;
     }
 
     /** How many pages changed this tick. */

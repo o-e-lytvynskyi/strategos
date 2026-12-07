@@ -15,4 +15,16 @@ public class Level {
     public LevelChunk getChunkAt(Object pos) {
         return new LevelChunk();
     }
+
+    public Object getBlockState(Object pos) {
+        return new Object();
+    }
+
+    public Object getFluidState(Object pos) {
+        return new Object();
+    }
+
+    public Object getBlockEntity(Object pos) {
+        return null;
+    }
 }

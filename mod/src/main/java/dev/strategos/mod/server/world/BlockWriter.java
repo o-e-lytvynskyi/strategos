@@ -12,16 +12,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 
@@ -67,6 +70,15 @@ public final class BlockWriter {
     record Deferred(WriteSite site, Pending pending) {}
 
     /**
+     * A properties-only effect (ECO-05: a crop's {@code [age=2]}) on a block of an unloaded chunk: what the match
+     * wanted there, applied to whatever block stands there when the chunk loads.
+     */
+    record DeferredProperties(WriteSite site, WritePriority priority, int owner, BlockPos pos, String text) {}
+
+    /** The most properties-only effects waiting for unloaded chunks in one level; a further block's is dropped. */
+    static final int PROPERTY_CAP = 4096;
+
+    /**
      * A write the match's viewers see and hear (AUD-04): a block broken (a node's removal, a building's collapse) or
      * placed (construction), with the state that went or came, by its id.
      */
@@ -76,6 +88,7 @@ public final class BlockWriter {
     static final class LevelWrites {
         final WriteScheduler<Pending> scheduler = new WriteScheduler<>();
         final ChunkWriteQueue<Deferred> deferred = new ChunkWriteQueue<>();
+        final ChunkWriteQueue<DeferredProperties> properties = new ChunkWriteQueue<>();
         final ProtectedBlockIndex protectedBlocks = new ProtectedBlockIndex();
         final Map<WriteSite, LongOpenHashSet> written = new HashMap<>();
         final Map<Integer, List<Written>> fx = new TreeMap<>();
@@ -113,12 +126,49 @@ public final class BlockWriter {
         }
     }
 
-    /** Moves any writes waiting on {@code (chunkX, chunkZ)} into the normal budgeted write path (M13 §2.5). */
-    public void onChunkLoad(ServerLevel level, int chunkX, int chunkZ) {
+    /**
+     * Keeps a properties-only effect for the unloaded chunk of {@code pos}: the last one per block, at most {@link
+     * #PROPERTY_CAP} blocks a level (a further block's is dropped, returning false). It is applied, through the normal
+     * budgeted write path, when the chunk loads ({@link #onChunkLoad}); a match's end or release drops it.
+     */
+    public boolean enqueueProperties(
+            ServerLevel level, WriteSite site, WritePriority priority, BlockPos pos, String text, int owner) {
+        return enqueueProperties(writesOf(level), site, priority, pos, text, owner);
+    }
+
+    boolean enqueueProperties(
+            LevelWrites writes, WriteSite site, WritePriority priority, BlockPos pos, String text, int owner) {
+        if (writes.properties.pending() >= PROPERTY_CAP && !writes.properties.contains(pos)) {
+            return false;
+        }
+        BlockPos at = pos.immutable();
+        writes.properties.enqueue(site.match(), at, new DeferredProperties(site, priority, owner, at, text));
+        return true;
+    }
+
+    /**
+     * Moves any writes waiting on the chunk into the normal budgeted write path (M13 §2.5), and the properties-only
+     * effects kept for it onto the blocks now standing there.
+     */
+    public void onChunkLoad(ServerLevel level, ChunkAccess chunk) {
         LevelWrites writes = levels.get(level.dimension());
         if (writes != null) {
-            onChunkLoad(writes, chunkX, chunkZ);
+            ChunkPos at = chunk.getPos();
+            onChunkLoad(writes, at.x, at.z, chunk::getBlockState);
         }
+    }
+
+    void onChunkLoad(LevelWrites writes, int chunkX, int chunkZ, Function<BlockPos, BlockState> stateAt) {
+        onChunkLoad(writes, chunkX, chunkZ);
+        writes.properties.drainChunk(chunkX, chunkZ, d -> {
+            BlockState state = withProperties(stateAt.apply(d.pos()), d.text());
+            if (state != null) { // properties the block standing there lacks: someone replaced it
+                writes.scheduler.enqueue(
+                        d.site(),
+                        d.priority(),
+                        new Pending(d.pos(), state, d.owner(), d.priority() != WritePriority.IMPORT, d.priority()));
+            }
+        });
     }
 
     void onChunkLoad(LevelWrites writes, int chunkX, int chunkZ) {
@@ -142,6 +192,15 @@ public final class BlockWriter {
         } catch (CommandSyntaxException e) {
             throw new IllegalArgumentException("not a block state: " + text + " (" + e.getMessage() + ")", e);
         }
+    }
+
+    /**
+     * The block state at {@code pos} when its chunk is loaded, else null: {@code Level#getBlockState} loads the chunk
+     * and waits for it (and runs other chunks' tasks meanwhile), which Strategos never does (PATH-13, M13 §2.5).
+     */
+    public static @Nullable BlockState loadedState(ServerLevel level, BlockPos pos) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk == null ? null : chunk.getBlockState(pos);
     }
 
     /**
@@ -336,6 +395,7 @@ public final class BlockWriter {
         }
         writes.scheduler.drop(match);
         writes.deferred.dropMatch(match);
+        writes.properties.dropMatch(match);
         writes.protectedBlocks.releaseMatch(match);
         writes.written.keySet().removeIf(site -> site.match() == match);
         writes.fx.remove(match);

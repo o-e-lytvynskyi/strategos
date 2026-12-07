@@ -459,7 +459,7 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null && event.getLevel() instanceof ServerLevel level) {
             ChunkPos pos = event.getChunk().getPos();
-            s.writer.onChunkLoad(level, pos.x, pos.z);
+            s.writer.onChunkLoad(level, event.getChunk());
             s.matches.onChunkLoad(level, pos.x, pos.z);
         }
     }

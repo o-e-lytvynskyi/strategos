@@ -2,6 +2,7 @@ package dev.strategos.core.sim.nav;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,7 +14,9 @@ import org.jspecify.annotations.Nullable;
  * cheapest cost between each two of them inside the page comes from a Dijkstra over the page's own links.
  *
  * <p>Immutable, owned by its {@link SurfaceGrid}. A grid that publishes pages recomputes the borders of those pages
- * and the abstract nodes of those pages and the four next to each.
+ * and the abstract nodes of those pages and the four next to each. A paced grid ({@link SurfaceGrid.Pacing}) recomputes
+ * the borders at once but leaves the abstract nodes of its resident pages to {@link #settle}: a page waiting for it is
+ * <em>pending</em>, keeps its last nodes, and searches treat it as absent.
  */
 final class Portals {
     static final double NONE = Double.POSITIVE_INFINITY;
@@ -64,12 +67,38 @@ final class Portals {
     private final Border[] south;
     private final Node[] page;
     private final int[] wanted;
+    private final @Nullable BitSet pending;
+    private final int @Nullable [] order;
+    private final @Nullable BitSet fresh;
 
     private Portals(Border[] east, Border[] south, Node[] page, int[] wanted) {
+        this(east, south, page, wanted, null, null);
+    }
+
+    /**
+     * {@code order}: the pages whose nodes wait for {@link #settle}, oldest first (the queue: a page joins at the end
+     * when it first waits and keeps its place while it is published again); {@code fresh}: among them, those that
+     * changed themselves.
+     */
+    private Portals(
+            Border[] east, Border[] south, Node[] page, int[] wanted, int @Nullable [] order, @Nullable BitSet fresh) {
         this.east = east;
         this.south = south;
         this.page = page;
         this.wanted = wanted;
+        if (order == null || order.length == 0) {
+            this.pending = null;
+            this.order = null;
+            this.fresh = null;
+        } else {
+            BitSet waiting = new BitSet(page.length);
+            for (int p : order) {
+                waiting.set(p);
+            }
+            this.pending = waiting;
+            this.order = order;
+            this.fresh = fresh;
+        }
     }
 
     /** Every border and page computed afresh. */
@@ -92,6 +121,15 @@ final class Portals {
 
     /** This graph after {@code changed} pages of {@code grid} were published. */
     Portals update(SurfaceGrid grid, int[] changed) {
+        return update(grid, changed, false);
+    }
+
+    /**
+     * This graph after {@code changed} pages of {@code grid} were published; with {@code defer}, the abstract nodes of
+     * the resident pages among those to redo are left pending (summary pages cost no Dijkstra and are redone at once).
+     * Without it, the pending pages of this graph are settled too, so the result is complete.
+     */
+    Portals update(SurfaceGrid grid, int[] changed, boolean defer) {
         Border[] nextEast = east.clone();
         Border[] nextSouth = south.clone();
         Node[] nextPage = page.clone();
@@ -125,15 +163,137 @@ final class Portals {
         for (int p : changed) {
             rebuilt[p] = true;
         }
+        BitSet nextPending = pending == null ? new BitSet() : (BitSet) pending.clone();
+        BitSet nextFresh = fresh == null ? new BitSet() : (BitSet) fresh.clone();
+        IntArrayList joined = new IntArrayList();
+        if (!defer) {
+            // complete: what waited is redone with this publication's pages, as a full pass over the pending ones
+            for (int p = nextPending.nextSetBit(0); p >= 0; p = nextPending.nextSetBit(p + 1)) {
+                redo[p] = true;
+                rebuilt[p] |= nextFresh.get(p);
+            }
+            nextPending.clear();
+            nextFresh.clear();
+        }
         Dijkstra dijkstra = new Dijkstra();
         IntArrayList wanted = new IntArrayList();
         for (int p = 0; p < page.length; p++) {
             if (redo[p]) {
+                if (defer && grid.summary(p) == null) {
+                    if (!nextPending.get(p)) {
+                        joined.add(p);
+                    }
+                    nextPending.set(p);
+                    if (rebuilt[p] || nextFresh.get(p)) {
+                        nextFresh.set(p);
+                    }
+                    continue;
+                }
                 // a neighbour whose own surfaces and portals are as they were keeps its costs
                 nextPage[p] = node(grid, nextEast, nextSouth, p, dijkstra, rebuilt[p] ? null : page[p], wanted);
+                nextPending.clear(p);
+                nextFresh.clear(p);
             }
         }
-        return new Portals(nextEast, nextSouth, nextPage, wanted.isEmpty() ? new int[0] : wanted.toIntArray());
+        return new Portals(
+                nextEast,
+                nextSouth,
+                nextPage,
+                wanted.isEmpty() ? new int[0] : wanted.toIntArray(),
+                queue(order, nextPending, joined),
+                nextFresh);
+    }
+
+    /** Whether page {@code p}'s abstract nodes wait for {@link #settle}: searches treat it as absent. */
+    boolean pending(int p) {
+        return pending != null && pending.get(p);
+    }
+
+    @Nullable BitSet freshPages() {
+        return fresh;
+    }
+
+    /**
+     * The queue after a change: {@code old} without the pages no longer in {@code waiting}, then the {@code joined}
+     * pages; null when nothing waits.
+     */
+    private static int @Nullable [] queue(int @Nullable [] old, BitSet waiting, IntArrayList joined) {
+        IntArrayList out = new IntArrayList(waiting.cardinality());
+        if (old != null) {
+            for (int p : old) {
+                if (waiting.get(p)) {
+                    out.add(p);
+                }
+            }
+        }
+        out.addAll(joined);
+        return out.isEmpty() ? null : out.toIntArray();
+    }
+
+    /** This graph with exactly the pages of {@code queue} pending, in that order ({@code changed} changed themselves). */
+    Portals withPending(int[] queue, BitSet changed) {
+        return new Portals(east, south, page, wanted, queue, changed);
+    }
+
+    boolean hasPending() {
+        return pending != null;
+    }
+
+    /** How many pages wait for {@link #settle}. */
+    int pendingCount() {
+        return pending == null ? 0 : pending.cardinality();
+    }
+
+    /** The pages that wait, as a set. */
+    @Nullable BitSet pendingPages() {
+        return pending;
+    }
+
+    /** The pages that wait, oldest first, or null when none does. */
+    int @Nullable [] pendingOrder() {
+        return order;
+    }
+
+    /**
+     * This graph with the {@code budget} longest-waiting pending pages of {@code grid} redone, or this graph when none
+     * waits. The order is the queue's (first come, first served; a publication's pages join by index), so the same
+     * publications settle the same way and no page waits for those that came after it.
+     */
+    Portals settle(SurfaceGrid grid, int budget) {
+        if (order == null) {
+            return this;
+        }
+        BitSet only = new BitSet();
+        for (int k = 0; k < budget && k < order.length; k++) {
+            only.set(order[k]);
+        }
+        return settle(grid, only);
+    }
+
+    /** This graph with the pending pages among {@code pages} redone (an eviction needs its pages' nodes now). */
+    Portals settle(SurfaceGrid grid, BitSet pages) {
+        if (pending == null) {
+            return this;
+        }
+        Node[] nextPage = page.clone();
+        BitSet nextPending = (BitSet) pending.clone();
+        BitSet nextFresh = fresh == null ? new BitSet() : (BitSet) fresh.clone();
+        Dijkstra dijkstra = new Dijkstra();
+        IntArrayList wanted = new IntArrayList();
+        boolean any = false;
+        for (int p = pending.nextSetBit(0); p >= 0; p = pending.nextSetBit(p + 1)) {
+            if (!pages.get(p)) {
+                continue;
+            }
+            nextPage[p] = node(grid, east, south, p, dijkstra, nextFresh.get(p) ? null : page[p], wanted);
+            nextPending.clear(p);
+            nextFresh.clear(p);
+            any = true;
+        }
+        return any
+                ? new Portals(
+                        east, south, nextPage, this.wanted, queue(order, nextPending, new IntArrayList()), nextFresh)
+                : this;
     }
 
     /** Page {@code p}'s abstract nodes (index {@code z * pagesX + x}). */
@@ -358,6 +518,7 @@ final class Portals {
         nodes = Arrays.copyOf(nodes, distinct);
         int k = nodes.length;
         double[] cost;
+        boolean costKept = false;
         PageSummary summary = grid.summary(p);
         if (summary != null) {
             int[] basisNodes = summary.portalNodes();
@@ -370,6 +531,7 @@ final class Portals {
             }
         } else if (same != null && Arrays.equals(same.nodes, nodes)) {
             cost = same.cost;
+            costKept = true;
         } else {
             cost = new double[k * k];
             for (int i = 0; i < k; i++) {
@@ -411,6 +573,13 @@ final class Portals {
         for (int i = 0; i < k; i++) {
             System.arraycopy(partner[i], 0, crossNode, crossStart[i], crossCount[i]);
             System.arraycopy(partnerCost[i], 0, crossCost, crossStart[i], crossCount[i]);
+        }
+        if (same != null
+                && costKept
+                && Arrays.equals(same.crossStart, crossStart)
+                && Arrays.equals(same.crossNode, crossNode)
+                && Arrays.equals(same.crossCost, crossCost)) {
+            return same; // as it was: nothing built on it needs a second look
         }
         return new Node(nodes, cost, crossStart, crossNode, crossCost);
     }

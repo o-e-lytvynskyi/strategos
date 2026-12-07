@@ -399,6 +399,16 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
+    public long pagePublications() {
+        return state.publications();
+    }
+
+    @Override
+    public long pagePublicationsChanged() {
+        return state.publicationsChanged();
+    }
+
+    @Override
     public List<PageRef> pageRefs() {
         return state.pageRefs();
     }

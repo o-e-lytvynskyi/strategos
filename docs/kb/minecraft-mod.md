@@ -91,6 +91,27 @@ Since 1.10 the jqwik licence has an "Anti-AI Usage Clause", and 1.10.0 printed t
 coding agents (LWN). Instead of property tests use `@ParameterizedTest` over a hundred seeds,
 printing the seed on failure.
 
+## `Level.getBlockState` loads the chunk, and other chunks with it (M13, 2026-12-07)
+
+- On a server level, `getBlockState` on an unloaded chunk goes through `getChunk(…, FULL, true)`: it loads or
+  generates the chunk and blocks the server thread in `managedBlock` until it is ready. While it waits, it runs
+  every other queued chunk task, so a player's chunk loads finish inside the caller's stack.
+- M13's perf scene counted 140 chunk loads "by Strategos" outside the area. They were survival walkers' loads,
+  drained inside `OutputAppliers` reading a block for a properties-only effect. `getFluidState` and `getBlockEntity`
+  behave the same way.
+- Rule: code that must not load chunks reads through `getChunkNow` (`BlockWriter.loadedState`) and handles null.
+  `ChunkLoadArchTest` flags these calls on `Level` and `BlockGetter` in the server's tick and world packages.
+
+## Which tickets keep chunks loaded with nobody near (M13, 2026-12-07)
+
+- The world spawn holds a `start` ticket at distance `spawnChunkRadius + 1` (ServerLevel.java:1402–1404). A NeoForge
+  `TicketController.forceChunk` ticket sits at distance 2, level 31 (ForcedChunkManager.java:113–119). Chunks
+  around either one stay FULL with no player in range.
+- A test or demo that expects an area's chunks to unload must leave those chunks out of the count. M13's march
+  chapter keeps 9 of 100 chunks around the match's level-alive anchor.
+- A demo client that re-enters RTS mode every tick pulls its player back into the match. Leaving must also stop the
+  client from entering again (`DemoDirector.viewerAway`).
+
 ## Licences of other mods: ideas only
 
 - Reign of Nether (RTS, Forge 1.20.1) — GPL-3.0-only; MineColonies, Structurize, BlockUI —

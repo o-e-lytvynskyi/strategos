@@ -6,10 +6,11 @@
 
 ## Now
 
-- **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md) written 2026-12-06; six cards `specified`.
-- **In progress:** none (the owner's go for JMH came 2026-12-07: «мак свободен, заканчивай»).
-- **Last finished task:** T9 (2026-12-07); T6 finished the same day (its soak runs on e428c009).
-- **Next task:** T10 (abstract travel), then T11, T12.
+- **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md); six cards `in_progress`.
+- **In progress:** T18 (close). T1–T17 are done. T16's perf fix is in, and its quiet-Mac measurement waits for the
+  owner's word (2026-12-07: «предупреди и не стартуй такие прогоны»). So does `:core:jmhCompare`.
+- **Last finished task:** T17 (2026-12-07).
+- **Next:** the perf batch and `jmhCompare` on the owner's go, `verifySoak`, spec §10, and the hand-in.
 - **Merged from main last:** 6327a3e1 (2026-12-06, the T3 Code orchestration, PR #76; docs and tools only).
 
 ## Depends on unfinished work
@@ -29,6 +30,27 @@ Newest first; one entry per session in the worklog's shape.
 
 ### 2026-12-07 — M13 T6–T17
 
+- **M13 T16 · PERF-13 · The perf gate's two causes, fixed** — the batch on the quiet Mac was red: A p99 12.40 and
+  12.95 ms; INGEST p99 10.27 ms; 140 and 25 chunk loads by Strategos outside the mask. Fixes (spec §1.6 row 15):
+  - Block reads go through `getChunkNow`. `Level.getBlockState` loaded the chunk and drained walkers' loads inside
+    our call (KB).
+  - Unchanged pages are not re-ingested.
+  - A masked space's grid is paced: FIFO queues with a drain that grows with the backlog, saved and hashed only
+    while non-empty.
+  - A search that fails during a backlog answers `BUSY`.
+  - Properties-only effects wait for their chunk.
+
+  Short functional runs under foreign load (ms):
+
+  | Variant | INGEST p95 | INGEST p99 | Step p99 |
+  |---|---|---|---|
+  | Default | 6.14 → 0.80 | 8.34 → 2.15 | 10.08 → 3.91 |
+  | Cap | 7.76 → 4.49 | 10.1 → 7.0 | 12.1 → 9.75 |
+
+  Loads outside the mask are 0 in both variants. Tests: `PacedGridTest` (a seeded randomized run equal to a full
+  rebuild, a bounded queue under sustained inflow), `PacedBacklogRestoreTest`, `PendingEndSearchTest`,
+  `PacedStreakTest`, `MaskedRepublishTest`, `ChunkWriteQueueTest` additions; `ChunkLoadArchTest` covers `Level` and
+  `BlockGetter` reads. The measurement on a quiet Mac waits for the owner's word.
 - **M13 T17 · The windows, run** — the window batch on this Mac. The demo `-Pdemo=m13`: 3 chapters shown, 0 failed.
   The first run passed and still logged 100 of the area's chunks loaded while the viewer was away. Two causes: the
   demo client entered RTS mode again every tick, which pulled the viewer home; and the chapter claimed the unload
@@ -310,6 +332,25 @@ Newest first; one entry per session in the worklog's shape.
    the warning. M13 goes on.
 
 ## Decisions taken
+
+- **trial implementer (Claude, Sonnet, native agent, default effort): pass with two fix rounds**: the T16 perf fix.
+  It found both causes, the chunk load through a JFR stack and the rebuilds, and fixed them. Round 1 was a restore
+  that lost the backlog, which I caught from its own note. Round 2 came from the review: a pending search end
+  ended the order, the backlog was unbounded, effects were dropped on unloaded chunks, and the restore test was
+  thin. Round 3 came from my gate: two march GameTests failed because a flat fallback on a resident goal still
+  answered `NO_PATH` while a page was pending. The implementer found it with prints and fixed it (`BUSY` whenever a
+  backlog exists).
+- **trial reviewer (Claude, Sonnet, native agent, default effort): pass**: 4 should-fix findings and 6 minor ones on
+  the T16 fix, each real and each with its file and the failure.
+- **T16: the pacing constants** are 8 portal pages and 1 cluster per tick, plus 1/8 of each queue, clusters after at
+  most 3 busy ticks, and a bulk threshold of 64 pages. They are the implementer's values, measured in the short run.
+  A steady inflow of r pages per tick holds a queue near 8 × (r − 8). Undo: `SurfaceGrid.Pacing` (null restores the
+  immediate rebuild, as arenas have).
+- **T16: a properties-only effect on an unloaded chunk waits for the chunk**, at most 4,096 per level, and the last
+  one per block wins. A further block's effect is dropped. Undo: drop it at once (the crop shows a stale age until
+  its next change).
+- **T16: `PageJobs.PER_TICK` stays 4** (§1.6 row 3), although 2 would halve the cap variant's publishing peak. Undo:
+  none; change it only with the spec.
 
 - **T17: the march chapter counts only chunks no ticket of the level holds.** The match's level-alive anchor (a forced
   chunk) and the world's spawn chunks stay loaded by design; every other chunk of the area must unload before the

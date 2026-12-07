@@ -116,7 +116,7 @@ final class Snapshots {
                         : s.templates().all().stream()
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
                                 .toList(),
-                s.residency() != null ? s.residency().save() : null);
+                s.saveResidency());
     }
 
     /** The economy ledger's counters, or none while nothing was found or taken (ECO-05). */
@@ -329,6 +329,9 @@ final class Snapshots {
             pages.add(page);
         }
         state.publishAll(pages);
+        if (snapshot.residency() != null) {
+            state.restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt
+        }
         state.paths().restore(snapshot.paths()); // after the pages, whose publication must not count as a change
         state.spatial().rebuild(state); // from the poses, as each tick's first rebuild does (spec M9 §1.6 row 24)
         if (missingSummaries > 0) {

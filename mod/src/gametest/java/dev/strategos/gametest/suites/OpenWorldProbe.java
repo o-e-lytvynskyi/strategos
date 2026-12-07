@@ -2,6 +2,7 @@ package dev.strategos.gametest.suites;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.mod.server.area.AreaShape;
@@ -81,6 +82,15 @@ final class OpenWorldProbe {
     private long strategosLoadsOutside;
     private long vanillaLoadsOutside;
     private final List<String> firstOutside = new ArrayList<>();
+    private final List<String> stacks = new ArrayList<>();
+    private final java.util.Set<String> stackKeys = new java.util.HashSet<>();
+    private @Nullable MatchQueries queries;
+    private long publicationsBefore;
+    private long changedBefore;
+    private long publicationTicks;
+    private int publicationsMost;
+    private long publicationsTotal;
+    private long publicationsChangedTotal;
 
     /** A probe on {@code shape}, the area's footprint on {@code level}. */
     OpenWorldProbe(ServerLevel level, AreaShape shape) {
@@ -130,6 +140,10 @@ final class OpenWorldProbe {
     /** Starts counting: the match runs and its area is held. */
     void begin(MatchRuntime rt) {
         anchor = OpenWorldPolicy.anchorChunk(rt.space());
+        MatchQueries q = Units.core(rt).queries();
+        queries = q;
+        publicationsBefore = q.pagePublications();
+        changedBefore = q.pagePublicationsChanged();
         try {
             @SuppressWarnings("unchecked")
             Long2ObjectMap<SortedArraySet<Ticket<?>>> map = (Long2ObjectMap<SortedArraySet<Ticket<?>>>)
@@ -168,6 +182,7 @@ final class OpenWorldProbe {
                 if (ticketed || called) {
                     strategosLoadsOutside++;
                     note("load", pos);
+                    recordStack(pos);
                 } else {
                     vanillaLoadsOutside++;
                 }
@@ -185,6 +200,20 @@ final class OpenWorldProbe {
             viewer.player().moveTo(at[0], Y, at[1], 0, 0);
             viewer.player().fallDistance = 0;
             viewer.moved();
+        }
+        MatchQueries q = queries;
+        if (q != null) { // the pages the core ingested this tick, and those among them that changed
+            long now = q.pagePublications();
+            int delta = (int) (now - publicationsBefore);
+            publicationsBefore = now;
+            long changedNow = q.pagePublicationsChanged();
+            publicationsChangedTotal += changedNow - changedBefore;
+            changedBefore = changedNow;
+            publicationsTotal += delta;
+            if (delta > 0) {
+                publicationTicks++;
+            }
+            publicationsMost = Math.max(publicationsMost, delta);
         }
         int held = 0;
         Long2ObjectMap<SortedArraySet<Ticket<?>>> map = tickets;
@@ -261,6 +290,15 @@ final class OpenWorldProbe {
         loaded.addProperty(
                 "attribution", "a Strategos ticket on the chunk at load time, or a dev.strategos.mod/core stack frame");
         json.add("loads", loaded);
+        JsonObject ingest = new JsonObject();
+        ingest.addProperty("pagesPublished", publicationsTotal);
+        ingest.addProperty("pagesChanged", publicationsChangedTotal);
+        ingest.addProperty("ticksWithPublications", publicationTicks);
+        ingest.addProperty("mostInATick", publicationsMost);
+        json.add("publications", ingest);
+        JsonArray stackArray = new JsonArray();
+        stacks.forEach(stackArray::add);
+        json.add("firstStacks", stackArray);
         JsonArray outside = new JsonArray();
         firstOutside.forEach(outside::add);
         json.add("firstOutside", outside);
@@ -295,6 +333,29 @@ final class OpenWorldProbe {
         // the first walker loops along the area's west edge, the second along its east edge, mirrored
         double x = k == 0 ? lx : sx - lx;
         return new double[] {shape.minBlockX() + x, shape.minBlockZ() + lz};
+    }
+
+    /** The first five distinct stacks of Strategos's loads outside the mask: top 25 frames, ours marked with a star. */
+    private void recordStack(ChunkPos pos) {
+        if (stacks.size() >= 5) {
+            return;
+        }
+        String stack = STACK.walk(frames -> frames.limit(25)
+                .map(f -> (isOurs(f.getClassName()) ? "* " : "  ") + f.getClassName() + "." + f.getMethodName() + ":"
+                        + f.getLineNumber())
+                .collect(java.util.stream.Collectors.joining("\n")));
+        if (stackKeys.add(stack)) {
+            stacks.add(pos + "\n" + stack);
+        }
+    }
+
+    private static boolean isOurs(String name) {
+        for (String prefix : OURS) {
+            if (name.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean inMask(ChunkPos pos) {
