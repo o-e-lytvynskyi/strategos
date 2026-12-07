@@ -47,7 +47,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   3. Seeded matches run on the new architecture within the AI's evaluation cap (L1).
   4. An L3 sample reaches the hash of its L1 run (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** AI-09 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-04 — M11 T4–T7: 1 `TreasuryInvariantTest` (seeded matches, no overspend or deadlock) and `AiWorkCapTest` (no refused spend over 40 matches); 2 `AiBoardArchTest` (`MANAGERS_TALK_THROUGH_THE_BOARD`, `MANAGERS_ARE_NOT_CALLED_BACK`); 3 `AiWorkCapTest` (cap 16,000 units, spec §5.2); 4 the L3 `ai_sample` journal replays to its live hash (`AiSoak`, `GameTestJournalReplayTest`), `verifySoak` green at 82314de3
 
 #### AI-11 · Expansion and multi-base economy
 - **Value:** The AI grows like a player: new bases, new fields, new dropsites (P5).
@@ -55,10 +56,15 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   civic centre; field and dropsite management.
 - **Out of scope:** naval expansion.
 - **Acceptance:**
-  1. On a 384² map the AI founds a second base by the documented time in seeded runs (L1).
+  1. On a 384² map the AI decides to expand and founds a second base when its economy affords it, in seeded runs;
+     the founding time is reported, not bounded, until M12's maps and economy tuning (L1). *(Changed 2026-12-06 on
+     the owner's word, option (a) of M11 spec row 29; it read "by the documented time".)*
   2. No base starves of workers (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, TERR-02 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-06 — M11 T8, T9, T20: 1 `ExpansionTimingTest` (the decision fires for 20 of 20 computers at
+  Normal and Hard at about 12:00, no search runs out of age, a centre placed within 30 minutes; the founding time printed),
+  `ExpansionJobTest`; 2 `BaseStarvationTest`; spec §1.6 rows 7, 13, 29.
 
 #### AI-12 · Attack planning
 - **Value:** Attacks that adapt to what the AI has seen of you, and that it still announces (P5).
@@ -70,7 +76,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. The composition counters the enemy's scouted majority class (L1).
   3. An attack retreats when its strength ratio drops below the threshold (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, AI-07 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-06 — M11 T10, T11, T13: 1 `PlanTypesTest` (rush, raid, attack, all-in each in a seeded scenario); 2 `CounterCompositionTest`; 3 `PlanRetreatTest`; `AttackPlanTest`, `CounterAttackTest`; `verify verifySlow verifySoak` green at 206f62a4, `:core:openingBalance` green at bd738f0b
 
 #### AI-13 · Defence manager
 - **Value:** An AI base that defends itself sensibly (P5).
@@ -81,7 +88,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Defenders are committed by the configured ratio (L1).
   2. Workers garrison during raids (L1).
 - **Tests:** L0, L1 · **Depends on:** AI-10, BLD-10 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-05 — M11 T12: `DefenceRatioTest` (ratio armies at another centre's door and in ally land), `RaidGarrisonTest` (the raid bell at non-home centres), `CounterAttackTest`, `ThreatJobTest`, `DefenceScene`; `verifySoak` green at de65c671 (3 h 15 min).
 
 #### AI-14 · Personalities and openings
 - **Value:** Every AI match feels different (P5).
@@ -92,7 +100,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Each personality produces measurably different timings across seeds (L1).
   2. Openings load from data, and invalid ones fail with clear errors (L2).
 - **Tests:** L0, L1, L2 · **Depends on:** AI-11, AI-12 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-05 — M11 T14 (`AiDataTest`, `AiDataLoadTest` with invalid fixtures) and T15 (`PersonalityTimingTest`: median first attack 12:36 / 15:08 / 18:37 / 21:16 (aggressive, balanced, defensive, economic), every pair ≥ 2:32 apart; `PersonalityTest`); `:core:openingBalance` green (opening pairings as the balanced personality, spec row 24).
 
 #### AI-15 · Difficulty ladder
 - **Value:** A level for every player, from first-timer to veteran, all honest below the top (P5).
@@ -104,7 +113,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. Every handicap and bonus is listed in setup (L1).
   3. A setup golden shows them (L4, consent).
 - **Tests:** L0, L1, L4 (consent) · **Depends on:** AI-14, QA-16 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-05 — M11 T16–T19: 1 `:core:openingBalance` ladder pairings (easy–very_easy 138, normal–easy 156, hard–normal 127, very_hard–hard 158 of 200 at T17); 2 `LadderDisclosureTest`, `LevelsTest`; 3 the setup golden `m11_goldens` (five levels, each pair of takes identical; approved by the owner 2026-12-06)
 
 #### PERF-11 · AI CPU budget gate
 - **Value:** A smarter AI never costs tick rate.
@@ -115,4 +125,8 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   1. Total AI time stays ≤ 1 ms p95 per tick, within budget A (L6).
   2. No single AI think exceeds 5 ms (L6).
 - **Tests:** L6 · **Depends on:** AI-10, QA-07 · **Size:** S · **Tier:** T2
-- **Status:** proposed
+- **Status:** in_progress
+- **Note:** 2026-12-06 — the scene `m_11_ai`, `AiGate` and the report's AI block are built; the gate is red (p95 2.43 ms,
+  worst slice 12.24 ms at 9841d013). The owner took the recommended option: a follow-up task cuts the reading cost
+  (`AiView.units()`, `nodes()`, the walk and probe prices) and settles the 5 ms bound's treatment of single spikes; M11
+  merges with this card open (spec §1.6 row 27, §10.4).

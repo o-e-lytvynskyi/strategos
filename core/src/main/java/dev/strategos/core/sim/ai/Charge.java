@@ -15,7 +15,7 @@ import java.util.List;
  * off cooldown uses it once an enemy soldier is within its range but not yet in melee. The order goes to the front of
  * the unit's queue, so the attack it was on resumes once the ability has fired.
  */
-final class Charge {
+public final class Charge {
     /** Closer than this the soldier is in melee already: a charge would be wasted. */
     static final double MELEE = 4;
 

@@ -22,13 +22,17 @@ import org.slf4j.Logger;
  * another in RTS mode, for the owner to watch. The server runs the show ({@link DemoDirector}); this side keeps RTS
  * mode on, entered anew in each chapter's match so the camera's bounds are that match's, and turns the camera where
  * the script asks. {@code -Pdemo=list} only lists the chapters. A chapter that fails is listed in the result and the
- * show goes on; the run is ok when none failed.
+ * show goes on; the run is ok when none failed. The {@code river-abort-generation} and {@code river-abort-import}
+ * selections save and quit the world with those resources live and check the stop handler after world switch.
  */
 final class DemoScenario implements Scenario {
     private static final Logger LOG = LogUtils.getLogger();
 
     private final List<DemoChapter> chapters;
     private final boolean list;
+    private final DemoDirector.AbortAt abortAt;
+    private volatile boolean switchRequested;
+    private volatile boolean verificationWorldLoaded;
     private volatile @Nullable DemoDirector director;
     private long applied = -1;
     private long matchSeen = Long.MIN_VALUE;
@@ -41,14 +45,25 @@ final class DemoScenario implements Scenario {
 
     DemoScenario() {
         String select = System.getProperty("strategos.demo", "all");
+        abortAt = switch (select.trim()) {
+            case "river-abort-generation" -> DemoDirector.AbortAt.GENERATION;
+            case "river-abort-import" -> DemoDirector.AbortAt.IMPORT;
+            default -> DemoDirector.AbortAt.NONE;
+        };
         list = select.trim().equals("list");
-        chapters = list
-                ? DemoCatalog.CHAPTERS
-                : DemoCatalog.pick(
-                        DemoCatalog.CHAPTERS,
-                        select,
-                        System.getProperty("strategos.demo.skip", ""),
-                        DemoCatalog.seen(DemoCatalog.seenFile()));
+        if (list) {
+            chapters = DemoCatalog.CHAPTERS;
+        } else if (abortAt != DemoDirector.AbortAt.NONE) {
+            chapters = DemoCatalog.CHAPTERS.stream()
+                    .filter(chapter -> chapter.id().equals("river"))
+                    .toList();
+        } else {
+            chapters = DemoCatalog.pick(
+                    DemoCatalog.CHAPTERS,
+                    select,
+                    System.getProperty("strategos.demo.skip", ""),
+                    DemoCatalog.seen(DemoCatalog.seenFile()));
+        }
     }
 
     @Override
@@ -58,6 +73,10 @@ final class DemoScenario implements Scenario {
 
     @Override
     public void setup(IntegratedServer server, ScenarioContext ctx) {
+        if (switchRequested) {
+            verificationWorldLoaded = true;
+            return;
+        }
         ScenarioWorld.run(server, "gamerule sendCommandFeedback false");
         ScenarioWorld.run(server, "gamerule doDaylightCycle false");
         ScenarioWorld.run(server, "gamerule doWeatherCycle false");
@@ -68,13 +87,19 @@ final class DemoScenario implements Scenario {
             return;
         }
         LOG.info("DEMO chapters: {}", chapters.stream().map(DemoChapter::id).toList());
-        DemoDirector d = new DemoDirector(server, ScenarioWorld.player(server), chapters);
+        DemoDirector d = new DemoDirector(server, ScenarioWorld.player(server), chapters, abortAt);
         d.start();
         director = d;
     }
 
     @Override
     public boolean tick(Minecraft mc, ScenarioContext ctx, int tick) {
+        if (abortAt != DemoDirector.AbortAt.NONE && chapters.size() != 1) {
+            ctx.result.addProperty("abortAt", abortAt.name());
+            ctx.result.addProperty("reason", "abort scenario requires exactly one River chapter");
+            ctx.result.addProperty("ok", false);
+            return true;
+        }
         if (list || chapters.isEmpty()) {
             JsonArray lines = new JsonArray();
             DemoCatalog.describe(list ? chapters : DemoCatalog.CHAPTERS).forEach(lines::add);
@@ -92,6 +117,9 @@ final class DemoScenario implements Scenario {
         if (d == null) {
             return false;
         }
+        if (abortAt != DemoDirector.AbortAt.NONE) {
+            return abortTick(ctx, d);
+        }
         rts();
         shoot(ctx);
         if (!d.finished()) {
@@ -100,14 +128,43 @@ final class DemoScenario implements Scenario {
         if (++rested < 40) { // the last line's fade
             return false;
         }
+        reportChapters(ctx, d);
+        ctx.result.addProperty("ok", d.failures().isEmpty());
+        return true;
+    }
+
+    private boolean abortTick(ScenarioContext ctx, DemoDirector d) {
+        if (!switchRequested && d.abortReady()) {
+            switchRequested = true;
+            ctx.switchWorld("strategos-demo-abort-verification", seed());
+            return false;
+        }
+        if ((switchRequested && !verificationWorldLoaded) || (!switchRequested && !d.finished())) {
+            return false;
+        }
+        reportChapters(ctx, d);
+        ctx.result.addProperty("abortAt", abortAt.name());
+        ctx.result.addProperty("abortBoundaryReached", d.abortReady());
+        ctx.result.addProperty("abortBoundaryAtStop", d.abortBoundaryAtStop());
+        ctx.result.addProperty("verificationWorldLoaded", verificationWorldLoaded);
+        ctx.result.addProperty("verifiedAbortAt", d.verifiedAbortAt().name());
+        ctx.result.addProperty("stopCleanupVerified", d.verifiedAbortAt() == abortAt);
+        ctx.result.addProperty(
+                "ok",
+                verificationWorldLoaded
+                        && d.finished()
+                        && d.abortBoundaryAtStop()
+                        && abortAt.acceptsStop(d.verifiedAbortAt(), d.shown(), d.failures()));
+        return true;
+    }
+
+    private static void reportChapters(ScenarioContext ctx, DemoDirector d) {
         JsonArray shown = new JsonArray();
         d.shown().forEach(shown::add);
         JsonArray failed = new JsonArray();
         d.failures().forEach(failed::add);
         ctx.result.add("shown", shown);
         ctx.result.add("failures", failed);
-        ctx.result.addProperty("ok", d.failures().isEmpty());
-        return true;
     }
 
     private void shoot(ScenarioContext ctx) {

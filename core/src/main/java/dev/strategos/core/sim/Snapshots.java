@@ -82,7 +82,7 @@ final class Snapshots {
                         }),
                 ledger(s),
                 s.carry().empty() ? List.of() : s.carry().save(entities.highWater(), entities::handleAt),
-                new MatchSnapshot.Play(
+                new PlaySnapshot(
                         s.outcome().save(),
                         s.aiSlots().save(),
                         s.aiSlots().wakeMask(),
@@ -99,10 +99,11 @@ final class Snapshots {
                         s.play().capture().save(),
                         s.play().gates().save(),
                         s.play().breaches().save(entities::isAlive),
-                        new MatchSnapshot.Play.Depth(
+                        new PlaySnapshot.Depth(
                                 s.play().abilities().save(s),
                                 ranked,
-                                s.play().formations().save()),
+                                s.play().formations().save(),
+                                s.play().treasures().save()),
                         s.diplomacy(),
                         s.presentation(),
                         new FogSnapshot(
@@ -265,6 +266,12 @@ final class Snapshots {
         state.play().abilities().restore(snapshot.play().abilities(), templates, state.stats(), state.entities());
         Ranks.restore(state, snapshot.play().experience());
         state.play().formations().restore(snapshot.play().formations());
+        state.play()
+                .treasures()
+                .restore(
+                        snapshot.play().depth().treasures(),
+                        state.config().bounds(),
+                        state.config().rules().economy().size());
         for (CarryStore.Saved load : snapshot.carried()) {
             if (!state.entities().isAlive(load.handle())) {
                 throw new IllegalArgumentException(

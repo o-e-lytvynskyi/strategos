@@ -79,6 +79,7 @@ import dev.strategos.mod.server.net.payload.MatchStatePayload;
 import dev.strategos.mod.server.net.payload.PingPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
 import dev.strategos.mod.server.tick.FaultBarrier;
 import dev.strategos.mod.server.world.MatchSky;
@@ -870,6 +871,7 @@ public final class NetGateway {
                 yield out.size();
             }
             case BuildingMemoryStatePayload p -> WireCodec.encode(BuildingMemoryState.WIRE, p.state()).length;
+            case TutorialStartPayload p -> TutorialStartPayload.SPEC.cap();
             case TeamPingPayload p -> TeamPingPayload.SPEC.cap();
             case MatchPresentationPayload p -> WireCodec.encode(MatchPresentation.WIRE, p.presentation()).length;
             case GroupRestorePayload p -> WireCodec.encode(GroupRestoreFrame.WIRE, p.frame()).length;

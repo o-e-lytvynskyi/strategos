@@ -217,7 +217,7 @@ approved roadmap; ideas go to "For the owner" as proposals.
    functionality wherever the design allows it.
 9. **Clean-room.** If a search result or a link leads into GPL or all-rights-reserved mod code
    (Reign of Nether, MineColonies, Recruits, 0 A.D.), close it without reading it.
-10. **Delegate the routine** (docs/agents.md; the roster is a demo and may change). The
+10. **Delegate the routine** (docs/agents.md; the roster still changes — its "Role status"). The
    orchestrator keeps steps 2, 6 and 7 and the design; it sends:
    - engine-name checks of step 3 to `api-lookup`, several names in one request;
    - code a brief can describe completely to `implementer` (the brief format is in
@@ -232,7 +232,9 @@ approved roadmap; ideas go to "For the owner" as proposals.
    "Decisions taken" (`trial <role>: pass | fail — <why>`, criteria in docs/agents.md "Role
    status"); improving a role, adding one or taking one out of demo follows the `new-agent`
    skill, on your branch, by pull request. Multi-agent workflows stay rare: they burn the usage
-   quota. A standing «без субагентов» means all of this is done inline.
+   quota. A standing «без субагентов» means all of this is done inline. In T3 Code, the
+   `t3-orchestrate` skill decides which provider each worker runs on (Antigravity's quota
+   first, then Claude); the roles, briefs and gates stay these.
 
 ## 4. Write a milestone spec (a `<m>-spec` claim)
 

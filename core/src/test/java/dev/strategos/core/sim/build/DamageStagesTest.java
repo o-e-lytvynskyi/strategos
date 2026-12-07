@@ -65,7 +65,7 @@ class DamageStagesTest {
             MatchState s = KernelAccess.state(h.core());
             int b = barracks(h);
             Blueprint bp = s.blueprintOf(b);
-            int[] ranks = s.damageRanks(bp);
+            int[] ranks = s.scratch().damageRanks(bp);
             Footprint fp = s.footprintOf(b);
             List<String> all = new ArrayList<>();
             int fallen = 0;
@@ -101,7 +101,8 @@ class DamageStagesTest {
         int b = barracks(h);
         List<WorldEffect> down = at(s, b, 0.30);
         assertThat(s.buildings().stage(b)).isEqualTo(3);
-        assertThat(down).hasSize(DamageStages.fallen(3, s.damageRanks(s.blueprintOf(b)).length, 0.85, 0.65, 0.35));
+        assertThat(down)
+                .hasSize(DamageStages.fallen(3, s.scratch().damageRanks(s.blueprintOf(b)).length, 0.85, 0.65, 0.35));
         List<WorldEffect> back = at(s, b, 1.0);
         assertThat(s.buildings().stage(b)).isZero();
         assertThat(places(back))
@@ -147,7 +148,7 @@ class DamageStagesTest {
             boolean edge = bp.x(k) == 0 || bp.z(k) == 0 || bp.x(k) == bp.sizeX() - 1 || bp.z(k) == bp.sizeZ() - 1;
             ring += bp.y(k) <= 1 && edge ? 1 : 0;
         }
-        assertThat(s.damageRanks(bp).length)
+        assertThat(s.scratch().damageRanks(bp).length)
                 .as("every block but the bottom ring's falls in the end")
                 .isEqualTo(bp.count() - ring);
     }

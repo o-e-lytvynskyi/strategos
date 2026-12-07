@@ -737,7 +737,7 @@ public final class PersistenceTests {
                 saved.buildings(),
                 saved.ledger(),
                 saved.carried(),
-                new dev.strategos.core.sim.MatchSnapshot.Play(
+                new dev.strategos.core.sim.PlaySnapshot(
                                 outcome.save(),
                                 saved.play().ai(),
                                 saved.play().aiWake(),

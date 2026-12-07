@@ -23,9 +23,9 @@ final class CombatActions {
      * attack's preferred classes that any belongs to, then the nearest, the lower index on a tie (CMB-05).
      */
     static int nearestEnemy(Context<MatchState> ctx) {
-        long start = ctx.host().combatTimes().start();
+        long start = ctx.host().scratch().combatTimes().start();
         int found = search(ctx);
-        ctx.host().combatTimes().targeted(start);
+        ctx.host().scratch().combatTimes().targeted(start);
         return found;
     }
 
@@ -63,9 +63,9 @@ final class CombatActions {
         if (stance == Stance.PASSIVE) return -1;
         double radius = Stances.radius(s, i, stance);
         double qr = stance == Stance.STAND_GROUND ? radius + Stances.searchSlack(s, i) : radius;
-        long start = s.combatTimes().start();
+        long start = s.scratch().combatTimes().start();
         int found = scan(ctx, stance, cx, cz, qr, radius);
-        s.combatTimes().targeted(start);
+        s.scratch().combatTimes().targeted(start);
         return found;
     }
 

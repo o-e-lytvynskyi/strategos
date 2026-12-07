@@ -74,10 +74,27 @@ class DemoCatalogTest {
     }
 
     @Test
+    void m11IsThreeChaptersTheComputersSecondBaseItsAttackPlanAndTheDefenceOfABase() {
+        List<DemoChapter> m11 = DemoCatalog.pick(ALL, "m11", "", Set.of());
+        assertThat(ids(m11)).containsExactly("expand", "plan", "defend");
+        assertThat(m11).allMatch(c -> c.version() == 1 && c.groups().getFirst().equals("m11"));
+        assertThat(m11).allMatch(c -> c.groups().contains("ai"));
+        assertThat(DemoCatalog.describe(m11)).hasSize(3);
+    }
+
+    @Test
     void m8IsOneChapterInTheOrderOfTheSpecsScript() {
         List<DemoChapter> m8 = DemoCatalog.pick(ALL, "m8", "", Set.of());
         assertThat(ids(m8)).containsExactly("team_fog");
         assertThat(m8).allMatch(c -> c.version() == 1 && c.groups().getFirst().equals("m8"));
+    }
+
+    @Test
+    void riverIsSelectableByIdAndEachM12Group() {
+        for (String selection : List.of("river", "m12", "maps", "setup")) {
+            assertThat(ids(DemoCatalog.pick(ALL, selection, "", Set.of()))).containsExactly("river");
+        }
+        assertThat(DemoCatalog.pick(ALL, "m12", "river", Set.of())).isEmpty();
     }
 
     @Test

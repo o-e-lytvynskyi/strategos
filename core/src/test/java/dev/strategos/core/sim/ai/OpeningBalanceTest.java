@@ -45,10 +45,17 @@ final class OpeningBalanceTest {
     }
 
     @Test
-    void theFivePairingsAreTheSpecs() {
+    void theSevenPairingsAreTheSpecs() {
         assertThat(OpeningBalance.pairings())
                 .extracting(OpeningBalance.Pairing::name)
-                .containsExactly("rush-boom", "rush-balanced", "boom-balanced", "hard-normal", "normal-easy");
+                .containsExactly(
+                        "rush-boom",
+                        "rush-balanced",
+                        "boom-balanced",
+                        "easy-very_easy",
+                        "normal-easy",
+                        "hard-normal",
+                        "very_hard-hard");
     }
 
     @Test

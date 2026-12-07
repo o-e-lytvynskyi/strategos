@@ -51,11 +51,11 @@ final class FollowRule implements CommandRule<Follow> {
         for (int k = 0; k < n; k++) {
             int handle = taking[k];
             int i = Handle.index(handle);
-            double x = state.leaders().leads(leader)
-                    ? state.leaders().x(leader)
+            double x = state.scratch().leaders().leads(leader)
+                    ? state.scratch().leaders().x(leader)
                     : state.motion().x(i);
-            double z = state.leaders().leads(leader)
-                    ? state.leaders().z(leader)
+            double z = state.scratch().leaders().leads(leader)
+                    ? state.scratch().leaders().z(leader)
                     : state.motion().z(i);
             int before = orders.size(i);
             boolean joined = switch (follow.mode()) {

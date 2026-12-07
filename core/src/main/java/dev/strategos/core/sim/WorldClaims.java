@@ -33,7 +33,7 @@ public final class WorldClaims {
             int built = b.state(handle) == BuildingStore.COMPLETE ? bp.count() : Math.min(bp.count(), b.placed(handle));
             boolean[] fallen = new boolean[bp.count()];
             if (b.state(handle) == BuildingStore.COMPLETE && b.stage(handle) > 0) {
-                int[] ranks = s.damageRanks(bp);
+                int[] ranks = s.scratch().damageRanks(bp);
                 int n = DamageStages.fallen(
                         b.stage(handle),
                         ranks.length,
@@ -78,6 +78,7 @@ public final class WorldClaims {
             }
         }
         out.addAll(WaveCamps.claims(s));
+        for (var p : s.play().treasures().piles()) out.add(p.marker());
         return out;
     }
 

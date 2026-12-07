@@ -28,9 +28,9 @@ public final class AbilitySystem implements MatchSystem {
 
     @Override
     public void run(MatchState s) {
-        long start = s.systemTimes().start();
+        long start = s.scratch().systemTimes().start();
         step(s);
-        s.systemTimes().ability(start); // PERF-17
+        s.scratch().systemTimes().ability(start); // PERF-17
     }
 
     private static void step(MatchState s) {

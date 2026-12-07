@@ -9,6 +9,18 @@ Append-only session log, newest first. Each entry says:
 The owner reads it to see what happened since the last visit; [STATE.md](STATE.md) shows where
 things stand now. Commits are named `Mx Tn: …`, so `git log --grep "M0 T3"` finds a task's work.
 
+## 2026-12-06 — T3 Code orchestration merged (dev/o-e-lytvynskyi/t3-orchestration)
+
+- In T3 Code the architect thread routes each worker by quota: Antigravity first (Gemini 4 Hydrogen, Claude models),
+  then the Claude subscription — the `t3-orchestrate` skill, `tools/t3_limits.py` (12 tests) and
+  `tools/t3_routing.json`. Hydrogen implements at `high` and reviews at `xhigh`; a review goes to another family than
+  the implementer's (`route reviewer --after`); an Antigravity child is fenced by its task text and a git check after it.
+- docs/agents.md: `implementer`, `reviewer`, `runner` stable from M5–M11's trial lines; `api-lookup` and `recorder`
+  demo (`recorder` retired if unused through M13).
+- M11's branch file set `merged` (PR #75 had left it `ready for review`, which failed every records gate); folding its
+  records is a follow-up.
+- Next: M13 T5.1 in T3 Code, on the new route.
+
 ## 2026-12-04 — maintainer: M8 re-review and merge records (#66, #61)
 
 - Re-reviewed PR #66's fixes (`2e3c20af..bc7d00bd`). Majors 1–6 of the 2026-12-03 review are fixed, and nothing new blocks. Minors A–J are listed in the PR review; one of them, `Placing.world` on explored ground, is rated minor because hiding buildings from clients is FOW-06.

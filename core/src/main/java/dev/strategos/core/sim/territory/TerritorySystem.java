@@ -67,17 +67,19 @@ public final class TerritorySystem implements MatchSystem {
 
     @Override
     public void run(MatchState s) {
-        long start = s.systemTimes().start();
+        long start = s.scratch().systemTimes().start();
         step(s);
-        s.systemTimes().territory(start);
+        s.scratch().systemTimes().territory(start);
     }
 
     private void step(MatchState s) {
         long tick = s.tick();
         if (pending != null && tick >= due) {
-            long joinStart = s.systemTimes().start();
+            long joinStart = s.scratch().systemTimes().start();
             TerritoryGrid computed = pending.join();
-            s.systemTimes().joined(joinStart); // PERF-16: the tick thread's wait on the job, near zero when it is done
+            s.scratch()
+                    .systemTimes()
+                    .joined(joinStart); // PERF-16: the tick thread's wait on the job, near zero when it is done
             grid.copyFrom(computed);
             delivered = java.util.Objects.requireNonNull(pendingSources);
             pending = null;

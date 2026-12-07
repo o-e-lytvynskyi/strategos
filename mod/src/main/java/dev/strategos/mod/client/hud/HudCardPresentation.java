@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.CardBreakdown;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
@@ -76,7 +77,7 @@ final class HudCardPresentation {
             }
         }
         if (b.kind() == CommandCard.Kind.TRAIN || b.kind() == CommandCard.Kind.BUILD) {
-            for (CommandCard.Line line : CommandCard.breakdown(templates, b.template())) {
+            for (CardBreakdown.Line line : CardBreakdown.of(templates, b.template())) {
                 text.append(" · ").append(line.label()).append(' ').append(plain(line.value()));
             }
         }

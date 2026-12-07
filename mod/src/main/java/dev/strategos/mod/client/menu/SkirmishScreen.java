@@ -1,133 +1,461 @@
 package dev.strategos.mod.client.menu;
 
 import dev.strategos.core.content.CivDef;
+import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.sim.ai.AiDisclosure;
 import dev.strategos.mod.client.StrategosClient;
+import dev.strategos.mod.server.content.AiDisclosures;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import org.jspecify.annotations.Nullable;
 
-/**
- * The skirmish setup (MATCH-02, spec §2.11): the map, each slot's civilisation (the template set's; one today), the computer's level
- * with its handicaps, the starting resources, the population cap and the visibility (MATCH-07). The defaults are
- * {@link SkirmishSetup#DEFAULTS}, so Skirmish then Start is two clicks; Start opens the arena world and the setup goes
- * to the server once it is joined.
- */
+/** The four pages share one editable draft. Start is available on the first page with the default two-player setup. */
 public final class SkirmishScreen extends Screen {
-    private static final int ROW = 24;
-    private static final int WIDTH = 220;
-
-    private final Screen parent;
-    private String map = SkirmishSetup.DEFAULTS.map();
-    private SkirmishSetup.Level level = SkirmishSetup.DEFAULTS.level();
-    private SkirmishSetup.StartResources resources = SkirmishSetup.DEFAULTS.resources();
-    private int population = SkirmishSetup.DEFAULTS.populationCap();
-    private SkirmishSetup.Visibility visibility = SkirmishSetup.DEFAULTS.visibility();
-    private boolean dayNight = SkirmishSetup.DEFAULTS.dayNight();
-    private CivId playerCiv = CivId.DEFAULT;
-    private CivId computerCiv = CivId.DEFAULT;
-
-    public SkirmishScreen(Screen parent) {
-        super(Component.translatable("strategos.skirmish.title"));
-        this.parent = parent;
+    private enum Page {
+        MAP,
+        RULES,
+        SLOTS,
+        PRESETS
     }
 
-    /** The setup as chosen now. */
-    SkirmishSetup setup() {
-        boolean custom = !playerCiv.equals(CivId.DEFAULT) || !computerCiv.equals(CivId.DEFAULT);
-        return new SkirmishSetup(
-                map,
-                level,
-                resources,
-                population,
-                visibility,
-                custom ? List.of(playerCiv, computerCiv) : List.of(),
-                dayNight);
+    private static final String PREFIX = "strategos.skirmish.";
+    private static final String RANDOM_PERSONALITY = "random";
+    private static final int DISCLOSURE_COLOR = 0xa0a0a0;
+    private final Screen parent;
+    private final FullSetupEditor edit = new FullSetupEditor();
+    private Page page = Page.MAP;
+    private int slot;
+    private String presetName = "";
+    private String selectedPreset = "";
+    private Map<String, FullSetup> presets = Map.of();
+    private Component status = Component.empty();
+    private Component validation = Component.empty();
+    private List<Component> disclosures = List.of();
+    private @Nullable DisclosureLayout disclosureLayout;
+    private @Nullable Button startButton;
+    private @Nullable Button saveButton;
+    private boolean valid;
+
+    public SkirmishScreen(Screen parent) {
+        super(label("title"));
+        this.parent = parent;
     }
 
     @Override
     protected void init() {
-        int x = width / 2 - WIDTH / 2;
-        int y = height / 6 + 12;
-        addRenderableWidget(CycleButton.<String>builder(SkirmishScreen::mapName)
-                .withValues(List.of(SkirmishSetup.FIRST_SKIRMISH))
-                .withInitialValue(map)
-                .create(x, y, WIDTH, 20, Component.translatable("strategos.skirmish.map"), (b, v) -> map = v));
-        y += ROW;
-        List<CivId> civs =
-                StrategosClient.templates().civs().stream().map(CivDef::id).toList();
-        addRenderableWidget(civButton("you", civs, playerCiv, x, y, v -> playerCiv = v));
-        addRenderableWidget(civButton("computer", civs, computerCiv, x + WIDTH / 2 + 2, y, v -> computerCiv = v));
-        y += ROW;
-        addRenderableWidget(CycleButton.<SkirmishSetup.Level>builder(
-                        v -> Component.translatable("strategos.skirmish.level." + key(v)))
-                .withValues(SkirmishSetup.Level.values())
-                .withInitialValue(level)
-                .withTooltip(v ->
-                        Tooltip.create(Component.translatable("strategos.skirmish.level." + key(v) + ".handicaps")))
-                .create(x, y, WIDTH, 20, Component.translatable("strategos.skirmish.level"), (b, v) -> level = v));
-        y += ROW;
-        addRenderableWidget(CycleButton.<SkirmishSetup.StartResources>builder(
-                        v -> Component.translatable("strategos.skirmish.resources." + key(v)))
-                .withValues(SkirmishSetup.StartResources.values())
-                .withInitialValue(resources)
-                .create(
-                        x,
-                        y,
-                        WIDTH,
-                        20,
-                        Component.translatable("strategos.skirmish.resources"),
-                        (b, v) -> resources = v));
-        y += ROW;
-        addRenderableWidget(new PopulationSlider(x, y, WIDTH));
-        y += ROW;
-        addRenderableWidget(CycleButton.<SkirmishSetup.Visibility>builder(
-                        v -> Component.translatable("strategos.skirmish.visibility." + key(v)))
-                .withValues(SkirmishSetup.Visibility.values())
-                .withInitialValue(visibility)
-                .create(
-                        x,
-                        y,
-                        WIDTH,
-                        20,
-                        Component.translatable("strategos.skirmish.visibility"),
-                        (b, v) -> visibility = v));
-        y += ROW;
-        addRenderableWidget(CycleButton.onOffBuilder(dayNight)
-                .withTooltip(v -> Tooltip.create(Component.translatable("strategos.skirmish.daynight.tooltip")))
-                .create(
-                        x,
-                        y,
-                        WIDTH,
-                        20,
-                        Component.translatable("strategos.skirmish.daynight"),
-                        (b, v) -> dayNight = v));
-        y += ROW * 2;
-        addRenderableWidget(Button.builder(
-                        Component.translatable("strategos.skirmish.start"),
-                        b -> StrategosClient.arena().launch(Minecraft.getInstance(), this, setup()))
-                .bounds(x, y, WIDTH / 2 - 2, 20)
-                .build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, b -> onClose())
-                .bounds(x + WIDTH / 2 + 2, y, WIDTH / 2 - 2, 20)
-                .build());
+        startButton = null;
+        saveButton = null;
+        disclosureLayout = null;
+        int x = left();
+        int w = panelWidth();
+        int half = (w - 4) / 2;
+        int i = 0;
+        for (Page target : Page.values()) {
+            int from = w * i / Page.values().length;
+            int to = w * (i + 1) / Page.values().length;
+            Button tab = button(x + from, 24, to - from - 2, label("page." + key(target)), () -> show(target));
+            tab.active = target != page;
+            i++;
+        }
+        switch (page) {
+            case MAP -> mapPage(x, w);
+            case RULES -> rulesPage(x, w);
+            case SLOTS -> slotsPage(x, w, half);
+            case PRESETS -> presetsPage(x, w, half);
+        }
+        startButton = button(
+                x,
+                height - 25,
+                half,
+                label("start"),
+                () -> StrategosClient.arena().launchFull(Minecraft.getInstance(), this, edit.build()));
+        button(x + half + 4, height - 25, half, CommonComponents.GUI_CANCEL, this::onClose);
+        validateDraft();
+    }
+
+    private void mapPage(int x, int w) {
+        cycle(
+                x,
+                row(0),
+                w,
+                "map",
+                List.of(FullSetup.MapKind.values()),
+                edit.mapKind,
+                kind -> label("map_kind." + kind.id()),
+                kind -> {
+                    edit.mapKind = kind;
+                    rebuildWidgets();
+                });
+        if (edit.mapKind == FullSetup.MapKind.AUTHORED) {
+            field(x, row(1), w, "map_id", 128, edit.authoredMap, value -> edit.authoredMap = value);
+        } else {
+            cycle(
+                    x,
+                    row(1),
+                    w,
+                    "size",
+                    List.of(256, 384, 512),
+                    edit.size,
+                    size -> Component.translatable(PREFIX + "dimensions", size, size),
+                    value -> edit.size = value);
+        }
+        field(x, row(2), w, "seed", 20, edit.seed, value -> edit.seed = value);
+        cycle(x, row(3), w, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
+            edit.setPlayers(value);
+            slot = Math.min(slot, value - 1);
+            rebuildWidgets();
+        });
+        cycle(
+                x,
+                row(4),
+                w,
+                "victory",
+                List.of(FullSetup.Victory.values()),
+                edit.victory,
+                value -> label("victory." + value.id()),
+                value -> edit.victory = value);
+    }
+
+    private void rulesPage(int x, int w) {
+        cycle(
+                x,
+                row(0),
+                w,
+                "resources",
+                List.of(SkirmishSetup.StartResources.values()),
+                edit.resources,
+                value -> label("resources." + key(value)),
+                value -> edit.resources = value);
+        addRenderableWidget(new PopulationSlider(x, row(1), w));
+        cycle(
+                x,
+                row(2),
+                w,
+                "visibility",
+                List.of(SkirmishSetup.Visibility.values()),
+                edit.visibility,
+                value -> label("visibility." + key(value)),
+                value -> edit.visibility = value);
+        addRenderableWidget(CycleButton.onOffBuilder(edit.dayNight)
+                .withTooltip(value -> Tooltip.create(label("daynight.tooltip")))
+                .create(x, row(3), w, 20, label("daynight"), (button, value) -> edit.dayNight = value));
+    }
+
+    private void slotsPage(int x, int w, int half) {
+        List<Integer> slots = IntStream.range(0, edit.players()).boxed().toList();
+        cycle(
+                x,
+                row(0),
+                half,
+                "slot",
+                slots,
+                slot,
+                value -> value == 0 ? label("civ.you") : Component.translatable(PREFIX + "computer_slot", value),
+                value -> {
+                    slot = value;
+                    rebuildWidgets();
+                });
+        cycle(
+                x + half + 4,
+                row(0),
+                half,
+                "team",
+                slots,
+                edit.team(slot),
+                value -> number(value + 1),
+                value -> edit.setTeam(slot, value));
+        List<CivId> civs = new ArrayList<>(
+                StrategosClient.templates().civs().stream().map(CivDef::id).toList());
+        CivId selected = edit.civ(slot);
+        if (!civs.contains(selected)) {
+            civs.add(selected);
+        }
+        cycle(x, row(1), w, "civilisation", civs, selected, SkirmishScreen::civName, value -> edit.setCiv(slot, value));
+        if (slot > 0) {
+            updateDisclosures(edit.ai(slot).level());
+            addRenderableWidget(CycleButton.<SkirmishSetup.Level>builder(value -> label("level." + key(value)))
+                    .withValues(SkirmishSetup.Level.values())
+                    .withInitialValue(edit.ai(slot).level())
+                    .withTooltip(value -> Tooltip.create(label("level." + key(value) + ".handicaps")))
+                    .create(x, row(2), w, 20, label("level"), (button, value) -> {
+                        edit.setAi(
+                                slot,
+                                new FullSetup.AiChoice(value, edit.ai(slot).personalityId()));
+                        updateDisclosures(value);
+                    }));
+            List<String> choices = new ArrayList<>();
+            choices.add(RANDOM_PERSONALITY);
+            choices.addAll(FullSetup.personalityIds());
+            var personalityButton = cycle(
+                    x,
+                    row(3),
+                    w,
+                    "personality",
+                    choices,
+                    edit.ai(slot).personalityId().orElse(RANDOM_PERSONALITY),
+                    value -> label("personality." + value),
+                    value -> edit.setAi(
+                            slot,
+                            new FullSetup.AiChoice(
+                                    edit.ai(slot).level(),
+                                    value.equals(RANDOM_PERSONALITY) ? Optional.empty() : Optional.of(value))));
+            personalityButton.setTooltip(Tooltip.create(label("personality.tooltip")));
+        }
+    }
+
+    private void presetsPage(int x, int w, int half) {
+        if (!presets.isEmpty()) {
+            cycle(
+                    x,
+                    row(0),
+                    w,
+                    "preset",
+                    List.copyOf(presets.keySet()),
+                    selectedPreset,
+                    Component::literal,
+                    value -> selectedPreset = value);
+        }
+        field(x, row(1), w, "preset_name", 64, presetName, value -> presetName = value);
+        button(x, row(2), half, label("load_preset"), this::loadPreset).active = !presets.isEmpty();
+        saveButton = button(x + half + 4, row(2), half, label("save_preset"), this::savePreset);
+    }
+
+    private void show(Page target) {
+        status = Component.empty();
+        page = target;
+        if (target == Page.PRESETS) {
+            refreshPresets();
+        }
+        rebuildWidgets();
+    }
+
+    private static Path presetDirectory() {
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("config/strategos/setup-presets");
+    }
+
+    private static UUID profile() {
+        return Minecraft.getInstance().getUser().getProfileId();
+    }
+
+    private void refreshPresets() {
+        try {
+            presets = edit.presets(presetDirectory(), profile());
+            if (!presets.containsKey(selectedPreset)) {
+                selectedPreset = presets.keySet().stream().findFirst().orElse("");
+            }
+        } catch (IOException | IllegalArgumentException ex) {
+            presets = Map.of();
+            selectedPreset = "";
+            status = label("preset_read_failed");
+        }
+    }
+
+    private void savePreset() {
+        try {
+            edit.savePreset(presetDirectory(), profile(), presetName);
+            selectedPreset = presetName;
+            status = label("preset_saved");
+            refreshPresets();
+        } catch (IOException | IllegalArgumentException ex) {
+            status = label("preset_save_failed");
+        }
+        rebuildWidgets();
+    }
+
+    private void loadPreset() {
+        FullSetup selected = presets.get(selectedPreset);
+        if (selected != null) {
+            edit.load(selected);
+            slot = 0;
+            presetName = selectedPreset;
+            status = label("preset_loaded");
+            page = Page.MAP;
+            rebuildWidgets();
+        }
+    }
+
+    private void validateDraft() {
+        valid = false;
+        try {
+            edit.build();
+            valid = IntStream.range(0, edit.players())
+                    .allMatch(i -> StrategosClient.templates().civ(edit.civ(i)) != null);
+            validation = valid ? Component.empty() : label("invalid_civ");
+        } catch (IllegalArgumentException ex) {
+            validation = label(edit.validSeed() ? "invalid_map" : "invalid_seed");
+        }
+        boolean missingOpponent = edit.victory != FullSetup.Victory.NONE && !hasDistinctTeams();
+        if (valid && missingOpponent) {
+            validation = label("invalid_teams");
+        }
+        if (startButton != null) {
+            startButton.active = valid && !missingOpponent;
+        }
+        if (saveButton != null) {
+            saveButton.active = valid && !presetName.isBlank();
+        }
+    }
+
+    private boolean hasDistinctTeams() {
+        int first = edit.team(0);
+        return IntStream.range(1, edit.players()).anyMatch(i -> edit.team(i) != first);
+    }
+
+    private void field(int x, int y, int w, String key, int limit, String text, Consumer<String> changed) {
+        int indent = Math.min(70, w / 3);
+        EditBox box = new EditBox(font, x + indent, y, w - indent, 20, label(key));
+        box.setMaxLength(limit);
+        box.setValue(text);
+        box.setResponder(value -> {
+            changed.accept(value);
+            status = Component.empty();
+            validateDraft();
+        });
+        addRenderableWidget(box);
+    }
+
+    private <T> CycleButton<T> cycle(
+            int x,
+            int y,
+            int w,
+            String name,
+            List<T> values,
+            T initial,
+            Function<T, Component> display,
+            Consumer<T> changed) {
+        return addRenderableWidget(CycleButton.builder(display)
+                .withValues(values)
+                .withInitialValue(initial)
+                .create(x, y, w, 20, label(name), (button, value) -> {
+                    changed.accept(value);
+                    validateDraft();
+                }));
+    }
+
+    private Button button(int x, int y, int w, Component text, Runnable action) {
+        return addRenderableWidget(
+                Button.builder(text, button -> action.run()).bounds(x, y, w, 20).build());
+    }
+
+    private int panelWidth() {
+        return Math.min(300, width - 16);
+    }
+
+    private int left() {
+        return (width - panelWidth()) / 2;
+    }
+
+    private int row(int index) {
+        return 48 + index * Math.clamp((height - 90) / 4, 20, 25);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(font, title, width / 2, 20, 0xFFFFFF);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawCenteredString(font, title, width / 2, 9, 0xffffff);
+        if (page == Page.MAP) {
+            if (edit.mapKind == FullSetup.MapKind.AUTHORED) {
+                graphics.drawString(font, label("map_id"), left(), row(1) + 6, 0xffffff);
+            }
+            graphics.drawString(font, label("seed"), left(), row(2) + 6, 0xffffff);
+        } else if (page == Page.PRESETS) {
+            graphics.drawString(font, label("preset_name"), left(), row(1) + 6, 0xffffff);
+            if (presets.isEmpty()) {
+                graphics.drawCenteredString(font, label("no_presets"), width / 2, row(0) + 6, 0xffffff);
+            }
+        }
+        DisclosureLayout layout = disclosureLayout;
+        if (layout != null) {
+            renderDisclosures(graphics, layout);
+        }
+        boolean hasValidation = !validation.getString().isEmpty();
+        graphics.drawCenteredString(
+                font, hasValidation ? validation : status, width / 2, height - 39, hasValidation ? 0xff7777 : 0xffffff);
+    }
+
+    private void updateDisclosures(SkirmishSetup.Level level) {
+        disclosures = disclosureLines(level);
+        int widest = disclosures.stream().mapToInt(font::width).max().orElse(0);
+        int blockHeight = disclosures.size() * (font.lineHeight + 2) - 1;
+        disclosureLayout =
+                DisclosureLayout.fit(left(), panelWidth(), row(3) + 24, height - 42, widest + 1, blockHeight);
+    }
+
+    private void renderDisclosures(GuiGraphics graphics, DisclosureLayout layout) {
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(layout.x(), layout.y(), 0);
+        pose.scale(layout.scale(), layout.scale(), 1);
+        int lineStep = font.lineHeight + 2;
+        for (int i = 0; i < disclosures.size(); i++) {
+            graphics.drawString(font, disclosures.get(i), 0, i * lineStep, DISCLOSURE_COLOR);
+        }
+        pose.popPose();
+    }
+
+    record DisclosureLayout(int x, int y, float scale) {
+        static DisclosureLayout fit(int left, int panelWidth, int belowY, int bottom, int width, int height) {
+            int safeWidth = Math.max(1, width);
+            int safeHeight = Math.max(1, height);
+            int top = belowY;
+            int available = bottom - top;
+            if (available <= 0) {
+                top = Math.max(0, belowY - 2);
+                available = Math.max(1, (bottom + 15) - top);
+            }
+            float scale = Math.min(1, Math.min((float) panelWidth / safeWidth, (float) available / safeHeight));
+            return new DisclosureLayout(left, top, scale);
+        }
+    }
+
+    /** What the chosen level is denied or given, one line each (AI-15): {@link AiDisclosures}'s records, as text. */
+    static List<Component> disclosureLines(SkirmishSetup.Level level) {
+        List<Component> lines = new ArrayList<>();
+        for (AiDisclosure.Entry e : AiDisclosures.of(level)) {
+            switch (e.kind()) {
+                case HANDICAP -> lines.add(Component.translatable("strategos.skirmish.disclosure.handicap", what(e)));
+                case BONUS -> lines.add(Component.translatable("strategos.skirmish.disclosure.bonus", what(e)));
+                case FOG -> lines.add(Component.translatable("strategos.skirmish.disclosure.fog"));
+                case PERSONALITY ->
+                    lines.add(Component.translatable("strategos.skirmish.disclosure.personality", e.what()));
+            }
+        }
+        if (lines.isEmpty()) {
+            lines.add(Component.translatable("strategos.skirmish.disclosure.none"));
+        }
+        return lines;
+    }
+
+    private static Component what(AiDisclosure.Entry e) {
+        return Component.translatable("strategos.skirmish.disclosure.what." + e.what(), trimmed(e.value()));
+    }
+
+    private static String trimmed(double value) {
+        return value == Math.rint(value) && Math.abs(value) < 1_000_000
+                ? Long.toString((long) value)
+                : Double.toString(value);
     }
 
     @Override
@@ -135,59 +463,48 @@ public final class SkirmishScreen extends Screen {
         Minecraft.getInstance().setScreen(parent);
     }
 
-    /** A slot's civilisation: the set's, cycling, shown by its name key. */
-    private CycleButton<CivId> civButton(
-            String slot, List<CivId> civs, CivId initial, int x, int y, Consumer<CivId> onChange) {
-        return CycleButton.<CivId>builder(this::civName)
-                .withValues(civs)
-                .withInitialValue(civs.contains(initial) ? initial : civs.get(0))
-                .create(
-                        x,
-                        y,
-                        WIDTH / 2 - 2,
-                        20,
-                        Component.translatable("strategos.skirmish.civ." + slot),
-                        (b, v) -> onChange.accept(v));
+    private static Component label(String name) {
+        return Component.translatable(PREFIX + name);
     }
 
-    private Component civName(CivId id) {
+    private static Component number(int value) {
+        return Component.literal(Integer.toString(value));
+    }
+
+    private static String key(Enum<?> value) {
+        return value.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Component civName(CivId id) {
         CivDef civ = StrategosClient.templates().civ(id);
-        return Component.translatable(civ == null ? id.value() : civ.name());
+        return civ == null ? Component.literal(id.value()) : Component.translatable(civ.name());
     }
 
-    private static Component mapName(String id) {
-        return Component.translatable("strategos.map." + id.substring(id.indexOf(':') + 1));
-    }
-
-    private static String key(Enum<?> e) {
-        return e.name().toLowerCase(Locale.ROOT);
-    }
-
-    /** The population cap, 50 to 200 in steps of 10 (D-01). */
+    /** D-01's 50–200 population slider in steps of ten. */
     private final class PopulationSlider extends AbstractSliderButton {
-        private static final int STEP = 10;
-
-        PopulationSlider(int x, int y, int width) {
-            super(x, y, width, 20, Component.empty(), toValue(population));
+        PopulationSlider(int x, int y, int w) {
+            super(
+                    x,
+                    y,
+                    w,
+                    20,
+                    Component.empty(),
+                    (double) (edit.population - SkirmishSetup.MIN_POPULATION)
+                            / (SkirmishSetup.MAX_POPULATION - SkirmishSetup.MIN_POPULATION));
             updateMessage();
-        }
-
-        private static double toValue(int cap) {
-            return (double) (cap - SkirmishSetup.MIN_POPULATION)
-                    / (SkirmishSetup.MAX_POPULATION - SkirmishSetup.MIN_POPULATION);
         }
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.translatable("strategos.skirmish.population", population));
+            setMessage(Component.translatable(PREFIX + "population", edit.population));
         }
 
         @Override
         protected void applyValue() {
             int span = SkirmishSetup.MAX_POPULATION - SkirmishSetup.MIN_POPULATION;
             int raw = SkirmishSetup.MIN_POPULATION + (int) Math.round(value * span);
-            population = Mth.clamp(
-                    Math.round(raw / (float) STEP) * STEP, SkirmishSetup.MIN_POPULATION, SkirmishSetup.MAX_POPULATION);
+            edit.population =
+                    Mth.clamp(Math.round(raw / 10.0f) * 10, SkirmishSetup.MIN_POPULATION, SkirmishSetup.MAX_POPULATION);
         }
     }
 }

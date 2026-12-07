@@ -508,6 +508,9 @@ public final class TemplateCompiler {
     /** The unit components of a flattened template, field by field; null after recording what is wrong. */
     private static @Nullable UnitTemplate decode(
             TemplateId id, int netIndex, JsonObject json, String file, List<TemplateProblem> problems) {
+        if (json.has("Treasure")) {
+            return TreasureContent.decode(id, netIndex, json, file, problems);
+        }
         if (json.has("Building")) {
             return decodeBuilding(id, netIndex, json, file, problems);
         }

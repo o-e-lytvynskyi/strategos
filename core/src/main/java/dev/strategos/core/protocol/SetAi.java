@@ -12,10 +12,14 @@ import dev.strategos.core.shared.Hasher;
  * hands the faction back.
  */
 public record SetAi(FactionSlot faction, String profile, String script) implements Command {
-    /** The most bytes of a profile, and of a script. */
+    /** The most bytes of a profile. */
     public static final int PROFILE_BYTES = 64;
 
-    public static final int SCRIPT_BYTES = 3_000;
+    /**
+     * The most bytes of a script: the openings and a personality travel inside it (AI-14, M11 §2.7). The command is admin
+     * only and sent once a match, never in a player's 4 KiB {@link CommandBatch}.
+     */
+    public static final int SCRIPT_BYTES = 12_000;
 
     static final MapCodec<SetAi> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
                     FactionSlot.CODEC.fieldOf("faction").forGetter(SetAi::faction),

@@ -35,12 +35,18 @@ public record SkirmishSetup(
     public static final SkirmishSetup DEFAULTS =
             new SkirmishSetup(FIRST_SKIRMISH, Level.NORMAL, StartResources.MAP, DEFAULT_POPULATION, Visibility.FOG);
 
-    /** The computer's level (D-19); its knobs are AI-05's (§2.20). */
+    /**
+     * The computer's level (D-19); its knobs are AI-05's (§2.20) and AI-15's (M11 §2.8). Declared in order of strength
+     * (the setup screens cycle in it); the codes of the first three are the ones every save and setup has, the two
+     * new ends take the codes after them.
+     */
     @CoreApi
     public enum Level {
+        VERY_EASY(3),
         EASY(0),
         NORMAL(1),
-        HARD(2);
+        HARD(2),
+        VERY_HARD(4);
 
         private final int code;
 
@@ -51,6 +57,11 @@ public record SkirmishSetup(
         /** Its stable wire code. */
         public int code() {
             return code;
+        }
+
+        /** The level's name in {@code ai/skirmish.json}'s {@code levels}. */
+        public String id() {
+            return name().toLowerCase(java.util.Locale.ROOT);
         }
     }
 

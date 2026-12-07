@@ -34,6 +34,9 @@ public final class NodeStore {
     private long[][] blocks = new long[16][];
     private int[] gone = new int[16];
     private long blockChanges; // not saved or hashed: moves when a node is added or loses a block
+    private final it.unimi.dsi.fastutil.ints.IntOpenHashSet standingColumns =
+            new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+    private long indexedChanges;
     private int[][] slots = new int[16][];
     private int[][] claims = new int[16][];
     private long[] most = new long[16];
@@ -279,6 +282,28 @@ public final class NodeStore {
         return free;
     }
 
+    /** Node {@code id}'s free slots among those {@code standable} marks (a mark a slot, as {@link GatherSlots#standable} gives them). */
+    public int freeSlots(int id, boolean[] standable) {
+        int k = at(id);
+        int free = 0;
+        for (int s = 0; s < slots[k].length; s++) {
+            if (claims[k][s] == 0 && standable[s]) {
+                free++;
+            }
+        }
+        return free;
+    }
+
+    /** Which of node {@code id}'s slots pass {@code standable}, a mark a slot. */
+    public boolean[] standableSlots(int id, IntPredicate standable) {
+        int k = at(id);
+        boolean[] out = new boolean[slots[k].length];
+        for (int s = 0; s < out.length; s++) {
+            out[s] = standable.test(slots[k][s]);
+        }
+        return out;
+    }
+
     /** The free slots. */
     public int freeSlots(int id) {
         int free = 0;
@@ -455,6 +480,21 @@ public final class NodeStore {
      */
     public long blockChanges() {
         return blockChanges;
+    }
+
+    /** A point query of the standing resource columns, rebuilt once after any nodes changed. */
+    public boolean occupiesColumn(int x, int z) {
+        if (indexedChanges != blockChanges) {
+            standingColumns.clear();
+            for (int k = 0; k < count; k++) {
+                for (int i = gone[k]; i < blocks[k].length; i++) {
+                    long pos = blocks[k][i];
+                    standingColumns.add(cell(x(pos), z(pos)));
+                }
+            }
+            indexedChanges = blockChanges;
+        }
+        return standingColumns.contains(cell(x, z));
     }
 
     public long mix(long h) {

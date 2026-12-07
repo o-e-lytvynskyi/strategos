@@ -5,6 +5,7 @@ import static dev.strategos.gametest.suites.Units.core;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.Stuck;
+import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -48,6 +49,24 @@ final class SoakResult {
         private int samples;
         private long unitReplacements;
         private long buildingReplacements;
+        private @Nullable GeneratedLoad generated;
+
+        void generated(
+                String terrainHash,
+                long[] carry,
+                long construction,
+                long hits,
+                long deaths,
+                M12Workload.BaselineReceipt baseline,
+                GeneratedMultiplayerScene.PopulationRecovery[] population,
+                int recoveryTailTicks) {
+            generated = new GeneratedLoad(
+                    terrainHash, carry, construction, hits, deaths, baseline, population, recoveryTailTicks);
+        }
+
+        @Nullable GeneratedLoad generated() {
+            return generated;
+        }
 
         void replacements(long units, long buildings) {
             unitReplacements = units;
@@ -103,6 +122,16 @@ final class SoakResult {
             return (double) total[metric][faction] / samples;
         }
     }
+
+    record GeneratedLoad(
+            String terrainHash,
+            long[] carry,
+            long construction,
+            long hits,
+            long deaths,
+            M12Workload.BaselineReceipt baseline,
+            GeneratedMultiplayerScene.PopulationRecovery[] population,
+            int recoveryTailTicks) {}
 
     SoakResult(
             CrowdSoak.Config config,

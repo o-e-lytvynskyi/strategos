@@ -28,6 +28,8 @@ public enum IngressReason {
     DEBUG_RATE("debug_rate"),
     SKIRMISH_PERMISSION("skirmish_permission"),
     SKIRMISH_REFUSED("skirmish_refused"),
+    TUTORIAL_PERMISSION("tutorial_permission"),
+    TUTORIAL_REFUSED("tutorial_refused"),
     CAMERA_REFUSED("camera_refused"),
     MODE_REFUSED("mode_refused"),
     UI_QUERY_UNAVAILABLE("ui_query_unavailable"),

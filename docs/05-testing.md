@@ -45,6 +45,7 @@ Aggregate tasks:
   to `main` only, never on pushes: `verify.yml` on every hand-in pull request that is not a draft; `nightly.yml`
   (the workflow `full-ci`: `verifySlow`, `verifySoak`) and `perf.yml` when a maintainer adds the label `full-ci` or
   `perf`; `records.yml` (tools' tests, `roadmap.py check`, `claims.py check`) on pull requests touching the records.
+  `PERF-12` (`m_12_*`) runs through `workflow_dispatch` in `perf.yml` with `m12=true`, not the PR `perf`-labelled job, whose `PERF_FILTER` excludes `m_12_`.
   **Tests are local until a milestone is done**; every task still runs `verify`, and `verifySlow` and `verifySoak`
   where the procedure says, locally before its commit.
 

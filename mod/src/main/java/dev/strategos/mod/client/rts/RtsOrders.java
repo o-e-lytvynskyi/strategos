@@ -319,7 +319,7 @@ final class RtsOrders {
                 && !join.alliedFaction(body.spawnData().faction())) {
             enemy = body.spawnData().handle();
         }
-        BuildingState.Entry struck = mode.buildingAt(pick);
+        BuildingState.Entry struck = RtsPicks.buildingAt(pick);
         if (enemy == 0 && struck != null && !join.alliedFaction(struck.faction())) {
             enemy = struck.handle(); // an enemy's building: an attack, which torches carry out (CMB-03)
         }

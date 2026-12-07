@@ -50,7 +50,7 @@ final class SpawnBuildingRule implements CommandRule<SpawnBuilding> {
             if (x >= bounds.sizeX() || z >= bounds.sizeZ() || spawn.x() < 0 || spawn.z() < 0) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.OUT_OF_BOUNDS);
             }
-            if (state.footprintAt(x, z)) {
+            if (state.footprintAt(x, z) || state.play().treasures().occupied(x, z)) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
         }

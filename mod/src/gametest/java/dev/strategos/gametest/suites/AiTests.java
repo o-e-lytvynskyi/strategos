@@ -9,7 +9,6 @@ import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.MetricsSink;
-import dev.strategos.core.protocol.AnnounceWave;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.MatchNews;
@@ -456,7 +455,9 @@ public final class AiTests {
             if (state.announced < 0) {
                 return;
             }
-            check(state.leaves - state.announced >= AnnounceWave.LEAST, "announced too late");
+            check(
+                    state.leaves - state.announced >= 600 /* a wave's 30 s; the protocol's floor is a raid's 15 */,
+                    "announced too late");
             check(state.camp >= 40, "the camp lay " + state.camp + " blocks from the start");
             int near = 0;
             for (int handle : core.queries().unitHandlesOf(new FactionSlot(0))) {

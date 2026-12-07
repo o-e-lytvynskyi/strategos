@@ -92,7 +92,7 @@ final class RtsHotkeys {
         if (join == null) {
             return;
         }
-        List<Integer> all = role.select(mode.seen(), join.primaryFaction(), StrategosClient.templates());
+        List<Integer> all = role.select(RtsPicks.seen(mode.view()), join.primaryFaction(), StrategosClient.templates());
         if (!all.isEmpty()) {
             mode.selection().set(all);
         }

@@ -4,6 +4,7 @@ import dev.strategos.core.protocol.WireCodec;
 import dev.strategos.core.protocol.WireException;
 import dev.strategos.core.protocol.WireReader;
 import dev.strategos.core.protocol.WireWriter;
+import dev.strategos.core.sim.ai.AiDisclosure;
 import dev.strategos.mod.server.match.MatchLobby;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,7 +21,8 @@ public record LobbyState(
         long revision,
         long configurationRevision,
         Phase phase,
-        String reason) {
+        String reason,
+        List<AiDisclosure.Entry> disclosure) {
     public enum Phase {
         EDITING(0),
         PREPARING(1),
@@ -47,10 +49,25 @@ public record LobbyState(
         }
     }
 
+    /** A state with no computer disclosure listed (a lobby with no computer seat shows none). */
+    public LobbyState(
+            LobbyConfiguration configuration,
+            List<Member> members,
+            int self,
+            boolean mayConfigure,
+            long revision,
+            long configurationRevision,
+            Phase phase,
+            String reason) {
+        this(configuration, members, self, mayConfigure, revision, configurationRevision, phase, reason, List.of());
+    }
+
     public LobbyState {
         Objects.requireNonNull(configuration);
         Objects.requireNonNull(phase);
         members = List.copyOf(members);
+        disclosure = List.copyOf(disclosure);
+        if (disclosure.size() > AiDisclosure.MAX_ENTRIES) throw new IllegalArgumentException("invalid disclosure");
         if (members.isEmpty()
                 || members.size() > MatchLobby.MAX_SEATS
                 || self < 0
@@ -94,6 +111,7 @@ public record LobbyState(
                     .writeVarLong(value.configurationRevision())
                     .writeByte(value.phase().code)
                     .writeString(value.reason(), 64);
+            AiDisclosure.WIRE.write(out, value.disclosure());
         }
 
         @Override
@@ -119,8 +137,17 @@ public record LobbyState(
                     case 4 -> Phase.CLOSED;
                     default -> throw new WireException("unknown lobby state phase");
                 };
+                String reason = in.readString(64);
                 return new LobbyState(
-                        config, members, self, mayConfigure, revision, configurationRevision, phase, in.readString(64));
+                        config,
+                        members,
+                        self,
+                        mayConfigure,
+                        revision,
+                        configurationRevision,
+                        phase,
+                        reason,
+                        AiDisclosure.WIRE.read(in));
             } catch (IllegalArgumentException invalid) {
                 throw new WireException("invalid lobby state");
             }
@@ -138,7 +165,8 @@ public record LobbyState(
                     + 10
                     + 1
                     + 3
-                    + 64;
+                    + 64
+                    + AiDisclosure.WIRE.maxSize();
         }
     };
 }

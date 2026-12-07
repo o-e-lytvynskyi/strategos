@@ -96,3 +96,31 @@ these held; each missing one kept City at 0 of 12 seeds in a match nobody contes
 - A build step the reserve blocks is skipped and caught up, not waited on: a second barracks (50
   iron) before the phase's three Town buildings deadlocked the order.
 - Gatherers follow the reserve's lack, and a dropsite by the lacking resource is never held back.
+
+## The sim spends in the think's tick, after the think
+
+An AI ledger that spends the stock down exactly can be wrong by the tick's own spends. The sim's automatic reseed
+(`Fields.autoReseed`) pays 40 wood in the same tick as the AI's think, but after it. A field reaped empty in that tick
+is sown at once. If the treasury granted that wood to trains, the last train is refused when the commands apply
+(M11 T8: `TreasuryInvariantTest`, seed 19, tick 20,301).
+- An "empty at the view" rule is not enough: a field with 18 left at the think can empty within the tick (seed 59).
+- `TreasuryMarket` reserves `RESEED_WOOD` for each own field that may reseed before the commands apply: complete, in
+  reach of a finished own building with reseeding on, and empty, or near-empty with a gatherer working it.
+- Any new automatic sim spend needs the same reserve, or the invariant test turns red on some seed.
+
+## A sim effect keyed on one AI slot: every new announcer must keep it up
+
+The wave's camp (campfire and banners) is taken down each tick by `WaveCamps.clearLeft` when the player is not
+`mustering()`, which read only `Slots.MUSTER`. M11 T11's raid announces through the same `AnnounceWave`, so its camp
+was raised and taken down on the next tick; only the raid bar showed (found by the T11 review).
+- A cosmetic or rule the sim keeps from an AI announcement must ask "is anything still announced?", not "is the wave
+  mustering?". `mustering()` now also holds while a plan record stands in `STAGING`.
+- A second announcement while a camp stands must take the old camp down first, or its blocks stay in the world.
+- Test it where it is seen: the effects of a whole announcement, raised to removed (`WaveTest`), not the flag alone.
+
+## A worker inside a building is not a spare worker
+
+A base that counts its "spare" workers to lend or move must skip garrisoned ones. During a siege the bell puts the
+workers inside; counted as spare, they were moved to another base on paper, and the raided base then looked starved
+(M11 T11: `BaseStarvationTest` red on a siege). Count only workers that can take an order now
+(`Headquarters.movable`), and pause a starvation clock while the base is under attack.

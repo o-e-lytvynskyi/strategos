@@ -148,7 +148,7 @@ public final class StandingTargeting {
                 && join.alliedFaction(body.spawnData().faction())) {
             return body.spawnData().handle();
         }
-        BuildingState.Entry struck = mode.buildingAt(pick);
+        BuildingState.Entry struck = RtsPicks.buildingAt(pick);
         return struck != null && join.alliedFaction(struck.faction()) ? struck.handle() : 0;
     }
 }

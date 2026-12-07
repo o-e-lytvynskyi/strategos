@@ -232,6 +232,8 @@ singleplayer; no pause in multiplayer at first. **Owner:** as recommended (2026-
 | D-21 Public release and name | first public release | Friends from M6; public alpha after M8; keep "Strategos" after the checks | [M8](roadmap/M8-fog-of-war.md#d-21--public-release-and-name) | pending |
 | D-06 Map generation | M12 | Seeded packages now; our own generator in M12 | [M12](roadmap/M12-maps-and-setup.md#d-06--map-generation-approach) | pending |
 
+M12 developer decision (2026-12-04): adopt D-06's recommended own seeded generator for M12; recorded for review and not an owner acceptance.
+
 ## Features per milestone
 
 ### M0 · Foundation
@@ -544,18 +546,33 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| AI-10 | AI architecture: managers and one budget | L | AI-09 | proposed |
-| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | proposed |
-| AI-12 | Attack planning | L | AI-10, AI-07 | proposed |
-| AI-13 | Defence manager | M | AI-10, BLD-10 | proposed |
-| AI-14 | Personalities and openings | M | AI-11, AI-12 | proposed |
-| AI-15 | Difficulty ladder | M | AI-14, QA-16 | proposed |
-| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | proposed |
+| AI-10 | AI architecture: managers and one budget | L | AI-09 | done |
+| AI-11 | Expansion and multi-base economy | L | AI-10, TERR-02 | done |
+| AI-12 | Attack planning | L | AI-10, AI-07 | done |
+| AI-13 | Defence manager | M | AI-10, BLD-10 | done |
+| AI-14 | Personalities and openings | M | AI-11, AI-12 | done |
+| AI-15 | Difficulty ladder | M | AI-14, QA-16 | done |
+| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,
 > `charge`, marches, workers by phase) on in the shipped skirmish script, with QA-12.1 as the gate — the late game must
 > stay decisive (AI-11's multi-base economy, AI-12's attack planning) — and teaches Easy to finish a won match, so QA-16's
 > matrix takes the easy mirror back. M10's diagnosis is in its spec, §1.6 row 29.
+
+> 2026-12-04: specified in [M11's spec](milestones/M11-adaptive-ai.md) (20 tasks; ADR-0033 at T4). The owner approved
+> the seven cards as specified in the developer session the same day (the recommended option, «Approve all 7»).
+
+> 2026-12-06: AI-11 and PERF-11 are `changed` and wait for the owner (the M11 branch file's "For the owner" 10 and 12).
+> AI-11.1: a second centre by 20:00 and QA-12's 75 % conquest in 45 minutes do not hold together. Funding the centre
+> founds it by 20:00 (18 and 19 of 20 computers at Normal and Hard) but hard–normal falls from 26 to 5 of 40; without
+> it the centre is placed in 1 of 10 seeds within 30 minutes (spec row 29). PERF-11: three very_hard computers at 200
+> population cost an AI p95 of 2.33 ms against 1 ms, and R1's slicing does not close it (spec row 27).
+
+> 2026-12-06, the owner's word in the developer session («да, все принимаю»): the recommended options. AI-11.1 reads
+> "the expansion decision fires and a second centre is founded when the economy affords it; the founding time is
+> reported, not bounded, until M12's maps and economy tuning" (option (a)), and AI-11 is `done`. PERF-11 stays open
+> (`in_progress`): a follow-up task cuts the AI's reading cost and re-measures `m_11_ai`, and settles how the 5 ms bound
+> treats single spikes (a p99.9 bound, or GC pauses left out of the AI timers); M11 merges with it open.
 
 ### M12 · Maps and game setup
 
@@ -563,13 +580,13 @@ Cards: [roadmap/M12-maps-and-setup.md](roadmap/M12-maps-and-setup.md#cards). 7 c
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| MAP-03 | Random map generator framework | L | MAP-01, D-06 | proposed |
-| MAP-04 | Map scripts | L | MAP-03 | proposed |
-| MAP-05 | Map authoring tools | M | MAP-01 | proposed |
-| ECO-11 | Treasures | S | ECO-01, MAP-03 | proposed |
-| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | proposed |
-| UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | proposed |
-| PERF-12 | Large-map gate | S | MAP-04, PERF-10 | proposed |
+| MAP-03 | Random map generator framework | L | MAP-01, D-06 | done |
+| MAP-04 | Map scripts | L | MAP-03 | done |
+| MAP-05 | Map authoring tools | M | MAP-01 | done |
+| ECO-11 | Treasures | S | ECO-01, MAP-03 | done |
+| MATCH-08 | Full setup screen | M | MATCH-02, CIV-01, MATCH-07 | done |
+| UI-18 | Guided tutorial | L | UI-14, MATCH-02, MAP-05 | in_progress |
+| PERF-12 | Large-map gate | S | MAP-04, PERF-10 | in_progress |
 
 ### M13 · Open world
 

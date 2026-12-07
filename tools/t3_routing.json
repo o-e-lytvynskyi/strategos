@@ -1,0 +1,56 @@
+{
+  "_status": "demo (2026-12-06): candidates, options and limits are first guesses; tune them from the trials. Rules: docs/agents.md \"T3 Code\". Each tier takes its first candidate whose windows are under max_used.",
+  "cache_max_age_minutes": 30,
+  "providers": {
+    "antigravity": {
+      "enabled": true,
+      "t3_cache": "antigravity",
+      "_windows": "Antigravity window ids as T3 reports them; gemini* is the Gemini quota. claude* is a guess until T3 shows Antigravity's Claude window.",
+      "max_used": {"*": 0.8}
+    },
+    "claude": {
+      "enabled": true,
+      "t3_cache": "claudeAgent",
+      "cli_fallback": true,
+      "max_used": {"five_hour": 0.92, "seven_day": 0.97, "*": 1.0}
+    }
+  },
+  "tiers": {
+    "architect": {
+      "_note": "Chosen once, when the thread starts; never switched mid-thread.",
+      "candidates": [
+        {"provider": "antigravity", "model": "claude-opus-5-5", "options": {"thought_level": "high"}, "windows": ["claude*"]},
+        {"provider": "claude", "model": "claude-opus-5-5", "options": {"effort": "high"}, "windows": ["five_hour", "seven_day"]}
+      ]
+    },
+    "worker": {
+      "_note": "Hydrogen at high, its own default: Gemini's thought_level and Claude's effort are different scales, and the extra thinking is paid from Antigravity's quota.",
+      "candidates": [
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "high"}, "windows": ["gemini*"]},
+        {"provider": "antigravity", "model": "claude-sonnet-5-5", "options": {"thought_level": "medium"}, "windows": ["claude*"]},
+        {"provider": "claude", "model": "claude-sonnet-5-5", "options": {"effort": "medium"}, "agent": "implementer", "windows": ["five_hour", "seven_day"]}
+      ]
+    },
+    "reviewer": {
+      "_note": "Routed with --after <the implementer's model>: a candidate of another family comes first; the same family only when no other has room.",
+      "candidates": [
+        {"provider": "antigravity", "model": "claude-sonnet-5-5", "options": {"thought_level": "high"}, "windows": ["claude*"]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "xhigh"}, "windows": ["gemini*"]},
+        {"provider": "claude", "model": "claude-sonnet-5-5", "options": {"effort": "high"}, "agent": "reviewer", "windows": ["five_hour", "seven_day"]}
+      ]
+    },
+    "fast": {
+      "candidates": [
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "options": {"thought_level": "low"}, "windows": ["gemini*"]},
+        {"provider": "claude", "model": "claude-haiku-5-5", "options": {"effort": "low"}, "windows": ["five_hour", "seven_day"]}
+      ]
+    }
+  },
+  "roles": {
+    "implementer": "worker",
+    "reviewer": "reviewer",
+    "runner": "fast",
+    "api-lookup": "fast",
+    "recorder": "fast"
+  }
+}

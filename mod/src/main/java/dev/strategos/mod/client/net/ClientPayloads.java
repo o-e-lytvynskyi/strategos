@@ -29,6 +29,7 @@ import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TemplateAckPayload;
 import dev.strategos.mod.server.net.payload.TemplateSetPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
+import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
@@ -51,6 +52,7 @@ public final class ClientPayloads {
 
     public static void onPayload(PayloadArrived event) {
         switch (event.payload()) {
+            case TutorialStartPayload p -> TutorialClient.begin(p);
             case MatchJoinPayload p -> StrategosClient.match(p.epoch(), p.join());
             case GroupRestorePayload p -> StrategosClient.rts().restoreGroups(p.frame());
             case TeamPingPayload p -> StrategosClient.teamPings().accept(p);

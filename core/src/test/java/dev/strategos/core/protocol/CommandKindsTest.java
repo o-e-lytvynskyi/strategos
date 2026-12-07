@@ -56,7 +56,8 @@ class CommandKindsTest {
                         "strategos:patrol",
                         "strategos:guard",
                         "strategos:formation_move",
-                        "strategos:delete_units");
+                        "strategos:delete_units",
+                        "strategos:spawn_treasure");
     }
 
     @Test
@@ -90,7 +91,8 @@ class CommandKindsTest {
                         CommandKinds.SPAWN_BUILDING,
                         CommandKinds.RULE_CHANGE,
                         CommandKinds.SET_AI,
-                        CommandKinds.SPAWN_DEPOSIT);
+                        CommandKinds.SPAWN_DEPOSIT,
+                        CommandKinds.SPAWN_TREASURE);
     }
 
     @Test

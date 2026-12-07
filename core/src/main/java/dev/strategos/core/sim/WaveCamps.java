@@ -28,6 +28,13 @@ public final class WaveCamps {
         if (player == null || !Double.isFinite(floor)) {
             return;
         }
+        if (player.campUp()) { // a second announcement while one camp stands: the old one comes down first
+            int[] at = player.camp();
+            for (WorldEffect e : blocks(faction, at[0], at[1], at[2], true)) {
+                s.outputs().add(e);
+            }
+            player.clearCamp();
+        }
         int y = (int) Math.floor(floor + 1e-6);
         player.setCamp(x, y, z);
         for (WorldEffect e : blocks(faction, x, y, z, false)) {

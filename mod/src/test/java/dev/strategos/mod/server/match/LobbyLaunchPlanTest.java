@@ -153,12 +153,13 @@ class LobbyLaunchPlanTest {
     }
 
     @Test
-    void aiUsesTheShippedM6StrategyAtTheChosenLevel() throws java.io.IOException {
-        String script;
-        try (var input = java.util.Objects.requireNonNull(
-                getClass().getClassLoader().getResourceAsStream("data/strategos/strategos/ai/skirmish.json"))) {
-            script = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        }
+    void aiUsesTheShippedM6StrategyAtTheChosenLevel() throws java.io.IOException, java.net.URISyntaxException {
+        java.nio.file.Path ai = java.nio.file.Path.of(java.util.Objects.requireNonNull(
+                        getClass().getClassLoader().getResource("data/strategos/strategos/ai/skirmish.json"))
+                .toURI());
+        // the profile as AiProfiles composes it: its openings and personality inline
+        String script =
+                dev.strategos.core.testkit.AiProfileFiles.script(ai.getParent().getParent(), "skirmish");
         MatchLobby lobby = ready(List.of(seat(0, MatchLobby.Kind.HUMAN, 0), seat(1, MatchLobby.Kind.AI, 1)));
         SkirmishSetup hard = new SkirmishSetup(
                 SkirmishSetup.FIRST_SKIRMISH,

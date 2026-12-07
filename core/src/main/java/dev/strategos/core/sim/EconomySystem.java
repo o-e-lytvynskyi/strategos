@@ -21,6 +21,9 @@ final class EconomySystem implements MatchSystem {
         if (state.nodes().count() > 0) {
             Forage.regrow(state);
         }
+        if (state.play().treasures().active()) {
+            state.play().treasures().collect(state);
+        }
         BuildingStore buildings = state.buildings();
         if (!buildings.empty()) {
             Fields.ripen(state);

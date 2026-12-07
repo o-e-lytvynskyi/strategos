@@ -16,6 +16,7 @@ import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.econ.FactionTreasury;
 import dev.strategos.core.sim.econ.NodeView;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
@@ -37,6 +38,9 @@ public interface MatchQueries {
     /** Whether a persistent computer controller currently owns this faction. */
     boolean computerControlled(FactionSlot faction);
 
+    /** The personality and opening a computer player drew; {@link ComputerStyle#NONE} for a faction none plays. */
+    ComputerStyle computerStyle(FactionSlot faction);
+
     /** Detached public faction presentation at this completed tick. */
     FactionPresentation presentation();
 
@@ -45,6 +49,21 @@ public interface MatchQueries {
 
     /** The match's standing buildings, by slot (BLD-01). */
     List<BuildingView> buildings();
+
+    /** The live marker at this column, or zero; checked when a delayed marker write executes. */
+    default int activeTreasureId(int x, int z) {
+        return 0;
+    }
+
+    /** Active map rewards, ordered by stable ID. */
+    default List<TreasureStore.Pile> treasures() {
+        return List.of();
+    }
+
+    /** Collected marker positions for conditional reconciliation after a crash. */
+    default List<TreasureStore.Pile> spentTreasures() {
+        return List.of();
+    }
 
     /** The match's resource nodes, by id (ECO-02); empty before discovery. */
     List<NodeView> nodes();
@@ -334,6 +353,11 @@ public interface MatchQueries {
     /** PERF-16's territory, join, garrison and capture times so far. */
     default dev.strategos.core.diag.SystemTimes.Stats systemTimes() {
         return new dev.strategos.core.diag.SystemTimes.Stats(0, 0, 0, 0, 0, 0, 0);
+    }
+
+    /** M11 T3's cost of the computer players' thinks so far (the last window of them). */
+    default dev.strategos.core.diag.AiTimers.Stats aiTimes() {
+        return dev.strategos.core.diag.AiTimers.Stats.EMPTY;
     }
 
     /** How many territory grids were delivered so far (0 before the first): PERF-16's cadence check. */

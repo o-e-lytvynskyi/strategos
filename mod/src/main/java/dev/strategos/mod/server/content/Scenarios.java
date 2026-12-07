@@ -84,24 +84,12 @@ public final class Scenarios {
     public static final String AI_DIR = "strategos/ai";
 
     /**
-     * Strategy {@code profile}'s JSON, compact, so the command carrying it stays small; a profile without a namespace is
-     * Strategos's. Null when no data pack has it.
+     * Strategy {@code profile}'s script, compact, so the command carrying it stays small; a profile without a namespace
+     * is Strategos's. Null when no data pack has it. Its openings and personality are composed in ({@link
+     * AiProfiles}).
      */
     public static @Nullable String script(MinecraftServer server, String profile) {
-        ResourceLocation id = profile.contains(":")
-                ? ResourceLocation.parse(profile)
-                : ResourceLocation.fromNamespaceAndPath("strategos", profile);
-        ResourceLocation file =
-                ResourceLocation.fromNamespaceAndPath(id.getNamespace(), AI_DIR + "/" + id.getPath() + ".json");
-        var resource = server.getResourceManager().getResource(file);
-        if (resource.isEmpty()) {
-            return null;
-        }
-        try (Reader reader = resource.get().openAsReader()) {
-            return JsonParser.parseReader(reader).toString();
-        } catch (IOException e) {
-            throw new IllegalArgumentException("strategy " + profile + ": " + e.getMessage(), e);
-        }
+        return AiProfiles.script(server, profile);
     }
 
     /**

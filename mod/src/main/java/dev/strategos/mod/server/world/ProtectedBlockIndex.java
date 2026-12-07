@@ -8,21 +8,21 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 
 /**
- * Which blocks of a level belong to a building or a resource node (04 §11.9): positions mapped to the owner, a match
- * and a handle in it, per chunk section. The block writer fills it as it writes and empties a match's share when the
+ * Which blocks of a level belong to a building, resource node or treasure marker (04 §11.9): positions mapped to the
+ * owner and its match, per chunk section. The block writer fills it as it writes and empties a match's share when the
  * match is disposed; the protection handlers (M4) and the block-change backstop read it. Server thread only.
  */
 public final class ProtectedBlockIndex {
     private final Long2ObjectOpenHashMap<Short2LongOpenHashMap> sections = new Long2ObjectOpenHashMap<>();
     private int size;
 
-    /** {@code pos} now belongs to {@code owner}, a positive handle in match {@code match}. */
+    /** {@code pos} belongs to a positive entity handle or a negated treasure id in {@code match}. */
     public void protect(BlockPos pos, int match, int owner) {
-        if (owner <= 0 || match <= 0) {
-            throw new IllegalArgumentException("owner " + owner + " of match " + match + " is not a handle");
+        if (owner == 0 || match <= 0) {
+            throw new IllegalArgumentException("invalid protection owner " + owner + " of match " + match);
         }
         Short2LongOpenHashMap section = sections.computeIfAbsent(sectionKey(pos), k -> new Short2LongOpenHashMap());
-        if (section.put(local(pos), (long) match << 32 | owner) == 0) {
+        if (section.put(local(pos), (long) match << 32 | Integer.toUnsignedLong(owner)) == 0) {
             size++;
         }
     }
@@ -57,7 +57,7 @@ public final class ProtectedBlockIndex {
         }
     }
 
-    /** The owner's handle, or 0 when nothing protects {@code pos}. */
+    /** The entity handle or negated treasure id, or 0 when nothing protects {@code pos}. */
     public int owner(BlockPos pos) {
         return (int) packed(pos);
     }

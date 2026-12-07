@@ -13,6 +13,22 @@ import org.junit.jupiter.api.Test;
  */
 class ProtectedBlockIndexTest {
     @Test
+    void aTreasureOwnerRetainsItsMatchAndCanBeReleasedWithIt() {
+        ProtectedBlockIndex index = new ProtectedBlockIndex();
+        BlockPos marker = new BlockPos(2, 70, 3);
+        BlockPos neighbour = marker.east();
+        index.protect(marker, 3, -1);
+        index.protect(neighbour, 4, 1);
+        assertThat(index.owner(marker)).isEqualTo(-1);
+        assertThat(index.matchOf(marker)).isEqualTo(3);
+        index.releaseMatch(3);
+        assertThat(index.owner(marker)).isZero();
+        assertThat(index.matchOf(marker)).isZero();
+        assertThat(index.owner(neighbour)).isOne();
+        assertThat(index.size()).isOne();
+    }
+
+    @Test
     void aPositionMapsToItsOwnerAndBack() {
         ProtectedBlockIndex index = new ProtectedBlockIndex();
         BlockPos pos = new BlockPos(-17, 70, 33);

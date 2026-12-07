@@ -2,19 +2,28 @@ package dev.strategos.gametest.suites;
 
 import static dev.strategos.gametest.suites.PerfVerdicts.judgeSoak;
 
+import dev.strategos.core.content.Scenario;
 import dev.strategos.core.protocol.MatchControl;
+import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.sim.ai.Levels;
+import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.EconomyScene;
 import dev.strategos.core.testkit.FirstLoopScene;
+import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.TerritoryScene;
 import dev.strategos.gametest.suites.PerfVerdicts.Window;
+import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.content.Scenarios;
+import dev.strategos.mod.server.match.Skirmishes;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 
 /** Long-running performance scenes, behind PerfTests' stable annotated entry points. */
 final class PerfSoaks {
@@ -54,6 +63,10 @@ final class PerfSoaks {
     private static final int M10_STRESS_TICKS = Integer.getInteger("strategos.m10Stress.ticks", 6_000);
     private static final int M10_LANE = 15;
     private static final int M10_STRESS_LANE = 16;
+    /** PERF-11: 15 game minutes; {@code -Pm11.ticks} shortens a trial run. */
+    private static final int M11_TICKS = Integer.getInteger("strategos.m11.ticks", M11Scene.SOAK_TICKS);
+
+    private static final int M11_LANE = 17;
 
     private PerfSoaks() {}
 
@@ -241,6 +254,42 @@ final class PerfSoaks {
                 window::sampleForeignLoad);
     }
 
+    /**
+     * The PERF-11 scene: the shipped team skirmish, its three computer seats at {@code very_hard} (the script resolved
+     * for it, as a lobby's start does) and the player's seat idle, every computer faction at the population cap.
+     */
+    private static M11Scene.Config m11(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        Scenario shipped = Scenarios.load(
+                server,
+                Objects.requireNonNull(
+                        Skirmishes.scenarioFor(StrategosServer.get(), MapTests.TEAM_SKIRMISH),
+                        "the team skirmish's scenario"));
+        List<Scenario.Slot> slots = new ArrayList<>();
+        for (int k = 0; k < shipped.slots().size(); k++) {
+            Scenario.Slot slot = shipped.slots().get(k);
+            slots.add(
+                    k < M11Scene.FIRST_COMPUTER
+                            ? slot
+                            : slot.with(ScenarioSetup.AI + Levels.PROFILE, slot.resources()));
+        }
+        String script = Levels.resolve(
+                Objects.requireNonNull(Scenarios.script(server, Levels.PROFILE), "the shipped ai/skirmish.json"),
+                Levels.TOP);
+        // no victory rule: a match that ends would stop the window
+        return new M11Scene.Config(new Scenario(shipped.map(), "none", slots), script, SkirmishSetup.MAX_POPULATION);
+    }
+
+    static void m11Ai(GameTestHelper h) {
+        Window window = new Window();
+        CrowdSoak.start(
+                h,
+                CrowdSoak.Config.firstLoop("m_11_ai", m11(h), M11_TICKS, M11_LANE, 1),
+                r -> judgeSoak(h, r, window, false),
+                window::start,
+                window::sampleForeignLoad);
+    }
+
     static void multiplayer(GameTestHelper h, boolean stress) {
         Window window = new Window();
         var scale = stress ? MvpScene.Config.STRESS : MvpScene.Config.SOAK;
@@ -259,6 +308,26 @@ final class PerfSoaks {
         var config = CrowdSoak.Config.multiplayer(
                 stress ? "m8_fog_stress" : "m8_fog", scene, stress ? 6_000 : 24_000, stress ? 48 : 47);
         CrowdSoak.start(
+                h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
+    }
+
+    static void m12(GameTestHelper h, boolean stress) {
+        Window window = new Window();
+        var scale = stress ? MvpScene.Config.STRESS : MvpScene.Config.SOAK;
+        var scene = new GeneratedMultiplayerScene.Config(mvp(h, scale));
+        int measured = stress ? 6_000 : 24_000;
+        var config = new CrowdSoak.Config(
+                stress ? "m12_workload_stress" : "m12_workload",
+                0,
+                scale.population(),
+                measured + CrowdSoak.WARM_UP,
+                true,
+                GeneratedMultiplayerScene.FACTIONS,
+                stress ? 54 : 53,
+                false,
+                scene,
+                1);
+        CrowdSoak.startGenerated(
                 h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
     }
 

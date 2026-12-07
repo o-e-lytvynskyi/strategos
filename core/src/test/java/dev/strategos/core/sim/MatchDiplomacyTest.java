@@ -120,7 +120,7 @@ class MatchDiplomacyTest {
 
     @Test
     void addingAuthorityPreservesM6ProgressStatisticsAndVision() {
-        var original = new MatchSnapshot.Play(
+        var original = new PlaySnapshot(
                 List.of(),
                 List.of(),
                 3L,

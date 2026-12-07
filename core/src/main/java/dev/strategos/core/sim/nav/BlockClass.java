@@ -40,6 +40,9 @@ public final class BlockClass {
     /** The adapter classifies these with their real position; cleared in slices. */
     public static final int POSITION_DEPENDENT = 1 << 14;
 
+    /** A collisionless occupied voxel, such as a torch or redstone wire, that a marker must not replace. */
+    public static final int NO_REPLACEMENT = 1 << 15;
+
     public static final short AIR = (short) PASSABLE;
 
     /** A full solid block. */

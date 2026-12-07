@@ -598,9 +598,9 @@ class CommandCardTest {
         var server = new dev.strategos.core.sim.stats.StatService(
                 T, 1, new dev.strategos.core.sim.IdentityStore(), new dev.strategos.core.sim.MatchBus());
         for (int template : List.of(WORKER, index("strategos:unit/infantry"), CENTRE)) {
-            List<CommandCard.Line> lines = CommandCard.breakdown(T, template);
+            List<CardBreakdown.Line> lines = CardBreakdown.of(T, template);
             assertThat(lines).isNotEmpty();
-            for (CommandCard.Line line : lines) {
+            for (CardBreakdown.Line line : lines) {
                 int path = server.path(line.path());
                 double unit = line.path().equals("UnitMotion/walkSpeed") ? 20 : 1;
                 assertThat(line.value())
@@ -613,17 +613,17 @@ class CommandCardTest {
     /** CMB-16.3: the archer's tooltip names the high-ground source and its knobs; a melee unit has none of it. */
     @Test
     void theArcherBreakdownNamesTheHighGroundSource() {
-        List<CommandCard.Line> archer = CommandCard.breakdown(T, index("strategos:unit/archer"));
+        List<CardBreakdown.Line> archer = CardBreakdown.of(T, index("strategos:unit/archer"));
         assertThat(archer)
-                .extracting(CommandCard.Line::label, CommandCard.Line::value)
+                .extracting(CardBreakdown.Line::label, CardBreakdown.Line::value)
                 .contains(
                         org.assertj.core.groups.Tuple.tuple("Pierce, ranged", 16.0),
                         org.assertj.core.groups.Tuple.tuple("Range, blocks", 20.0),
                         org.assertj.core.groups.Tuple.tuple("High ground, % range a block", 5.0),
                         org.assertj.core.groups.Tuple.tuple("High ground, % damage a block", 4.0),
                         org.assertj.core.groups.Tuple.tuple("High ground, up to blocks", 8.0));
-        assertThat(CommandCard.breakdown(T, index("strategos:unit/infantry")))
-                .extracting(CommandCard.Line::label)
+        assertThat(CardBreakdown.of(T, index("strategos:unit/infantry")))
+                .extracting(CardBreakdown.Line::label)
                 .noneMatch(l -> l.startsWith("High ground") || l.endsWith("ranged") || l.startsWith("Range"));
     }
 }

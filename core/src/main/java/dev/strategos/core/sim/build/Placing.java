@@ -35,6 +35,25 @@ public final class Placing {
 
     private Placing() {}
 
+    /** Whether any building covers this column, including a foundation or a passable field. */
+    public static boolean buildingAt(MatchState state, int x, int z) {
+        var buildings = state.buildings();
+        for (int i = 0; i < buildings.capacity(); i++) {
+            int handle = buildings.handleAt(i);
+            if (handle == 0) continue;
+            Footprint at = state.footprintOf(handle);
+            if (x < at.anchorX()
+                    || z < at.anchorZ()
+                    || x >= at.anchorX() + at.spanX()
+                    || z >= at.anchorZ() + at.spanZ()) continue;
+            Blueprint b = state.blueprintOf(handle);
+            for (int j = 0; j < b.count(); j++) {
+                if (at.worldX(b.x(j), b.z(j)) == x && at.worldZ(b.x(j), b.z(j)) == z) return true;
+            }
+        }
+        return false;
+    }
+
     /** The match as the rules read it, taken now; {@code faction} &lt; 0 means observer (everything explored). */
     public static PlacementRules.World world(MatchState s, int faction) {
         MatchBounds bounds = s.config().bounds();
@@ -128,7 +147,8 @@ public final class Placing {
 
             @Override
             public boolean occupied(int x, int z) {
-                return taken.get(x * bounds.sizeZ() + z);
+                return taken.get(x * bounds.sizeZ() + z)
+                        || (s.play().treasures().occupied(x, z) && explored(x, z));
             }
 
             @Override

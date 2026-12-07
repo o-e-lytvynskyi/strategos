@@ -5,6 +5,7 @@ import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.port.Clock;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.FactionSlot;
@@ -28,7 +29,9 @@ import dev.strategos.core.sim.WaveAnnounced;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.sim.journal.JournalExport;
+import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.FirstSkirmish;
+import dev.strategos.core.testkit.FixedClock;
 import dev.strategos.core.testkit.ProvingGround;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelWorld;
@@ -45,12 +48,12 @@ import java.util.List;
  * fails on an exception, on a stall (a computer player that sent no command for two game minutes), or with no winner
  * by the limit, and gathers the telemetry a summary reports.
  */
-final class HeadlessMatch {
+public final class HeadlessMatch {
     /** Two game minutes: a computer player silent so long has stalled. */
-    static final long STALL = 2_400;
+    public static final long STALL = 2_400;
 
     /** The Done gate's 30 game minutes. */
-    static final long LIMIT = 36_000;
+    public static final long LIMIT = 36_000;
 
     /**
      * M3 §8.4: after minute 5 no training waits for food longer than a minute; waiting is every building's queue empty
@@ -58,9 +61,9 @@ final class HeadlessMatch {
      * losing side's does in a match's last minutes. Reported, not failed: M3's scripted bot meets it in nine seeds of ten
      * (the tenth waits 65 s), and the bot's economy is AI-02's (M4).
      */
-    static final long FOOD_WAIT_FROM = 6_000;
+    public static final long FOOD_WAIT_FROM = 6_000;
 
-    static final long FOOD_WAIT_MOST = 60;
+    public static final long FOOD_WAIT_MOST = 60;
 
     /** How long after an alert a faction counts as raided: an alert's own life (AlertSystem's QUIET). */
     private static final long RAIDED = 600;
@@ -68,10 +71,10 @@ final class HeadlessMatch {
     /** A worker's and a spearman's food, in thousandths. */
     private static final long UNIT_FOOD = 60_000;
 
-    static final Path DATA = Path.of("../mod/src/main/resources/data/strategos/strategos");
+    public static final Path DATA = Path.of("../mod/src/main/resources/data/strategos/strategos");
 
     /** What one match did. */
-    record Summary(
+    public record Summary(
             long seed,
             int winner,
             long ticks,
@@ -99,7 +102,11 @@ final class HeadlessMatch {
 
     private HeadlessMatch() {}
 
-    static String read(String file) {
+    public static String read(String file) {
+        if (file.equals("ai/skirmish.json")) {
+            return AiProfileFiles.script(
+                    DATA, "skirmish"); // openings and personalities composed in, as a match plays it
+        }
         try {
             return Files.readString(DATA.resolve(file));
         } catch (IOException e) {
@@ -107,35 +114,35 @@ final class HeadlessMatch {
         }
     }
 
-    static Scenario firstLoop() {
+    public static Scenario firstLoop() {
         return Scenario.CODEC
                 .parse(JsonOps.INSTANCE, JsonParser.parseString(read("scenarios/first_loop.json")))
                 .getOrThrow();
     }
 
     /** The match of {@code seed}, both slots the computer's, run to its end or {@code limit} ticks. */
-    static Summary play(long seed, long limit) {
+    public static Summary play(long seed, long limit) {
         return play(seed, limit, "first_loop");
     }
 
     /** As {@link #play(long, long)}, both slots playing script {@code ai/<script>.json} (AI-02's {@code economy}). */
-    static Summary play(long seed, long limit, String script) {
+    public static Summary play(long seed, long limit, String script) {
         return run(seed, limit, read("ai/" + script + ".json"), tick -> {}).summary();
     }
 
     /** A run: its summary and its journal, for a failing seed's replay. */
-    record Result(Summary summary, JournalExport journal) {}
+    public record Result(Summary summary, JournalExport journal) {}
 
     /**
      * As {@link #play}, both slots playing {@code script}, {@code onTick} told each tick after its step (a test throws
      * there to see an exception fail the run).
      */
-    static Result run(long seed, long limit, String script, java.util.function.LongConsumer onTick) {
+    public static Result run(long seed, long limit, String script, java.util.function.LongConsumer onTick) {
         return run(seed, limit, script, (h, out) -> onTick.accept(out.tick()), true);
     }
 
     /** What a test watches of a run: the match after each tick's step, and that tick's outputs. */
-    interface Watcher {
+    public interface Watcher {
         void tick(SimHarness h, TickOutputs out);
     }
 
@@ -145,17 +152,17 @@ final class HeadlessMatch {
      * {@value #STALL} ticks. AI-02's 15-minute matches judge the economy instead, and a player saving for its next
      * soldier may well be silent that long.
      */
-    static Result run(long seed, long limit, String script, Watcher watcher, boolean decided) {
+    public static Result run(long seed, long limit, String script, Watcher watcher, boolean decided) {
         return run(Ground.provingGround(), firstLoop(), seed, limit, script, watcher, decided);
     }
 
     /** As {@link #run(long, long, String, Watcher, boolean)}, under {@code ai}'s play rules ({@link #FOGGED}). */
-    static Result run(long seed, long limit, String script, Watcher watcher, boolean decided, PlayRules ai) {
+    public static Result run(long seed, long limit, String script, Watcher watcher, boolean decided, PlayRules ai) {
         return run(Ground.provingGround(), firstLoop(), seed, limit, List.of(script, script), watcher, decided, ai);
     }
 
     /** The map a run plays on: its terrain and its start slots. */
-    record Ground(int size, int height, VoxelWorld voxels, List<StartSlot> starts) {
+    public record Ground(int size, int height, VoxelWorld voxels, List<StartSlot> starts) {
         static Ground provingGround() {
             ProvingGround g = ProvingGround.generate();
             return new Ground(ProvingGround.SIZE, ProvingGround.HEIGHT, g.voxels(), g.startSlots());
@@ -168,7 +175,7 @@ final class HeadlessMatch {
     }
 
     /** As {@link #run(long, long, String, Watcher, boolean)}, on {@code ground} with {@code scenario}'s starts. */
-    static Result run(
+    public static Result run(
             Ground ground, Scenario scenario, long seed, long limit, String script, Watcher watcher, boolean decided) {
         return run(ground, scenario, seed, limit, List.of(script, script), watcher, decided);
     }
@@ -177,7 +184,7 @@ final class HeadlessMatch {
      * As above, slot {@code k} playing {@code scripts.get(k)}: two levels, two openings or two scripts in one match
      * (AI-05's Hard against Normal).
      */
-    static Result run(
+    public static Result run(
             Ground ground,
             Scenario scenario,
             long seed,
@@ -189,16 +196,16 @@ final class HeadlessMatch {
     }
 
     /** The rules of QA-11's matches: explored, the AI seeing through everything, no victory rule of its own. */
-    static final PlayRules EXPLORED = new PlayRules(PlayRules.Victory.NONE, true, true, false);
+    public static final PlayRules EXPLORED = new PlayRules(PlayRules.Victory.NONE, true, true, false);
 
     /**
      * The rules of QA-12's matches (MAP-02 with fog on, AI-18's fair AI): conquest decides, no cell starts explored,
      * the AI sees what its faction sees. The scenario's own victory rule is applied by its setup.
      */
-    static final PlayRules FOGGED = new PlayRules(PlayRules.Victory.CONQUEST, false, false, false);
+    public static final PlayRules FOGGED = new PlayRules(PlayRules.Victory.CONQUEST, false, false, false);
 
     /** As above, under {@code ai}'s play rules: {@link #EXPLORED} or {@link #FOGGED}. */
-    static Result run(
+    public static Result run(
             Ground ground,
             Scenario scenario,
             long seed,
@@ -211,7 +218,7 @@ final class HeadlessMatch {
     }
 
     /** As above, over {@code set}, faction {@code k} playing {@code civs.get(k)} (the default for every one when empty). */
-    static Result run(
+    public static Result run(
             Ground ground,
             Scenario scenario,
             long seed,
@@ -222,7 +229,24 @@ final class HeadlessMatch {
             PlayRules ai,
             TemplateSet set,
             List<dev.strategos.core.shared.CivId> civs) {
+        return run(ground, scenario, seed, limit, scripts, watcher, decided, ai, set, civs, new FixedClock(0));
+    }
+
+    /** As above on {@code clock}, which only the measurements read (the AI's timers): AiCostReport's real one. */
+    public static Result run(
+            Ground ground,
+            Scenario scenario,
+            long seed,
+            long limit,
+            List<String> scripts,
+            Watcher watcher,
+            boolean decided,
+            PlayRules ai,
+            TemplateSet set,
+            List<dev.strategos.core.shared.CivId> civs,
+            Clock clock) {
         SimHarness h = SimHarness.builder()
+                .clock(clock)
                 .templates(set)
                 .civs(civs)
                 .size(ground.size(), ground.size())
@@ -427,14 +451,14 @@ final class HeadlessMatch {
     }
 
     /** How often the state is sampled for the watchdog: ticks. */
-    static final long STATE_SAMPLE = 100;
+    public static final long STATE_SAMPLE = 100;
 
     /**
      * A digest of what moves in a match: every unit's place, every building's progress and health, every
      * faction's stock. Not the match's hash, which holds the tick and so always changes: a match whose digest stays
      * the same for {@link #STALL} ticks has stopped.
      */
-    static long progress(SimHarness h) {
+    public static long progress(SimHarness h) {
         long d = 17;
         for (UnitView u : units(h)) {
             d = d * 31 + Double.hashCode(u.x());

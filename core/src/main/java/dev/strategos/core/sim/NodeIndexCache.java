@@ -19,14 +19,14 @@ final class NodeIndexCache {
     NodeIndex get() {
         NodeIndex built = index;
         if (built == null) {
-            long start = state.economyTimes().start();
+            long start = state.scratch().economyTimes().start();
             built = new NodeIndex(
                     state.nodes(),
                     state.config().rules().economy(),
                     state.surfaces().pagesX(),
                     state.surfaces().pagesZ());
             index = built;
-            state.economyTimes().built(start);
+            state.scratch().economyTimes().built(start);
         }
         return built;
     }

@@ -28,6 +28,7 @@ final class SoakCosts {
     private final @Nullable Territory territory;
     private final @Nullable Depth depth;
     private final @Nullable Fog fog;
+    private final java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks;
 
     /** PERF-15: per sampled tick, vision system nanoseconds, tracker refresh nanoseconds and targeted pair updates. */
     static final class Fog {
@@ -140,7 +141,8 @@ final class SoakCosts {
             long[] trackers,
             @Nullable Territory territory,
             @Nullable Depth depth,
-            @Nullable Fog fog) {
+            @Nullable Fog fog,
+            java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks) {
         this.writer = writer;
         this.fx = fx;
         this.adapter = adapter;
@@ -158,6 +160,12 @@ final class SoakCosts {
         this.territory = territory;
         this.depth = depth;
         this.fog = fog;
+        this.thinks = thinks;
+    }
+
+    /** PERF-11: the computers' thinks within the sampled window; null when the scene does not measure them. */
+    java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks() {
+        return thinks;
     }
 
     long[] writer() {
