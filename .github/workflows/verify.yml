@@ -143,7 +143,8 @@ jobs:
             server) options+=(-Pcompat.server) ;;
             *) echo 'Unknown compatibility profile' >&2; exit 1 ;;
           esac
-          ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:test :mod:test verify
+          ./gradlew --console=plain --max-workers=2 "${options[@]}" :core:test
+          ./gradlew --console=plain --max-workers=2 "${options[@]}" :mod:test verify
       - name: Existing 15 percent and allocation gates on preserved measurements
         if: github.event_name == 'workflow_dispatch' && inputs.paired_reports_run != ''
         run: |

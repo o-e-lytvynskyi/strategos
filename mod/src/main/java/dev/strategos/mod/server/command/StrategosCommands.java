@@ -51,22 +51,31 @@ public final class StrategosCommands {
     /** Builds the tree on any dispatcher, so tests can inspect it. */
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("strategos")
-                .requires(source -> source.hasPermission(2))
-                .then(MatchCommands.match())
-                .then(MatchCommands.skirmish())
+                .requires(MapCommands::canAuthor)
+                .then(operatorOnly(MatchCommands.match()))
+                .then(operatorOnly(MatchCommands.skirmish()))
                 .then(MapCommands.map())
-                .then(UnitCommands.spawn())
-                .then(BuildCommands.build())
-                .then(UnitCommands.order())
-                .then(TemplateCommands.templates())
-                .then(UnitCommands.debug())
-                .then(MatchCommands.journal())
-                .then(InspectCommands.nav())
-                .then(InspectCommands.stats())
-                .then(withMatch("hash", (source, rt) -> {
+                .then(operatorOnly(UnitCommands.spawn()))
+                .then(operatorOnly(BuildCommands.build()))
+                .then(operatorOnly(UnitCommands.order()))
+                .then(operatorOnly(TemplateCommands.templates()))
+                .then(operatorOnly(UnitCommands.debug()))
+                .then(operatorOnly(MatchCommands.journal()))
+                .then(operatorOnly(InspectCommands.nav()))
+                .then(operatorOnly(InspectCommands.stats()))
+                .then(operatorOnly(withMatch("hash", (source, rt) -> {
                     MatchCore core = coreOf(rt);
                     return rt.id() + " tick " + core.queries().tick() + ", hash " + Hex64.format(core.stateHash());
-                })));
+                }))));
+    }
+
+    static boolean isOperator(CommandSourceStack source) {
+        return source.hasPermission(2);
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> operatorOnly(
+            LiteralArgumentBuilder<CommandSourceStack> command) {
+        return command.requires(StrategosCommands::isOperator);
     }
 
     /** The match's space for {@code match create}: centred on the feet, its band cut to the level's build height. */

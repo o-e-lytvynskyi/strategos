@@ -22,7 +22,8 @@ public record MatchRecord(
         MatchSource source,
         long lastEpoch,
         Optional<String> faultMessage,
-        Optional<String> map) {
+        Optional<String> map,
+        long minimumSnapshotTick) {
     private static final Codec<MatchLifecycle> LIFECYCLE = byName(MatchLifecycle.values());
     private static final Codec<MatchSource> SOURCE = byName(MatchSource.values());
 
@@ -34,8 +35,28 @@ public record MatchRecord(
                     SOURCE.fieldOf("source").forGetter(MatchRecord::source),
                     Codec.LONG.fieldOf("lastEpoch").forGetter(MatchRecord::lastEpoch),
                     Codec.STRING.optionalFieldOf("faultMessage").forGetter(MatchRecord::faultMessage),
-                    Codec.STRING.optionalFieldOf("map").forGetter(MatchRecord::map))
+                    Codec.STRING.optionalFieldOf("map").forGetter(MatchRecord::map),
+                    Codec.LONG.optionalFieldOf("minimumSnapshotTick", 0L).forGetter(MatchRecord::minimumSnapshotTick))
             .apply(i, MatchRecord::new));
+
+    public MatchRecord {
+        if (minimumSnapshotTick < 0) {
+            throw new IllegalArgumentException("minimum snapshot tick is negative");
+        }
+    }
+
+    /** A record whose match has no persisted startup floor. */
+    public MatchRecord(
+            MatchId id,
+            MatchSpace space,
+            long seed,
+            MatchLifecycle lifecycle,
+            MatchSource source,
+            long lastEpoch,
+            Optional<String> faultMessage,
+            Optional<String> map) {
+        this(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, 0L);
+    }
 
     /** A record of a match made without a map. */
     public MatchRecord(
@@ -50,11 +71,15 @@ public record MatchRecord(
     }
 
     public MatchRecord withLifecycle(MatchLifecycle lifecycle, Optional<String> faultMessage) {
-        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map);
+        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, minimumSnapshotTick);
     }
 
     public MatchRecord withLastEpoch(long lastEpoch) {
-        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map);
+        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, minimumSnapshotTick);
+    }
+
+    MatchRecord withMinimumSnapshotTick(long tick) {
+        return new MatchRecord(id, space, seed, lifecycle, source, lastEpoch, faultMessage, map, tick);
     }
 
     /** An enum by its lower-case name, never its ordinal, so reordering constants cannot change a save. */

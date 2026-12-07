@@ -16,8 +16,6 @@ import java.util.List;
  * A handicap is something the level does worse than Normal does; a bonus is something it does better than the
  * template, which only the top level has. Pace is a handicap below Normal's (think 20, reaction 60, commands 16) and
  * not a bonus above it: a faster think is skill, the open numbers are the cheat.
- *
- * <p>AFTER-M12: MATCH-08's setup screen reads these same records instead of its own list.
  */
 @CoreApi
 public final class AiDisclosure {

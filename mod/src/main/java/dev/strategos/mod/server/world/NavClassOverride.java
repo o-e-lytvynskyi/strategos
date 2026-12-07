@@ -30,7 +30,7 @@ public record NavClassOverride(Optional<Integer> top, List<String> set, List<Str
     /** The derived class with this override applied: top first, then the flags set, then those cleared. */
     public short apply(short derived) {
         int top = this.top.orElse(BlockClass.top(derived));
-        int flags = derived & ~BlockClass.TOP_MASK;
+        int flags = Short.toUnsignedInt(derived) & ~BlockClass.TOP_MASK;
         for (String name : set) {
             flags |= flag(name);
         }

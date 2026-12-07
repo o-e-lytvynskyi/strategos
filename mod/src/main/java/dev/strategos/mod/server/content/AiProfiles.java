@@ -6,6 +6,7 @@ import dev.strategos.mod.StrategosServer;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.stream.Collectors;
+import net.minecraft.FileUtil;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
@@ -24,7 +25,7 @@ public final class AiProfiles {
     private AiProfiles() {}
 
     /**
-     * Strategy {@code profile}, composed with the profile's default personality; a profile without a namespace is
+     * Strategy {@code profile}, composed with a seed-selected personality; a profile without a namespace is
      * Strategos's. Null when no data pack has it. Build steps are checked against the running server's templates.
      */
     public static @Nullable String script(MinecraftServer server, String profile) {
@@ -35,14 +36,19 @@ public final class AiProfiles {
     }
 
     /**
-     * Strategy {@code profile} from {@code resources} with personality {@code personality} pinned ("" the profile's
-     * default); null when the profile has no file.
+     * Strategy {@code profile} from {@code resources} with personality {@code personality} pinned ("" leaves
+     * the selection to the core); null when the profile has no file.
      */
     public static @Nullable String compose(
             ResourceManager resources, String profile, TemplateSet templates, String personality) {
-        ResourceLocation id = profile.contains(":")
-                ? ResourceLocation.parse(profile)
-                : ResourceLocation.fromNamespaceAndPath("strategos", profile);
+        ResourceLocation id = ResourceLocation.tryParse(profile.contains(":") ? profile : "strategos:" + profile);
+        if (id == null) {
+            throw invalidId("profile", profile);
+        }
+        validatePath("profile", profile, id.getPath());
+        if (!personality.isEmpty()) {
+            validatePath("personality", personality, personality);
+        }
         String text = read(resources, id.getNamespace(), "ai/" + id.getPath());
         if (text == null) {
             return null;
@@ -50,18 +56,30 @@ public final class AiProfiles {
         return AiData.compose(
                 AiData.file("ai", id.getPath()),
                 text,
-                opening -> read(resources, id.getNamespace(), AiData.OPENINGS_DIR + "/" + opening),
-                other -> read(resources, id.getNamespace(), AiData.PERSONALITIES_DIR + "/" + other),
+                opening -> readChoice(resources, id.getNamespace(), "opening", AiData.OPENINGS_DIR, opening),
+                other -> readChoice(resources, id.getNamespace(), "personality", AiData.PERSONALITIES_DIR, other),
                 templates,
                 personality);
     }
 
+    private static @Nullable String readChoice(
+            ResourceManager resources, String namespace, String kind, String directory, String id) {
+        validatePath(kind, id, id);
+        return read(resources, namespace, directory + "/" + id);
+    }
+
+    private static void validatePath(String kind, String id, String path) {
+        // Check the ID before appending .json, which would hide a final "." or ".." segment.
+        FileUtil.decomposePath(path).getOrThrow(message -> invalidId(kind, id));
+    }
+
+    private static IllegalArgumentException invalidId(String kind, String id) {
+        return new IllegalArgumentException("invalid computer " + kind + " id '" + id + "'");
+    }
+
     /** {@code data/<namespace>/strategos/<path>.json}, or null when no pack has it. */
     private static @Nullable String read(ResourceManager resources, String namespace, String path) {
-        ResourceLocation file = ResourceLocation.tryBuild(namespace, "strategos/" + path + ".json");
-        if (file == null) {
-            return null; // an id that is no resource path names no file
-        }
+        ResourceLocation file = ResourceLocation.fromNamespaceAndPath(namespace, "strategos/" + path + ".json");
         Resource resource = resources.getResource(file).orElse(null);
         if (resource == null) {
             return null;

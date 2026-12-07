@@ -1,17 +1,24 @@
 package dev.strategos.devtools.demo;
 
 import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.Command;
+import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.ai.Levels;
+import dev.strategos.core.sim.map.GeneratedMap;
+import dev.strategos.core.sim.map.SeededMaps;
+import dev.strategos.core.sim.nav.Material;
+import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.TreeFixtures;
@@ -21,6 +28,7 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -31,8 +39,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
 /**
- * L1's {@link Stage}: a chapter's script on the core's {@link SimHarness}, no Minecraft. The plot is flat ground of
- * the match's size with its middle at the match's, blocks are counted and dropped, the match is the harness, and time
+ * L1's {@link Stage}: a chapter's script on the core's {@link SimHarness}, no Minecraft world. Flat plots count
+ * and drop placed blocks, and generated maps publish the pure terrain into the harness. The time
  * is one harness step after every step call of the script, as the director gives one server tick. It does not cover
  * what needs a level, a server or a player ({@code rt}, {@code level}, {@code server}, {@code player}): they throw
  * {@code UnsupportedOperationException("not in the fake")}; commands to the server are recorded, never run.
@@ -41,12 +49,28 @@ final class FakeStage implements Stage {
     /** The ground's height in the harness: the first free block above it. */
     static final int FLOOR = 1;
 
+    private static final Map<String, Short> RIVER_CLASSES = Map.of(
+            "minecraft:air", VoxelFixtures.AIR,
+            "minecraft:stone", VoxelFixtures.SOLID,
+            "minecraft:dirt", VoxelFixtures.SOLID,
+            "minecraft:grass_block", VoxelFixtures.SOLID,
+            "minecraft:oak_log", VoxelFixtures.SOLID,
+            "minecraft:oak_leaves", VoxelFixtures.LEAVES,
+            "minecraft:sweet_berry_bush", VoxelFixtures.BUSH,
+            "minecraft:water", VoxelFixtures.WATER);
+    private static final Map<String, Material> RIVER_YIELDS = Map.of(
+            "minecraft:stone", new Material(MaterialKind.STONE, "stone", "rock", 5_000),
+            "minecraft:oak_log", new Material(MaterialKind.LOG, "wood", "tree", 20_000),
+            "minecraft:sweet_berry_bush", new Material(MaterialKind.FORAGE, "food", "fruit", 60_000));
+
     private final TemplateSet templates = TemplateSet.builtin();
     private final List<Consumer<TickOutputs>> listeners = new ArrayList<>();
     private final List<String> commands = new ArrayList<>();
     private final List<int[]> trees = new ArrayList<>();
     private int blocks;
     private int size = DemoStage.SIZE;
+    private int floorY = FLOOR;
+    private @Nullable GeneratedMap generated;
     private @Nullable SimHarness harness;
     private boolean stepped;
 
@@ -111,12 +135,12 @@ final class FakeStage implements Stage {
 
     @Override
     public BlockPos centre() {
-        return new BlockPos(0, FLOOR, 0);
+        return new BlockPos(0, floor(), 0);
     }
 
     @Override
     public int floor() {
-        return FLOOR;
+        return floorY;
     }
 
     @Override
@@ -153,6 +177,70 @@ final class FakeStage implements Stage {
     @Override
     public void fogMatch() {
         make(DemoStage.SIZE, true);
+    }
+
+    @Override
+    public void startGeneratedMatch(FullSetup setup) {
+        if (harness != null) {
+            throw new IllegalStateException("the chapter made its match twice");
+        }
+        FullSetupPlan plan = FullSetupPlan.create(setup, MatchRules.DEFAULTS, templates);
+        GeneratedMap river = SeededMaps.generate(
+                plan.generation().orElseThrow(),
+                templates,
+                RIVER_YIELDS,
+                RIVER_CLASSES,
+                plan.rules().economy());
+        MapManifest manifest = river.manifest();
+        size = manifest.sizeX();
+        int minY = manifest.minY();
+        floorY = minY + manifest.startSlots().getFirst().y();
+        SimHarness h = SimHarness.builder()
+                .size(size, manifest.sizeZ())
+                .yBand(minY, minY + manifest.height() - 1, floorY)
+                .factions(setup.players())
+                .seed(setup.seed())
+                .starts(manifest.startSlots())
+                .templates(templates)
+                .rules(plan.rules())
+                .build();
+        h.publishAll(riverTerrain(river));
+        h.step();
+        String script = skirmishProfile("");
+        var scripts = FullSetupPlan.levelScripts(templates, (profile, personality) -> script);
+        for (Command command : plan.commands(null, manifest, templates, scripts)) {
+            h.submit(PlayerSlot.ADMIN, command);
+        }
+        generated = river;
+        harness = h;
+    }
+
+    @Override
+    public boolean generatedMatchReady() {
+        return generated != null && stepped;
+    }
+
+    GeneratedMap generatedMap() {
+        return Objects.requireNonNull(generated, "no generated map");
+    }
+
+    private static VoxelWorld riverTerrain(GeneratedMap river) {
+        MapManifest manifest = river.manifest();
+        var blocks = manifest.palette().stream().map(s -> s.split("\\[", 2)[0]).toList();
+        VoxelWorld world = new VoxelWorld(manifest.sizeX(), manifest.height(), manifest.sizeZ());
+        for (int x = 0; x < world.sizeX(); x++) {
+            for (int z = 0; z < world.sizeZ(); z++) {
+                for (int y = 0; y < world.height(); y++) {
+                    String id = blocks.get(river.indexAt(x, y, z));
+                    world.set(x, y, z, Objects.requireNonNull(RIVER_CLASSES.get(id), id));
+                    Material material = RIVER_YIELDS.get(id);
+                    if (material != null) {
+                        world.material(x, y, z, material);
+                    }
+                }
+            }
+        }
+        return world;
     }
 
     private void make(int side, boolean fog) {
@@ -239,6 +327,10 @@ final class FakeStage implements Stage {
 
     @Override
     public String skirmishScript(String level, String opening, String personality) {
+        return Levels.resolve(skirmishProfile(personality), level, opening, personality);
+    }
+
+    private static String skirmishProfile(String personality) {
         var skirmish = Objects.requireNonNull(
                 FakeStage.class.getResource("/data/strategos/strategos/ai/skirmish.json"), "the shipped skirmish");
         Path data;
@@ -247,7 +339,7 @@ final class FakeStage implements Stage {
         } catch (java.net.URISyntaxException e) {
             throw new IllegalStateException(e);
         }
-        return Levels.resolve(AiProfileFiles.script(data, "skirmish", personality), level, opening, personality);
+        return AiProfileFiles.script(data, Levels.PROFILE, personality);
     }
 
     @Override

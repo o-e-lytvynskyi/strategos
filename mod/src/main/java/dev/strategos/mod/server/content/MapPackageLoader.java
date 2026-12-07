@@ -5,15 +5,22 @@ import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.MapManifest;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,8 +34,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
- * Finds and reads map packages (04 §3.3): a package exported in this world ({@code <world>/strategos/maps/<path>.json}
- * and its tiles in {@code <path>/}) wins over one in the data packs ({@code data/<ns>/strategos/maps/<path>.json}, tiles
+ * Finds and reads map packages (04 §3.3): an exported {@code <world>/strategos/maps/<ns>/<path>.json}
+ * with its tiles in {@code <path>/} wins over one in the data packs ({@code data/<ns>/strategos/maps/<path>.json}, tiles
  * in {@code data/<ns>/structure/strategos/maps/<path>/}). Tiles are named {@code x<i>_z<j>.nbt}.
  */
 public final class MapPackageLoader {
@@ -38,7 +45,7 @@ public final class MapPackageLoader {
 
     /** The folder of this world's exported packages. */
     public static Path exports(MinecraftServer server) {
-        return server.getWorldPath(LevelResource.ROOT).resolve("strategos").resolve("maps");
+        return server.getWorldPath(LevelResource.ROOT).resolve(MapExportPaths.ROOT);
     }
 
     /** Every package id the data packs and this world's exports hold. */
@@ -50,30 +57,65 @@ public final class MapPackageLoader {
                 .forEach(rl -> ids.add(ResourceLocation.fromNamespaceAndPath(
                         rl.getNamespace(),
                         rl.getPath().substring(MAPS.length() + 1, rl.getPath().length() - 5))));
-        Path exports = exports(server);
-        if (Files.isDirectory(exports)) {
-            try (var namespaces = Files.list(exports)) {
-                for (Path ns : namespaces.filter(Files::isDirectory).toList()) {
-                    try (var files = Files.list(ns)) {
-                        files.filter(f -> f.getFileName().toString().endsWith(".json"))
-                                .forEach(f -> {
-                                    String name = f.getFileName().toString();
-                                    ids.add(ResourceLocation.fromNamespaceAndPath(
-                                            ns.getFileName().toString(), name.substring(0, name.length() - 5)));
-                                });
-                    }
-                }
-            } catch (IOException e) {
-                throw new IllegalStateException("cannot list " + exports, e);
+        try {
+            Path root = new MapExportPaths(server.getWorldPath(LevelResource.ROOT)).root();
+            if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+                listExports(root, ids);
             }
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot list world map exports", e);
         }
         return new ArrayList<>(ids);
     }
 
+    private static void listExports(Path root, Set<ResourceLocation> ids) throws IOException {
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attributes) throws IOException {
+                return dir.toRealPath().equals(dir) ? FileVisitResult.CONTINUE : FileVisitResult.SKIP_SUBTREE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                String name = file.getFileName().toString();
+                Path relative = root.relativize(file);
+                int segments = relative.getNameCount();
+                if (segments >= 2
+                        && attributes.isRegularFile()
+                        && name.endsWith(".json")
+                        && file.toRealPath().equals(file)) {
+                    String path = relative.subpath(1, segments).toString().replace(File.separatorChar, '/');
+                    ResourceLocation id = ResourceLocation.tryBuild(
+                            relative.getName(0).toString(), path.substring(0, path.length() - 5));
+                    if (id != null && MapExportPaths.safeId(id)) {
+                        ids.add(id);
+                    }
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
     /** Metadata only: validates the manifest, not its block states or tiles. Full creation still calls load. */
     public static MapManifest manifest(MinecraftServer server, ResourceLocation id) {
-        Path file = exports(server).resolve(id.getNamespace()).resolve(id.getPath() + ".json");
-        return readManifest(server, id, file, Files.isRegularFile(file));
+        Path file = exportManifest(exportPaths(server, id), id);
+        return readManifest(server, id, file, Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    private static MapExportPaths exportPaths(MinecraftServer server, ResourceLocation id) {
+        try {
+            return new MapExportPaths(server.getWorldPath(LevelResource.ROOT));
+        } catch (IOException e) {
+            throw new IllegalArgumentException("map " + id + ": invalid export directory: " + e.getMessage(), e);
+        }
+    }
+
+    private static Path exportManifest(MapExportPaths paths, ResourceLocation id) {
+        try {
+            return paths.manifest(id);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("map " + id + ": invalid manifest path: " + e.getMessage(), e);
+        }
     }
 
     private static MapManifest readManifest(MinecraftServer server, ResourceLocation id, Path file, boolean inWorld) {
@@ -85,9 +127,9 @@ public final class MapPackageLoader {
     }
 
     public static MapPackage load(MinecraftServer server, ResourceLocation id) {
-        Path exported = exports(server).resolve(id.getNamespace());
-        Path file = exported.resolve(id.getPath() + ".json");
-        boolean inWorld = Files.isRegularFile(file);
+        MapExportPaths paths = exportPaths(server, id);
+        Path file = exportManifest(paths, id);
+        boolean inWorld = Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS);
         MapManifest manifest = readManifest(server, id, file, inWorld);
         List<List<MapTile.Placed>> tiles = new ArrayList<>();
         for (int j = 0; j < manifest.tilesZ(); j++) {
@@ -96,8 +138,7 @@ public final class MapPackageLoader {
                 CompoundTag tag;
                 try {
                     tag = inWorld
-                            ? readNbt(Files.newInputStream(
-                                    exported.resolve(id.getPath()).resolve(tile)))
+                            ? readNbt(Files.newInputStream(paths.tile(id, i, j), LinkOption.NOFOLLOW_LINKS))
                             : readNbt(resource(server, tileLocation(id, i, j)).open());
                 } catch (IOException e) {
                     throw new IllegalArgumentException(
@@ -130,6 +171,10 @@ public final class MapPackageLoader {
     }
 
     private static BlockState parse(ResourceLocation id, String state) {
+        return parse(id.toString(), state);
+    }
+
+    static BlockState parse(String id, String state) {
         try {
             return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), state, false)
                     .blockState();
@@ -139,7 +184,8 @@ public final class MapPackageLoader {
     }
 
     private static JsonElement read(Path file) throws IOException {
-        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+        try (Reader reader =
+                new InputStreamReader(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader);
         }
     }

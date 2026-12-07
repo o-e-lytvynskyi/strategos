@@ -5,6 +5,7 @@ import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.order.StanceStore;
@@ -38,13 +39,21 @@ public record PlaySnapshot(
         FogSnapshot fog) {
     /**
      * What M10 adds to a play, each part saved only when non-empty (M10 spec §0.3): the abilities' cooldowns and
-     * timed modifiers (UNIT-10), the experience and ranks (CMB-11) and the formations (ORD-06). The parts share one
+     * timed modifiers (UNIT-10), the experience and ranks (CMB-11), the formations (ORD-06), and M12's treasures
+     * (ECO-11). The parts share one
      * record so the play's codec stays within the sixteen fields a record codec builder takes; the codec writes
      * them as fields of the play all the same.
      */
     @CoreApi
     public record Depth(
-            AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
+            AbilityStore.Saved abilities,
+            ExperienceStore.Saved experience,
+            FormationStore.Saved formations,
+            TreasureStore.Saved treasures) {
+        public Depth(AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
+            this(abilities, experience, formations, TreasureStore.Saved.EMPTY);
+        }
+
         public static final Depth EMPTY =
                 new Depth(AbilityStore.Saved.EMPTY, ExperienceStore.Saved.EMPTY, FormationStore.Saved.EMPTY);
     }

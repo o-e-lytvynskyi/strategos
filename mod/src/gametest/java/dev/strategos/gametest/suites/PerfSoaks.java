@@ -10,6 +10,7 @@ import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.EconomyScene;
 import dev.strategos.core.testkit.FirstLoopScene;
+import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
@@ -307,6 +308,26 @@ final class PerfSoaks {
         var config = CrowdSoak.Config.multiplayer(
                 stress ? "m8_fog_stress" : "m8_fog", scene, stress ? 6_000 : 24_000, stress ? 48 : 47);
         CrowdSoak.start(
+                h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
+    }
+
+    static void m12(GameTestHelper h, boolean stress) {
+        Window window = new Window();
+        var scale = stress ? MvpScene.Config.STRESS : MvpScene.Config.SOAK;
+        var scene = new GeneratedMultiplayerScene.Config(mvp(h, scale));
+        int measured = stress ? 6_000 : 24_000;
+        var config = new CrowdSoak.Config(
+                stress ? "m12_workload_stress" : "m12_workload",
+                0,
+                scale.population(),
+                measured + CrowdSoak.WARM_UP,
+                true,
+                GeneratedMultiplayerScene.FACTIONS,
+                stress ? 54 : 53,
+                false,
+                scene,
+                1);
+        CrowdSoak.startGenerated(
                 h, config, result -> judgeSoak(h, result, window, stress), window::start, window::sampleForeignLoad);
     }
 

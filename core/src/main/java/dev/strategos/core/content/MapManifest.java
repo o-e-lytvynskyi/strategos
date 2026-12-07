@@ -1,13 +1,21 @@
 package dev.strategos.core.content;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CoreApi;
 import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /**
  * A map package's manifest (04 §3.3, MAP-01): {@code sizeX} x {@code sizeZ} blocks over a band of {@code height}
@@ -32,8 +40,10 @@ public record MapManifest(
         int version,
         String terrainHash,
         List<TerrainJob> terrainJobs,
-        List<Herd> herds) {
-    public static final Codec<MapManifest> CODEC = RecordCodecBuilder.<MapManifest>create(i -> i.group(
+        List<Herd> herds,
+        MapPopulation population,
+        Optional<MapGeneration> generation) {
+    public static final Codec<MapManifest> CODEC = Decoding.checked(RecordCodecBuilder.<MapManifest>create(i -> i.group(
                             Codec.STRING.fieldOf("id").forGetter(MapManifest::id),
                             Codec.intRange(1, 4_096).fieldOf("sizeX").forGetter(MapManifest::sizeX),
                             Codec.intRange(1, 4_096).fieldOf("sizeZ").forGetter(MapManifest::sizeZ),
@@ -57,9 +67,13 @@ public record MapManifest(
                             Herd.CODEC
                                     .listOf()
                                     .optionalFieldOf("herds", List.of())
-                                    .forGetter(MapManifest::herds))
+                                    .forGetter(MapManifest::herds),
+                            MapPopulation.CODEC
+                                    .optionalFieldOf("population", MapPopulation.EMPTY)
+                                    .forGetter(MapManifest::population),
+                            MapGeneration.CODEC.optionalFieldOf("generation").forGetter(MapManifest::generation))
                     .apply(i, MapManifest::new))
-            .validate(MapManifest::check);
+            .validate(MapManifest::check));
 
     public MapManifest {
         palette = List.copyOf(palette);
@@ -67,6 +81,76 @@ public record MapManifest(
         waypoints = Collections.unmodifiableMap(new TreeMap<>(waypoints));
         terrainJobs = List.copyOf(terrainJobs);
         herds = List.copyOf(herds);
+        if (sizeX < 1
+                || sizeX > 4_096
+                || sizeZ < 1
+                || sizeZ > 4_096
+                || height < 1
+                || height > 384
+                || (long) minY + height - 1 > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(id + ": terrain band outside package bounds");
+        }
+        Set<MapPopulation.Position> occupied = new LinkedHashSet<>();
+        for (StartSlot s : startSlots) {
+            if (!inside(s.x(), s.y(), s.z(), sizeX, height, sizeZ) || !Float.isFinite(s.yaw())) {
+                throw new IllegalArgumentException(id + ": invalid start slot " + s);
+            }
+            if (!occupied.add(new MapPopulation.Position(s.x(), s.y(), s.z()))) {
+                throw new IllegalArgumentException(id + ": duplicate start position " + s);
+            }
+        }
+        for (MapObject object : Stream.concat(population.nodes().stream(), population.treasures().stream())
+                .toList()) {
+            if (!inside(object.x(), object.y(), object.z(), sizeX, height, sizeZ)) {
+                throw new IllegalArgumentException(id + ": map object lies outside the map: " + object);
+            }
+            if (!occupied.add(new MapPopulation.Position(object.x(), object.y(), object.z()))) {
+                throw new IllegalArgumentException(id + ": map object overlaps a start: " + object);
+            }
+        }
+        if (generation.isPresent()) {
+            if (sizeX != sizeZ
+                    || height > 128
+                    || (sizeX != 256 && sizeX != 384 && sizeX != 512)
+                    || (startSlots.size() != 2 && startSlots.size() != 4)) {
+                throw new IllegalArgumentException(id + ": invalid generated map dimensions");
+            }
+        }
+    }
+
+    /** A manifest without M12 population or generation metadata. */
+    public MapManifest(
+            String id,
+            int sizeX,
+            int sizeZ,
+            int minY,
+            int height,
+            String baseBlock,
+            int tileSize,
+            List<String> palette,
+            List<StartSlot> startSlots,
+            Map<String, MapWaypoint> waypoints,
+            int version,
+            String terrainHash,
+            List<TerrainJob> terrainJobs,
+            List<Herd> herds) {
+        this(
+                id,
+                sizeX,
+                sizeZ,
+                minY,
+                height,
+                baseBlock,
+                tileSize,
+                palette,
+                startSlots,
+                waypoints,
+                version,
+                terrainHash,
+                terrainJobs,
+                herds,
+                MapPopulation.EMPTY,
+                Optional.empty());
     }
 
     /** A manifest without wild herds, as every map before ECO-10's has. */
@@ -147,6 +231,13 @@ public record MapManifest(
         return "x" + i + "_z" + j;
     }
 
+    /** Canonical SHA-256 identity of the terrain hash, palette and all other manifest data. */
+    public String packageHash() {
+        return HexFormat.of()
+                .formatHex(CanonicalJson.sha256(CanonicalJson.write(
+                        CODEC.encodeStart(JsonOps.INSTANCE, this).getOrThrow())));
+    }
+
     private static DataResult<MapManifest> check(MapManifest m) {
         if (!m.palette.contains("minecraft:air")) {
             return DataResult.error(() -> m.id + ": the palette has no minecraft:air");
@@ -167,15 +258,37 @@ public record MapManifest(
                 return DataResult.error(() -> m.id + ": a herd of " + h.template() + " lies outside the map");
             }
         }
-        for (StartSlot s : m.startSlots) {
-            if (!m.inside(s.x(), s.y(), s.z())) {
-                return DataResult.error(() -> m.id + ": a start slot lies outside the map");
-            }
-        }
         return DataResult.success(m);
     }
 
     private boolean inside(int x, int y, int z) {
+        return inside(x, y, z, sizeX, height, sizeZ);
+    }
+
+    private static boolean inside(int x, int y, int z, int sizeX, int height, int sizeZ) {
         return x >= 0 && z >= 0 && y >= 0 && x < sizeX && z < sizeZ && y < height;
+    }
+
+    /** Convert validated constructors' input errors to codec errors for untrusted manifests. */
+    static final class Decoding {
+        private Decoding() {}
+
+        static <A> Codec<A> checked(Codec<A> codec) {
+            return new Codec<>() {
+                @Override
+                public <T> DataResult<Pair<A, T>> decode(DynamicOps<T> ops, T input) {
+                    try {
+                        return codec.decode(ops, input);
+                    } catch (IllegalArgumentException e) {
+                        return DataResult.error(e::getMessage);
+                    }
+                }
+
+                @Override
+                public <T> DataResult<T> encode(A input, DynamicOps<T> ops, T prefix) {
+                    return codec.encode(input, ops, prefix);
+                }
+            };
+        }
     }
 }

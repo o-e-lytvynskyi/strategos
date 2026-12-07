@@ -80,7 +80,7 @@ neoForge {
     // The perf batch's two halves (M11 T18): the long scenes (the 30- and 15-minute soaks of the MVP, territory, M10 and
     // M11 matches and their stress passes) run in perfLong, every other scene in perf; m_7_ is left to its own workflow.
     def PERF_LONG = 'mvp_|territory_|m_10_|m_11_'
-    def PERF_FILTER = "(?!m_7_|${PERF_LONG})"
+    def PERF_FILTER = "(?!m_7_|m_12_|${PERF_LONG})"
     def PERF_LONG_FILTER = "(${PERF_LONG})"
     def perfRun = { String dir, String reportDir, String defaultFilter ->
         return {
@@ -173,6 +173,7 @@ neoForge {
             type = 'gameTestServer'
             disableIdeRun()
             gameDirectory = file('build/gametest-slow')
+            jvmArgument('-Xmx6G')
             systemProperty 'strategos.gametest.report', file('build/test-results/gametest-slow/TEST-gametest-slow.xml').absolutePath
             systemProperty 'strategos.gametest.slow', 'true'
             systemProperty 'strategos.faults.rethrow', 'true'
@@ -550,7 +551,10 @@ gameTestGuard('runGameTestServer', file('build/test-results/gametest/TEST-gamete
 // [T7c] verifySlow; after the functional run, so the measured L3 wall time stays clean.
 gameTestGuard('runGameTestSlow', file('build/test-results/gametest-slow/TEST-gametest-slow.xml'),
         file('build/gametest-slow/world'), null, file('build/gametest-slow/logs/latest.log'))
-tasks.matching { it.name == 'runGameTestSlow' }.configureEach { mustRunAfter 'runGameTestServer' }
+tasks.matching { it.name == 'runGameTestSlow' }.configureEach {
+    timeout = Duration.ofMinutes(30)
+    mustRunAfter 'runGameTestServer'
+}
 // [M6 T23] QA-12.4: twenty matches of up to 45 game minutes under /tick sprint; no budget, the wall time is reported
 gameTestGuard('runGameTestSoak', file('build/test-results/gametest-soak/TEST-gametest-soak.xml'),
         file('build/gametest-soak/world'), null, file('build/gametest-soak/logs/latest.log'))

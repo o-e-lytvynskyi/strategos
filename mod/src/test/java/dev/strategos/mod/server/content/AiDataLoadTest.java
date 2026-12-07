@@ -123,6 +123,34 @@ class AiDataLoadTest {
     }
 
     @Test
+    void invalidProfilePathSegmentsAreRefused() {
+        for (String id : List.of(".", "..", "strategos:maps/../skirmish", "/skirmish", "skirmish/", "maps//skirmish")) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> compose(resourceRoot(), id, ""))
+                    .withMessage("invalid computer profile id '" + id + "'");
+        }
+    }
+
+    @Test
+    void invalidOpeningPathSegmentsAreRefused() {
+        edit("skirmish.json", s -> s.replace("\"rush\",", "\"nested/./rush\","));
+        assertRefused("invalid computer opening id 'nested/./rush'");
+        edit("skirmish.json", s -> s.replace("\"nested/./rush\",", "\"..\","));
+        assertRefused("invalid computer opening id '..'");
+    }
+
+    @Test
+    void invalidPersonalityPathSegmentsAreRefused() {
+        edit("skirmish.json", s -> s.replace("\"economic\"", "\"nested/../economic\""));
+        assertRefused("invalid computer personality id 'nested/../economic'");
+        edit("skirmish.json", s -> s.replace("\"nested/../economic\"", "\".\""));
+        assertRefused("invalid computer personality id '.'");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> compose(resourceRoot(), "skirmish", ".."))
+                .withMessage("invalid computer personality id '..'");
+    }
+
+    @Test
     void anUnknownOpeningIdIsRefusedWithTheFile() {
         edit(
                 "skirmish.json",

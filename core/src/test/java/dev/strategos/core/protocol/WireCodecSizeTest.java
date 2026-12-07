@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.shared.AbilityId;
+import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
@@ -13,12 +14,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
 /**
  * NET-01.2 for the commands and the payload records, CORE-11 for the journal's envelopes: exact sizes, round trips,
- * bounds and each payload within its cap (spec §2.7).
+ * bounds and each payload within its cap (spec section 2.7).
  */
 class WireCodecSizeTest {
     private static final WireCodec<Command> COMMANDS = CommandKinds.DEFAULT.wireCodec();
@@ -72,6 +74,32 @@ class WireCodecSizeTest {
         assertThat(2 + widestBatched + (CommandEnvelope.WIRE.maxSize() - COMMANDS.maxSize()))
                 .as("every command a player sends fits the batch")
                 .isLessThan(Limits.BATCH_BYTES);
+    }
+
+    @Test
+    void theFullSetupBoundStillFitsFourSlotsAtEitherEndOfTheLadder() {
+        var base = new SkirmishSetup(
+                "x:" + "p".repeat(126),
+                SkirmishSetup.Level.VERY_HARD,
+                SkirmishSetup.StartResources.HIGH,
+                200,
+                SkirmishSetup.Visibility.REVEALED,
+                Collections.nCopies(4, new CivId("x:" + "c".repeat(CivId.MAX_BYTES - 2))),
+                true);
+        var setup = new FullSetup(
+                base,
+                FullSetup.MapKind.HIGHLANDS,
+                512,
+                Long.MIN_VALUE,
+                4,
+                FullSetup.Victory.CONQUEST,
+                List.of(0, 1, 2, 3),
+                List.of(
+                        new FullSetup.AiChoice(SkirmishSetup.Level.VERY_HARD, Optional.of("economic")),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.VERY_EASY, Optional.of("balanced")),
+                        new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, Optional.empty())));
+        assertThat(size(FullSetup.WIRE, setup)).isEqualTo(FullSetup.WIRE.maxSize());
+        assertThat(roundTrip(FullSetup.WIRE, setup)).isEqualTo(setup);
     }
 
     @Test
@@ -158,7 +186,7 @@ class WireCodecSizeTest {
                 new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.LINE, QueueMode.QUEUE);
         assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(39);
         assertThat(CommandKinds.DEFAULT.of(box).adminOnly()).isFalse();
-        assertThat(CommandKinds.DEFAULT.byWireId(41)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(42)).isNull();
         assertThat(size(FormationMove.WIRE, box))
                 .as("count and handle 2, point 16, shape 1, mode 1")
                 .isEqualTo(20);
@@ -246,13 +274,29 @@ class WireCodecSizeTest {
     }
 
     @Test
+    void treasureUsesABoundedAdminWireId() {
+        var cmd = new SpawnTreasure(
+                new dev.strategos.core.shared.TemplateId("strategos:treasure/iron_cache"),
+                Integer.MIN_VALUE,
+                Integer.MIN_VALUE,
+                Integer.MIN_VALUE);
+        assertThat(CommandKinds.DEFAULT.of(cmd).wireId()).isEqualTo(41);
+        assertThat(CommandKinds.DEFAULT.of(cmd).adminOnly()).isTrue();
+        assertThat(size(SpawnTreasure.WIRE, cmd)).isLessThanOrEqualTo(SpawnTreasure.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, cmd)).isEqualTo(cmd);
+        byte[] bytes = WireCodec.encode(COMMANDS, cmd);
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, Arrays.copyOf(bytes, bytes.length - 1)))
+                .isInstanceOf(WireException.class);
+    }
+
+    @Test
     void theCatalogueNumbersItsKindsOnce() {
         assertThat(CommandKinds.DEFAULT.fingerprint())
                 .isEqualTo(
                         "strategos:move=1,strategos:stop=2,strategos:spawn_units=3,"
                                 + "strategos:attack=4,strategos:attack_move=5,strategos:follow=6,strategos:grant=7,"
                                 + "strategos:spawn_building=8,strategos:gather=9,strategos:place_building=10,strategos:train=11,"
-                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40");
+                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41");
         assertThat(CommandKinds.DEFAULT.reads("strategos:move=1,strategos:stop=2,strategos:spawn_units=3"))
                 .as("M1's journals read")
                 .isTrue();
@@ -413,8 +457,8 @@ class WireCodecSizeTest {
         assertThat(CommandBatch.WIRE.maxSize()).as("commands").isEqualTo(4 * 1024);
         assertThat(MatchJoin.WIRE.maxSize()).as("match_join").isLessThanOrEqualTo(4 * 1024);
         assertThat(SkirmishSetup.WIRE.maxSize())
-                .as(
-                        "skirmish: the map, the options, up to 16 civilisation ids (CIV-01), the day-and-night byte (MATCH-16)")
+                .as("skirmish: the map, the options, up to 16 civilisation ids (CIV-01), the day-and-night byte"
+                        + " (MATCH-16)")
                 .isEqualTo(3 + 128 + 1 + 1 + 5 + 1 + 1 + 16 * (1 + 48) + 1);
         assertThat(MatchStateMsg.WIRE.maxSize())
                 .as("match_state")

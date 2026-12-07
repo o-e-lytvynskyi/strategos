@@ -46,7 +46,8 @@ final class BuiltinTemplates {
             new TemplateId("strategos:building/palisade_gate"),
             new TemplateId("strategos:building/temple"), // M10 T13
             new TemplateId("strategos:unit/healer"),
-            new TemplateId("strategos:unit/wild_boar"))); // M10 T21
+            new TemplateId("strategos:unit/wild_boar"), // M10 T21
+            new TemplateId("strategos:treasure/iron_cache"))); // M12 T10
 
     /** The indices the built-in techs were given, kept as {@link #PINNED} keeps the templates' (row 20). */
     private static final TechIdTable PINNED_TECHS = new TechIdTable(List.of(
@@ -88,45 +89,45 @@ final class BuiltinTemplates {
      * {@code civs/default.json}; a set whose civilisations are exactly this one has no {@code $civs} in its hash.
      */
     static final String DEFAULT_CIV_JSON = """
-            {
-              "name": "strategos.civ.default",
-              "phases": ["strategos.phase.0", "strategos.phase.1", "strategos.phase.2"],
-              "roster": { "templates": "*", "techs": "*" },
-              "centreClass": "CivicCentre",
-              "roles": {
-                "centre": "strategos:building/civic_centre",
-                "house": "strategos:building/house",
-                "worker": "strategos:unit/worker",
-                "infantry": "strategos:unit/infantry",
-                "ranged": "strategos:unit/archer",
-                "cavalry": "strategos:unit/horseman",
-                "siege": "strategos:unit/ram",
-                "barracks": "strategos:building/barracks",
-                "tower": "strategos:building/tower",
-                "farmstead": "strategos:building/farmstead",
-                "field": "strategos:building/field",
-                "storehouse": "strategos:building/storehouse",
-                "wall": "strategos:building/palisade",
-                "gate": "strategos:building/palisade_gate",
-                "temple": "strategos:building/temple",
-                "healer": "strategos:unit/healer"
-              },
-              "start": {
-                "resources": { "food": 300, "stone": 100, "iron": 100 },
-                "entities": [
-                  { "role": "centre" },
-                  { "role": "worker", "dz": 9, "count": 5, "spread": 2 },
-                  { "role": "cavalry", "dx": -6, "dz": 10 },
-                  { "template": "strategos:unit/sheep", "dx": 9, "dz": 3, "count": 4, "spread": 2 },
-                  { "template": "strategos:unit/pig", "dx": -9, "dz": 3, "count": 2, "spread": 1.5 },
-                  { "template": "strategos:unit/chicken", "dx": 5, "dz": 11, "count": 3, "spread": 1.5 }
-                ]
-              },
-              "bonuses": [],
-              "rules": {},
-              "ai": { "profile": "skirmish" }
-            }
-            """;
+        {
+          "name": "strategos.civ.default",
+          "phases": ["strategos.phase.0", "strategos.phase.1", "strategos.phase.2"],
+          "roster": { "templates": "*", "techs": "*" },
+          "centreClass": "CivicCentre",
+          "roles": {
+            "centre": "strategos:building/civic_centre",
+            "house": "strategos:building/house",
+            "worker": "strategos:unit/worker",
+            "infantry": "strategos:unit/infantry",
+            "ranged": "strategos:unit/archer",
+            "cavalry": "strategos:unit/horseman",
+            "siege": "strategos:unit/ram",
+            "barracks": "strategos:building/barracks",
+            "tower": "strategos:building/tower",
+            "farmstead": "strategos:building/farmstead",
+            "field": "strategos:building/field",
+            "storehouse": "strategos:building/storehouse",
+            "wall": "strategos:building/palisade",
+            "gate": "strategos:building/palisade_gate",
+            "temple": "strategos:building/temple",
+            "healer": "strategos:unit/healer"
+          },
+          "start": {
+            "resources": { "food": 300, "stone": 100, "iron": 100 },
+            "entities": [
+              { "role": "centre" },
+              { "role": "worker", "dz": 9, "count": 5, "spread": 2 },
+              { "role": "cavalry", "dx": -6, "dz": 10 },
+              { "template": "strategos:unit/sheep", "dx": 9, "dz": 3, "count": 4, "spread": 2 },
+              { "template": "strategos:unit/pig", "dx": -9, "dz": 3, "count": 2, "spread": 1.5 },
+              { "template": "strategos:unit/chicken", "dx": 5, "dz": 11, "count": 3, "spread": 1.5 }
+            ]
+          },
+          "bonuses": [],
+          "rules": {},
+          "ai": { "profile": "skirmish" }
+        }
+        """;
 
     static final CivId DEFAULT_CIV_ID = new CivId("strategos:default");
 
@@ -203,6 +204,7 @@ final class BuiltinTemplates {
             templates.add(raw("strategos:building/temple", BuiltinBuildings.TEMPLE)); // CMB-12
             templates.add(raw("strategos:unit/healer", BuiltinBuildings.HEALER));
             templates.add(raw("strategos:unit/wild_boar", BuiltinUnits.WILD_BOAR)); // ECO-10
+            templates.add(raw("strategos:treasure/iron_cache", TreasureContent.IRON_CACHE)); // ECO-11
         }
         TemplateCompiler.Result result = TemplateCompiler.compile(
                 templates,

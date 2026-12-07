@@ -33,6 +33,7 @@ import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.MemberPath;
@@ -538,7 +539,10 @@ public final class MatchSnapshotCodec {
                             .forGetter(PlaySnapshot.Depth::experience),
                     FORMATIONS
                             .optionalFieldOf("formations", FormationStore.Saved.EMPTY)
-                            .forGetter(PlaySnapshot.Depth::formations))
+                            .forGetter(PlaySnapshot.Depth::formations),
+                    TreasureCodec.SAVED
+                            .optionalFieldOf("treasures", TreasureStore.Saved.EMPTY)
+                            .forGetter(PlaySnapshot.Depth::treasures))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */
@@ -709,6 +713,14 @@ public final class MatchSnapshotCodec {
                         return CODEC.parse(migrated);
                     })
                     .flatMap(snapshot -> {
+                        if (!snapshot.play()
+                                .depth()
+                                .treasures()
+                                .valid(
+                                        snapshot.config().bounds(),
+                                        snapshot.config().rules().economy().size())) {
+                            return DataResult.error(() -> "invalid saved treasure records");
+                        }
                         List<Long> outcome = snapshot.play().outcome();
                         if (!outcome.isEmpty()) {
                             if (outcome.size() != 6) {

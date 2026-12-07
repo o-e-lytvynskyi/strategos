@@ -20,6 +20,7 @@ import dev.strategos.core.client.hud.TechTreeModel;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.select.Selection;
+import dev.strategos.core.client.tutorial.TutorialProgress.Step;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionState;
@@ -31,6 +32,7 @@ import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.shared.Handle;
+import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.UnitState;
@@ -56,6 +58,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
@@ -129,6 +132,7 @@ public final class RtsHud {
     private final HudSelectionPanel selectionPanel = new HudSelectionPanel(paint, cardPresentation, buildingCard);
     private final HudCommandCard commandCard = new HudCommandCard(paint, cardPresentation, buildingCard);
     private final HudOverlays overlays = new HudOverlays(paint);
+    private final TutorialHud tutorial = new TutorialHud(paint);
     private final HudTooltips tooltips = new HudTooltips(paint, cardPresentation);
     private List<EconomyNotices.Shown> shownNotices = List.of();
     private long clientTicks;
@@ -164,6 +168,7 @@ public final class RtsHud {
         });
         NeoForge.EVENT_BUS.addListener(RenderGuiLayerEvent.Pre.class, this::onLayer);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> build());
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, e -> tutorial.reset());
     }
 
     /** Nanoseconds the last client tick spent building the view-models. */
@@ -198,7 +203,10 @@ public final class RtsHud {
         if (!shown()) {
             return false;
         }
-        if (overlays.click(x, y, mode.active())) { // UI-14: a click dismisses the hint, for good
+        if (tutorial.click(x, y, button, mode)) {
+            return true;
+        }
+        if (tutorial.step() == null && overlays.click(x, y, mode.active())) { // UI-14: dismiss the profile hint
             return true;
         }
         HudLayout l = layout();
@@ -306,6 +314,7 @@ public final class RtsHud {
     /** A feedback message from the server: the economy's become notices (UI-10). */
     public void feedback(FeedbackMsg msg) {
         news.feedback(msg, clientTicks);
+        tutorial.feedback(msg);
     }
 
     /** The feed's entries shown now, for scenarios and goldens. */
@@ -325,6 +334,7 @@ public final class RtsHud {
         Minecraft client = Minecraft.getInstance();
         minimap.tick(client);
         news.poll(clientTicks);
+        tutorial.tick(mode);
         Minecraft mc = Minecraft.getInstance();
         if (!mode.active() || mc.level == null) {
             summary = SelectionSummary.EMPTY;
@@ -409,9 +419,11 @@ public final class RtsHud {
                         StrategosClient.model().buildings(),
                         StrategosClient.viewerCiv()),
                 own);
-        overlays.update(
-                !selection.handles().isEmpty() || selection.building() != null,
-                StrategosClient.model().faction());
+        if (tutorial.step() == null) {
+            overlays.update(
+                    !selection.handles().isEmpty() || selection.building() != null,
+                    StrategosClient.model().faction());
+        }
         double[] gui = HudCardPresentation.cursorGui(mc);
         hovered = card.at(layout().commandCard(), theme.padding(), gui[0], gui[1]);
         bar = GroupBar.of(mode.groups());
@@ -679,6 +691,29 @@ public final class RtsHud {
         return overlays.hint();
     }
 
+    /**
+     * Arms UI-18 for one explicitly launched guided match, even if its join has not arrived.
+     * Enable the conquest result only for a scenario whose victory requires vanquishing its combat opponent.
+     */
+    public void beginTutorial(MatchId match, boolean conquestVictoryCompletesFight) {
+        tutorial.begin(match, conquestVictoryCompletesFight);
+    }
+
+    /** Clears the current or pending tutorial when a guided launch is cancelled. */
+    public void resetTutorial() {
+        tutorial.reset();
+    }
+
+    /** An explicit, authoritative combat win in a guided scenario. */
+    public void tutorialCombatWin(MatchId match) {
+        tutorial.combatWin(match);
+    }
+
+    /** The current tutorial objective, or null outside an active guided match. */
+    public @Nullable Step tutorialStep() {
+        return tutorial.step();
+    }
+
     /** In RTS mode with the GUI shown: F1 hides the HUD as it hides vanilla's. */
     private boolean shown() {
         return mode.active() && !Minecraft.getInstance().options.hideGui;
@@ -689,12 +724,15 @@ public final class RtsHud {
             banners.notices(g, List.of(), clientTicks - news.alertAt() < 100);
             banners.feed(g, news.feed().visible(clientTicks), clientTicks);
             banners.raidBar(g);
-            overlays.draw(g, mode.active());
+            Step step = tutorial.step();
+            if (step != null && step != Step.COMPLETE) tutorial.draw(g);
+            overlays.draw(g, step == null);
         }
     }
 
     private void drawEnd(GuiGraphics g, DeltaTracker delta) {
         banners.end(g);
+        if (shown() && tutorial.step() == Step.COMPLETE) tutorial.draw(g);
     }
 
     private void drawMinimap(GuiGraphics g, DeltaTracker delta) {

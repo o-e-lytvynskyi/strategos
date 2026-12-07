@@ -237,6 +237,11 @@ public final class MatchState {
         return terrain.materials().at(x, y, z);
     }
 
+    /** Whether this local marker cell is dry and replaceable directly above a standable full-height support. */
+    public boolean supportsMarker(int x, int y, int z) {
+        return terrain.materials().supportsMarker(x, y, z);
+    }
+
     /** The match's resource nodes (ECO-02). */
     public NodeStore nodes() {
         return nodes;

@@ -375,6 +375,9 @@
     "TerritoryInfluence/radius": "Twelve blocks, a low weight: as the quarry (TERR-01)",
     "TerritoryInfluence/root": "Not a root: its land is connected only through a centre's (TERR-01)"
   },
+  "strategos:treasure/iron_cache": {
+    "Treasure/amount": "Fifty iron per exploration reward, one twentieth of a small iron mine (ECO-11)."
+  },
   "strategos:building/iron_mine": {
     "Deposit/amount": "A thousand iron: a small mine pays for twenty spearmen's iron and a centre's (ECO-08)",
     "Deposit/slots": "Three workers at a small mine, as at a small quarry",

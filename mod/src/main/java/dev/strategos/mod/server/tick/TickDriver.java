@@ -31,6 +31,8 @@ public final class TickDriver {
             }
             server.mapImports().tick();
             server.skirmishes().tick(server);
+            server.fullSkirmishes().tick(server);
+            server.tutorials().tick(server);
             server.lobby().tick();
         }
     }

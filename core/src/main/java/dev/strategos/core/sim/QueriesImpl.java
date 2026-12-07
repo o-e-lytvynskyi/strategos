@@ -25,6 +25,7 @@ import dev.strategos.core.sim.econ.GatherSlots;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.econ.ResourceDef;
+import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationController;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.PathService;
@@ -611,6 +612,21 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public List<dev.strategos.core.sim.build.GateDoor> gateDoors() {
         return dev.strategos.core.sim.build.WallGates.doors(state);
+    }
+
+    @Override
+    public int activeTreasureId(int x, int z) {
+        return state.play().treasures().activeId(x, z);
+    }
+
+    @Override
+    public List<TreasureStore.Pile> treasures() {
+        return state.play().treasures().piles();
+    }
+
+    @Override
+    public List<TreasureStore.Pile> spentTreasures() {
+        return state.play().treasures().spent();
     }
 
     @Override

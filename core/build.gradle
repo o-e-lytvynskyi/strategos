@@ -134,6 +134,78 @@ tasks.register('balanceMatrix', JavaExec) {
     outputs.upToDateWhen { false }
 }
 
+// [M12 T7] MAP-04: fixed seeded AI matches on each procedural map script.
+tasks.register('mapBiasMatrix', JavaExec) {
+    group = 'verification'
+    description = 'MAP-04: 200 seeded fogged AI matches per map script; neither start may win 121 matches.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.map.MapBiasMatrix'
+    workingDir = projectDir
+    maxHeapSize = '5g'
+    def seedCount = providers.gradleProperty('seedCount')
+    def seedStart = providers.gradleProperty('seedStart')
+    args(layout.buildDirectory.dir('reports/map-bias-matrix').get().asFile.absolutePath,
+            seedCount.orElse(providers.gradleProperty('seeds')).getOrElse('200'),
+            providers.gradleProperty('scripts').getOrElse(''),
+            providers.gradleProperty('threads').getOrElse(Runtime.runtime.availableProcessors().toString()),
+            providers.gradleProperty('limit').getOrElse('60'))
+    if (seedStart.isPresent() || seedCount.isPresent()) {
+        args(seedStart.getOrElse('0'), providers.gradleProperty('sourceSha').getOrElse(''))
+    }
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
+// [M12 T7] Diagnostic opening probe with fixed seed-zero matches and symmetric wood grants.
+tasks.register('mapOpeningDiagnostic', JavaExec) {
+    group = 'verification'
+    description = 'Reports opening checkpoints for three seeded maps and a symmetric wood-supply probe.'
+    timeout = java.time.Duration.ofMinutes(5)
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.map.MapOpeningDiagnostic'
+    workingDir = projectDir
+    maxHeapSize = '5g'
+    args(layout.buildDirectory.dir('reports/map-opening-diagnostic').get().asFile.absolutePath)
+    inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    outputs.upToDateWhen { false }
+}
+
+// [M12] Budget G: size the pure match graph in a fresh, instrumented test JVM.
+def coreStateSizeAgent = tasks.register('coreStateSizeAgent', Jar) {
+    archiveClassifier = 'core-state-size-agent'
+    from(sourceSets.test.output) {
+        include 'dev/strategos/core/sim/map/CoreStateSizeAgent.class'
+    }
+    manifest {
+        attributes('Premain-Class': 'dev.strategos.core.sim.map.CoreStateSizeAgent')
+    }
+}
+
+tasks.register('coreStateMemory', JavaExec) {
+    group = 'verification'
+    description = 'Checks budget G for core heap in a seeded 384 x 384 match with 600 units.'
+    timeout = java.time.Duration.ofMinutes(5)
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.strategos.core.sim.map.CoreStateMemoryMain'
+    maxHeapSize = '1g'
+    def agentFile = coreStateSizeAgent.flatMap { it.archiveFile }
+    def reportFile = layout.buildDirectory.file('reports/perf/m12_core_state_384.json').get().asFile
+    inputs.file(agentFile)
+    outputs.file(reportFile)
+    outputs.upToDateWhen { false }
+    args reportFile.absolutePath
+    jvmArgs "-javaagent:${agentFile.get().asFile.absolutePath}",
+            '--add-opens=java.base/java.lang=ALL-UNNAMED',
+            '--add-opens=java.base/java.math=ALL-UNNAMED',
+            '--add-opens=java.base/java.util=ALL-UNNAMED'
+    doFirst { java.nio.file.Files.deleteIfExists(reportFile.toPath()) }
+    doLast {
+        if (!reportFile.isFile() || reportFile.length() == 0) {
+            throw new GradleException('Missing M12 core state memory report')
+        }
+    }
+}
+
 // [T6b] long seeded determinism runs; part of verify and of verifySoak, not verifyFast.
 tasks.register('soak', Test) {
     group = 'verification'
