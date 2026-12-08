@@ -28,7 +28,6 @@ import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.TreasureTemplate;
 import dev.strategos.core.sim.map.GeneratedMap;
 import dev.strategos.core.sim.map.MapGenerationRequest;
-import dev.strategos.mod.StrategosConfig;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
@@ -712,6 +711,7 @@ public final class MatchRegistry {
         MatchRuntime rt = require(id);
         if (rt.lifecycle().canTransitionTo(MatchLifecycle.ENDED)) {
             rt.transition(MatchLifecycle.ENDED);
+            writeJournal(rt);
         }
         normalPace();
     }
@@ -980,14 +980,15 @@ public final class MatchRegistry {
                 metrics,
                 System::nanoTime,
                 jobs,
-                DiskJournal.sink(settings.journal(), server, id, settings.journalRingMinutes()));
+                DiskJournal.sink(
+                        settings.journal(), server, id, settings.journalRingMinutes(), settings.recordFullReplays()));
     }
 
-    /** With {@code journal = disk}, the match's journal is written once more when it is disposed or saved. */
+    /** Publishes the match journal once more at disposal or save. */
     private void writeJournal(MatchRuntime rt) {
         MatchCore core = rt.core();
-        if (settings.journal() == StrategosConfig.Journal.DISK && core != null) {
-            DiskJournal.writeNow(server, rt.id(), core);
+        if (core != null) {
+            core.flushJournal();
         }
     }
 

@@ -422,7 +422,11 @@ final class MatchCommands {
         if (!JOURNAL_NAME.matcher(name).matches()) {
             throw new MatchRefusedException("journal names are 1 to 64 of a-z, 0-9, _ and -; got '" + name + "'");
         }
+        if (name.matches("match-[0-9]+")) {
+            throw new MatchRefusedException("journal name is reserved for an automatic replay: " + name);
+        }
         MatchCore core = coreOf(rt);
+        core.flushJournal();
         Path file = StrategosServer.get()
                 .server()
                 .getWorldPath(LevelResource.ROOT)

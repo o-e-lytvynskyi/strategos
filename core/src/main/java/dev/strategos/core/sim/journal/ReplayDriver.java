@@ -20,6 +20,77 @@ import java.util.List;
 public final class ReplayDriver {
     private ReplayDriver() {}
 
+    public static SeekResult seekToTick(Journal journal, long targetTick, TemplateSet templates) {
+        return seekToTick(journal, targetTick, templates, RuleCatalogue.DEFAULT);
+    }
+
+    /** Restores the closest snapshot and verifies the checkpoints at and after that snapshot through the target. */
+    public static SeekResult seekToTick(
+            Journal journal, long targetTick, TemplateSet templates, RuleCatalogue catalogue) {
+        int index = journal.segmentIndexForTick(targetTick);
+        Journal.Segment segment = journal.segments().get(index);
+        MatchCore core = MatchCore.restore(
+                segment.start(),
+                templates,
+                catalogue,
+                new CorePorts(
+                        MetricsSink.none(), () -> 0L, JobExecutor.inline(), JournalSink.ring(Journal.SEGMENT_TICKS)),
+                segment::slice);
+        List<TickInputs> inputs = segment.nonEmptyTicks();
+        long[] checkpointTicks = segment.checkpointTicks();
+        long[] checkpointHashes = segment.checkpointHashes();
+        int nextInput = 0;
+        int nextCheckpoint = 0;
+        long firstDivergent = -1;
+        long expected = 0;
+        long actual = 0;
+        if (index > 0) {
+            Journal.Segment previous = journal.segments().get(index - 1);
+            long[] previousTicks = previous.checkpointTicks();
+            if (previousTicks.length > 0 && previousTicks[previousTicks.length - 1] == segment.startTick()) {
+                long hash = core.stateHash();
+                long checkpoint = previous.checkpointHashes()[previousTicks.length - 1];
+                if (hash != checkpoint) {
+                    firstDivergent = segment.startTick();
+                    expected = checkpoint;
+                    actual = hash;
+                }
+            }
+        }
+        while (nextCheckpoint < checkpointTicks.length && checkpointTicks[nextCheckpoint] < segment.startTick()) {
+            nextCheckpoint++;
+        }
+        while (true) {
+            long tick = core.queries().tick();
+            while (nextCheckpoint < checkpointTicks.length && checkpointTicks[nextCheckpoint] == tick) {
+                long hash = core.stateHash();
+                if (firstDivergent < 0 && hash != checkpointHashes[nextCheckpoint]) {
+                    firstDivergent = tick;
+                    expected = checkpointHashes[nextCheckpoint];
+                    actual = hash;
+                }
+                nextCheckpoint++;
+            }
+            if (tick == targetTick) break;
+            long nextTick = tick + 1;
+            core.step(
+                    nextInput < inputs.size() && inputs.get(nextInput).tick() == nextTick
+                            ? inputs.get(nextInput++)
+                            : TickInputs.empty(nextTick));
+        }
+        return new SeekResult(
+                core,
+                core.snapshot(),
+                targetTick,
+                core.stateHash(),
+                index,
+                Math.toIntExact(targetTick - segment.startTick()),
+                firstDivergent < 0,
+                firstDivergent,
+                expected,
+                actual);
+    }
+
     public static ReplayResult replay(Journal journal, TemplateSet templates) {
         return replay(journal, templates, JobExecutor.inline());
     }

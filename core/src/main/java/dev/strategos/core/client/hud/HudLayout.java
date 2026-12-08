@@ -67,6 +67,30 @@ public record HudLayout(
         return new HudLayout(w, h, safe, resources, notices, minimap, groups, selection, card);
     }
 
+    /** Optional replay controls, immediately above the normal bottom row. */
+    public ReplayBarLayout replayBar() {
+        int width = Math.min(480, safe.width());
+        int x = safe.x() + (safe.width() - width) / 2;
+        int y = Math.max(resourceBar.bottom() + GAP, Math.min(minimap.y(), groupBar.y()) - 24);
+        int half = Math.min(40, width / 8);
+        int time = Math.min(96, width / 4);
+        HudRect panel = new HudRect(x, y, width, 20);
+        return new ReplayBarLayout(
+                panel,
+                new HudRect(x + 2, y + 2, half, 16),
+                new HudRect(x + half + 4, y + 2, half, 16),
+                new HudRect(x + 2 * half + 8, y + 2, Math.max(1, width - 3 * half - time - 14), 16),
+                new HudRect(panel.right() - half - time - 4, y + 2, time, 16),
+                new HudRect(panel.right() - half - 2, y + 2, half, 16));
+    }
+
+    public record ReplayBarLayout(
+            HudRect panel, HudRect play, HudRect speed, HudRect timeline, HudRect time, HudRect exit) {
+        public float fractionAt(double x) {
+            return (float) Math.clamp((x - timeline.x()) / Math.max(1, timeline.width() - 1), 0, 1);
+        }
+    }
+
     /** The parts, for checks that go over all of them. */
     public List<HudRect> parts() {
         return List.of(resourceBar, notices, minimap, groupBar, selectionPanel, commandCard);

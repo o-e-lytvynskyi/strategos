@@ -430,5 +430,18 @@
   "strategos.accessibility.palette.deuteranopia": "Deuteranopia",
   "strategos.accessibility.palette.protanopia": "Protanopia",
   "strategos.accessibility.palette.tritanopia": "Tritanopia",
-  "strategos.accessibility.palette.high_contrast": "High contrast"
+  "strategos.accessibility.palette.high_contrast": "High contrast",
+  "strategos.replay.title": "Replays",
+  "strategos.replay.play": "Play",
+  "strategos.replay.pause": "Pause",
+  "strategos.replay.speed": "%sx",
+  "strategos.replay.exit": "Exit",
+  "strategos.replay.time": "%s / %s",
+  "strategos.replay.file": "%s",
+  "strategos.replay.world_file": "%s / %s",
+  "strategos.replay.list_error": "Some local replay folders could not be read.",
+  "strategos.replay.open_error": "This replay could not be played. The file may be damaged or require different content.",
+  "strategos.replay.previous": "Previous",
+  "strategos.replay.next": "Next",
+  "strategos.replay.empty": "No local replays found."
 }

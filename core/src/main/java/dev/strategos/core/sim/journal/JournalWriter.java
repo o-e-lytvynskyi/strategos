@@ -145,7 +145,8 @@ public final class JournalWriter {
         return new Journal(checkpointEvery, all);
     }
 
-    private Journal.Segment current() {
+    /** The open segment, including its latest tick. */
+    public Journal.Segment current() {
         return new Journal.Segment(
                 start,
                 lastTick,

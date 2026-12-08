@@ -56,6 +56,24 @@ public final class Journal {
         return new Journal(checkpointEvery, List.of(segments.get(index)));
     }
 
+    /** Index of the latest snapshot at or before a tick in this journal. */
+    public int segmentIndexForTick(long tick) {
+        if (tick < startTick() || tick > lastTick()) {
+            throw new IllegalArgumentException("tick outside journal: " + tick);
+        }
+        int low = 0;
+        int high = segments.size();
+        while (low + 1 < high) {
+            int middle = low + (high - low) / 2;
+            if (segments.get(middle).startTick() <= tick) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        return low;
+    }
+
     public MatchSnapshot start() {
         return segments.get(0).start();
     }

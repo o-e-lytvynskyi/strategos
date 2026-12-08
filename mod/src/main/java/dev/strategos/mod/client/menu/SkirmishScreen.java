@@ -88,10 +88,17 @@ public final class SkirmishScreen extends Screen {
         startButton = button(
                 x,
                 height - 25,
-                half,
+                w / 3 - 2,
                 label("start"),
                 () -> StrategosClient.arena().launchFull(Minecraft.getInstance(), this, edit.build()));
-        button(x + half + 4, height - 25, half, CommonComponents.GUI_CANCEL, this::onClose);
+        int third = w / 3;
+        button(
+                x + third,
+                height - 25,
+                third - 2,
+                Component.translatable("strategos.replay.title"),
+                () -> Minecraft.getInstance().setScreen(new ReplayBrowserScreen(this)));
+        button(x + 2 * third, height - 25, w - 2 * third, CommonComponents.GUI_CANCEL, this::onClose);
         validateDraft();
     }
 

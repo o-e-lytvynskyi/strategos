@@ -28,6 +28,9 @@ public interface MatchCore {
     /** A read-only copy of the in-memory journal. */
     Journal journal();
 
+    /** Publishes the journal to its configured sink on save or disposal. */
+    default void flushJournal() {}
+
     PhaseTimers timers();
 
     default @Nullable VisionSystem vision() {

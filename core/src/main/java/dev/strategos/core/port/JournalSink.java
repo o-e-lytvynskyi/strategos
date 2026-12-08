@@ -1,12 +1,9 @@
 package dev.strategos.core.port;
 
 import dev.strategos.core.shared.CoreApi;
+import java.util.function.Supplier;
 
-/**
- * Where a match's journal goes besides the core's memory (spec §5.10, CORE-11): how much of it the core keeps, and,
- * for a sink that {@link #writes()}, the whole kept journal in its binary form each time a segment closes, which the
- * mod writes to {@code <world>/strategos/journals/<match>.strj} ({@code journal = disk}).
- */
+/** Sets live retention and publishes completed segments or save points to an optional disk sink. */
 @CoreApi
 public interface JournalSink {
     /** An hour of ticks: what the core keeps in memory by default. */
@@ -33,6 +30,23 @@ public interface JournalSink {
     /** Whether {@link #write} wants the journal; the core encodes nothing for a sink that does not. */
     default boolean writes() {
         return false;
+    }
+
+    /** Encoders are evaluated synchronously, and only for the representation the sink needs. */
+    record Publication(
+            long startTick,
+            long lastTick,
+            int checkpointEvery,
+            long stateHash,
+            boolean closed,
+            Supplier<byte[]> records,
+            Supplier<byte[]> nextSnapshot,
+            Supplier<byte[]> ring) {}
+
+    default void publish(Publication publication) {
+        if (writes()) {
+            write(publication.lastTick(), publication.ring().get());
+        }
     }
 
     /** The kept journal at {@code tick}, the end of a segment, in the binary journal format. */

@@ -7,6 +7,7 @@ import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.EconomyNotices;
 import dev.strategos.core.client.hud.GroupBar;
 import dev.strategos.core.client.hud.HudLayout;
+import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.hud.Income;
 import dev.strategos.core.client.hud.Minimap;
@@ -19,6 +20,7 @@ import dev.strategos.core.client.hud.SelectionSummary;
 import dev.strategos.core.client.hud.TechTreeModel;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.pick.Picking;
+import dev.strategos.core.client.replay.ReplayBarModel;
 import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
 import dev.strategos.core.content.TemplateSet;
@@ -55,6 +57,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.IEventBus;
@@ -625,6 +628,53 @@ public final class RtsHud {
         return new Tooltip(
                 HudCardPresentation.name(templates, body.spawnData().templateIndex()),
                 body.spawnData().faction());
+    }
+
+    /** Draws playback controls, also used by client scenarios with an explicitly supplied replay state. */
+    public static void drawReplayBar(GuiGraphics graphics, HudLayout.ReplayBarLayout layout, ReplayBarModel bar) {
+        fillReplay(graphics, layout.panel(), 0xEF101821);
+        replayButton(
+                graphics,
+                layout.play(),
+                Component.translatable(bar.paused() ? "strategos.replay.play" : "strategos.replay.pause"));
+        replayButton(graphics, layout.speed(), Component.translatable("strategos.replay.speed", bar.speed()));
+        replayButton(graphics, layout.exit(), Component.translatable("strategos.replay.exit"));
+        HudRect timeline = layout.timeline();
+        int mid = timeline.y() + timeline.height() / 2;
+        int handle = timeline.x() + Math.round((timeline.width() - 1) * bar.fraction());
+        graphics.fill(timeline.x(), mid - 2, timeline.right(), mid + 2, 0xFF405164);
+        graphics.fill(timeline.x(), mid - 2, handle + 1, mid + 2, 0xFF8CCEE8);
+        graphics.fill(
+                Math.max(timeline.x(), handle - 2),
+                mid - 5,
+                Math.min(timeline.right(), handle + 3),
+                mid + 5,
+                0xFFF8F3E9);
+        HudRect time = layout.time();
+        graphics.drawCenteredString(
+                Minecraft.getInstance().font,
+                Component.translatable(
+                        "strategos.replay.time",
+                        replayTime(bar.currentTick() - bar.startTick()),
+                        replayTime(bar.endTick() - bar.startTick())),
+                time.x() + time.width() / 2,
+                time.y() + 4,
+                0xF8F3E9);
+    }
+
+    private static void replayButton(GuiGraphics graphics, HudRect rect, Component label) {
+        fillReplay(graphics, rect, 0xFF293747);
+        graphics.drawCenteredString(
+                Minecraft.getInstance().font, label, rect.x() + rect.width() / 2, rect.y() + 4, 0xF8F3E9);
+    }
+
+    private static void fillReplay(GuiGraphics graphics, HudRect rect, int colour) {
+        graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), colour);
+    }
+
+    private static String replayTime(long ticks) {
+        long seconds = ticks / 20;
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
     }
 
     /** The HUD's parts for the window as it is now. */

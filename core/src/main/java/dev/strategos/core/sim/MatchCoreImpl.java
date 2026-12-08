@@ -204,6 +204,11 @@ final class MatchCoreImpl implements MatchCore {
     }
 
     @Override
+    public void flushJournal() {
+        finalSystem.flushJournal(state);
+    }
+
+    @Override
     public PhaseTimers timers() {
         return timers;
     }
