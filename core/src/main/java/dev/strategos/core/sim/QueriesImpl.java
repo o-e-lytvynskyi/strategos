@@ -649,6 +649,9 @@ final class QueriesImpl implements MatchQueries {
                         faction,
                         dev.strategos.core.sim.build.Placing.params(state, template, faction))
                 .failed();
+        if (failed == null && !dev.strategos.core.sim.build.Placing.hasPlacementSight(state, faction, at, b)) {
+            return dev.strategos.core.content.PlacementRules.Rule.EXPLORED.name();
+        }
         return failed == null || failed == dev.strategos.core.content.PlacementRules.Rule.AFFORDABLE
                 ? null
                 : failed.name();

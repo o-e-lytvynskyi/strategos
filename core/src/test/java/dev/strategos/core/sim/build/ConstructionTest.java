@@ -20,10 +20,12 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OutputEvent;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.world.WritePriority;
@@ -51,7 +53,11 @@ class ConstructionTest {
 
     /** {@code world}, 64², with a civic centre at (2, 2) and 1,000 wood for faction 0. */
     static SimHarness match(dev.strategos.core.testkit.VoxelWorld world) {
-        SimHarness h = SimHarness.builder().size(64, 64).yBand(0, 31, 1).build();
+        SimHarness h = SimHarness.builder()
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .build();
         h.publishAll(world);
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CIVIC_CENTRE, new FactionSlot(0), 2, 2, 0));
         h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), "wood", 1_000));
@@ -225,7 +231,11 @@ class ConstructionTest {
     /** ECO-01.2 for the first paying command: a house its faction cannot pay for is refused with the wood it lacks. */
     @Test
     void anUnpayablePlacementNamesTheMissingWood() {
-        SimHarness h = SimHarness.builder().size(64, 64).yBand(0, 31, 1).build();
+        SimHarness h = SimHarness.builder()
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .build();
         h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CIVIC_CENTRE, new FactionSlot(0), 2, 2, 0));
         h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), "wood", 50));

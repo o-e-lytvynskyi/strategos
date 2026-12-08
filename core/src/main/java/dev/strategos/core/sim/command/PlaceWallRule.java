@@ -74,12 +74,12 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.REQUIREMENTS);
         }
         MatchBounds bounds = state.config().bounds();
+        PlacementRules.World world = Placing.world(state, faction); // segments never overlap
         WallLine.Floor floor = (x, z) -> x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()
                 ? PlacementRules.NO_LAND
-                : Placing.floor(state.surfaces(), bounds, x, z);
+                : world.floor(x, z);
         List<WallLine.Segment> segments =
                 WallLine.of(place.x1(), place.z1(), place.x2(), place.z2(), length, place.gates(), floor);
-        PlacementRules.World world = Placing.world(state, faction); // segments never overlap: one reading serves all
         int gatesStanding = standingAndQueuedGates(state);
         int laid = 0;
         int refused = 0;
@@ -88,13 +88,6 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
         for (WallLine.Segment segment : segments) {
             UnitTemplate template = segment.gate() ? gate : wall;
             Blueprint b = segment.gate() ? gateBlueprint : wallBlueprint;
-            if (segment.gate() && gatesStanding >= GateOverlay.MAX_GATES) {
-                refused++; // the overlay holds no more: never a gate that finishes as a plain wall
-                if (first == null) {
-                    first = RejectReason.LIMIT;
-                }
-                continue;
-            }
             Footprint at = Footprint.of(b, segment.x(), segment.z(), segment.rotation());
             PlacementRules.Verdict verdict = PlacementRules.check(
                     state.civs().rules(faction).placement(),
@@ -112,6 +105,18 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                         missing = state.treasury()
                                 .missing(faction, state.costs().of(state.stats(), template.netIndex(), faction));
                     }
+                }
+                continue;
+            }
+            if (!Placing.hasPlacementSight(state, faction, at, b)) {
+                refused++;
+                if (first == null) first = RejectReason.NOT_EXPLORED;
+                continue;
+            }
+            if (segment.gate() && gatesStanding >= GateOverlay.MAX_GATES) {
+                refused++; // the overlay holds no more: never a gate that finishes as a plain wall
+                if (first == null) {
+                    first = RejectReason.LIMIT;
                 }
                 continue;
             }

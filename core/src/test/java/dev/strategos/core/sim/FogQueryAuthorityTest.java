@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.Garrison;
 import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.Guard;
 import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.PlaceWall;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SpawnBuilding;
@@ -26,10 +27,14 @@ import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.ScoutKnowledge;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /** Public faction queries are not an AI omniscience or implicit observer channel. */
@@ -228,6 +233,84 @@ class FogQueryAuthorityTest {
         assertThat(h.results().getLast().firstReason())
                 .as("explored enemy civic centre footprint blocks placement")
                 .isEqualTo(RejectReason.BLOCKED);
+    }
+
+    @Test
+    void exploredFogUsesObservedFootprintsAndCentresUntilScoutedAgain() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
+        grid.exploreAll();
+        var enemy = enemyBuilding(h);
+        var at = enemy.footprint();
+        int x = at.anchorX();
+        int z = at.anchorZ();
+        int[] columns = at.columns(state.blueprintOf(enemy.handle()));
+        int farX = columns[columns.length - 1] >>> 16;
+        int farZ = columns[columns.length - 1] & 0xFFFF;
+        assertThat(Placing.world(state, 0).explored(x, z)).isTrue();
+        assertThat(Placing.world(state, 0).occupied(x, z)).isFalse();
+        assertThat(Placing.world(state, 0).civicCentres()).isEmpty();
+        assertThat(Placing.world(state, -1).occupied(x, z)).isTrue();
+
+        grid.stamp(VisionGrid.cellOf(x), VisionGrid.cellOf(z), 0);
+        state.buildingMemories().run(state);
+        assertThat(Placing.world(state, 0).occupied(farX, farZ)).isTrue();
+        grid.unstamp(VisionGrid.cellOf(x), VisionGrid.cellOf(z), 0);
+        state.buildings().remove(enemy.handle());
+        assertThat(Placing.world(state, 0).occupied(x, z)).isTrue();
+        assertThat(Placing.world(state, 0).civicCentres()).hasSize(1);
+
+        grid.stamp(VisionGrid.cellOf(x), VisionGrid.cellOf(z), 4);
+        state.buildingMemories().run(state);
+        assertThat(Placing.world(state, 0).occupied(x, z)).isFalse();
+        assertThat(Placing.world(state, 0).civicCentres()).isEmpty();
+    }
+
+    @Test
+    void hiddenTerrainChangesCannotAlterThePlacementFloorBeforeScouting() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
+        grid.exploreAll();
+        assertThat(Placing.world(state, 0).floor(112, 112)).isEqualTo(1);
+        var changed = VoxelFixtures.flat(128, 128, 32, 1);
+        changed.set(112, 0, 112, VoxelFixtures.WATER);
+        h.publishAll(changed);
+        h.step();
+        assertThat(Placing.world(state, 0).floor(112, 112)).isEqualTo(1);
+        assertThat(Placing.world(state, -1).floor(112, 112)).isNaN();
+        grid.stamp(VisionGrid.cellOf(112), VisionGrid.cellOf(112), 0);
+        assertThat(Placing.world(state, 0).floor(112, 112)).isNaN();
+    }
+
+    @Test
+    void blindBuildingAndWallCommandsGiveTheSameResultWithOrWithoutAnEnemy() {
+        for (boolean present : new boolean[] {false, true}) {
+            var h = scene(false);
+            var state = KernelAccess.state(h.core());
+            Objects.requireNonNull(state.visionSystem()).grid(0).exploreAll();
+            if (!present) state.buildings().remove(enemyBuilding(h).handle());
+            var faction = new FactionSlot(0);
+            var seat = new PlayerSlot(0);
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1_000));
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, "stone", 1_000));
+            h.step();
+
+            h.submit(
+                    seat,
+                    new PlaceBuilding(
+                            new TemplateId("strategos:building/house"), 96, 96, 0, UnitSet.of(), QueueMode.REPLACE));
+            h.step();
+            assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
+
+            h.submit(
+                    seat,
+                    new PlaceWall(
+                            new TemplateId("strategos:building/palisade"), 96, 96, 102, 96, List.of(), UnitSet.of()));
+            h.step();
+            assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
+        }
     }
 
     @Test

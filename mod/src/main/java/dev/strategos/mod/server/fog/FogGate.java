@@ -74,7 +74,6 @@ public final class FogGate {
         boolean sourceVisible =
                 validFaction && (revealMap || (viewerVisibility != null && viewerVisibility.isVisible(bodyHandle)));
         return FogAudience.allows(
-                FogAudience.Channel.BODY.name(),
-                new FogAudience.Evidence(member, omniscient, own, false, sourceVisible, false, false));
+                FogAudience.Channel.BODY, member, omniscient, own, false, sourceVisible, false, false);
     }
 }

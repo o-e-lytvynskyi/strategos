@@ -13,6 +13,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.server.match.MatchRuntime;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -31,7 +32,7 @@ public final class TerritoryTests {
      */
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 200)
     public static void refusedOutside(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(CENTRE, new FactionSlot(0), 2, 2, 0));
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(CENTRE, new FactionSlot(1), 36, 36, 0));
         rt.submit(PlayerSlot.ADMIN, new dev.strategos.core.protocol.Grant(new FactionSlot(0), "wood", 1_000));

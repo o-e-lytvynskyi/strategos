@@ -7,6 +7,8 @@
   "mixinConfigs": ["strategos.mixins.json", "strategos.client.mixins.json"],
   "mixins": [
     "dev.strategos.mod.mixin.LevelChunkMixin",
+    "dev.strategos.mod.mixin.SectionBlocksUpdateAccessor",
+    "dev.strategos.mod.mixin.ServerCommonPacketListenerImplMixin",
     "dev.strategos.mod.mixin.ServerGamePacketListenerImplMixin",
     "dev.strategos.mod.mixin.ServerPlayerMixin",
     "dev.strategos.mod.client.mixin.FrustumMixin",
@@ -14,6 +16,7 @@
   ],
   "mixinHooks": [
     "dev.strategos.mod.mixin.LevelChunkMixin#setBlockState",
+    "dev.strategos.mod.mixin.ServerCommonPacketListenerImplMixin#send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
     "dev.strategos.mod.mixin.ServerGamePacketListenerImplMixin#handleTeleportToEntityPacket",
     "dev.strategos.mod.mixin.ServerPlayerMixin#attack",
     "dev.strategos.mod.mixin.ServerPlayerMixin#broadcastToPlayer",

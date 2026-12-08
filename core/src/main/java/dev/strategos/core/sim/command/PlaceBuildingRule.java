@@ -72,6 +72,9 @@ final class PlaceBuildingRule implements CommandRule<PlaceBuilding> {
         if (failed != null) {
             return Tally.rejectAll(envelope, kind(), builders.size(), reason(failed));
         }
+        if (!Placing.hasPlacementSight(state, faction, at, b)) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.NOT_EXPLORED);
+        }
         state.treasury().pay(faction, cost);
         int handle = state.buildings()
                 .create(template.netIndex(), faction, at, Placing.baseY(state, b, at), BuildingStore.FOUNDATION, 0);

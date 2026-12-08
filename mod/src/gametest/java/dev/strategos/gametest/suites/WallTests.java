@@ -24,6 +24,7 @@ import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -128,7 +129,7 @@ public final class WallTests {
      */
     @StrategosTest(timeoutTicks = 3_000)
     public static void segments_match_layout(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         ConstructionTests.town(rt, 3);
         h.startSequence()
                 .thenWaitUntil(() -> check(handles(rt).length == 3, "not spawned yet"))

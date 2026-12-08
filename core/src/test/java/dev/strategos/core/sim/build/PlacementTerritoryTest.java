@@ -15,7 +15,9 @@ import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -30,8 +32,12 @@ class PlacementTerritoryTest {
     static final TemplateId HOUSE = new TemplateId("strategos:building/house");
     static final TechId TOWN = new TechId("strategos:phase_town");
 
-    final SimHarness h =
-            SimHarness.builder().size(320, 160).yBand(0, 31, 1).factions(2).build();
+    final SimHarness h = SimHarness.builder()
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .size(320, 160)
+            .yBand(0, 31, 1)
+            .factions(2)
+            .build();
     final MatchState s;
 
     PlacementTerritoryTest() {

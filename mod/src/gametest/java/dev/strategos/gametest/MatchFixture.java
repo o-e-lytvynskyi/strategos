@@ -44,6 +44,15 @@ public final class MatchFixture {
         return options(seed, h).withPlay(PlayRules.DEFAULTS);
     }
 
+    /** For tests that exercise placement rules over the whole arena independently of scouting. */
+    public static MatchOptions revealedOptions(long seed, GameTestHelper h) {
+        return options(seed, h).withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false));
+    }
+
+    public static MatchRuntime createRevealed(GameTestHelper h) {
+        return create(h, revealedOptions(dev.strategos.core.testkit.SimHarness.DEFAULT_SEED, h));
+    }
+
     /** Disposes every GameTest match of the level: a batch's cleanup. */
     public static void disposeAll(ServerLevel level) {
         StrategosServer server = StrategosServer.getOrNull();

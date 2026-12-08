@@ -20,6 +20,7 @@ import dev.strategos.mod.server.content.TemplateReloadListener;
 import dev.strategos.mod.server.content.TemplateSync;
 import dev.strategos.mod.server.debug.DebugFeed;
 import dev.strategos.mod.server.debug.PerfDump;
+import dev.strategos.mod.server.fog.FogTerrainService;
 import dev.strategos.mod.server.fog.InterestSets;
 import dev.strategos.mod.server.fog.TrackerRefresher;
 import dev.strategos.mod.server.jobs.PathThreads;
@@ -439,6 +440,7 @@ public final class StrategosServer {
             s.debug.tick();
             s.replication.tick();
             s.trackerRefresher.tick();
+            FogTerrainService.refresh(s);
             s.net.flush();
             s.betweenTicks.tickEnds(System.nanoTime() - start);
         }

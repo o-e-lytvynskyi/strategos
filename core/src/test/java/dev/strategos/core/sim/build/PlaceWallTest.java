@@ -16,7 +16,9 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.testkit.SimHarness;
@@ -39,8 +41,12 @@ class PlaceWallTest {
     static final PlayerSlot P0 = new PlayerSlot(0);
     static final int WOOD = 1; // the resources' order: food, wood, stone, iron
 
-    final SimHarness h =
-            SimHarness.builder().size(320, 160).yBand(0, 31, 1).factions(2).build();
+    final SimHarness h = SimHarness.builder()
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .size(320, 160)
+            .yBand(0, 31, 1)
+            .factions(2)
+            .build();
     final MatchState s;
 
     PlaceWallTest() {

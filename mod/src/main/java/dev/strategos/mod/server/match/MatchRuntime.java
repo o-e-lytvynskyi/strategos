@@ -44,6 +44,8 @@ import dev.strategos.mod.server.body.AgentTracker;
 import dev.strategos.mod.server.body.BodyRegistry;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.Scenarios;
+import dev.strategos.mod.server.fog.FogTerrainBaseline;
+import dev.strategos.mod.server.fog.FogTerrainService;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.tick.InputCollector;
 import dev.strategos.mod.server.tick.OutputAppliers;
@@ -87,6 +89,7 @@ public final class MatchRuntime {
     private final boolean persistent;
     private final @Nullable MatchCore core;
     private final @Nullable MatchData data;
+    private final @Nullable FogTerrainService fogTerrain;
     private final BodyRegistry bodies;
     private final GateDoorBlocks doors = new GateDoorBlocks();
     private final SpawnBudget spawnBudget;
@@ -140,6 +143,10 @@ public final class MatchRuntime {
         this.persistent = persistent;
         this.core = core;
         this.data = data;
+        this.fogTerrain = core == null
+                ? null
+                : new FogTerrainService(
+                        space, core.queries().config().factions(), data == null ? null : data.fogTerrain());
         this.spawnBudget = spawnBudget;
         this.bodies = new BodyRegistry(id, space);
         this.log = new MatchLog(LoggerFactory.getLogger(MatchRuntime.class), id);
@@ -150,6 +157,19 @@ public final class MatchRuntime {
     /** Who sits in the match; a saved match's is its blob's. */
     public MatchRoster roster() {
         return roster;
+    }
+
+    public @Nullable FogTerrainService fogTerrain() {
+        return fogTerrain;
+    }
+
+    /** Called once on a new match after map import and before the first gameplay world writes. */
+    void captureFogTerrain(ServerLevel level) {
+        if (fogTerrain != null) {
+            var baseline = FogTerrainBaseline.capture(level, space);
+            fogTerrain.baseline(baseline);
+            if (data != null) data.fogTerrain(baseline);
+        }
     }
 
     /** The match's terrain pages: dirtied by block changes, captured, built and delivered as inputs. */

@@ -86,7 +86,8 @@ public final class VisionGrid {
         changeVersion++;
     }
 
-    long changeVersion() {
+    /** Cache watermark for readers of this grid's sight and exploration. */
+    public long changeVersion() {
         return changeVersion;
     }
 

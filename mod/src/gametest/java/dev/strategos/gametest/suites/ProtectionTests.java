@@ -14,6 +14,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -315,7 +316,7 @@ public final class ProtectionTests {
     /** BLD-07.3: a house raised by workers has each of its blocks in the index, owned by it. */
     @StrategosTest(batch = "protection", timeoutTicks = 1_500)
     public static void buildersBlocksAreProtected(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         ConstructionTests.town(rt, 3);
         h.startSequence()
                 .thenWaitUntil(() -> check(handles(rt).length == 3, "no workers yet"))

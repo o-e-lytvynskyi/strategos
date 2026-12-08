@@ -14,7 +14,9 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -31,8 +33,12 @@ class WallGateTest {
     static final TemplateId GATE = new TemplateId("strategos:building/palisade_gate");
     static final TemplateId PALISADE = new TemplateId("strategos:building/palisade");
 
-    final SimHarness h =
-            SimHarness.builder().size(160, 160).yBand(0, 31, 1).factions(2).build();
+    final SimHarness h = SimHarness.builder()
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .size(160, 160)
+            .yBand(0, 31, 1)
+            .factions(2)
+            .build();
     final MatchState s;
 
     WallGateTest() {

@@ -415,6 +415,7 @@ public final class MatchRegistry {
             rt.importWith(new MapImporter(level, map, space.origin(), id.value(), writer), terrain);
             return rt;
         }
+        rt.captureFogTerrain(level);
         prewarm(level, rt, terrain);
         rt.transition(MatchLifecycle.READY);
         rt.transition(MatchLifecycle.RUNNING);
@@ -478,6 +479,7 @@ public final class MatchRegistry {
                 return;
             }
             rt.log().info(rt.tick(), "map {} imported in {} ms", String.valueOf(rt.map()), importer.millis());
+            rt.captureFogTerrain(level);
             prewarm(level, rt, terrain);
             MapPopulation population = importer.map().manifest().population();
             if (rt.needsStartupStep(population)) {

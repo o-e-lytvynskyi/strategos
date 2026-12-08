@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.ObserverScope;
+import dev.strategos.core.sim.replicate.FogAudience;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -69,6 +70,22 @@ class FogGateTest {
                 .isFalse();
         assertThat(FogGate.canSee(3, 10, 1, 3, ObserverScope.ALL.faction(), 2, ObserverScope.ALL.isAll(), null))
                 .isTrue();
+    }
+
+    @Test
+    void bodyGateAgreesWithTheLegacyAudienceForRevealedAndFoggedSeats() {
+        for (int faction : new int[] {-1, 0, 1, 2}) {
+            for (int flags = 0; flags < 8; flags++) {
+                boolean member = (flags & 1) != 0;
+                boolean allObserver = (flags & 2) != 0;
+                boolean revealMap = (flags & 4) != 0;
+                boolean valid = faction >= 0 && faction < 2;
+                var evidence = new FogAudience.Evidence(
+                        member, allObserver, faction == 1, false, valid && revealMap, false, false);
+                assertThat(FogGate.canSee(3, 10, 1, member ? 3 : 4, faction, 2, allObserver, revealMap, null))
+                        .isEqualTo(FogAudience.allows(FogAudience.Channel.BODY.name(), evidence));
+            }
+        }
     }
 
     @Test

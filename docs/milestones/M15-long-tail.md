@@ -207,8 +207,8 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 - [x] T7 · NET-07: observer replication and L3 team-visibility controls (2026-12-08).
 - [x] T8 · MATCH-13: full-match journal retention and segment-indexed seeking (2026-12-08).
 - [x] T9 · MATCH-13: client replay playback controller and scrubber HUD (2026-12-08).
-- [ ] T10 · FOW-06: Placing.world fix, FogGate zero-alloc and terrain baseline snapshot.
-- [ ] T11 · FOW-06: per-player chunk/block-change gating mixins, rejoin and reveal sync.
+- [x] T10 · FOW-06: Placing.world fix, FogGate zero-alloc and terrain baseline snapshot (2026-12-08).
+- [x] T11 · FOW-06: per-player chunk/block-change gating mixins, rejoin and reveal sync (2026-12-08).
 - [ ] T12 · FOW-06: Moonrise/Sodium compatibility and 4x150 budget A perf gate.
 - [ ] T13 · MATCH-12: deterministic trigger/objective core and SchemaVersion 10 migration.
 - [ ] T14 · MATCH-12: scenario/campaign codecs, objective HUD and L3 sample scenario.

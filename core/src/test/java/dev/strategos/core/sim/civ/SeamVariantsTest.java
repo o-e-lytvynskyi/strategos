@@ -77,7 +77,7 @@ class SeamVariantsTest {
     private static final List<CivId> LEAN_VS_DEFAULT = List.of(CivScene.LEAN, CivId.DEFAULT);
 
     private static final MatchRules CONQUEST_OFF =
-            MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+            MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false));
     private static final MatchRules CENTRES =
             MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.CIVIC_CENTRE, false, true, false));
 

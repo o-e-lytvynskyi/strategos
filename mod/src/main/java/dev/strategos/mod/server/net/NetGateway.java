@@ -92,6 +92,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -352,6 +353,17 @@ public final class NetGateway {
     /** Bounded player-name team packets; the caller owns an isolated board, never a global broadcast. */
     void sendPlayerPacket(ServerPlayer player, Packet<?> packet) {
         player.connection.send(packet);
+    }
+
+    /** Sends a vanilla fog/terrain update to one resolved match viewer (B6 single-sender boundary). */
+    public static void sendRawPacket(ServerPlayer player, Packet<?> packet) {
+        player.connection.send(packet);
+    }
+
+    /** Forwards a filtered or pass-through packet at the listener's transport boundary (B6 single-sender boundary). */
+    public static void sendTransportPacket(
+            Connection connection, Packet<?> packet, @Nullable PacketSendListener listener, boolean flush) {
+        connection.send(packet, listener, flush);
     }
 
     /** Refuses a payload type the server does not send ({@code spec} null or client-to-server) or an audience it lacks. */
