@@ -147,11 +147,15 @@ public final class ClientPlacement {
                 }
             }
         }
+        boolean centre = t.classes().contains(centreClass);
         return new PlacementRules.Params(
-                t.classes().contains(centreClass),
+                centre,
                 value(templates, template, "Placement/spacing"),
                 (int) Math.round(value(templates, template, "Placement/territory")),
-                affordable);
+                affordable,
+                centre || t.classes().contains(PlacementRules.WALL_CLASS)
+                        ? PlacementRules.MAX_SPREAD_LARGE
+                        : PlacementRules.MAX_SPREAD);
     }
 
     /** A template's value at {@code path} without modifiers, 0 for none. */

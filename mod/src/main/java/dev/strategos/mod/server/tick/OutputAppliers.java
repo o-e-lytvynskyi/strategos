@@ -19,6 +19,8 @@ import dev.strategos.core.sim.FlameShown;
 import dev.strategos.core.sim.MatchEnded;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OutputEvent;
+import dev.strategos.core.sim.PageEvicted;
+import dev.strategos.core.sim.PageWanted;
 import dev.strategos.core.sim.ShotFired;
 import dev.strategos.core.sim.ShotLanded;
 import dev.strategos.core.sim.TechResearched;
@@ -46,6 +48,7 @@ import dev.strategos.mod.server.net.payload.FeedbackPayload;
 import dev.strategos.mod.server.net.payload.FxPayload;
 import dev.strategos.mod.server.net.payload.MatchEventPayload;
 import dev.strategos.mod.server.world.BlockWriter;
+import dev.strategos.mod.server.world.FollowTickets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -204,9 +207,22 @@ public final class OutputAppliers {
                     BlockWriter writer = StrategosServer.get().writer();
                     BlockPos origin = rt.space().origin();
                     BlockPos pos = new BlockPos(origin.getX() + effect.x(), effect.y(), origin.getZ() + effect.z());
-                    BlockState state = effect.propertiesOnly()
-                            ? BlockWriter.withProperties(level.getBlockState(pos), effect.state())
-                            : writer.tryState(effect.state());
+                    BlockState state;
+                    if (effect.propertiesOnly()) { // set on the block standing there
+                        BlockState current = BlockWriter.loadedState(level, pos);
+                        if (current == null) { // an unloaded chunk: the last one per block waits for its load
+                            writer.enqueueProperties(
+                                    level,
+                                    new WriteSite(rt.id().value(), effect.site()),
+                                    effect.priority(),
+                                    pos,
+                                    effect.state(),
+                                    effect.owner());
+                        }
+                        state = current == null ? null : BlockWriter.withProperties(current, effect.state());
+                    } else {
+                        state = writer.tryState(effect.state());
+                    }
                     var marker = effect.marker();
                     if (state != null && marker != null) {
                         writer.enqueueMarker(
@@ -260,6 +276,21 @@ public final class OutputAppliers {
                                     changed.from(),
                                     changed.to());
                 }
+                case PageEvicted evicted -> {
+                    // a page a follow ticket still holds is captured again: its chunks stay loaded, no load event comes
+                    var tickets = rt.existingFollowTickets();
+                    if (tickets != null) {
+                        tickets.evicted(evicted.px(), evicted.pz());
+                    }
+                    rt.log().debug(out.tick(), "page ({}, {}) evicted", evicted.px(), evicted.pz());
+                }
+                case PageWanted wanted -> {
+                    if (wanted.follow()) { // CORE-09: the next page of a group across summary pages, every tick
+                        rt.followTickets(level).want(wanted.px(), wanted.pz());
+                    } else {
+                        rt.log().debug(out.tick(), "page ({}, {}) wanted", wanted.px(), wanted.pz());
+                    }
+                }
             }
         }
         if (fallen != null) {
@@ -272,6 +303,13 @@ public final class OutputAppliers {
                                 new Audience.SeesCell(rt.id(), (first.x8() >> 7) * 16, (first.z8() >> 7) * 16),
                                 new FxPayload(new Fx(rt.id().value(), List.copyOf(part))));
             }
+        }
+        FollowTickets followed = rt.existingFollowTickets();
+        if (followed != null) { // places, replaces and releases this tick's follow tickets (CORE-09, M13 section 2.6)
+            var core = rt.core();
+            followed.endTick(
+                    out.tick(),
+                    core == null ? 0 : core.queries().config().rules().followTickets());
         }
         KinematicDriver.apply(level, rt.space(), rt.bodies(), out.bodies());
         rt.bodies().tickDying();
@@ -314,6 +352,8 @@ public final class OutputAppliers {
                 UnitGear.class,
                 UnitRanked.class,
                 WorldEffect.class,
-                Notice.class);
+                Notice.class,
+                PageEvicted.class,
+                PageWanted.class);
     }
 }

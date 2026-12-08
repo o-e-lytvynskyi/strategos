@@ -1,13 +1,17 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -31,48 +35,346 @@ final class MatchTerrain {
     private final BitSet rebuild;
     private final TerrainMaterials materials;
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
+    private final @Nullable PageResidency residency;
+    private final BitSet wantedPages = new BitSet();
+    private final BitSet followPages = new BitSet();
+    private boolean restoringResidency;
+
+    private record PendingEdit(int x, int y, int z, short cls, long tick) {}
+
+    private final @Nullable List<PendingEdit> @Nullable [] pendingEdits;
     private int[] changed = new int[4];
     private int changedCount;
+    private long publications;
+    private int busyStreak;
+    private long publicationsChanged;
 
+    /**
+     * How an open-world match's navigation graphs catch up with its pages: per tick, 8 pages' abstract nodes and 1
+     * cluster (the chunk loads' re-captures reach the core at most 4 pages a tick); the claim's prewarm and a restore,
+     * more than 64 pages at once, are built at once (M13 T16b).
+     */
+    static final SurfaceGrid.Pacing NAVIGATION_PACING = new SurfaceGrid.Pacing(8, 1, 64);
+
+    /** How many ticks running that publish pages may put the clusters' rebuilding off. */
+    private static final int STREAK = 3;
+
+    @SuppressWarnings("unchecked")
     MatchTerrain(MatchState state) {
         this.state = state;
+        boolean clustered = state.config().bounds().mask() != null;
         this.surfaces = SurfaceGrid.empty(
-                state.config().bounds().sizeX(), state.config().bounds().sizeZ(), MobilityClass.INFANTRY);
+                state.config().bounds().sizeX(),
+                state.config().bounds().sizeZ(),
+                MobilityClass.INFANTRY,
+                clustered,
+                clustered ? NAVIGATION_PACING : null);
+        this.residency = clustered ? new PageResidency(state.config().bounds()) : null;
         this.pageSlices = new long[surfaces.pagesX() * surfaces.pagesZ()];
         this.published = new BitSet(pageSlices.length);
         this.known = new BitSet(pageSlices.length);
         this.sliceBytes = new byte[pageSlices.length][];
+        this.pendingEdits = clustered ? (List<PendingEdit>[]) new List<?>[pageSlices.length] : null;
         this.terrainEdits = new TerrainEdits(pageSlices.length);
         this.footprints = new FootprintOverlay(surfaces.pagesX(), surfaces.pagesZ());
         this.rebuild = new BitSet(pageSlices.length);
         this.materials = new TerrainMaterials(
                 state.config().bounds(), surfaces.pagesX(), surfaces.pagesZ(), sliceBytes, terrainEdits);
-        this.large = new LargeNavigation(state.config().bounds(), new LargeNavigation.Inputs() {
-            @Override
-            public SurfaceGrid infantry() {
-                return surfaces;
-            }
+        this.large = new LargeNavigation(
+                state.config().bounds(),
+                new LargeNavigation.Inputs() {
+                    @Override
+                    public SurfaceGrid infantry() {
+                        return surfaces;
+                    }
 
-            @Override
-            public byte[][] slices() {
-                return sliceBytes;
-            }
+                    @Override
+                    public byte[][] slices() {
+                        return sliceBytes;
+                    }
 
-            @Override
-            public TerrainEdits edits() {
-                return terrainEdits;
-            }
+                    @Override
+                    public TerrainEdits edits() {
+                        return terrainEdits;
+                    }
 
-            @Override
-            public FootprintOverlay footprints() {
-                return footprints;
-            }
-        });
+                    @Override
+                    public FootprintOverlay footprints() {
+                        return footprints;
+                    }
+                },
+                clustered ? NAVIGATION_PACING : null);
     }
 
     void beginTick() {
         changedCount = 0;
+        wantedPages.clear();
+        restoringResidency = false;
         large.beginTick();
+    }
+
+    /** The residency as saved, with the paced rebuilding's backlog while there is one (M13 T16b). */
+    PageResidency.@Nullable Saved saveResidency() {
+        if (residency == null) {
+            return null;
+        }
+        PageResidency.Saved saved = residency.save();
+        SurfaceGrid.PaceState pace = surfaces.pace();
+        SurfaceGrid.PaceState largePace = large.pace();
+        if (pace == null && largePace == null && busyStreak == 0) {
+            return saved;
+        }
+        return saved.with(new PageResidency.Nav(
+                pace == null ? List.of() : indices(pace.pending()),
+                pace == null ? List.of() : indices(pace.fresh()),
+                pace == null ? List.of() : indices(pace.dirty()),
+                largePace == null ? List.of() : indices(largePace.pending()),
+                largePace == null ? List.of() : indices(largePace.fresh()),
+                largePace == null ? List.of() : indices(largePace.dirty()),
+                busyStreak));
+    }
+
+    private static List<Integer> indices(IntList queue) {
+        List<Integer> out = new ArrayList<>(queue.size());
+        for (int k = 0; k < queue.size(); k++) {
+            out.add(queue.getInt(k));
+        }
+        return out;
+    }
+
+    private static List<Integer> indices(BitSet set) {
+        List<Integer> out = new ArrayList<>(set.cardinality());
+        for (int i = set.nextSetBit(0); i >= 0; i = set.nextSetBit(i + 1)) {
+            out.add(i);
+        }
+        return out;
+    }
+
+    private static IntList queue(List<Integer> indices) {
+        IntArrayList out = new IntArrayList(indices.size());
+        for (int i : indices) {
+            out.add(i);
+        }
+        return out;
+    }
+
+    private static BitSet bits(List<Integer> indices) {
+        BitSet out = new BitSet();
+        for (int i : indices) {
+            out.set(i);
+        }
+        return out;
+    }
+
+    /** Leaves the grid's backlog as it was saved: built from the pages, waiting in the saved order. */
+    void restorePace(PageResidency.@Nullable Nav nav) {
+        if (nav == null) {
+            busyStreak = 0; // the restoring publication counted as a busy tick
+            return;
+        }
+        surfaces = surfaces.withPace(
+                new SurfaceGrid.PaceState(queue(nav.pending()), bits(nav.fresh()), queue(nav.dirty())));
+        if (!nav.largePending().isEmpty() || !nav.largeDirty().isEmpty()) {
+            large.restorePace(new SurfaceGrid.PaceState(
+                    queue(nav.largePending()), bits(nav.largeFresh()), queue(nav.largeDirty())));
+        }
+        busyStreak = nav.busy();
+    }
+
+    /**
+     * A quiet tick's share of the rebuilding: one stage of one grid, so that the tick is as light as that stage. The
+     * stage alternates by the tick, portals on even ones and clusters on odd ones, and so does the grid within a stage
+     * (infantry first on ticks 0 and 1 of four, large first on 2 and 3); a stage nothing waits for gives its turn to
+     * the other grid, then to the other stage (M13 T16c). Both queues are served every other tick at least.
+     */
+    private void settleOne() {
+        long tick = state.tick();
+        boolean clusters = (tick & 1) == 1;
+        boolean largeFirst = (tick & 2) != 0;
+        for (int round = 0; round < 2; round++, clusters = !clusters) {
+            boolean infantryHas = waits(surfaces, clusters);
+            boolean largeHas = waits(large.current(), clusters);
+            if (!infantryHas && !largeHas) {
+                continue;
+            }
+            if ((infantryHas && largeHas) ? largeFirst : largeHas) {
+                large.settleStage(clusters);
+            } else {
+                surfaces = surfaces.settleStage(clusters);
+            }
+            return;
+        }
+    }
+
+    private static boolean waits(SurfaceGrid grid, boolean clusters) {
+        return clusters ? grid.rebuildableClusters() > 0 : grid.pendingPages() > 0;
+    }
+
+    /** Mixes the backlog into {@code h}: nothing while none waits, so such matches hash as before. */
+    long mixPace(long h) {
+        SurfaceGrid.PaceState pace = surfaces.pace();
+        SurfaceGrid.PaceState largePace = large.pace();
+        if (pace == null && largePace == null && busyStreak == 0) {
+            return h;
+        }
+        h = Hasher.mix(h, 0x50414345424B4C47L);
+        h = Hasher.mix(h, busyStreak);
+        if (pace != null) {
+            h = mixQueues(h, pace);
+        }
+        if (largePace != null) {
+            h = Hasher.mix(h, -3);
+            h = mixQueues(h, largePace);
+        }
+        return h;
+    }
+
+    private static long mixQueues(long h, SurfaceGrid.PaceState pace) {
+        for (int k = 0; k < pace.pending().size(); k++) {
+            h = Hasher.mix(h, pace.pending().getInt(k));
+        }
+        h = Hasher.mix(h, -1);
+        for (int p = pace.fresh().nextSetBit(0); p >= 0; p = pace.fresh().nextSetBit(p + 1)) {
+            h = Hasher.mix(h, p);
+        }
+        h = Hasher.mix(h, -2);
+        for (int k = 0; k < pace.dirty().size(); k++) {
+            h = Hasher.mix(h, pace.dirty().getInt(k));
+        }
+        return h;
+    }
+
+    @Nullable PageResidency residency() {
+        return residency;
+    }
+
+    boolean hasFootprintOnPage(int page) {
+        return footprints.any(page);
+    }
+
+    void markPendingRebuilds(BitSet out) {
+        out.or(rebuild);
+    }
+
+    boolean hasPendingRebuilds() {
+        return !rebuild.isEmpty();
+    }
+
+    void wantPage(int pageIndex) {
+        if (residency != null && pageIndex >= 0 && pageIndex < pageSlices.length && residency.isSummary(pageIndex)) {
+            wantedPages.set(pageIndex);
+        }
+    }
+
+    /** Marks a non-resident page as followed this tick: a group's next page, ranked (CORE-09). */
+    void followPage(int pageIndex) {
+        if (residency != null && pageIndex >= 0 && pageIndex < pageSlices.length && residency.isSummary(pageIndex)) {
+            followPages.set(pageIndex);
+        }
+    }
+
+    void drainFollowPages(BitSet out) {
+        out.or(followPages);
+        followPages.clear();
+    }
+
+    void drainWantedPages(BitSet out) {
+        large.drainWanted(wantedPages);
+        if (!wantedPages.isEmpty()) {
+            out.or(wantedPages);
+            wantedPages.clear();
+        }
+    }
+
+    void evict(int[] victims) {
+        if (victims.length == 0 || residency == null) {
+            return;
+        }
+        // A summary freezes what a page's nodes settle to, not the stale ones that still wait.
+        surfaces = surfaces.settledFor(victims);
+        SurfaceGrid largeGrid = large.settledFor(victims);
+        large.drainWanted(wantedPages);
+        PageSummary[] inf = new PageSummary[victims.length];
+        PageSummary[] lrg = new PageSummary[victims.length];
+        for (int k = 0; k < victims.length; k++) {
+            int v = victims[k];
+            inf[k] = PageSummary.of(surfaces, v);
+            lrg[k] = PageSummary.of(largeGrid, v);
+        }
+        surfaces = surfaces.evict(victims);
+        large.evict(victims);
+        residency.markEvicted(victims, inf, lrg);
+        large.rebuildHalos(victims); // while the evicted pages' slices still tell what their neighbours read
+        for (int v : victims) {
+            published.clear(v);
+            clearSlice(v);
+            rebuild.clear(v);
+        }
+    }
+
+    @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
+    private void clearSlice(int page) {
+        sliceBytes[page] = null;
+    }
+
+    int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
+        if (residency == null) {
+            return 0;
+        }
+        int missing = residency.restore(saved, summaries);
+        List<PageSummary> inf = new ArrayList<>();
+        List<PageSummary> lrg = new ArrayList<>();
+        for (int p = 0; p < residency.totalPages(); p++) {
+            if (residency.isSummary(p)) {
+                inf.add(Objects.requireNonNull(residency.infantrySummary(p)));
+                lrg.add(Objects.requireNonNull(residency.largeSummary(p)));
+            }
+        }
+        if (!inf.isEmpty()) {
+            surfaces = surfaces.install(inf);
+        }
+        if (!lrg.isEmpty()) {
+            large.install(lrg);
+        }
+        restoringResidency = true;
+        return missing;
+    }
+
+    MatchQueries.PageState pageState(int page) {
+        if (page < 0 || page >= pageSlices.length) {
+            return MatchQueries.PageState.OUTSIDE;
+        }
+        if (residency != null) {
+            return residency.queryState(page);
+        }
+        return published.get(page) ? MatchQueries.PageState.RESIDENT : MatchQueries.PageState.UNPUBLISHED;
+    }
+
+    long pageSliceHash(int page) {
+        if (page < 0 || page >= pageSlices.length) {
+            return 0L;
+        }
+        boolean isResident = residency != null ? residency.isResident(page) : published.get(page);
+        return isResident ? pageSlices[page] : 0L;
+    }
+
+    byte @Nullable [] pageSlice(int page) {
+        if (page < 0 || page >= pageSlices.length) {
+            return null;
+        }
+        boolean isResident = residency != null ? residency.isResident(page) : published.get(page);
+        if (!isResident) {
+            return null;
+        }
+        byte[] bytes = sliceBytes[page];
+        return bytes == null ? null : bytes.clone();
+    }
+
+    @Nullable PageSummary pageSummary(int page, MobilityClass mobility) {
+        if (residency == null || page < 0 || page >= pageSlices.length || !residency.isSummary(page)) {
+            return null;
+        }
+        return mobility == MobilityClass.INFANTRY ? residency.infantrySummary(page) : residency.largeSummary(page);
     }
 
     TerrainMaterials materials() {
@@ -116,6 +418,14 @@ final class MatchTerrain {
 
     /** Publishes a tick's rebuilt pages at once, in their order, so the grid's components are joined once. */
     public void publishAll(List<TerrainPage> pages) {
+        boolean restoring = restoringResidency;
+        restoringResidency = false;
+        // A tick that publishes pages leaves the rebuilding to a quieter one, up to STREAK ticks running.
+        boolean quiet = pages.isEmpty() || busyStreak >= STREAK;
+        busyStreak = pages.isEmpty() ? 0 : Math.min(busyStreak + 1, STREAK);
+        if (quiet) {
+            settleOne();
+        }
         if (pages.isEmpty()) {
             return;
         }
@@ -123,7 +433,17 @@ final class MatchTerrain {
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());
+            boolean wasSummary = residency != null && residency.isSummary(index);
+            if (residency != null) {
+                if (restoring) {
+                    residency.restoreResident(index);
+                } else {
+                    residency.makeResident(index, state.tick());
+                }
+            }
             boolean changes = !known.get(index) || pageSlices[index] != page.sliceHash();
+            publications++;
+            if (changes) publicationsChanged++;
             pageSlices[index] = page.sliceHash();
             published.set(index);
             known.set(index);
@@ -137,27 +457,77 @@ final class MatchTerrain {
             sliceBytes[index] = page.slice();
             materials.published(index);
             decoded[index] = null; // A repeated capture in this publication replaces its effective slice too.
+            if (pendingEdits != null && pendingEdits[index] != null) {
+                List<PendingEdit> pending = pendingEdits[index];
+                pendingEdits[index] = null;
+                if (residency == null || !residency.isOutside(index)) {
+                    int base = VoxelSlice.baseOf(page.slice());
+                    int minY = state.config().bounds().minY();
+                    large.beforeChange();
+                    for (PendingEdit edit : pending) {
+                        int band = edit.y() - minY - base;
+                        if (band >= 0 && band < VoxelSlice.MAX_HEIGHT) {
+                            terrainEdits.add(
+                                    index,
+                                    TerrainEdits.cell(edit.x() & 15, band, edit.z() & 15),
+                                    edit.cls(),
+                                    edit.tick());
+                        }
+                    }
+                }
+            }
             if (page.sampleTick() >= 0) {
                 terrainEdits.dropUpTo(index, page.sampleTick());
                 losses(index, page.coord());
             }
-            if (terrainEdits.count(index) > 0 || footprints.any(index)) {
-                built.add(rebuilt(index, page.coord(), decoded));
-                rebuild.clear(index);
+            SurfacePage next;
+            if (terrainEdits.count(index) > 0 || footprints.any(index) || (wasSummary && rebuild.get(index))) {
+                next = rebuilt(index, page.coord(), decoded);
+                if (wasSummary) {
+                    rebuild.clear(index);
+                }
             } else {
-                built.add(page.page());
+                next = page.page();
+            }
+            // A masked space's chunk loads capture pages again and again; one that stayed as it was changes nothing
+            // (M13 §1.6 row 3), so it is not rebuilt into the graphs. Arenas publish every page they are given.
+            if (!changes
+                    && residency != null
+                    && !wasSummary
+                    && surfaces.resident(page.coord().x(), page.coord().z())
+                    && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
+                continue;
+            }
+            built.add(next);
+        }
+        if (!built.isEmpty()) {
+            surfaces = surfaces.publishAll(built, restoring);
+            for (int w : surfaces.wanted()) {
+                wantedPages.set(w);
+            }
+            // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
+            if (state.hasLiveLargeUnits() || !rebuild.isEmpty() || large.waits()) {
+                large.publish(built, decoded, restoring);
+                large.drainWanted(wantedPages);
+            } else {
+                large.skip(built);
             }
         }
-        surfaces = surfaces.publishAll(built);
-        // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
-        if (state.hasLiveLargeUnits() || !rebuild.isEmpty()) {
-            large.publish(built, decoded);
-        } else {
-            large.skip(built);
-        }
-        if (!state.nodes().discovered() && published.cardinality() == pageSlices.length) {
+        if (!state.nodes().discovered() && allExpectedPagesKnown()) {
             state.discoverNodes(sliceBytes);
         }
+    }
+
+    private boolean allExpectedPagesKnown() {
+        if (residency == null) {
+            return published.cardinality() == pageSlices.length;
+        }
+        for (int p = 0; p < residency.totalPages(); p++) {
+            if (!residency.isOutside(p) && !residency.isResident(p) && !residency.isSummary(p)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Reconcile resource blocks changed outside the core. */
@@ -176,11 +546,35 @@ final class MatchTerrain {
      */
     public void editVoxel(int x, int y, int z, short cls) {
         MatchBounds b = state.config().bounds();
-        int band = y - b.minY();
-        if (x < 0 || z < 0 || x >= b.sizeX() || z >= b.sizeZ() || band < 0 || band >= VoxelSlice.MAX_HEIGHT) {
+        if (x < 0 || z < 0 || x >= b.sizeX() || z >= b.sizeZ()) {
             throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
         }
         int index = pageIndex(PageCoord.of(x, z));
+        byte[] captured = sliceBytes[index];
+        if (residency != null && captured == null && !residency.isSummary(index)) {
+            if (y < b.minY() || y > b.maxY()) {
+                throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
+            }
+            if (pendingEdits != null && !residency.isOutside(index)) {
+                List<PendingEdit> list = pendingEdits[index];
+                if (list == null) {
+                    list = new ArrayList<>(4);
+                    pendingEdits[index] = list;
+                }
+                list.add(new PendingEdit(x, y, z, cls, state.tick()));
+            }
+            return;
+        }
+        int base = captured != null
+                ? VoxelSlice.baseOf(captured)
+                : (residency != null && residency.isSummary(index)
+                        ? Objects.requireNonNull(residency.infantrySummary(index))
+                                .base()
+                        : 0);
+        int band = y - b.minY() - base; // the page's own band
+        if (band < 0 || band >= VoxelSlice.MAX_HEIGHT) {
+            throw new IllegalArgumentException("voxel (" + x + ", " + y + ", " + z + ") outside the match space");
+        }
         large.beforeChange();
         terrainEdits.add(index, TerrainEdits.cell(x & 15, band, z & 15), cls, state.tick());
         rebuild.set(index);
@@ -221,7 +615,7 @@ final class MatchTerrain {
         List<SurfacePage> built = new ArrayList<>();
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (int i = rebuild.nextSetBit(0); i >= 0; i = rebuild.nextSetBit(i + 1)) {
-            if (sliceBytes[i] == null) {
+            if (sliceBytes[i] == null || (residency != null && residency.isSummary(i))) {
                 continue;
             }
             built.add(rebuilt(i, new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX()), decoded));
@@ -231,11 +625,23 @@ final class MatchTerrain {
             changed[changedCount++] = i;
             state.paths().pageChanged(state.tick());
         }
-        rebuild.clear();
+        if (residency == null) {
+            rebuild.clear();
+        } else {
+            for (int i = rebuild.nextSetBit(0); i >= 0; i = rebuild.nextSetBit(i + 1)) {
+                if (!residency.isSummary(i)) {
+                    rebuild.clear(i);
+                }
+            }
+        }
         if (!built.isEmpty()) {
             surfaces = surfaces.publishAll(built);
-            if (state.hasLiveLargeUnits()) {
-                large.publish(built, decoded);
+            for (int w : surfaces.wanted()) {
+                wantedPages.set(w);
+            }
+            if (state.hasLiveLargeUnits() || large.waits()) {
+                large.publish(built, decoded, false);
+                large.drainWanted(wantedPages);
             } else {
                 large.skip(built);
             }
@@ -263,6 +669,15 @@ final class MatchTerrain {
                     "page " + c + " outside the match's " + surfaces.pagesX() + " x " + surfaces.pagesZ() + " pages");
         }
         return c.z() * surfaces.pagesX() + c.x();
+    }
+
+    /** Pages published since the match began, and those among them whose slice differed from the one known (PERF-13). */
+    public long publications() {
+        return publications;
+    }
+
+    public long publicationsChanged() {
+        return publicationsChanged;
     }
 
     /** How many pages changed this tick. */

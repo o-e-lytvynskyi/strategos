@@ -3,6 +3,7 @@ package dev.strategos.gametest;
 import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
+import dev.strategos.gametest.suites.OpenWorldPerf;
 import dev.strategos.gametest.suites.PerfTests;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -319,6 +320,18 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m11_ai");
     }
 
+    @AfterBatch(batch = "perf_m13_open_world")
+    public static void afterPerfM13OpenWorld(ServerLevel level) {
+        OpenWorldPerf.cleanup(level);
+        afterBatch(level, "perf_m13_open_world");
+    }
+
+    @AfterBatch(batch = "perf_m13_open_world_cap")
+    public static void afterPerfM13OpenWorldCap(ServerLevel level) {
+        OpenWorldPerf.cleanup(level);
+        afterBatch(level, "perf_m13_open_world_cap");
+    }
+
     @AfterBatch(batch = "perf_first_loop_fast")
     public static void afterPerfFirstLoopFast(ServerLevel level) {
         afterBatch(level, "perf_first_loop_fast");
@@ -363,6 +376,11 @@ public final class StrategosGameTests {
     public static void afterAiSample(ServerLevel level) {
         level.getServer().tickRateManager().stopSprinting(); // a failed check must not leave the server sprinting
         afterBatch(level, "ai_sample");
+    }
+
+    @AfterBatch(batch = "ai_foundation")
+    public static void afterAiFoundation(ServerLevel level) {
+        afterBatch(level, "ai_foundation");
     }
 
     @AfterBatch(batch = "ai_starts")
@@ -686,6 +704,100 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "writer_capture")
     public static void afterWriterCapture(ServerLevel level) {
         afterBatch(level, "writer_capture");
+    }
+
+    @AfterBatch(batch = "no_chunk_load")
+    public static void afterNoChunkLoad(ServerLevel level) {
+        NoChunkLoadTests.cleanupListener();
+        afterBatch(level, "no_chunk_load");
+    }
+
+    @AfterBatch(batch = "no_chunk_load_reconcile")
+    public static void afterNoChunkLoadReconcile(ServerLevel level) {
+        afterBatch(level, "no_chunk_load_reconcile");
+    }
+
+    @AfterBatch(batch = "area_claim")
+    public static void afterAreaClaim(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_claim");
+    }
+
+    @AfterBatch(batch = "area_claim_restart")
+    public static void afterAreaClaimRestart(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_claim_restart");
+    }
+
+    @AfterBatch(batch = "area_two_independent")
+    public static void afterAreaTwoIndependent(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_two_independent");
+    }
+
+    @AfterBatch(batch = "area_match_restart")
+    public static void afterAreaMatchRestart(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_match_restart");
+    }
+
+    @AfterBatch(batch = "area_faulted_restart")
+    public static void afterAreaFaultedRestart(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_faulted_restart");
+    }
+
+    @AfterBatch(batch = "area_release")
+    public static void afterAreaRelease(ServerLevel level) {
+        AreaClaimTests.cleanup(level);
+        afterBatch(level, "area_release");
+    }
+
+    @AfterBatch(batch = "follow_tickets")
+    public static void afterFollowTickets(ServerLevel level) {
+        FollowTicketTests.cleanup(level);
+        afterBatch(level, "follow_tickets");
+    }
+
+    @AfterBatch(batch = "follow_tickets_shared")
+    public static void afterFollowTicketsShared(ServerLevel level) {
+        afterBatch(level, "follow_tickets_shared");
+    }
+
+    @AfterBatch(batch = "march_cross")
+    public static void afterMarchCross(ServerLevel level) {
+        OpenWorldMarchTests.cleanup(level);
+        afterBatch(level, "march_cross");
+    }
+
+    @AfterBatch(batch = "materialise_reload")
+    public static void afterMaterialiseReload(ServerLevel level) {
+        MaterialiseOnceTests.cleanupReload(level);
+        afterBatch(level, "materialise_reload");
+    }
+
+    @AfterBatch(batch = "materialise_restart")
+    public static void afterMaterialiseRestart(ServerLevel level) {
+        MaterialiseOnceTests.cleanupRestart(level);
+        afterBatch(level, "materialise_restart");
+    }
+
+    @AfterBatch(batch = "coexist_blocks")
+    public static void afterCoexistBlocks(ServerLevel level) {
+        CoexistenceTests.cleanup(level);
+        afterBatch(level, "coexist_blocks");
+    }
+
+    @AfterBatch(batch = "coexist_mobs")
+    public static void afterCoexistMobs(ServerLevel level) {
+        CoexistenceTests.cleanup(level);
+        afterBatch(level, "coexist_mobs");
+    }
+
+    @AfterBatch(batch = "coexist_views")
+    public static void afterCoexistViews(ServerLevel level) {
+        CoexistenceTests.cleanup(level);
+        afterBatch(level, "coexist_views");
     }
 
     @AfterBatch(batch = "writer_treasures")

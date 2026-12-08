@@ -55,7 +55,7 @@ final class MotionMoves {
             if (!Surface.passable(surface)) {
                 continue;
             }
-            int f = Surface.floor(surface);
+            int f = grid.absFloor(cx, cz, layer);
             if (f <= reference + 4) {
                 below = Math.max(below, f);
             } else if (above == MotionStore.NO_FLOOR || f < above) {
@@ -149,7 +149,7 @@ final class MotionMoves {
             }
             return false;
         }
-        motion.setFloor(i, Surface.floor(grid.surface(ncx, ncz, nl)));
+        motion.setFloor(i, grid.absFloor(ncx, ncz, nl));
         motion.set(i, nx, motion.y(i), nz, motion.yaw(i));
         return true;
     }
@@ -190,7 +190,7 @@ final class MotionMoves {
         int best = MotionStore.NO_FLOOR;
         for (int layer = 0; layer < grid.count(ncx, ncz); layer++) {
             int surface = grid.surface(ncx, ncz, layer);
-            int f = Surface.floor(surface);
+            int f = grid.absFloor(ncx, ncz, layer);
             if (Surface.passable(surface)
                     && Math.abs(f - floor) <= Footing.STEP_UP
                     && (best == MotionStore.NO_FLOOR || Math.abs(f - floor) < Math.abs(best - floor))) {
@@ -334,7 +334,7 @@ final class MotionMoves {
     static int layerOf(SurfaceGrid grid, int x, int z, int floor) {
         int count = grid.count(x, z);
         for (int layer = 0; layer < count; layer++) {
-            if (Surface.floor(grid.surface(x, z, layer)) == floor) {
+            if (grid.absFloor(x, z, layer) == floor) {
                 return layer;
             }
         }

@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntPredicate;
 
 /**
  * Paths for walking units (ADR-0015 stage 1, 04 §9.3, spec §5.7), in two passes a tick.
@@ -293,7 +294,9 @@ public final class PathService {
             PathStore.Waypoints w) {
         PathStore paths = s.paths();
         int i = Handle.index(handle);
-        if (!s.entities().isAlive(handle) || paths.request(i) != r.requestId()) {
+        if (!s.entities().isAlive(handle)
+                || paths.request(i) != r.requestId()
+                || s.abstractTravel().active(i)) {
             counters.superseded++;
             return;
         }
@@ -306,15 +309,134 @@ public final class PathService {
             counters.joins++;
         }
         long latency = s.tick() - paths.lastRequest(i);
-        paths.follow(i, PathRoutes.startFrom(s, i, fromNode, fromX, fromZ, w), r.status());
+        PathStore.Waypoints route = PathRoutes.startFrom(s, i, fromNode, fromX, fromZ, w);
+        int badPage = firstNonResidentOnRoute(s, i, route);
+        if (badPage >= 0) {
+            // a page evicted while the job was in flight is no answer to the order: it was resident when the search
+            // ran, and eviction is no change of the terrain. The route is dropped, the page wanted, and the unit asks
+            // again after busyRetry, when the search sees a summary there and goes coarse, or the page is back
+            s.wantPage(badPage);
+            busy(s, i);
+            counters.latencyTicks += latency;
+            counters.latency.record(latency);
+            return;
+        }
+        CoarseStretch stretch = r.coarse();
+        // a route that ends at a coarse stretch's entry is a partial one: the unit goes on there (AbstractTravelSystem)
+        PathStatus delivered = stretch != null && r.status() == PathStatus.OK ? PathStatus.PARTIAL : r.status();
+        paths.follow(i, route, delivered);
+        if (stretch != null && r.status() != PathStatus.NO_PATH) {
+            s.abstractTravel().pend(i, handle, stretch); // CORE-09: the unit walks the prefix, then the stretch
+        } else {
+            s.abstractTravel().unpend(i);
+        }
         boolean broken = paths.lastPageChange() > q.tick() && !PathRoutes.walkable(s, i);
-        s.bus().publish(new PathDelivered(handle, r.status()));
+        s.bus().publish(new PathDelivered(handle, delivered));
         if (broken) {
             s.bus().publish(new PathInvalidated(handle)); // terrain changed in flight and broke the route
         }
-        count(r.status());
+        count(delivered);
         counters.latencyTicks += latency;
         counters.latency.record(latency);
+    }
+
+    private static int firstNonResidentOnRoute(MatchState s, int i, PathStore.Waypoints route) {
+        if (route.count() == 0) {
+            return -1;
+        }
+        SurfaceGrid grid = s.surfacesFor(i);
+        int pagesX = grid.pagesX();
+        int pagesZ = grid.pagesZ();
+        IntPredicate nonResident = p -> !grid.resident(p % pagesX, p / pagesX);
+        double prevX = s.motion().x(i);
+        double prevZ = s.motion().z(i);
+        for (int k = 0; k < route.count(); k++) {
+            double nextX = route.x(k);
+            double nextZ = route.z(k);
+            int bad = walkSegmentPages(prevX, prevZ, nextX, nextZ, pagesX, pagesZ, nonResident);
+            if (bad >= 0) {
+                return bad;
+            }
+            prevX = nextX;
+            prevZ = nextZ;
+        }
+        return -1;
+    }
+
+    /**
+     * Walks the page grid along the straight segment from ({@code x0}, {@code z0}) to ({@code x1}, {@code z1}),
+     * invoking {@code stop} for each crossed page index ({@code pz * pagesX + px}) in traversal order and returning
+     * the first index for which {@code stop} returns {@code true}, or {@code -1} if none does.
+     */
+    public static int walkSegmentPages(
+            double x0, double z0, double x1, double z1, int pagesX, int pagesZ, IntPredicate stop) {
+        double px0 = x0 / 16.0;
+        double pz0 = z0 / 16.0;
+        double px1 = x1 / 16.0;
+        double pz1 = z1 / 16.0;
+        int px = clampPage((int) Math.floor(px0), pagesX);
+        int pz = clampPage((int) Math.floor(pz0), pagesZ);
+        int epx = clampPage((int) Math.floor(px1), pagesX);
+        int epz = clampPage((int) Math.floor(pz1), pagesZ);
+        int start = pz * pagesX + px;
+        if (stop.test(start)) {
+            return start;
+        }
+        if (px == epx && pz == epz) {
+            return -1;
+        }
+        double dx = px1 - px0;
+        double dz = pz1 - pz0;
+        int sx = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+        int sz = dz > 0 ? 1 : dz < 0 ? -1 : 0;
+        double deltaX = sx != 0 ? 1.0 / Math.abs(dx) : Double.POSITIVE_INFINITY;
+        double deltaZ = sz != 0 ? 1.0 / Math.abs(dz) : Double.POSITIVE_INFINITY;
+        double nextX = sx > 0 ? (px + 1 - px0) * deltaX : sx < 0 ? (px0 - px) * deltaX : Double.POSITIVE_INFINITY;
+        double nextZ = sz > 0 ? (pz + 1 - pz0) * deltaZ : sz < 0 ? (pz0 - pz) * deltaZ : Double.POSITIVE_INFINITY;
+        int steps = Math.abs(epx - px) + Math.abs(epz - pz) + 2;
+        for (int taken = 0; (px != epx || pz != epz) && taken < steps; taken++) {
+            if (nextX < nextZ) {
+                px += sx;
+                nextX += deltaX;
+            } else if (nextZ < nextX) {
+                pz += sz;
+                nextZ += deltaZ;
+            } else {
+                if (px + sx >= 0 && px + sx < pagesX) {
+                    int sideX = pz * pagesX + (px + sx);
+                    if (stop.test(sideX)) {
+                        return sideX;
+                    }
+                }
+                if (pz + sz >= 0 && pz + sz < pagesZ) {
+                    int sideZ = (pz + sz) * pagesX + px;
+                    if (stop.test(sideZ)) {
+                        return sideZ;
+                    }
+                }
+                px += sx;
+                pz += sz;
+                nextX += deltaX;
+                nextZ += deltaZ;
+            }
+            if (px >= 0 && px < pagesX && pz >= 0 && pz < pagesZ) {
+                int p = pz * pagesX + px;
+                if (stop.test(p)) {
+                    return p;
+                }
+            }
+        }
+        if (px != epx || pz != epz) {
+            int end = epz * pagesX + epx;
+            if (stop.test(end)) {
+                return end;
+            }
+        }
+        return -1;
+    }
+
+    private static int clampPage(int p, int limit) {
+        return Math.max(0, Math.min(limit - 1, p));
     }
 
     private void request(MatchState s) {
@@ -330,6 +452,9 @@ public final class PathService {
                 continue;
             }
             boolean wanted = paths.takeWanted(i);
+            if (s.abstractTravel().active(i)) {
+                continue; // CORE-09: it asks for a path of its own where it leaves the stretch
+            }
             if (s.ai().state(i) != UnitState.WALKING || orders.kind(i) == OrderKind.NONE) {
                 continue;
             }
@@ -484,6 +609,40 @@ public final class PathService {
 
     /** One request for a group's members: they drop their paths and wait for its id, as one in the queue. */
     private void groupRequest(MatchState s, int group, IntList members) {
+        SurfaceGrid grid = s.surfacesFor(members.getInt(0));
+        if (grid.version() != 0) {
+            IntList resident = null;
+            for (int k = 0; k < members.size(); k++) {
+                int m = members.getInt(k);
+                int gpx = clampColumn(s.orders().targetX(m), grid.sizeX()) >> 4;
+                int gpz = clampColumn(s.orders().targetZ(m), grid.sizeZ()) >> 4;
+                if (goalBlocked(grid, gpx, gpz)) {
+                    if (resident == null) {
+                        resident = new IntArrayList(members.size());
+                        for (int j = 0; j < k; j++) {
+                            resident.add(members.getInt(j));
+                        }
+                    }
+                    counters.requests++;
+                    decide(s, m, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+                    s.wantPage(gpz * grid.pagesX() + gpx);
+                } else if (resident != null) {
+                    resident.add(m);
+                }
+            }
+            if (resident != null) {
+                if (resident.isEmpty()) {
+                    return;
+                }
+                if (resident.size() < rules.groupMin()) {
+                    for (int k = 0; k < resident.size(); k++) {
+                        request(s, resident.getInt(k), false);
+                    }
+                    return;
+                }
+                members = resident;
+            }
+        }
         PathStore paths = s.paths();
         counters.requests++;
         for (int k = 0; k < members.size(); k++) {
@@ -518,6 +677,14 @@ public final class PathService {
         if (grid.version() == 0) {
             return; // no terrain yet: M0's straight line, and no path state, so such a match hashes as in M0
         }
+        int gpx = clampColumn(gx, grid.sizeX()) >> 4;
+        int gpz = clampColumn(gz, grid.sizeZ()) >> 4;
+        if (goalBlocked(grid, gpx, gpz)) {
+            counters.requests++;
+            decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+            s.wantPage(gpz * grid.pagesX() + gpx);
+            return;
+        }
         counters.requests++;
         double x = motion.x(i);
         double z = motion.z(i);
@@ -531,7 +698,7 @@ public final class PathService {
         if (dx * dx + dz * dz <= shortMoveSquared) {
             int end = LineOfWalk.walk(grid, from, x, z, gx, gz);
             if (end >= 0) {
-                int floor = Surface.floor(grid.surface(grid.nodeX(end), grid.nodeZ(end), SurfaceGrid.nodeLayer(end)));
+                int floor = grid.absFloor(end);
                 decide(s, i, PathStore.Waypoints.of(gx, gz, floor), PathStatus.OK);
                 return;
             }
@@ -664,6 +831,15 @@ public final class PathService {
             fromX = nearest.x();
             fromZ = nearest.z();
         }
+        int gpx = clampColumn(goal.placeX(), grid.sizeX()) >> 4;
+        int gpz = clampColumn(goal.placeZ(), grid.sizeZ()) >> 4;
+        if (goalBlocked(grid, gpx, gpz)) {
+            for (GroupPaths.Member m : standing) {
+                decide(s, Handle.index(m.handle()), PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+            }
+            s.wantPage(gpz * grid.pagesX() + gpx);
+            return;
+        }
         PathRequest r = new PathRequest(
                 w.id(),
                 w.handle(),
@@ -707,18 +883,16 @@ public final class PathService {
             decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH); // it stands on no surface now
             return;
         }
-        PathRequest r = new PathRequest(
-                w.id(),
-                w.handle(),
-                tick,
-                from,
-                x,
-                z,
-                s.orders().targetX(i),
-                s.orders().targetZ(i),
-                rules.searchCap(),
-                0,
-                false);
+        double gx = s.orders().targetX(i);
+        double gz = s.orders().targetZ(i);
+        int gpx = clampColumn(gx, grid.sizeX()) >> 4;
+        int gpz = clampColumn(gz, grid.sizeZ()) >> 4;
+        if (goalBlocked(grid, gpx, gpz)) {
+            decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+            s.wantPage(gpz * grid.pagesX() + gpx);
+            return;
+        }
+        PathRequest r = new PathRequest(w.id(), w.handle(), tick, from, x, z, gx, gz, rules.searchCap(), 0, false);
         paths.put(new PathStore.Pending(r, tick + rules.pathK(), jobs.submit(new PathJob(grid, r, gates))));
     }
 
@@ -762,13 +936,22 @@ public final class PathService {
             if (!Surface.passable(surface)) {
                 continue;
             }
-            double distance = Math.abs(minY + Surface.floor(surface) / 16.0 - y);
+            double distance = Math.abs(minY + grid.absFloor(cx, cz, layer) / 16.0 - y);
             if (distance < bestDistance) {
                 best = layer;
                 bestDistance = distance;
             }
         }
         return best < 0 ? -1 : grid.node(cx, cz, best);
+    }
+
+    /**
+     * Whether a goal on page ({@code px}, {@code pz}) cannot be searched for: the page is not resident and the grid has
+     * no clusters. On a masked grid a goal on a summary page is searched, and its path ends in a coarse stretch (PATH-13,
+     * CORE-09); anywhere else it is refused and the page wanted (M13 §1.6 row 11).
+     */
+    private static boolean goalBlocked(SurfaceGrid grid, int px, int pz) {
+        return !grid.resident(px, pz) && grid.clusters() == null;
     }
 
     /** The column holding coordinate {@code v}, kept inside {@code 0 .. limit - 1}. */

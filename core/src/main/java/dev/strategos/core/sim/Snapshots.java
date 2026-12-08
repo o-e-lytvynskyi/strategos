@@ -56,7 +56,8 @@ final class Snapshots {
                     s.paths().unitPath(i),
                     motion.extra(i),
                     orders.saved(i),
-                    s.health().damage(i)));
+                    s.health().damage(i),
+                    s.abstractTravel().save(i, entities.handleAt(i))));
         }
         ExperienceStore.Saved ranked = s.play().experience().save(entities);
         return new MatchSnapshot(
@@ -115,7 +116,8 @@ final class Snapshots {
                         ? List.of()
                         : s.templates().all().stream()
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
-                                .toList());
+                                .toList(),
+                s.saveResidency());
     }
 
     /** The economy ledger's counters, or none while nothing was found or taken (ECO-05). */
@@ -167,12 +169,29 @@ final class Snapshots {
      * stays unpublished with its slice hash known, and a slice that does not hash to its reference throws.
      */
     static MatchState restore(MatchSnapshot snapshot, TemplateSet templates, MatchLog log, SliceSource slices) {
-        return restore(snapshot, templates, RuleCatalogue.DEFAULT, log, slices);
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, log, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, MatchLog, SliceSource)}, with {@code summaries} for evicted pages. */
+    static MatchState restore(
+            MatchSnapshot snapshot, TemplateSet templates, MatchLog log, SliceSource slices, SummarySource summaries) {
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, log, slices, summaries);
     }
 
     /** As {@link #restore(MatchSnapshot, TemplateSet, MatchLog, SliceSource)}, the civilisations' rules made by {@code catalogue}. */
     static MatchState restore(
             MatchSnapshot snapshot, TemplateSet templates, RuleCatalogue catalogue, MatchLog log, SliceSource slices) {
+        return restore(snapshot, templates, catalogue, log, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, RuleCatalogue, MatchLog, SliceSource)}, with {@code summaries}. */
+    static MatchState restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            MatchLog log,
+            SliceSource slices,
+            SummarySource summaries) {
         int[] alive = new int[snapshot.units().size()];
         for (int i = 0; i < alive.length; i++) {
             alive[i] = snapshot.units().get(i).handle();
@@ -236,6 +255,9 @@ final class Snapshots {
             state.paths().set(index, unit.path());
             state.motion().setExtra(index, unit.motion());
             state.health().setDamage(index, unit.damage());
+            if (unit.travel() != null) {
+                state.abstractTravel().restore(index, unit.handle(), unit.travel());
+            }
         }
         state.pendingCommands().addAll(snapshot.pendingCommands());
         state.terrainEdits().restore(snapshot.terrainEdits()); // before the pages, whose publication applies them
@@ -282,12 +304,22 @@ final class Snapshots {
         restoreLedger(state, snapshot);
         state.restoreClaims();
         Production.recount(state); // the population follows from the state (ECO-06)
+        int missingSummaries = 0;
+        int summaryTotal = 0;
+        if (snapshot.residency() != null) {
+            summaryTotal = snapshot.residency().infantryHashes().size();
+            missingSummaries = state.restoreResidency(snapshot.residency(), summaries);
+        }
         int missing = 0;
+        PageResidency residency = state.residency();
+        int pagesX = residency != null ? residency.pagesX() : 0;
         List<TerrainPage> pages = new ArrayList<>();
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
                 state.expect(ref);
-                missing++;
+                if (residency == null || !residency.isSummary(ref.z() * pagesX + ref.x())) {
+                    missing++;
+                }
                 continue;
             }
             byte[] slice = slices.slice(ref.slice());
@@ -304,8 +336,18 @@ final class Snapshots {
             pages.add(page);
         }
         state.publishAll(pages);
+        if (snapshot.residency() != null) {
+            state.restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt
+        }
         state.paths().restore(snapshot.paths()); // after the pages, whose publication must not count as a change
         state.spatial().rebuild(state); // from the poses, as each tick's first rebuild does (spec M9 §1.6 row 24)
+        if (missingSummaries > 0) {
+            log.warn(
+                    snapshot.tick(),
+                    "{} of {} summary pages restored without matching summaries; marked unpublished",
+                    missingSummaries,
+                    summaryTotal);
+        }
         if (missing > 0) {
             log.info(
                     snapshot.tick(),

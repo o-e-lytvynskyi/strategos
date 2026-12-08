@@ -27,7 +27,7 @@ public final class LineOfWalk {
         int distance = STEP + 1;
         for (int layer = 0; layer < grid.count(x, z); layer++) {
             int surface = grid.surface(x, z, layer);
-            int d = Math.abs(Surface.floor(surface) - floor);
+            int d = Math.abs(grid.absFloor(x, z, layer) - floor);
             if (Surface.passable(surface) && d < distance) {
                 best = layer;
                 distance = d;
@@ -90,7 +90,7 @@ public final class LineOfWalk {
                 int tz = cz + Dir.dz(dir);
                 if (gates.gate(tx, tz)) {
                     if (layer >= 0) {
-                        floor = Surface.floor(grid.surface(cx, cz, layer)); // into a gate: no surface, the floor kept
+                        floor = grid.absFloor(cx, cz, layer); // into a gate: no surface, the floor kept
                     }
                     next = GATE;
                 } else if (layer < 0) {

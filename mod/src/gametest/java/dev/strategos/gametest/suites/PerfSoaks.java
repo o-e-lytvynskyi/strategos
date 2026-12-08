@@ -12,6 +12,7 @@ import dev.strategos.core.testkit.EconomyScene;
 import dev.strategos.core.testkit.FirstLoopScene;
 import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.M10Scene;
+import dev.strategos.core.testkit.M11Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.TerritoryScene;

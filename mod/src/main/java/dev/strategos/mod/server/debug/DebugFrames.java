@@ -70,7 +70,7 @@ public final class DebugFrames {
                     int value = layer == DebugLayer.COMPONENTS
                             ? grid.component(grid.node(localX, localZ, l))
                             : Surface.kind(surface) | (l << 3);
-                    cells.add(new DebugFeedMsg.Cell(column, Surface.floor(surface), value));
+                    cells.add(new DebugFeedMsg.Cell(column, page.absFloor(column, l), value));
                 }
             }
         }

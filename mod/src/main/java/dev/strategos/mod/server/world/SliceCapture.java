@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
 public final class SliceCapture {
     private SliceCapture() {}
 
-    public static PageJob capture(ServerLevel level, MatchSpace space, PageCoord coord, BlockClassTable table) {
+    public static @Nullable PageJob capture(
+            ServerLevel level, MatchSpace space, PageCoord coord, BlockClassTable table) {
         return capture(level, space, coord, table, MaterialTable.none(), Map.of(), TerrainPage.UNKNOWN);
     }
 
@@ -34,7 +35,7 @@ public final class SliceCapture {
      * wait to make there, laid over the copied blocks, so the page is the world as the core has asked for it up to that
      * tick (M3 spec §1.6 row 5).
      */
-    public static PageJob capture(
+    public static @Nullable PageJob capture(
             ServerLevel level,
             MatchSpace space,
             PageCoord coord,
@@ -42,23 +43,43 @@ public final class SliceCapture {
             MaterialTable materials,
             Map<BlockPos, BlockState> pending,
             long sampleTick) {
+        return capture(level, space, coord, table, materials, pending, sampleTick, 0);
+    }
+
+    /**
+     * As above, over the band starting {@code base} whole blocks above the space's bottom (PATH-13; 0 for an arena
+     * page): {@code base .. base + min(128, the space's height) - 1}, the slice carrying the base; null when any chunk
+     * the page touches is not currently loaded (no partial slice, never loads a chunk).
+     */
+    public static @Nullable PageJob capture(
+            ServerLevel level,
+            MatchSpace space,
+            PageCoord coord,
+            BlockClassTable table,
+            MaterialTable materials,
+            Map<BlockPos, BlockState> pending,
+            long sampleTick,
+            int base) {
         int x0 = space.origin().getX() + coord.x() * VoxelSlice.SIDE;
         int z0 = space.origin().getZ() + coord.z() * VoxelSlice.SIDE;
-        int minY = space.minY();
-        int height = space.maxY() - space.minY() + 1;
+        int height = Math.min(VoxelSlice.MAX_HEIGHT, space.maxY() - space.minY() + 1);
+        int minY = space.minY() + base; // the band's bottom
         int chunkX0 = x0 >> 4;
         int chunkZ0 = z0 >> 4;
         int chunksX = ((x0 + VoxelSlice.SIDE - 1) >> 4) - chunkX0 + 1;
         int chunksZ = ((z0 + VoxelSlice.SIDE - 1) >> 4) - chunkZ0 + 1;
         int sectionY0 = minY >> 4;
-        int sections = (space.maxY() >> 4) - sectionY0 + 1;
+        int sections = ((minY + height - 1) >> 4) - sectionY0 + 1;
         List<@Nullable PalettedContainer<BlockState>> copies = new ArrayList<>(chunksX * chunksZ * sections);
         List<Integer> indices = new ArrayList<>();
         List<Short> classes = new ArrayList<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int cz = 0; cz < chunksZ; cz++) {
             for (int cx = 0; cx < chunksX; cx++) {
-                LevelChunk chunk = level.getChunk(chunkX0 + cx, chunkZ0 + cz);
+                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX0 + cx, chunkZ0 + cz);
+                if (chunk == null) {
+                    return null;
+                }
                 for (int s = 0; s < sections; s++) {
                     int sectionIndex = chunk.getSectionIndexFromSectionY(sectionY0 + s);
                     LevelChunkSection section = sectionIndex < 0 || sectionIndex >= chunk.getSectionsCount()
@@ -116,6 +137,7 @@ public final class SliceCapture {
                 z0,
                 minY,
                 height,
+                base,
                 chunkX0,
                 chunkZ0,
                 chunksX,

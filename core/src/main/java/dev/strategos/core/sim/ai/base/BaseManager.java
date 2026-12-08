@@ -74,6 +74,8 @@ public final class BaseManager implements AiModule {
     private final java.util.Set<String> lacking =
             new java.util.TreeSet<>(); // this think's: short for what is saved for
     private double[] centres = new double[0]; // the finished own centres the work reaches from, (x, z) pairs
+
+    private final NodeCandidates candidates = new NodeCandidates(); // nearest's, one think's (M13 T1)
     private Map<Integer, Integer> owners =
             new TreeMap<>(); // this think's: worker handle to base id, none with one base
     private int mine = -1; // the base being worked, or -1 for the only base
@@ -95,7 +97,7 @@ public final class BaseManager implements AiModule {
         List<BaseRoster.Active> bases = BaseRoster.finished(view, board.state());
         owners = BaseRoster.sync(view, board.state(), bases);
         mine = -1;
-        centres = ownCentres(view);
+        centres = BaseRoster.ownCentres(view);
         List<String> resources = view.resources();
         stocks.clear();
         for (String r : resources) {
@@ -180,6 +182,8 @@ public final class BaseManager implements AiModule {
             Map<Integer, Integer> free,
             List<UnitView> stranded) {
         List<String> resources = view.resources();
+        // each base's gatherers, which change only when a worker changes owner (M13 T1: once a worker and base before)
+        Map<Integer, int[]> ownedBy = new TreeMap<>();
         for (UnitView u : stranded) {
             if (budget.exhausted()) {
                 return;
@@ -193,7 +197,7 @@ public final class BaseManager implements AiModule {
                 mine = a.id();
                 centres = new double[] {a.x(), a.z()};
                 Base at = home == null ? null : atBase(home, a);
-                int[] owned = ownedGatherers(view);
+                int[] owned = ownedBy.computeIfAbsent(a.id(), id -> ownedGatherers(view));
                 NodeView target = null;
                 for (int choice : byNeed(resources, owned)) {
                     target = nearest(nodes, resources.get(choice), u, at, free);
@@ -204,6 +208,7 @@ public final class BaseManager implements AiModule {
                 if (target != null) {
                     free.merge(target.id(), -1, Integer::sum);
                     owners.put(u.handle(), a.id());
+                    ownedBy.clear();
                     board.state().putWorker(new WorkerRecord(u.handle(), a.id()));
                     budget.spend(10);
                     board.commanded(u.handle());
@@ -746,8 +751,8 @@ public final class BaseManager implements AiModule {
             List<NodeView> nodes, String resource, UnitView u, @Nullable Base base, Map<Integer, Integer> free) {
         NodeView best = null;
         double bestD = Double.POSITIVE_INFINITY;
-        for (NodeView n : nodes) {
-            if (!usable(n, resource, base, free)) {
+        for (NodeView n : candidates(nodes, resource, base)) {
+            if (n.freeSlots() + free.getOrDefault(n.id(), 0) <= 0) {
                 continue;
             }
             double d = DetMath.length(n.anchorX() - u.x(), n.anchorZ() - u.z());
@@ -757,6 +762,12 @@ public final class BaseManager implements AiModule {
             }
         }
         return best;
+    }
+
+    /** {@link NodeCandidates}: the nodes {@link #usable} may pass for this think's resource, base and centres. */
+    private List<NodeView> candidates(List<NodeView> nodes, String resource, @Nullable Base base) {
+        Map<Integer, Integer> none = java.util.Collections.emptyMap();
+        return candidates.of(nodes, resource, base, centres, n -> usable(n, resource, base, none));
     }
 
     /** Whether node {@code n} is one a worker of the script may gather {@code resource} at. */
@@ -774,25 +785,6 @@ public final class BaseManager implements AiModule {
             return false;
         }
         return !BaseRoster.enemyHome(rules, base, n); // AI-02 leaves it
-    }
-
-    private static double[] ownCentres(AiView view) {
-        int count = 0;
-        for (BuildingView b : view.buildings()) {
-            if (b.state() == 2 && view.isCentre(b)) {
-                count++;
-            }
-        }
-        double[] out = new double[count * 2];
-        int i = 0;
-        for (BuildingView b : view.buildings()) {
-            if (b.state() == 2 && view.isCentre(b)) {
-                Footprint f = b.footprint();
-                out[i++] = f.anchorX() + f.spanX() / 2.0;
-                out[i++] = f.anchorZ() + f.spanZ() / 2.0;
-            }
-        }
-        return out;
     }
 
     private boolean farFromEveryCentre(double x, double z) {

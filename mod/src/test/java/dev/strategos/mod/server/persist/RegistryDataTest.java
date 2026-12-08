@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.MatchLifecycle;
+import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.mod.server.match.MatchRecord;
 import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchSource;
@@ -46,6 +47,43 @@ class RegistryDataTest {
         assertThat(loaded.epoch()).isEqualTo(2);
         assertThat(loaded.allocateId()).as("ids are never reused").isEqualTo(new MatchId(3));
         assertThat(first).isEqualTo(new MatchId(1));
+    }
+
+    @Test
+    void anOpenWorldMatchRecordKeepsItsAreaIdAndMaskAcrossARestart() {
+        RegistryData data = new RegistryData();
+        MatchId id = data.allocateId();
+        MatchSpace space = new MatchSpace(
+                Level.OVERWORLD,
+                new BlockPos(160, -64, 320),
+                64,
+                32,
+                -64,
+                319,
+                ChunkMask.of(4, 2, (cx, cz) -> cx != 3 || cz != 1));
+        MatchRecord masked = new MatchRecord(
+                id,
+                space,
+                7L,
+                MatchLifecycle.RUNNING,
+                MatchSource.GENERATED,
+                3,
+                Optional.empty(),
+                Optional.of("strategos:open_skirmish"),
+                Optional.of(12));
+        data.put(masked);
+
+        RegistryData loaded =
+                RegistryData.load(data.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+
+        assertThat(loaded.quarantineReason()).isNull();
+        MatchRecord back = loaded.record(id);
+        assertThat(back).isEqualTo(masked);
+        assertThat(back.areaId()).contains(12);
+        assertThat(back.space().mask()).isEqualTo(space.mask());
+        assertThat(record(id, MatchLifecycle.RUNNING).areaId())
+                .as("an arena record has none")
+                .isEmpty();
     }
 
     @Test

@@ -36,4 +36,12 @@ public final class KernelAccess {
         }
         s.restoreDiplomacy(d.lockTeams());
     }
+
+    /**
+     * Tells {@code watcher} every placement probe the computer players make, as {@code template << 8 | faction << 4 |
+     * rule rank} (15 when the ground takes the site): the measurement of AI-16 (M13 T14).
+     */
+    public static void watchPlacementProbes(MatchCore core, java.util.function.IntConsumer watcher) {
+        ((QueriesImpl) core.queries()).watchPlacementProbes(watcher);
+    }
 }

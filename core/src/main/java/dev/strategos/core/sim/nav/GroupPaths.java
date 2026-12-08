@@ -58,7 +58,7 @@ public final class GroupPaths {
                 out.add(new MemberPath(
                         m.handle(), m.fromNode(), m.x(), m.z(), MemberPath.NONE, PathStore.Waypoints.NONE));
             }
-            return new PathResult(group.requestId(), group.status(), w, group.expansions(), out);
+            return new PathResult(group.requestId(), group.status(), w, group.expansions(), out, group.coarse());
         }
         int n = w.count() + 1;
         double[] px = new double[n];
@@ -93,7 +93,7 @@ public final class GroupPaths {
             a.follow(lateral, m.placeX(), m.placeZ());
             out.add(new MemberPath(m.handle(), m.fromNode(), m.x(), m.z(), join, a.waypoints()));
         }
-        return new PathResult(group.requestId(), group.status(), w, expansions, out);
+        return new PathResult(group.requestId(), group.status(), w, expansions, out, group.coarse());
     }
 
     /** One member's path at a time: its points, the node and point it has reached, and the segment it joined. */
@@ -264,7 +264,7 @@ public final class GroupPaths {
             }
             xs[count] = tx;
             zs[count] = tz;
-            floors[count++] = Surface.floor(grid.surface(grid.nodeX(at), grid.nodeZ(at), SurfaceGrid.nodeLayer(at)));
+            floors[count++] = grid.absFloor(at);
             x = tx;
             z = tz;
             node = at;

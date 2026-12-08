@@ -10,7 +10,7 @@ written in the same session, into the file of its area (a branch does it on the 
 
 | Question | File |
 |---|---|
-| Versions and toolchain, server config, block batches, chunk unloading, Brigadier roots and `word()` against `=`, protecting blocks with events (where cancelling does not work), licences | [minecraft-mod.md](minecraft-mod.md) |
+| Versions and toolchain, server config, block batches, chunk unloading, reads that load chunks, tickets that hold chunks, queued light tasks, Brigadier roots and `word()` against `=`, protecting blocks with events (where cancelling does not work), licences | [minecraft-mod.md](minecraft-mod.md) |
 | Build: sources jar, Spotless, the dev runtime, MDG, the Spotless/compile race, `:mod:test` as a server, ErrorProne, `build/` in `.gitignore` and a package named `build`, two worktrees and one smoke port | [minecraft-mod-build.md](minecraft-mod-build.md) |
 | Save/reload: stable template identities, legacy custom indices, atomic reload guards, terminal lifecycle, pending terrain baselines, unsaved state that breaks a mid-match replay | [save-reload-identities.md](save-reload-identities.md) |
 | Recipient boundaries: queued and asynchronous origins, per-player generations, full-join snapshots and co-op vision deltas | [recipient-rejoin.md](recipient-rejoin.md) |
@@ -29,7 +29,7 @@ written in the same session, into the file of its area (a branch does it on the 
 | RTS simulation in Java: ORCA (head-on pairs, standing and walking units), crowd arrival, group formation and slot checks, large formations, vision before the world phase, a wall of trees as one node | [rts-sim.md](rts-sim.md) |
 | The stuck ladder and its backstop: a re-path, and the last point of a truncated route, are not progress; a bot's repeated order; a backstop restarting where the stall check does; a step and the leg check crossing the same columns at a corner; finding a given-up order in a perf journal | [rts-sim-ladder.md](rts-sim-ladder.md) |
 | Measuring the core: the pathfinding job pool, `Arrays.sort` allocations, a for-each over a `List` in a hot path, JMH `-prof gc` background, an exception in `@Setup` silently dropping a benchmark, `jmhCompare` on another machine, JMH straight after an all-core run | [rts-sim-perf.md](rts-sim-perf.md) |
-| Large-unit clearance: adjacent construction eviction, mixed formation recovery, ordered changed-page notifications | [rts-sim-large.md](rts-sim-large.md) |
+| Large-unit clearance: adjacent construction eviction, mixed formation recovery, ordered changed-page notifications, a large page that depends on its neighbours' residency | [rts-sim-large.md](rts-sim-large.md) |
 | Analytic combat: used-empty shot allocators, release/movement phase alignment, circular and layered hit footprints | [rts-sim-combat.md](rts-sim-combat.md) |
 | RTS economy and construction: buildable ground ≠ walkable ground, demolition in the grid with a `pageK` delay, a target on a blocked cell, order news for an empty queue, AI slots, worker shares and the silence watchdog, expansion with storehouses and territory, an AI saving for a big price; the sim spending in the think's tick after the think; a sim effect keyed on one AI slot; a worker inside is not spare | [rts-sim-economy.md](rts-sim-economy.md) |
 | Performance fixtures: first asynchronous tick interval, idle warm-up and CPU sampling, equal probe working sets, no wall-clock comparison in a unit test, keeping a Mac awake, invalid measurements | [perf-tick-spacing.md](perf-tick-spacing.md) |

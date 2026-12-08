@@ -197,6 +197,10 @@ public final class FidelityTests {
                 state.struck = true;
                 FakePlayer player = FakePlayerFactory.get(
                         h.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(new byte[] {10}), "strategos-s10"));
+                // MATCH-09: only a member's blows count
+                dev.strategos.mod.StrategosServer.get()
+                        .matches()
+                        .join(rt, player.getUUID(), new dev.strategos.core.shared.PlayerSlot(0));
                 player.moveTo(body.getX() - 1.5, body.getY(), body.getZ(), -90, 0);
                 player.attack(body);
                 Arrow arrow = new Arrow(h.getLevel(), player, new ItemStack(Items.ARROW), null);

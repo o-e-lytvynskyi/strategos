@@ -29,6 +29,7 @@ import dev.strategos.core.sim.econ.NodeIndex;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -44,6 +45,7 @@ import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -77,6 +79,7 @@ public final class MatchState {
     private final GarrisonStore garrison = new GarrisonStore();
     private final AiStateStore ai = new AiStateStore();
     private final PathStore paths = new PathStore();
+    private final AbstractTravel abstractTravel = new AbstractTravel();
     private final HealthStore health = new HealthStore();
     private final ShotStore shots = new ShotStore();
     private final Treasury treasury;
@@ -189,6 +192,14 @@ public final class MatchState {
 
     public long navigationBytes() {
         return terrain.navigationBytes();
+    }
+
+    long publications() {
+        return terrain.publications();
+    }
+
+    long publicationsChanged() {
+        return terrain.publicationsChanged();
     }
 
     public int changedPageCount(MobilityClass mobility) {
@@ -401,9 +412,68 @@ public final class MatchState {
         return terrain.changedPage(k);
     }
 
-    /** The published pages, in page order, by the hash of the slice each was built from. */
+    /** Pages whose slice is known, in page order, for snapshots. */
     public List<PageRef> pageRefs() {
         return terrain.pageRefs();
+    }
+
+    /** Per-page residency for a masked (open-world) match; null for an arena. */
+    PageResidency.@Nullable Saved saveResidency() {
+        return terrain.saveResidency();
+    }
+
+    void restorePace(PageResidency.@Nullable Nav nav) {
+        terrain.restorePace(nav);
+    }
+
+    long mixPace(long h) {
+        return terrain.mixPace(h);
+    }
+
+    @Nullable PageResidency residency() {
+        return terrain.residency();
+    }
+
+    boolean hasFootprintOnPage(int pageIndex) {
+        return terrain.hasFootprintOnPage(pageIndex);
+    }
+
+    void markPendingRebuilds(BitSet out) {
+        terrain.markPendingRebuilds(out);
+    }
+
+    boolean hasPendingRebuilds() {
+        return terrain.hasPendingRebuilds();
+    }
+
+    void evictPages(int[] victims) {
+        terrain.evict(victims);
+    }
+
+    MatchTerrain terrain() {
+        return terrain;
+    }
+
+    int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
+        return terrain.restoreResidency(saved, summaries);
+    }
+
+    /** Marks a non-resident page as wanted this tick (at most one {@link PageWanted} per tick). */
+    public void wantPage(int pageIndex) {
+        terrain.wantPage(pageIndex);
+    }
+
+    /** Marks a non-resident page as the next of a followed group (at most one follow {@link PageWanted} per tick). */
+    public void followPage(int pageIndex) {
+        terrain.followPage(pageIndex);
+    }
+
+    void drainWantedPages(BitSet out) {
+        terrain.drainWantedPages(out);
+    }
+
+    void drainFollowPages(BitSet out) {
+        terrain.drainFollowPages(out);
     }
 
     /** Starts a tick: its number and inputs, a cleared output list and a new body frame. */
@@ -693,6 +763,11 @@ public final class MatchState {
 
     public AiStateStore ai() {
         return ai;
+    }
+
+    /** Units travelling across pages the core holds only as summaries (CORE-09). */
+    public AbstractTravel abstractTravel() {
+        return abstractTravel;
     }
 
     public PathStore paths() {

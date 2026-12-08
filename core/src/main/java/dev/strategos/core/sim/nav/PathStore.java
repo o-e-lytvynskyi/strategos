@@ -35,7 +35,7 @@ public final class PathStore {
 
     /**
      * Up to {@link #MAX} points to walk through in order: column centres, the last one the goal itself when the path
-     * reaches it, each with the floor of its surface in 1/16 above the band's bottom. {@code truncated}: the search
+     * reaches it, each with the floor of its surface in 1/16 above the match's bottom, the page base included. {@code truncated}: the search
      * found more, and the unit asks again when it reaches the {@link PathService#REASK_AT}th.
      */
     @CoreApi

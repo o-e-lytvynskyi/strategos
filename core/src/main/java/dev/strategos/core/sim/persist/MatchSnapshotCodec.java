@@ -23,6 +23,7 @@ import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.PageRef;
+import dev.strategos.core.sim.PageResidency;
 import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.UnitRecord;
 import dev.strategos.core.sim.ability.AbilityStore;
@@ -36,6 +37,8 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.nav.AbstractTravel;
+import dev.strategos.core.sim.nav.CoarseStretch;
 import dev.strategos.core.sim.nav.MemberPath;
 import dev.strategos.core.sim.nav.PathRequest;
 import dev.strategos.core.sim.nav.PathResult;
@@ -129,13 +132,45 @@ public final class MatchSnapshotCodec {
                     WAYPOINTS.fieldOf("waypoints").forGetter(MemberPath::waypoints))
             .apply(i, MemberPath::new));
 
+    private static final Codec<CoarseStretch.Point> STRETCH_POINT = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("node").forGetter(CoarseStretch.Point::node),
+                    Codec.DOUBLE.fieldOf("x").forGetter(CoarseStretch.Point::x),
+                    Codec.DOUBLE.fieldOf("z").forGetter(CoarseStretch.Point::z),
+                    Codec.INT.fieldOf("floor").forGetter(CoarseStretch.Point::absFloor))
+            .apply(i, CoarseStretch.Point::new));
+
+    /** A coarse path across summary pages (CORE-09), in a result in flight or a unit marching on it. */
+    private static final Codec<CoarseStretch> STRETCH = RecordCodecBuilder.create(i -> i.group(
+                    STRETCH_POINT.listOf().fieldOf("points").forGetter(CoarseStretch::points),
+                    DOUBLES.fieldOf("legCosts").forGetter(CoarseStretch::legCosts),
+                    INTS.fieldOf("pages").forGetter(CoarseStretch::pages))
+            .apply(i, CoarseStretch::new));
+
+    private static final Codec<AbstractTravel.Saved> TRAVEL = RecordCodecBuilder.create(i -> i.group(
+                    STRETCH.fieldOf("stretch").forGetter(AbstractTravel.Saved::stretch),
+                    Codec.BOOL.optionalFieldOf("active", false).forGetter(AbstractTravel.Saved::active),
+                    Codec.INT.optionalFieldOf("leg", 0).forGetter(AbstractTravel.Saved::leg),
+                    Codec.DOUBLE.optionalFieldOf("progress", 0.0).forGetter(AbstractTravel.Saved::progress),
+                    Codec.LONG.optionalFieldOf("last", 0L).forGetter(AbstractTravel.Saved::last),
+                    Codec.LONG.optionalFieldOf("since", 0L).forGetter(AbstractTravel.Saved::since),
+                    Codec.BOOL.optionalFieldOf("waiting", false).forGetter(AbstractTravel.Saved::waiting),
+                    Codec.BOOL.optionalFieldOf("alerted", false).forGetter(AbstractTravel.Saved::alerted),
+                    Codec.DOUBLE.optionalFieldOf("offX", 0.0).forGetter(AbstractTravel.Saved::offX),
+                    Codec.DOUBLE.optionalFieldOf("offZ", 0.0).forGetter(AbstractTravel.Saved::offZ),
+                    Codec.BOOL.optionalFieldOf("redirect", false).forGetter(AbstractTravel.Saved::redirect))
+            .apply(i, AbstractTravel.Saved::new));
+
     private static final Codec<PathResult> RESULT = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("requestId").forGetter(PathResult::requestId),
                     PathStatus.CODEC.fieldOf("status").forGetter(PathResult::status),
                     WAYPOINTS.fieldOf("waypoints").forGetter(PathResult::waypoints),
                     Codec.INT.fieldOf("expansions").forGetter(PathResult::expansions),
-                    MEMBER_PATH.listOf().optionalFieldOf("members", List.of()).forGetter(PathResult::members))
-            .apply(i, PathResult::new));
+                    MEMBER_PATH.listOf().optionalFieldOf("members", List.of()).forGetter(PathResult::members),
+                    STRETCH.optionalFieldOf("coarse").forGetter(r -> Optional.ofNullable(r.coarse())))
+            .apply(
+                    i,
+                    (id, status, waypoints, expansions, members, coarse) ->
+                            new PathResult(id, status, waypoints, expansions, members, coarse.orElse(null))));
 
     private static final Codec<PathStore.Delivery> DELIVERY = RecordCodecBuilder.create(i -> i.group(
                     REQUEST.fieldOf("request").forGetter(PathStore.Delivery::request),
@@ -265,10 +300,11 @@ public final class MatchSnapshotCodec {
                     UNIT_PATH.optionalFieldOf("path", PathStore.UnitPath.NONE).forGetter(UnitRecord::path),
                     MOTION.optionalFieldOf("motion", MotionStore.Extra.NONE).forGetter(UnitRecord::motion),
                     ORDERS.forGetter(UnitRecord::orders),
-                    Codec.DOUBLE.optionalFieldOf("damage", 0.0).forGetter(UnitRecord::damage))
+                    Codec.DOUBLE.optionalFieldOf("damage", 0.0).forGetter(UnitRecord::damage),
+                    TRAVEL.optionalFieldOf("travel").forGetter(u -> Optional.ofNullable(u.travel())))
             .apply(
                     i,
-                    (handle, template, faction, x, y, z, yaw, ai, target, path, motion, orders, damage) ->
+                    (handle, template, faction, x, y, z, yaw, ai, target, path, motion, orders, damage, travel) ->
                             new UnitRecord(
                                     handle,
                                     template,
@@ -282,7 +318,8 @@ public final class MatchSnapshotCodec {
                                     path,
                                     motion,
                                     orders,
-                                    damage)));
+                                    damage,
+                                    travel.orElse(null))));
 
     private static final Codec<PageRef> PAGE = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("x").forGetter(PageRef::x),
@@ -616,13 +653,42 @@ public final class MatchSnapshotCodec {
                     TemplateId.CODEC.fieldOf("id").forGetter(MatchSnapshot.TemplateBinding::id))
             .apply(i, MatchSnapshot.TemplateBinding::new));
 
-    private record Tail(PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings) {}
+    private static final Codec<PageResidency.Nav> NAV = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.listOf().optionalFieldOf("pending", List.of()).forGetter(PageResidency.Nav::pending),
+                    Codec.INT.listOf().optionalFieldOf("fresh", List.of()).forGetter(PageResidency.Nav::fresh),
+                    Codec.INT.listOf().optionalFieldOf("dirty", List.of()).forGetter(PageResidency.Nav::dirty),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("largePending", List.of())
+                            .forGetter(PageResidency.Nav::largePending),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("largeFresh", List.of())
+                            .forGetter(PageResidency.Nav::largeFresh),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("largeDirty", List.of())
+                            .forGetter(PageResidency.Nav::largeDirty),
+                    Codec.INT.optionalFieldOf("busy", 0).forGetter(PageResidency.Nav::busy))
+            .apply(i, PageResidency.Nav::new));
+
+    private static final Codec<PageResidency.Saved> RESIDENCY = RecordCodecBuilder.create(i -> i.group(
+                    Codec.LONG.listOf().fieldOf("summaryBits").forGetter(PageResidency.Saved::summaryBits),
+                    Codec.LONG.listOf().fieldOf("lastOccupied").forGetter(PageResidency.Saved::lastOccupied),
+                    Codec.LONG.listOf().fieldOf("infantryHashes").forGetter(PageResidency.Saved::infantryHashes),
+                    Codec.LONG.listOf().fieldOf("largeHashes").forGetter(PageResidency.Saved::largeHashes),
+                    NAV.optionalFieldOf("nav").forGetter(r -> Optional.ofNullable(r.nav())))
+            .apply(i, (bits, last, inf, lrg, nav) -> new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null))));
+
+    private record Tail(
+            PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings, Optional<PageResidency.Saved> residency) {}
 
     private static final MapCodec<Tail> TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
                     PLAY.optionalFieldOf("play", PlaySnapshot.EMPTY).forGetter(Tail::play),
                     BINDING.listOf()
                             .optionalFieldOf("templateBindings", List.of())
-                            .forGetter(Tail::bindings))
+                            .forGetter(Tail::bindings),
+                    RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency))
             .apply(i, Tail::new));
 
     /** The fields, without {@code "v"}. */
@@ -647,7 +713,7 @@ public final class MatchSnapshotCodec {
                     BUILDING.listOf().optionalFieldOf("buildings", List.of()).forGetter(MatchSnapshot::buildings),
                     Codec.LONG.listOf().optionalFieldOf("ledger", List.of()).forGetter(MatchSnapshot::ledger),
                     CARRY.listOf().optionalFieldOf("carried", List.of()).forGetter(MatchSnapshot::carried),
-                    TAIL.forGetter(s -> new Tail(s.play(), s.templateBindings())))
+                    TAIL.forGetter(s -> new Tail(s.play(), s.templateBindings(), Optional.ofNullable(s.residency()))))
             .apply(
                     i,
                     (config,
@@ -682,7 +748,8 @@ public final class MatchSnapshotCodec {
                             ledger,
                             carried,
                             tail.play(),
-                            tail.bindings())));
+                            tail.bindings(),
+                            tail.residency().orElse(null))));
 
     private MatchSnapshotCodec() {}
 
@@ -765,6 +832,13 @@ public final class MatchSnapshotCodec {
                                     && source == Damage.UNATTRIBUTED) {
                                 return DataResult.error(
                                         () -> "current locked-team shot needs its explicit source faction");
+                            }
+                        }
+                        if (snapshot.residency() != null) {
+                            String problem = PageResidency.savedProblem(
+                                    snapshot.config().bounds(), snapshot.tick(), snapshot.residency());
+                            if (problem != null) {
+                                return DataResult.error(() -> problem);
                             }
                         }
                         return DataResult.success(snapshot);

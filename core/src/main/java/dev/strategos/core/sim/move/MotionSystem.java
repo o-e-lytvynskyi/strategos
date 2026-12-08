@@ -170,7 +170,9 @@ public final class MotionSystem implements MatchSystem {
             if (!entities.aliveAt(i)) {
                 continue;
             }
-            if (s.ai().state(i) == UnitState.WALKING && orders.kind(i) != OrderKind.NONE) {
+            if (s.abstractTravel().active(i)) {
+                mode[i] = HIDDEN; // on an abstract march: AbstractTravelSystem moves it (CORE-09)
+            } else if (s.ai().state(i) == UnitState.WALKING && orders.kind(i) != OrderKind.NONE) {
                 steer(s, i);
             } else if (s.garrisoned(i)) {
                 mode[i] = HIDDEN; // inside a building: no step, no push, nothing to plan (BLD-16)

@@ -43,6 +43,7 @@ public final class BodyRegistry {
     private final IntRBTreeSet wanted = new IntRBTreeSet();
     private final IntRBTreeSet parked = new IntRBTreeSet();
     private final IntRBTreeSet reported = new IntRBTreeSet();
+    private int made; // bodies ever made, for the invariant check
     private final List<UnitEntity> stale = new ArrayList<>();
     private final List<UnitEntity> dying = new ArrayList<>();
     private final Int2ObjectRBTreeMap<UnitEntity> carcasses = new Int2ObjectRBTreeMap<>(); // by meat node
@@ -71,6 +72,14 @@ public final class BodyRegistry {
 
     /** Creates the bodies the units want, as far as the world and the spawn budget allow. */
     public void materialise(ServerLevel level, MatchQueries q, SpawnBudget budget) {
+        int before = made;
+        makeBodies(level, q, budget);
+        if (made != before && BodyInvariant.checksEnabled()) {
+            BodyInvariant.onePerHandle(id, this, level);
+        }
+    }
+
+    private void makeBodies(ServerLevel level, MatchQueries q, SpawnBudget budget) {
         discardStale();
         IntIterator parkedHandles = parked.iterator();
         while (parkedHandles.hasNext()) {
@@ -100,6 +109,7 @@ public final class BodyRegistry {
             UnitEntity body = spawn(level, handle, unit, q.templates(), q.rank(handle));
             if (body != null) {
                 bodies.put(handle, body);
+                made++;
                 wantedHandles.remove();
             }
         }

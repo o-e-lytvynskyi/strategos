@@ -3,6 +3,9 @@ package dev.strategos.mod.server.world;
 import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.entity.UnitEntity;
+import dev.strategos.mod.server.body.DamageFilter;
+import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import it.unimi.dsi.fastutil.ints.Int2DoubleRBTreeMap;
 import java.util.ArrayList;
@@ -10,12 +13,19 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.EntityMobGriefingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.level.PistonEvent;
@@ -129,9 +139,18 @@ public final class Protection {
             }
             return true;
         });
-        Player player = event.getExplosion().getIndirectSourceEntity() instanceof Player p ? p : null;
+        Entity by = event.getExplosion().getIndirectSourceEntity();
+        Player player = by instanceof Player p ? p : null;
         for (Map.Entry<MatchRuntime, Int2DoubleRBTreeMap> e : crush.entrySet()) {
             MatchRuntime rt = e.getKey();
+            if (by != null && !crushes(s, rt, by, player)) {
+                rt.log()
+                        .debug(
+                                rt.tick(),
+                                "dropped the crush of an explosion by {}: not a member of the match",
+                                by.getName().getString());
+                continue;
+            }
             s.faults()
                     .run(
                             rt,
@@ -150,6 +169,20 @@ public final class Protection {
         }
     }
 
+    /**
+     * Whether an explosion lit by {@code by} crushes {@code rt}'s buildings: the rule of a unit's body (MATCH-09,
+     * {@link DamageFilter}) — a member's explosion counts, a non-member's or a mob's (a creeper) does not; an explosion
+     * with no causing entity counts, as before.
+     */
+    private static boolean crushes(StrategosServer s, MatchRuntime rt, Entity by, @Nullable Player player) {
+        boolean member = false;
+        if (player != null) {
+            MatchRegistry.Seat seat = s.matches().seatOf(player.getUUID());
+            member = seat != null && seat.match() == rt;
+        }
+        return DamageFilter.accepts(DamageFilter.causeOf(by, by instanceof UnitEntity), member);
+    }
+
     public static void onPiston(PistonEvent.Pre event) {
         guard(event.getLevel(), event.getPos(), "piston", (s, level, rt) -> event.setCanceled(true));
     }
@@ -162,6 +195,28 @@ public final class Protection {
 
     public static void onLivingDestroy(LivingDestroyBlockEvent event) {
         guard(event.getEntity().level(), event.getPos(), "mob breaking", (s, level, rt) -> event.setCanceled(true));
+    }
+
+    /**
+     * A filled bucket's contents are placed with no block event of their own, so the click is judged here, as vanilla
+     * aims it: a bucket that would pour into a protected block, or into a cell of a footprint's box, is refused.
+     */
+    public static void onUseItem(PlayerInteractEvent.RightClickItem event) {
+        if (!(event.getItemStack().getItem() instanceof BucketItem bucket) || bucket.content.equals(Fluids.EMPTY)) {
+            return;
+        }
+        Player player = event.getEntity();
+        if (!(player.pick(player.blockInteractionRange(), 1.0F, false) instanceof BlockHitResult hit)
+                || hit.getType() != HitResult.Type.BLOCK) {
+            return;
+        }
+        BlockPos target = hit.getBlockPos().relative(hit.getDirection());
+        guard(player.level(), hit.getBlockPos(), "bucket", (s, level, rt) -> {
+            if (s.writer().protectedBlocks(level).owner(hit.getBlockPos()) != 0 || inFootprint(rt, target)) {
+                event.setCancellationResult(InteractionResult.FAIL);
+                event.setCanceled(true);
+            }
+        });
     }
 
     public static void onFluidPlace(BlockEvent.FluidPlaceBlockEvent event) {

@@ -44,8 +44,8 @@ public final class AiBudget {
      * The most a think may spend: 16,000 units, which is 2 ms at 125 ns a unit (T3's figure) and 1.6 ms at a bare read.
      * It was 5,000 units, which at the probe's real cost (13 µs a unit in T3's worst thinks) was 65 ms. T3 measured
      * the busiest think at 895 units and the median at 441, so no think of today's play reaches it; it bounds the one
-     * that would (PERF-11: 5 ms a think), and a job's {@link AiJob#STEP_ALLOWANCE} keeps one search below a third of
-     * it.
+     * that would (PERF-11: 5 ms a think), and a job's {@link AiJob#STEP_ALLOWANCE} keeps one search below half of it
+     * (the allowance and the two walks its first look may overrun it by).
      */
     public static final int CAP = 16_000;
 

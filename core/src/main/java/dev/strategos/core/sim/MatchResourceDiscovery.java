@@ -38,7 +38,7 @@ final class MatchResourceDiscovery {
             for (int k = nodes.gone(id); k < blocks.length; k++) {
                 int x = NodeStore.x(blocks[k]);
                 int z = NodeStore.z(blocks[k]);
-                int band = NodeStore.y(blocks[k]) - minY;
+                int band = NodeStore.y(blocks[k]) - minY - slice.base();
                 if (x >> 4 != coord.x() || z >> 4 != coord.z() || band < 0 || band >= slice.height()) {
                     continue;
                 }

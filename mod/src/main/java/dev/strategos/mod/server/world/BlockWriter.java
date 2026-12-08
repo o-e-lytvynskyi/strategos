@@ -14,17 +14,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,7 +73,7 @@ public final class BlockWriter {
     }
 
     /** A write waiting: where, what, who protects it (0 for nobody), whether the shape pass covers it, its priority. */
-    private record Pending(
+    record Pending(
             BlockPos pos,
             BlockState state,
             int owner,
@@ -76,15 +81,29 @@ public final class BlockWriter {
             WritePriority priority,
             @Nullable TreasureWriteGuard marker) {}
 
+    /** A write waiting in the per-chunk queue for an unloaded chunk, paired with its site. */
+    record Deferred(WriteSite site, Pending pending) {}
+
+    /**
+     * A properties-only effect (ECO-05: a crop's {@code [age=2]}) on a block of an unloaded chunk: what the match
+     * wanted there, applied to whatever block stands there when the chunk loads.
+     */
+    record DeferredProperties(WriteSite site, WritePriority priority, int owner, BlockPos pos, String text) {}
+
+    /** The most properties-only effects waiting for unloaded chunks in one level; a further block's is dropped. */
+    static final int PROPERTY_CAP = 4096;
+
     /**
      * A write the match's viewers see and hear (AUD-04): a block broken (a node's removal, a building's collapse) or
      * placed (construction), with the state that went or came, by its id.
      */
     public record Written(BlockPos pos, FxKind kind, int stateId) {}
 
-    /** One level's queue, protected blocks, and what each site wrote since its last shape pass. */
-    private static final class LevelWrites {
+    /** One level's queue, deferred unloaded-chunk queue, protected blocks, and what each site wrote since its last shape pass. */
+    static final class LevelWrites {
         final WriteScheduler<Pending> scheduler = new WriteScheduler<>();
+        final ChunkWriteQueue<Deferred> deferred = new ChunkWriteQueue<>();
+        final ChunkWriteQueue<DeferredProperties> properties = new ChunkWriteQueue<>();
         final ProtectedBlockIndex protectedBlocks = new ProtectedBlockIndex();
         final Map<WriteSite, LongOpenHashSet> written = new HashMap<>();
         final Map<Integer, List<Written>> fx = new TreeMap<>();
@@ -99,12 +118,81 @@ public final class BlockWriter {
 
     public void enqueue(
             ServerLevel level, WriteSite site, WritePriority priority, BlockPos pos, BlockState state, int owner) {
-        writesOf(level)
-                .scheduler
-                .enqueue(
-                        site,
-                        priority,
-                        new Pending(pos.immutable(), state, owner, priority != WritePriority.IMPORT, priority, null));
+        boolean loaded = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
+        enqueue(writesOf(level), loaded, site, priority, pos, state, owner);
+    }
+
+    static LevelWrites newLevelWrites() {
+        return new LevelWrites();
+    }
+
+    void enqueue(
+            LevelWrites writes,
+            boolean chunkLoaded,
+            WriteSite site,
+            WritePriority priority,
+            BlockPos pos,
+            BlockState state,
+            int owner) {
+        Pending write = new Pending(pos.immutable(), state, owner, priority != WritePriority.IMPORT, priority, null);
+        if (chunkLoaded) {
+            writes.scheduler.enqueue(site, priority, write);
+        } else {
+            writes.deferred.enqueue(site.match(), write.pos(), new Deferred(site, write));
+        }
+    }
+
+    /**
+     * Keeps a properties-only effect for the unloaded chunk of {@code pos}: the last one per block, at most {@link
+     * #PROPERTY_CAP} blocks a level (a further block's is dropped, returning false). It is applied, through the normal
+     * budgeted write path, when the chunk loads ({@link #onChunkLoad}); a match's end or release drops it.
+     */
+    public boolean enqueueProperties(
+            ServerLevel level, WriteSite site, WritePriority priority, BlockPos pos, String text, int owner) {
+        return enqueueProperties(writesOf(level), site, priority, pos, text, owner);
+    }
+
+    boolean enqueueProperties(
+            LevelWrites writes, WriteSite site, WritePriority priority, BlockPos pos, String text, int owner) {
+        if (writes.properties.pending() >= PROPERTY_CAP && !writes.properties.contains(pos)) {
+            return false;
+        }
+        BlockPos at = pos.immutable();
+        writes.properties.enqueue(site.match(), at, new DeferredProperties(site, priority, owner, at, text));
+        return true;
+    }
+
+    /**
+     * Moves any writes waiting on the chunk into the normal budgeted write path (M13 §2.5), and the properties-only
+     * effects kept for it onto the blocks now standing there.
+     */
+    public void onChunkLoad(ServerLevel level, ChunkAccess chunk) {
+        LevelWrites writes = levels.get(level.dimension());
+        if (writes != null) {
+            ChunkPos at = chunk.getPos();
+            onChunkLoad(writes, at.x, at.z, chunk::getBlockState);
+        }
+    }
+
+    void onChunkLoad(LevelWrites writes, int chunkX, int chunkZ, Function<BlockPos, BlockState> stateAt) {
+        onChunkLoad(writes, chunkX, chunkZ);
+        writes.properties.drainChunk(chunkX, chunkZ, d -> {
+            BlockState state = withProperties(stateAt.apply(d.pos()), d.text());
+            if (state != null) { // properties the block standing there lacks: someone replaced it
+                writes.scheduler.enqueue(
+                        d.site(),
+                        d.priority(),
+                        new Pending(
+                                d.pos(), state, d.owner(), d.priority() != WritePriority.IMPORT, d.priority(), null));
+            }
+        });
+    }
+
+    void onChunkLoad(LevelWrites writes, int chunkX, int chunkZ) {
+        writes.deferred.drainChunk(
+                chunkX,
+                chunkZ,
+                d -> writes.scheduler.enqueue(d.site(), d.pending().priority(), d.pending()));
     }
 
     /** A deferred neutral marker. The active predicate always reads the match's current completed state. */
@@ -170,6 +258,15 @@ public final class BlockWriter {
     }
 
     /**
+     * The block state at {@code pos} when its chunk is loaded, else null: {@code Level#getBlockState} loads the chunk
+     * and waits for it (and runs other chunks' tasks meanwhile), which Strategos never does (PATH-13, M13 §2.5).
+     */
+    public static @Nullable BlockState loadedState(ServerLevel level, BlockPos pos) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk == null ? null : chunk.getBlockState(pos);
+    }
+
+    /**
      * {@code current} with the properties {@code text} names, {@code [age=2]} or {@code [age=2,facing=east]} (a
      * core's property-only effect, ECO-05); null when the block has no such property or value, or the text is malformed.
      */
@@ -232,9 +329,10 @@ public final class BlockWriter {
         }
         int allowed = matchRunning ? left : importBudget;
         int[] count = new int[1];
-        List<WriteSite> emptied = writes.scheduler.drain(tick, allowed, (site, w) -> {
-            write(level, writes, tick, site, w);
-            count[0]++;
+        List<WriteSite> emptied = drain(writes, tick, allowed, (site, w) -> {
+            if (write(level, writes, tick, site, w)) {
+                count[0]++;
+            }
         });
         if (matchRunning) {
             left -= count[0];
@@ -245,20 +343,32 @@ public final class BlockWriter {
         }
     }
 
-    private void write(ServerLevel level, LevelWrites writes, long tick, WriteSite site, Pending w) {
+    List<WriteSite> drain(LevelWrites writes, long tick, int allowed, BiConsumer<WriteSite, Pending> consumer) {
+        return writes.scheduler.drain(tick, allowed, consumer);
+    }
+
+    private boolean write(ServerLevel level, LevelWrites writes, long tick, WriteSite site, Pending w) {
+        LevelChunk chunk =
+                level.getChunkSource().getChunkNow(w.pos().getX() >> 4, w.pos().getZ() >> 4);
+        if (chunk == null) {
+            writes.deferred.enqueue(site.match(), w.pos(), new Deferred(site, w));
+            return false;
+        }
         var guard = w.marker();
         if (guard != null
                 && !guard.allows(
                         level,
                         w.pos(),
-                        level.getBlockState(w.pos()),
+                        chunk.getBlockState(w.pos()),
                         site.match(),
                         writes.protectedBlocks.matchOf(w.pos()),
-                        writes.protectedBlocks.owner(w.pos()))) return;
+                        writes.protectedBlocks.owner(w.pos()))) {
+            return false;
+        }
         Observer o = observer;
         long start = System.nanoTime();
         if (site.match() != 0) {
-            Written seen = seen(level.getBlockState(w.pos()), w);
+            Written seen = seen(chunk.getBlockState(w.pos()), w);
             if (seen != null) {
                 writes.fx.computeIfAbsent(site.match(), k -> new ArrayList<>()).add(seen);
             }
@@ -281,6 +391,7 @@ public final class BlockWriter {
                     .computeIfAbsent(site, k -> new LongOpenHashSet())
                     .add(w.pos().asLong());
         }
+        return true;
     }
 
     /**
@@ -304,13 +415,28 @@ public final class BlockWriter {
             if (!edge) {
                 return;
             }
-            BlockState state = level.getBlockState(pos);
+            LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            if (chunk == null || !neighbourChunksLoaded(level, pos)) {
+                return;
+            }
+            BlockState state = chunk.getBlockState(pos);
             BlockState shaped = Block.updateFromNeighbourShapes(state, level, pos);
             if (!shaped.equals(state)) {
                 level.setBlock(pos, shaped, Block.UPDATE_CLIENTS);
             }
             shaped.updateNeighbourShapes(level, pos, Block.UPDATE_CLIENTS);
         }));
+    }
+
+    private static boolean neighbourChunksLoaded(ServerLevel level, BlockPos pos) {
+        int cx = pos.getX() >> 4;
+        int cz = pos.getZ() >> 4;
+        int lx = pos.getX() & 15;
+        int lz = pos.getZ() & 15;
+        if (lx == 0 && level.getChunkSource().getChunkNow(cx - 1, cz) == null) return false;
+        if (lx == 15 && level.getChunkSource().getChunkNow(cx + 1, cz) == null) return false;
+        if (lz == 0 && level.getChunkSource().getChunkNow(cx, cz - 1) == null) return false;
+        return lz != 15 || level.getChunkSource().getChunkNow(cx, cz + 1) != null;
     }
 
     /** What a write shows: a removal by a node or a collapse breaks the block there, construction places one. */
@@ -343,6 +469,8 @@ public final class BlockWriter {
             return;
         }
         writes.scheduler.drop(match);
+        writes.deferred.dropMatch(match);
+        writes.properties.dropMatch(match);
         writes.protectedBlocks.releaseMatch(match);
         writes.written.keySet().removeIf(site -> site.match() == match);
         writes.fx.remove(match);
@@ -354,9 +482,12 @@ public final class BlockWriter {
 
     /**
      * Puts back a protected block something changed behind the writer's back (BLD-07's backstop): at once, outside the
-     * budget, with the writer's flag set so the change router ignores it.
+     * budget, with the writer's flag set so the change router ignores it; skipped when its chunk is not loaded.
      */
     public void restore(ServerLevel level, BlockPos pos, BlockState state) {
+        if (level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) == null) {
+            return;
+        }
         ownWrite.around(() -> level.setBlock(pos, state, FLAGS));
     }
 
@@ -371,7 +502,7 @@ public final class BlockWriter {
     public Map<BlockPos, BlockState> pendingIn(ServerLevel level, int match, BlockPos min, BlockPos max) {
         Map<BlockPos, BlockState> out = new HashMap<>();
         LevelWrites writes = levels.get(level.dimension());
-        if (writes == null || writes.scheduler.pending() == 0) {
+        if (writes == null || (writes.scheduler.pending() == 0 && writes.deferred.pending() == 0)) {
             return out;
         }
         // Prior writes to the same position affect both the block and its protection, including a pickup
@@ -390,27 +521,32 @@ public final class BlockWriter {
                     BlockState projected = out.get(p);
                     int ownerMatch = projected == null ? writes.protectedBlocks.matchOf(p) : match;
                     int owner = projected == null ? writes.protectedBlocks.owner(p) : owners.getOrDefault(p, 0);
-                    if (!guard.allows(
-                            level, p, projected == null ? level.getBlockState(p) : projected, match, ownerMatch, owner))
-                        return;
+                    BlockState here = projected == null ? loadedState(level, p) : projected;
+                    if (here != null // an unloaded chunk is never read here; its write decides when it lands
+                            && !guard.allows(level, p, here, match, ownerMatch, owner)) return;
                 }
                 out.put(p, w.state());
                 if (owners != null) owners.put(p, w.owner());
             }
         });
+        writes.deferred.forEachIn(
+                match, min, max, d -> out.put(d.pending().pos(), d.pending().state()));
         return out;
     }
 
     /** Writes waiting at one site of {@code level}. */
     public int pending(ServerLevel level, WriteSite site) {
         LevelWrites writes = levels.get(level.dimension());
-        return writes == null ? 0 : writes.scheduler.pending(site);
+        return writes == null
+                ? 0
+                : writes.scheduler.pending(site)
+                        + writes.deferred.countMatching(d -> d.site().equals(site));
     }
 
     /** Writes waiting in {@code level}. */
     public int pending(ServerLevel level) {
         LevelWrites writes = levels.get(level.dimension());
-        return writes == null ? 0 : writes.scheduler.pending();
+        return writes == null ? 0 : writes.scheduler.pending() + writes.deferred.pending();
     }
 
     /** Blocks written since the server started, and the time their {@code setBlock} calls took. */

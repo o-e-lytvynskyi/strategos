@@ -9,6 +9,7 @@ import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.PathStore;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A match at a completed tick: everything a restore needs, its terrain pages as references to the slices they were
@@ -34,7 +35,8 @@ public record MatchSnapshot(
         List<Long> ledger,
         List<CarryStore.Saved> carried,
         PlaySnapshot play,
-        List<TemplateBinding> templateBindings) {
+        List<TemplateBinding> templateBindings,
+        PageResidency.@Nullable Saved residency) {
     /** Saved session indices, resolved by stable id on restore; absent in legacy snapshots. */
     @CoreApi
     public record TemplateBinding(int index, TemplateId id) {}
@@ -76,6 +78,46 @@ public record MatchSnapshot(
         nodes = List.copyOf(nodes);
         pendingCommands = List.copyOf(pendingCommands);
         pages = List.copyOf(pages);
+    }
+
+    /** Snapshot from before open-world page residency (M13 §2.3): no residency section. */
+    public MatchSnapshot(
+            MatchConfig config,
+            long tick,
+            long templateSetHash,
+            EntitySlots slots,
+            List<UnitRecord> units,
+            List<CommandEnvelope> pendingCommands,
+            List<PageRef> pages,
+            PathStore.Queue paths,
+            int nextGroup,
+            List<Long> treasury,
+            List<Long> terrainEdits,
+            List<NodeStore.Saved> nodes,
+            List<BuildingStore.Saved> buildings,
+            List<Long> ledger,
+            List<CarryStore.Saved> carried,
+            PlaySnapshot play,
+            List<TemplateBinding> templateBindings) {
+        this(
+                config,
+                tick,
+                templateSetHash,
+                slots,
+                units,
+                pendingCommands,
+                pages,
+                paths,
+                nextGroup,
+                treasury,
+                terrainEdits,
+                nodes,
+                buildings,
+                ledger,
+                carried,
+                play,
+                templateBindings,
+                null);
     }
 
     /** Snapshot without a persisted session table; live building references require bindings before restore. */

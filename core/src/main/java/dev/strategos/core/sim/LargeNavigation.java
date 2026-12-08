@@ -4,6 +4,7 @@ import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
@@ -37,10 +38,21 @@ final class LargeNavigation {
     private final PageBuilder builder = new PageBuilder(MobilityClass.LARGE);
     private final BitSet changed = new BitSet();
     private final BitSet known = new BitSet();
+    private final BitSet wanted = new BitSet();
     private final IntArrayList changedPages = new IntArrayList();
     private final long[] borderSignatures;
     private final BitSet signatureKnown;
+    /**
+     * Per page, the directions (as {@link #direction}) in which its neighbour was no page of the infantry grid with a
+     * slice when the page was last built: the page's halo there reads walls. Such a neighbour's return rebuilds the
+     * page; one that was there all along changes it only if its border did.
+     */
+    private final byte[] haloWalls;
+
     private final Inputs inputs;
+    /** Pages whose columns every build reads as walls, while a publication builds neighbours of evicted pages. */
+    private @Nullable BitSet hidden;
+
     private boolean stale;
     /** The pages of the skipped publications, to build when the grid is next needed. */
     private final BitSet skipped = new BitSet();
@@ -51,11 +63,12 @@ final class LargeNavigation {
 
     private @Nullable TerrainEdits syncedEdits;
 
-    LargeNavigation(MatchBounds bounds, Inputs inputs) {
+    LargeNavigation(MatchBounds bounds, Inputs inputs, SurfaceGrid.@Nullable Pacing pacing) {
         this.inputs = inputs;
-        grid = SurfaceGrid.empty(bounds.sizeX(), bounds.sizeZ(), MobilityClass.LARGE);
+        grid = SurfaceGrid.empty(bounds.sizeX(), bounds.sizeZ(), MobilityClass.LARGE, bounds.mask() != null, pacing);
         int pages = grid.pagesX() * grid.pagesZ();
         borderSignatures = new long[pages * 8];
+        haloWalls = new byte[pages];
         signatureKnown = new BitSet(pages);
     }
 
@@ -63,6 +76,39 @@ final class LargeNavigation {
     SurfaceGrid grid() {
         refresh();
         return grid;
+    }
+
+    /**
+     * One stage of a tick's share of the grid's paced rebuilding (see {@link SurfaceGrid#settleStage}); a stale grid
+     * settles too, the backlog being part of its state.
+     */
+    void settleStage(boolean clusters) {
+        grid = grid.settleStage(clusters);
+    }
+
+    /**
+     * Whether the grid still has something to rebuild. While it has, publications are kept even if no large unit
+     * lives: a stale grid never holds a backlog, so a restored match (which rebuilds a stale grid at once) and a live
+     * one drain the same way.
+     */
+    boolean waits() {
+        return grid.backlog() > 0;
+    }
+
+    /** The grid as it stands, for its backlog: stale or not, nothing is rebuilt. */
+    SurfaceGrid current() {
+        return grid;
+    }
+
+    /** What the grid still has to rebuild, null when nothing. */
+    SurfaceGrid.@Nullable PaceState pace() {
+        return grid.pace();
+    }
+
+    /** Leaves the grid's backlog as it was saved, on a grid built from the pages first. */
+    void restorePace(SurfaceGrid.PaceState state) {
+        refresh();
+        grid = grid.withPace(state);
     }
 
     /** The grid as it stands, stale or not: a query for a size must not trigger a rebuild. */
@@ -73,6 +119,139 @@ final class LargeNavigation {
     void beginTick() {
         changed.clear();
         changedPages.clear();
+        wanted.clear();
+    }
+
+    void drainWanted(BitSet dest) {
+        if (!wanted.isEmpty()) {
+            dest.or(wanted);
+            wanted.clear();
+        }
+    }
+
+    /** The grid with the nodes of {@code pages} settled, for their summaries. */
+    SurfaceGrid settledFor(int[] pages) {
+        refresh();
+        grid = grid.settledFor(pages);
+        return grid;
+    }
+
+    void evict(int[] victims) {
+        if (victims.length == 0) {
+            return;
+        }
+        refresh();
+        grid = grid.evict(victims);
+    }
+
+    /**
+     * After {@code victims} left the infantry grid: the resident pages that were built reading an evicted neighbour's
+     * columns are built again, now reading walls there, as a restored match builds them (its evicted pages have no
+     * slice). Without it a live page would keep a halo no restore can reproduce. The evicted pages are not asked for
+     * back. The rebuilt pages join the grid's paced backlog as any publication does.
+     */
+    void rebuildHalos(int[] victims) {
+        SurfaceGrid infantry = inputs.infantry();
+        byte[][] slices = inputs.slices();
+        BitSet gone = new BitSet(slices.length);
+        for (int victim : victims) {
+            gone.set(victim);
+        }
+        VoxelSlice[] decoded = new VoxelSlice[slices.length];
+        BitSet affected = new BitSet(slices.length);
+        for (int victim : victims) {
+            int x = victim % grid.pagesX();
+            int z = victim / grid.pagesX();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int nx = x + dx;
+                    int nz = z + dz;
+                    if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= grid.pagesX() || nz >= grid.pagesZ()) {
+                        continue;
+                    }
+                    int at = nz * grid.pagesX() + nx;
+                    if (infantry.resident(nx, nz)
+                            && slices[at] != null
+                            && !affected.get(at)
+                            && !sawWalls(nx, nz, -dx, -dz)
+                            && edgeChanges(at, -dx, -dz, null, gone, inputs.footprints(), inputs.edits(), decoded)) {
+                        affected.set(at);
+                    }
+                }
+            }
+        }
+        if (!affected.isEmpty()) {
+            hidden = gone;
+            try {
+                publish(affected, decoded, inputs.footprints(), inputs.edits(), false, false);
+            } finally {
+                hidden = null;
+            }
+        }
+    }
+
+    /**
+     * Whether page {@code index}, built with its neighbour {@code (dx, dz)} away reading as walls, would differ from
+     * one built with its real columns; without a difference the page's wall bit there is cleared: its content is what
+     * a full build gives either way.
+     */
+    private boolean haloDiffers(
+            int x,
+            int z,
+            int dx,
+            int dz,
+            int neighbour,
+            FootprintOverlay footprints,
+            TerrainEdits edits,
+            @Nullable VoxelSlice[] decoded) {
+        if (x < 0 || z < 0 || x >= grid.pagesX() || z >= grid.pagesZ()) {
+            return false;
+        }
+        int at = z * grid.pagesX() + x;
+        BitSet walls = new BitSet(at + 1);
+        walls.set(neighbour);
+        if (!inputs.infantry().resident(x, z) || edgeChanges(at, dx, dz, walls, null, footprints, edits, decoded)) {
+            return true;
+        }
+        haloWalls[at] &= (byte) ~(1 << direction(dx, dz));
+        return false;
+    }
+
+    /** Whether page {@code index}'s edge towards {@code (dx, dz)} differs between two readings of its neighbours. */
+    private boolean edgeChanges(
+            int index,
+            int dx,
+            int dz,
+            @Nullable BitSet hideBefore,
+            @Nullable BitSet hideAfter,
+            FootprintOverlay footprints,
+            TerrainEdits edits,
+            @Nullable VoxelSlice[] decoded) {
+        VoxelSlice slice = slice(index, inputs.slices(), edits, decoded);
+        if (slice == null) {
+            return true;
+        }
+        PageCoord coord = new PageCoord(index % grid.pagesX(), index / grid.pagesX());
+        SurfaceGrid infantry = inputs.infantry();
+        byte[][] slices = inputs.slices();
+        return builder.haloChanges(
+                slice,
+                footprints.of(coord),
+                coord,
+                columns(infantry, slices, edits, decoded, footprints, slice.base(), hideBefore),
+                columns(infantry, slices, edits, decoded, footprints, slice.base(), hideAfter),
+                dx,
+                dz);
+    }
+
+    void install(List<PageSummary> summaries) {
+        if (summaries.isEmpty()) {
+            return;
+        }
+        grid = grid.install(summaries);
+        for (PageSummary summary : summaries) {
+            known.set(summary.coord().z() * grid.pagesX() + summary.coord().x());
+        }
     }
 
     int changedCount() {
@@ -126,23 +305,28 @@ final class LargeNavigation {
         syncedEdits = null;
         BitSet pages = (BitSet) skipped.clone();
         skipped.clear();
-        publish(pages, new VoxelSlice[inputs.slices().length], footprints, edits);
+        publish(pages, new VoxelSlice[inputs.slices().length], footprints, edits, true, true);
         // No large unit lived while publications were skipped, so no route on this grid is there to be invalidated.
         changed.clear();
         changedPages.clear();
     }
 
-    void publish(List<SurfacePage> pages, @Nullable VoxelSlice[] decoded) {
+    void publish(List<SurfacePage> pages, @Nullable VoxelSlice[] decoded, boolean immediate) {
         BitSet indices = new BitSet(inputs.slices().length);
         for (SurfacePage page : pages) {
             indices.set(page.coord().z() * grid.pagesX() + page.coord().x());
         }
         refresh();
-        publish(indices, decoded, inputs.footprints(), inputs.edits());
+        publish(indices, decoded, inputs.footprints(), inputs.edits(), immediate, true);
     }
 
     private void publish(
-            BitSet pageIndices, @Nullable VoxelSlice[] decoded, FootprintOverlay footprints, TerrainEdits edits) {
+            BitSet pageIndices,
+            @Nullable VoxelSlice[] decoded,
+            FootprintOverlay footprints,
+            TerrainEdits edits,
+            boolean immediate,
+            boolean askForHalo) {
         SurfaceGrid infantry = inputs.infantry();
         byte[][] slices = inputs.slices();
         BitSet dirty = new BitSet(slices.length);
@@ -150,14 +334,22 @@ final class LargeNavigation {
             int x = index % grid.pagesX();
             int z = index / grid.pagesX();
             mark(dirty, x, z);
+            if (!askForHalo) {
+                continue; // only these pages are built again: their borders are as they were
+            }
+            boolean wasNonResident = !grid.resident(x, z);
             VoxelSlice slice = slice(index, slices, edits, decoded);
-            int direction = 0;
+            int slot = 0;
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     if (dx == 0 && dz == 0) continue;
                     long signature = slice == null ? 0 : borderSignature(slice, footprints, x, z, dx, dz);
-                    int at = index * 8 + direction++;
-                    if (!signatureKnown.get(index) || borderSignatures[at] != signature) {
+                    int at = index * 8 + slot++;
+                    if (!signatureKnown.get(index)
+                            || borderSignatures[at] != signature
+                            || (wasNonResident
+                                    && sawWalls(x + dx, z + dz, -dx, -dz)
+                                    && haloDiffers(x + dx, z + dz, -dx, -dz, index, footprints, edits, decoded))) {
                         mark(dirty, x + dx, z + dz);
                     }
                     borderSignatures[at] = signature;
@@ -166,19 +358,36 @@ final class LargeNavigation {
             signatureKnown.set(index);
         }
         // Infantry rebuilding and the halo share effective slices for this publication only.
-        PageBuilder.Columns columns = (x, z, floor, clearance) -> {
-            if (!infantry.inside(x, z) || footprints.blocked(x, z)) return -1;
-            int index = (z >> 4) * grid.pagesX() + (x >> 4);
-            VoxelSlice slice = slice(index, slices, edits, decoded);
-            return slice == null ? -1 : PageBuilder.supportingFloor(slice, x & 15, z & 15, floor, clearance);
-        };
         List<SurfacePage> built = new ArrayList<>();
         for (int index = dirty.nextSetBit(0); index >= 0; index = dirty.nextSetBit(index + 1)) {
+            PageCoord coord = new PageCoord(index % grid.pagesX(), index / grid.pagesX());
+            if (!infantry.resident(coord.x(), coord.z())) continue;
             VoxelSlice slice = slice(index, slices, edits, decoded);
             if (slice == null) continue;
-            PageCoord coord = new PageCoord(index % grid.pagesX(), index / grid.pagesX());
+            PageBuilder.Columns columns = columns(infantry, slices, edits, decoded, footprints, slice.base(), hidden);
             SurfacePage page = builder.build(slice, footprints.of(coord), coord, columns);
+            // A neighbour in SUMMARY state has no slice, so the halo reads its columns as walls until it returns
+            // (wasNonResident above then rebuilds this page); want it so the missing halo can be filled.
+            int walls = 0;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    int nx = coord.x() + dx;
+                    int nz = coord.z() + dz;
+                    if (nx >= 0 && nz >= 0 && nx < grid.pagesX() && nz < grid.pagesZ()) {
+                        int at = nz * grid.pagesX() + nx;
+                        if (askForHalo && !infantry.resident(nx, nz)) {
+                            wanted.set(at);
+                        }
+                        if (!infantry.resident(nx, nz) || slices[at] == null) {
+                            walls |= 1 << direction(dx, dz);
+                        }
+                    }
+                }
+            }
+            haloWalls[index] = (byte) walls;
             if (!known.get(index)
+                    || !grid.resident(coord.x(), coord.z())
                     || page.hash() != grid.page(coord.x(), coord.z()).hash()) {
                 built.add(page);
                 changed.set(index);
@@ -186,12 +395,40 @@ final class LargeNavigation {
             known.set(index);
         }
         if (!built.isEmpty()) {
-            grid = grid.publishAll(built);
+            grid = grid.publishAll(built, immediate);
+            for (int w : grid.wanted()) {
+                wanted.set(w);
+            }
             changedPages.clear();
             for (int page = changed.nextSetBit(0); page >= 0; page = changed.nextSetBit(page + 1)) {
                 changedPages.add(page);
             }
         }
+    }
+
+    /**
+     * The neighbouring columns of a page whose band starts at {@code base}: a neighbour's slice may start elsewhere
+     * (PATH-13), so a floor is read in its band and the answer given back in the page's own.
+     */
+    private PageBuilder.Columns columns(
+            SurfaceGrid infantry,
+            byte[][] slices,
+            TerrainEdits edits,
+            @Nullable VoxelSlice[] decoded,
+            FootprintOverlay footprints,
+            int base,
+            @Nullable BitSet hide) {
+        return (x, z, floor, clearance) -> {
+            if (!infantry.inside(x, z) || footprints.blocked(x, z)) return -1;
+            int index = (z >> 4) * grid.pagesX() + (x >> 4);
+            if (hide != null && hide.get(index)) return -1;
+            VoxelSlice slice = slice(index, slices, edits, decoded);
+            if (slice == null) return -1;
+            int shift = (base - slice.base()) * 16; // this page's sixteenths to the neighbour's
+            if (floor + shift < 0) return -1;
+            int support = PageBuilder.supportingFloor(slice, x & 15, z & 15, floor + shift, clearance);
+            return support < 0 ? support : support - shift;
+        };
     }
 
     /** Full-height effective border classes: headroom and footprint changes matter even without surface changes. */
@@ -213,6 +450,21 @@ final class LargeNavigation {
             }
         }
         return hash;
+    }
+
+    /** The index of direction {@code (dx, dz)}, not (0, 0), among a page's eight, in the signatures' order. */
+    private static int direction(int dx, int dz) {
+        int at = (dx + 1) * 3 + (dz + 1);
+        return at > 4 ? at - 1 : at;
+    }
+
+    /** Whether the page at {@code (x, z)}, when in the grid, was last built reading walls in direction {@code (dx, dz)}. */
+    private boolean sawWalls(int x, int z, int dx, int dz) {
+        return x >= 0
+                && z >= 0
+                && x < grid.pagesX()
+                && z < grid.pagesZ()
+                && (haloWalls[z * grid.pagesX() + x] & (1 << direction(dx, dz))) != 0;
     }
 
     private void mark(BitSet dirty, int x, int z) {

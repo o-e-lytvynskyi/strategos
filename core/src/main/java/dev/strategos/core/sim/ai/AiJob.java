@@ -11,7 +11,7 @@ import java.util.List;
  * that fits the allowance finishes in the think that asks and leaves nothing saved.
  */
 public interface AiJob {
-    /** The most work units a job spends in one think (about 0.5 ms at list-read prices, {@link AiBudget}: the listing of a search's candidates and two walks fit, a third of the cap). */
+    /** The most work units a job spends in one think (about 0.5 ms at list-read prices, {@link AiBudget}: the listing of a search's candidates and two walks fit). The first look of a step may overrun it by the walks of that look, two of {@link AiBudget#WALK} at most, so a step spends at most 7,800 units, under half of the cap. */
     int STEP_ALLOWANCE = 5_000;
 
     /** The longest a job may hold its cursor, in ticks: past it the search gives up and delivers no result. */

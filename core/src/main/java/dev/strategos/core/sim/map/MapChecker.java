@@ -467,7 +467,7 @@ public final class MapChecker {
         int bestGap = Integer.MAX_VALUE;
         for (int l = 0; l < grid.count(x, z); l++) {
             int s = grid.surface(x, z, l);
-            int gap = Math.abs(Surface.floor(s) - y * 16);
+            int gap = Math.abs(grid.absFloor(x, z, l) - y * 16);
             if (Surface.passable(s) && gap < bestGap) {
                 bestGap = gap;
                 best = l;

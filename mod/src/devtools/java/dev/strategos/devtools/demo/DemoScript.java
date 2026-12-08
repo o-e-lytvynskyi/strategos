@@ -69,6 +69,28 @@ public final class DemoScript {
         return this;
     }
 
+    /**
+     * As {@link #until}, for a wait that needs no match (an area's claim): every second {@code progress} is shown on the
+     * action bar, and the chapter fails when the wait runs out.
+     */
+    public DemoScript untilShowing(
+            String what, double seconds, Predicate<Stage> done, java.util.function.Function<Stage, String> progress) {
+        int ticks = (int) Math.round(seconds * 20);
+        steps.add((stage, tick) -> {
+            if (done.test(stage)) {
+                return true;
+            }
+            if (tick >= ticks) {
+                throw new IllegalStateException("not within " + seconds + " s: " + what);
+            }
+            if (tick % 20 == 0) {
+                stage.command("title @a actionbar " + new com.google.gson.JsonPrimitive(progress.apply(stage)));
+            }
+            return false;
+        });
+        return this;
+    }
+
     /** As {@link #until}, the server sprinting meanwhile; {@code seconds} of game time. */
     public DemoScript fast(String what, double seconds, Predicate<Stage> done) {
         Step wait = wait(what, seconds, done);

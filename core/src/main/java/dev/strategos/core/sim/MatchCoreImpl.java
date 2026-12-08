@@ -19,6 +19,7 @@ import dev.strategos.core.sim.formation.FormationSystem;
 import dev.strategos.core.sim.garrison.GarrisonSystem;
 import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalWriter;
+import dev.strategos.core.sim.move.AbstractTravelSystem;
 import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.replicate.BuildingMemory;
@@ -86,6 +87,8 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(new AiSystem(queries)); // computer players, after the commands
         scheduler.register(new AbilitySystem()); // UNIT-10: the tick boundary of cooldowns and buffs, and autocast
         scheduler.register(new FormationSystem()); // ORD-06: the formations walk before their members' machines think
+        scheduler.register(
+                new AbstractTravelSystem(state)); // CORE-09: before the machines think and the paths are asked
         scheduler.register(new UnitAiSystem(state));
         scheduler.register(new TownArrows()); // a centre's volley is an intent like a unit's, after the units'
         scheduler.register(paths.requests());
@@ -137,6 +140,7 @@ final class MatchCoreImpl implements MatchCore {
             RuleCatalogue catalogue,
             CorePorts ports,
             SliceSource slices,
+            SummarySource summaries,
             int checkpointEvery,
             int maxJournalTicks) {
         MatchState state = Snapshots.restore(
@@ -144,7 +148,8 @@ final class MatchCoreImpl implements MatchCore {
                 templates,
                 catalogue,
                 MatchLog.forSim(snapshot.config().id()),
-                slices);
+                slices,
+                summaries);
         return new MatchCoreImpl(
                 state,
                 ports,

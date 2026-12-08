@@ -122,11 +122,16 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   minutes; percentiles of AI time per tick.
 - **Out of scope:** AI quality.
 - **Acceptance:**
-  1. Total AI time stays ≤ 1 ms p95 per tick, within budget A (L6).
-  2. No single AI think exceeds 5 ms (L6).
+  1. Total AI time stays ≤ 2.5 ms p95 per tick, a quarter of budget A's p99 limit (L6). *(Changed 2026-12-08 on the
+     owner's word, option (b) of the M13 branch file's "For the owner" 2; it read ≤ 1 ms.)*
+  2. The longest AI slice is reported and judged through budgets A p99 and C p95 of the same scene, not bounded alone
+     (L6). *(Changed 2026-12-08, the same word; it read "no single AI think exceeds 5 ms".)*
 - **Tests:** L6 · **Depends on:** AI-10, QA-07 · **Size:** S · **Tier:** T2
 - **Status:** in_progress
 - **Note:** 2026-12-06 — the scene `m_11_ai`, `AiGate` and the report's AI block are built; the gate is red (p95 2.43 ms,
   worst slice 12.24 ms at 9841d013). The owner took the recommended option: a follow-up task cuts the reading cost
   (`AiView.units()`, `nodes()`, the walk and probe prices) and settles the 5 ms bound's treatment of single spikes; M11
   merges with this card open (spec §1.6 row 27, §10.4).
+- **Note:** 2026-12-08 — M13 T1 cut the reading cost (`m_11_ai` AI p95 2.43 → 2.00 ms, longest slice 16.96 ms; A p99
+  8.84, C p95 9.16 ms; M13 spec §5.1), and the owner re-based the bound (criteria above; `AiGate` at 2.5 ms, the slice
+  reported only). T1's run passes the new gate; the card closes on a fresh `m_11_ai` run on the quiet Mac.

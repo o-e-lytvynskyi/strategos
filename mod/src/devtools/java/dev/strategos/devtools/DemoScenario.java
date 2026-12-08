@@ -194,6 +194,12 @@ final class DemoScenario implements Scenario {
             applied = -1;
             return;
         }
+        if (DemoDirector.viewerAway()) {
+            if (rts.active()) {
+                rts.leave();
+            }
+            return;
+        }
         if (!rts.active()) {
             rts.enter();
             return;

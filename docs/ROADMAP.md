@@ -594,12 +594,22 @@ Cards: [roadmap/M13-open-world.md](roadmap/M13-open-world.md#cards). 6 cards, at
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| MAP-06 | Open-world match areas | L | CORE-01, MATCH-01, MAP-07 | proposed |
-| CORE-09 | Virtualised units and abstract travel | L | CORE-06, PATH-13 | proposed |
-| PATH-13 | On-demand navigation for open worlds | L | PATH-15, PATH-08 | proposed |
-| MATCH-09 | Coexistence with survival play | M | MAP-06, BLD-07, D-08 | proposed |
-| AI-16 | AI on natural terrain | M | AI-11, MAP-06 | proposed |
-| PERF-13 | Open-world perf gate | S | CORE-09, PATH-13 | proposed |
+| MAP-06 | Open-world match areas | L | CORE-01, MATCH-01, MAP-07 | done |
+| CORE-09 | Virtualised units and abstract travel | L | CORE-06, PATH-13 | done |
+| PATH-13 | On-demand navigation for open worlds | L | PATH-15, PATH-08 | done |
+| MATCH-09 | Coexistence with survival play | M | MAP-06, BLD-07, D-08 | done |
+| AI-16 | AI on natural terrain | M | AI-11, MAP-06 | done |
+| PERF-13 | Open-world perf gate | S | CORE-09, PATH-13 | in_progress |
+
+> 2026-12-08: AI-16 is `changed` and PERF-13 stays `in_progress`; both wait for the owner (the M13 branch file's "For the owner" 4 and 7).
+
+> 2026-12-08, the owner's word in the developer session («можем принять рекомендуемые решения?»): the recommended
+> options. AI-16 reads "a working base on each captured terrain with wood and stone in reach, a warning on one
+> without" (option (a)), and AI-16 is `done`. PERF-13 stays open (`in_progress`): a follow-up task persists each
+> page's halo strips in its summary so that no residency change rebuilds a neighbour, and re-measures
+> `m_13_open_world_cap`; M13 merges with it open. PERF-11's bound is re-based on the tick budget (AI phase p95 ≤
+> 2.5 ms; the longest slice judged by A p99 and C p95). M12's map import gets a follow-up card: chunk sections
+> written directly and lit once a chunk.
 
 ### M14 · Expansion
 

@@ -7,14 +7,16 @@ import dev.strategos.core.sim.UnitState;
  * A unit's activity tier (UNIT-05, 04 §6.5): what it is doing, never who watches it. ACTIVE fights or was ordered
  * within {@value #ORDERED} ticks, MOVING walks, WORKING gathers or builds, IDLE stands with no order. The architecture's
  * think periods are the table's; M4 keeps each leaf's own period, which already prices an idle unit at a sixth of a
- * walking one (M4 §1.6 row 6), so a tier reports and does not slow. Codes keep M1's overlay: idle 0, moving 1.
+ * walking one (M4 §1.6 row 6), so a tier reports and does not slow. Codes keep M1's overlay: idle 0, moving 1; ABSTRACT, 4, is M13's and changes none.
  */
 @CoreApi
 public enum ActivityTier {
     IDLE,
     MOVING,
     WORKING,
-    ACTIVE;
+    ACTIVE,
+    /** Marches across pages the core holds only as summaries (CORE-09): no avoidance, no target scan, no gathering. */
+    ABSTRACT;
 
     /** Ticks an order keeps a unit ACTIVE. */
     public static final long ORDERED = 40;
@@ -25,6 +27,7 @@ public enum ActivityTier {
             case MOVING -> 1;
             case WORKING -> 2;
             case ACTIVE -> 3;
+            case ABSTRACT -> 4;
         };
     }
 
@@ -35,6 +38,7 @@ public enum ActivityTier {
             case MOVING -> 4;
             case WORKING -> 10;
             case ACTIVE -> 2;
+            case ABSTRACT -> 20;
         };
     }
 

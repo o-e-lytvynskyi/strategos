@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * BLD-13.1 in L1 (M9 spec §2.10): a line is cut into end-to-end segments with no gap and no overlap, in either
- * direction and along either axis; each stands at its own base, the floor under its middle, so a step puts the next
+ * direction and along either axis; each stands at its own base, the highest floor under its columns, so a step puts the next
  * segment at its own height; the named indices are gates.
  */
 class WallLineTest {
@@ -84,18 +84,20 @@ class WallLineTest {
     }
 
     @Test
-    void eachSegmentStandsAtItsMiddlesFloorSoAStepPutsTheNextAtItsOwnHeight() {
+    void eachSegmentStandsAtItsHighestFloorSoAStepPutsTheNextAtItsOwnHeight() {
         WallLine.Floor stairs = (x, z) -> x < 44 ? 33 : x < 48 ? 37 : 40.4; // steps of 4 and 3 blocks
         List<WallLine.Segment> line = WallLine.of(40, 10, 51, 10, 4, List.of(), stairs);
-        assertThat(line).extracting(WallLine.Segment::baseY).containsExactly(32, 36, 39);
-        WallLine.Floor ramp = (x, z) -> 33 + (x - 40) * 0.25; // a gentle slope: the middle's floor, rounded
+        assertThat(line)
+                .extracting(WallLine.Segment::baseY)
+                .containsExactly(32, 36, 39); // a segment's highest floor: 40.4 rounds to 40
+        WallLine.Floor ramp = (x, z) -> 33 + (x - 40) * 0.25; // a gentle slope: the segment's highest floor, rounded
         assertThat(WallLine.of(40, 10, 51, 10, 4, List.of(), ramp))
                 .extracting(WallLine.Segment::baseY)
-                .containsExactly(32, 33, 34);
+                .containsExactly(33, 34, 35);
     }
 
     @Test
-    void aSegmentWithNoLandUnderItsMiddleHasNoBase() {
+    void aSegmentWithNoLandUnderItHasNoBase() {
         WallLine.Floor lake = (x, z) -> x >= 44 && x < 48 ? PlacementRules.NO_LAND : 33;
         assertThat(WallLine.of(40, 10, 51, 10, 4, List.of(), lake))
                 .extracting(WallLine.Segment::baseY)
@@ -116,5 +118,16 @@ class WallLineTest {
     @Test
     void noLengthMakesNoSegments() {
         assertThat(WallLine.of(0, 0, 10, 0, 0, List.of(), FLAT)).isEmpty();
+    }
+
+    @Test
+    void aSegmentOverASpreadOfThreeStandsAtTheHighestColumnSoNothingIsDug() {
+        // the floor climbs three blocks across the segment: the middle is 1 under the top, the old base
+        WallLine.Floor spread = (x, z) -> x < 41 ? 33 : x < 42 ? 34 : x < 43 ? 35 : 36;
+        List<WallLine.Segment> line = WallLine.of(40, 10, 43, 10, 4, List.of(), spread);
+        assertThat(line).extracting(WallLine.Segment::baseY).containsExactly(35); // the top floor 36, less one
+        for (int x = 40; x < 44; x++) {
+            assertThat(line.getFirst().baseY()).as("column %d", x).isGreaterThanOrEqualTo((int) spread.at(x, 10) - 1);
+        }
     }
 }

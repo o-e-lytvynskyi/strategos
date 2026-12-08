@@ -18,6 +18,7 @@ public final class SurfacePage {
     public static final int MAX_LAYERS = 4;
 
     private final PageCoord coord;
+    private final int base;
     private final int[] start;
     private final int[] surfaces;
     private final short[] component;
@@ -30,6 +31,7 @@ public final class SurfacePage {
 
     SurfacePage(
             PageCoord coord,
+            int base,
             int[] start,
             int[] surfaces,
             short[] component,
@@ -45,6 +47,7 @@ public final class SurfacePage {
             throw new IllegalArgumentException("column offsets do not cover the surfaces");
         }
         this.coord = coord;
+        this.base = base;
         this.start = start;
         this.surfaces = surfaces;
         this.component = component;
@@ -60,13 +63,16 @@ public final class SurfacePage {
         for (int s : surfaces) {
             h = Hasher.mix(h, s);
         }
+        if (base != 0) {
+            h = Hasher.mix(h, base);
+        }
         this.hash = Hasher.finish(h);
     }
 
     /** A page with no surface at all. */
     public static SurfacePage empty(PageCoord coord) {
         return new SurfacePage(
-                coord, new int[COLUMNS + 1], new int[0], new short[0], 0, new long[0], new short[0], 0, 0);
+                coord, 0, new int[COLUMNS + 1], new int[0], new short[0], 0, new long[0], new short[0], 0, 0);
     }
 
     public static int column(int x, int z) {
@@ -79,6 +85,16 @@ public final class SurfacePage {
 
     public int count(int column) {
         return start[column + 1] - start[column];
+    }
+
+    /** The band's first level above the match's bottom, in blocks, the slice's: 0 for an arena page (PATH-13). */
+    public int base() {
+        return base;
+    }
+
+    /** The surface's floor above the match's bottom, in 1/16: the band's {@code base} plus its own floor. */
+    public int absFloor(int column, int layer) {
+        return base * 16 + Surface.floor(surface(column, layer));
     }
 
     /** The packed surface, see {@link Surface}. */
@@ -115,6 +131,11 @@ public final class SurfacePage {
         return (layers[i] >>> (2 * dir)) & 3;
     }
 
+    /** Packed in-page link layers of a surface, 2 bits per direction (for {@link PageSummary}). */
+    short layers(int column, int layer) {
+        return layers[start[column] + layer];
+    }
+
     /** The one-way links between local components, {@code from << 32 | to}, sorted; the page's own array. */
     long[] drops() {
         return drops;
@@ -138,7 +159,7 @@ public final class SurfacePage {
         return 16 + 4 * (start.length + surfaces.length) + 4 * surfaces.length + 8 * drops.length;
     }
 
-    /** Depends on the surfaces only, not on the coordinate: equal slices give equal hashes (PATH-02.3). */
+    /** Depends on the surfaces and the base only, not on the coordinate: equal slices give equal hashes (PATH-02.3). */
     public long hash() {
         return hash;
     }
@@ -147,6 +168,7 @@ public final class SurfacePage {
     public boolean equals(Object o) {
         return o instanceof SurfacePage other
                 && other.coord.equals(coord)
+                && other.base == base
                 && Arrays.equals(other.start, start)
                 && Arrays.equals(other.surfaces, surfaces)
                 && other.overflow == overflow
