@@ -98,10 +98,14 @@ has built it.
   paths open.
 - **Out of scope:** terraforming.
 - **Acceptance:**
-  1. The AI builds a working base on 10 captured vanilla terrains (L1).
+  1. The AI builds a working base on each of the 10 captured vanilla terrains that has wood and stone in reach of a
+     start; on a terrain with none the commander is warned instead (L1). *(Changed 2026-12-08 on the owner's word,
+     option (a) of the M13 branch file's "For the owner" 4; it read "on 10 captured vanilla terrains".)*
   2. No AI foundation is blocked by terrain in a GameTest sample (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** AI-11, MAP-06 · **Size:** M · **Tier:** T2
-- **Status:** changed
+- **Status:** done
+- **Done:** 2026-12-08 — M13 T14, T15: 1 `NaturalTerrainBaseTest` (7 of 10 terrains reach the base by 15:00; plains,
+  windswept hills and river assert the warning), spec §5.4; 2 `AiFoundationTests.noBlockedFoundation`.
 
 #### PERF-13 · Open-world perf gate
 - **Value:** Strategos never slows down a survival server.

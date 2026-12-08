@@ -32,6 +32,10 @@ dependencies {
 tasks.named('test', Test) {
     useJUnitPlatform { excludeTags 'soak', 'replay', 'slow' }
     timeout = java.time.Duration.ofMinutes(5)
+    // [M13] two test JVMs: CI's runner has two cores and ran the commit gate's classes one at a time into its five
+    // minutes again (M11 to M13 grew it from 61 to 123 s locally). No core test asserts a wall-clock time, and the
+    // classes share no files outside their temporary directories, so the split changes no verdict.
+    maxParallelForks = 2
     // [M1 T6] ProvingGroundTest compares the generator with the committed map package of the mod's devtools.
     systemProperty 'strategos.repoRoot', rootDir.absolutePath
     inputs.files(rootProject.fileTree('mod/src/devtools/resources/data/strategos/strategos/maps'))

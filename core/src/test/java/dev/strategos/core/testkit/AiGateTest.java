@@ -33,27 +33,22 @@ class AiGateTest {
     }
 
     @Test
-    void anAiPhaseWithinOneMillisecondAndASliceWithinFiveMillisecondsPass() {
-        var r = AiGate.measure(new long[] {MS, MS, MS}, List.of(think(1, 5 * MS, 10)));
+    void anAiPhaseWithinTwoAndAHalfMillisecondsPassesWhateverTheLongestSlice() {
+        var r = AiGate.measure(new long[] {5 * MS / 2, 5 * MS / 2, 5 * MS / 2}, List.of(think(1, 17 * MS, 10)));
         assertThat(AiGate.violations(r, 1)).isEmpty();
+        assertThat(r.sliceMax()).as("the slice is reported, not bounded").isEqualTo(17 * MS);
     }
 
     @Test
-    void theP95OverOneMillisecondFailsNamingBothNumbers() {
-        var r = AiGate.measure(new long[] {MS + 1, MS + 1, MS + 1}, List.of(think(1, MS, 10)));
-        assertThat(AiGate.violations(r, 1)).containsExactly("AI phase: p95 1000001 ns above the limit 1000000");
+    void theP95OverTwoAndAHalfMillisecondsFailsNamingBothNumbers() {
+        var r = AiGate.measure(new long[] {5 * MS / 2 + 1, 5 * MS / 2 + 1, 5 * MS / 2 + 1}, List.of(think(1, MS, 10)));
+        assertThat(AiGate.violations(r, 1)).containsExactly("AI phase: p95 2500001 ns above the limit 2500000");
     }
 
     @Test
-    void aSliceOverFiveMillisecondsFails() {
-        var r = AiGate.measure(new long[] {1}, List.of(think(1, 5 * MS + 1, 10)));
-        assertThat(AiGate.violations(r, 1)).containsExactly("AI slice: max 5000001 ns above the limit 5000000");
-    }
-
-    @Test
-    void theCiFactorScalesBothLimits() {
-        var r = AiGate.measure(new long[] {2 * MS}, List.of(think(1, 9 * MS, 10)));
-        assertThat(AiGate.violations(r, 1)).hasSize(2);
+    void theCiFactorScalesTheLimit() {
+        var r = AiGate.measure(new long[] {3 * MS}, List.of(think(1, 9 * MS, 10)));
+        assertThat(AiGate.violations(r, 1)).hasSize(1);
         assertThat(AiGate.violations(r, 3)).isEmpty();
     }
 

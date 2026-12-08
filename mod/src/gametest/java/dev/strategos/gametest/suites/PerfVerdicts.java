@@ -366,7 +366,8 @@ final class PerfVerdicts {
     /**
      * PERF-11: the AI phase's p50, p95, p99 and largest over the sampled ticks, the slice's time (a think runs over
      * its level's slices, one a tick, M11 §2.4) and the work units it spends, over the window's slices, and the
-     * modules' time and the worst slices; the AI phase's p95 at most 1 ms and the longest slice at most 5 ms, both scaled by the CI factor, gate under {@code a}.
+     * modules' time and the worst slices; the AI phase's p95 at most 2.5 ms, scaled by the CI factor, gates under {@code a},
+     * and the longest slice is reported only (judged through budgets A and C).
      */
     private static JsonObject aiGate(SoakCosts costs, List<String> broken) {
         int ai = costs.phaseNames().indexOf("AI");
@@ -390,7 +391,6 @@ final class PerfVerdicts {
         slice.addProperty("p50", report.sliceP50());
         slice.addProperty("p95", report.sliceP95());
         slice.addProperty("max", report.sliceMax());
-        slice.addProperty("limitMax", Math.round(AiGate.SLICE_LIMIT * ciFactor()));
         json.add("slice", slice);
         JsonObject units = new JsonObject();
         units.addProperty("p50", report.unitsP50());

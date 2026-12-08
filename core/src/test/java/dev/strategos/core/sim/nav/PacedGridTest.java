@@ -132,7 +132,6 @@ class PacedGridTest {
         assertThat(arena.settle()).isSameAs(arena);
     }
 
-    /** Per tick of the backlog: what was still waiting and which clusters were rebuilt, as text. */
     /**
      * The rule under a sustained inflow (SurfaceGrid.Pacing): 12 pages a tick for 160 ticks against a base share of 8
      * keeps the queue near 8 * (12 - 8) = 32 pages (bound 64), serves it first come first served, no page waits more
@@ -259,16 +258,14 @@ class PacedGridTest {
                     while (paced.backlog() > 0) {
                         paced = paced.settle(true);
                     }
-                    assertSameAsFullRebuild(paced);
-                    assertSameAsFullRebuild(unpaced);
+                    assertSameAsFullRebuild(paced, unpaced);
                     checks++;
                 }
             }
             while (paced.backlog() > 0) {
                 paced = paced.settle(true);
             }
-            assertSameAsFullRebuild(paced);
-            assertSameAsFullRebuild(unpaced);
+            assertSameAsFullRebuild(paced, unpaced);
             assertThat(checks).as("seed %d mid-run checks", seed).isPositive();
         }
     }
@@ -367,6 +364,7 @@ class PacedGridTest {
         assertThat(clusters.settle(grid, grid.portals(), 4, false)).isSameAs(clusters);
     }
 
+    /** Per tick of the backlog: what was still waiting and which clusters were rebuilt, as text. */
     private static List<String> trace() {
         VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
         SurfaceGrid grid = full(world, PACING).publishAll(wall(world, BURST));
@@ -445,8 +443,21 @@ class PacedGridTest {
     }
 
     private static void assertSameAsFullRebuild(SurfaceGrid grid) {
+        assertSameAsFullRebuild(grid, Portals.of(grid));
+    }
+
+    /**
+     * Both grids against one full rebuild: they hold the same pages, so one rebuild of the first serves as the oracle
+     * for both (the rebuild is most of this suite's time, and CI's runner timed {@code :core:test} out on it).
+     */
+    private static void assertSameAsFullRebuild(SurfaceGrid first, SurfaceGrid second) {
+        Portals freshPortals = Portals.of(first);
+        assertSameAsFullRebuild(first, freshPortals);
+        assertSameAsFullRebuild(second, freshPortals);
+    }
+
+    private static void assertSameAsFullRebuild(SurfaceGrid grid, Portals freshPortals) {
         Portals portals = grid.portals();
-        Portals freshPortals = Portals.of(grid);
         for (int p = 0; p < PAGES * PAGES; p++) {
             assertThat(portals.page(p).nodes).as("page %d nodes", p).isEqualTo(freshPortals.page(p).nodes);
             assertThat(portals.page(p).cost).as("page %d cost", p).isEqualTo(freshPortals.page(p).cost);

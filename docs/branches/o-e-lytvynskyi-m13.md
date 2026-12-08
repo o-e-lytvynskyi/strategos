@@ -7,8 +7,8 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md); handed in 2026-12-08.
-- **Cards:** MAP-06, CORE-09, PATH-13, MATCH-09 `done`; AI-16 `changed` and PERF-13 `in_progress`, both with the
-  owner ("For the owner" 4 and 7).
+- **Cards:** MAP-06, CORE-09, PATH-13, MATCH-09, AI-16 `done`; PERF-13 `in_progress` (its follow-up: halo strips in
+  page summaries, "For the owner" 7).
 - **Gates:** `verify verifySlow`, `verifySoak` (3 h 9 min), `jmhCompare` and `m_13_open_world` green;
   `m_13_open_world_cap` red by 0.41 ms on A p99.
 - **Next:** review findings, then the next claim.
@@ -30,6 +30,12 @@ or decided on `main`.
 Newest first; one entry per session in the worklog's shape.
 
 ### 2026-12-08 — M13 hand-in
+
+- **After the hand-in: the owner's answers and CI.** The owner took the recommended options ("For the owner", quoted
+  there): AI-16 `done` under option (a); PERF-11 re-based (`AiGate` p95 2.5 ms, the slice reported only; the card
+  closes on a fresh `m_11_ai` run); the camera-clamp goldens approved (ba25042b). PR #78's CI: `records` red on
+  `lev1pes-m12.md` (item 8, a maintainer's), `verify` red on `:core:test`'s five minutes; fixed by two test JVMs and a
+  cheaper oracle in `PacedGridTest` ("Decisions taken").
 
 - **Milestone report:** the hand-in pull request's body (Built, Gates, Deviations, Decisions, For the owner, Links).
   Gates: `verify verifySlow` green at 5940021f (13 min 29 s), `verifySoak` green at f8a923ac (3 h 9 min),
@@ -338,6 +344,12 @@ Newest first; one entry per session in the worklog's shape.
 
 ## For the owner
 
+> 2026-12-08, the owner's word in the developer session («по этим всем вопросам, можем принять рекомендуемые
+> решения?»): the recommended options. 1: no veto. 2: (b), PERF-11's bound re-based on the tick budget. 3: (a), a
+> re-baseline from `main` on a quiet Mac. 4: (a), AI-16 as built. 5: approved (ba25042b). 7: (a), halo strips in
+> page summaries as PERF-13's follow-up. 9: a follow-up card for the import's lighting. 6 is the owner's own
+> playtest, and 8 is a maintainer's record on `main`; neither is a decision this answer settles.
+
 1. **Veto window on the M13 design** ([spec §1.6](../milestones/M13-open-world.md#16-differences-resolved),
    [ADR-0034](../adr/0034-open-world-areas-and-abstract-travel.md)). Above all:
    - row 1: units keep full simulation wherever the core holds the page, chunk loaded or not;
@@ -428,6 +440,18 @@ Newest first; one entry per session in the worklog's shape.
 - **M13 is handed in with AI-16 `changed` and PERF-13 `in_progress`**, as M11 was with AI-11 and PERF-11: both
   wait on the owner's reading ("For the owner" 4 and 7), and every other gate is green. Undo: hold the hand-in
   until both are resolved.
+
+- **`:core:test` runs in two test JVMs (`maxParallelForks = 2`)** (2026-12-08, after the hand-in). PR #78's `verify`
+  passed the commit gate's five minutes on CI's two cores: `PacedGridTest` was still running when the timeout
+  stopped it, about 110 quick classes after it never ran, and M11 to M13 had grown the gate from 61 s to 127 s
+  locally (`main` alone: 99 s). No core test asserts a wall-clock time, and no class shares a file outside its
+  temporary directory, so the split changes no verdict. Locally with two workers 129 s → 84 s. Undo: drop the line in
+  `core/build.gradle`, and move tests to `slowTest` as core-test-budget did.
+
+- **`PacedGridTest`'s random-publication test builds one oracle for both grids** (the same day). The paced and the
+  unpaced grid hold the same pages, so one full rebuild serves both; the rebuild was most of the test's time (JFR:
+  `Portals.of` over 80 % of its samples). The same seeds, checks and comparisons; 10.8 → 6.7 s. Undo: revert the
+  helper.
 
 - **The seed smoke batches wait for each map's light (`LightBarrier`)**; the import itself keeps M12's end, since
   waiting there broke M12's time limits. A test-side fix for a test-made load: production imports one map at a

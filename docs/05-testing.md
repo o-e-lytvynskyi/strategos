@@ -63,7 +63,9 @@ scenes on the core of M6–M10 — `AiTerritoryPlacementTest`, `HeadlessMatchesT
 `AiHintsTest`, `ProbeMatchesTest`, `AiProbeTest`, `OpeningTest`, `FogEconomyTest`, `ResumeTest`, `FirstLoopSceneTest`,
 `MvpSceneTest`, `TerritorySceneTest`, `M10SceneTest`, which again pushed it past them; locally `:core:test` 162 s →
 61 s, `:core:slowTest` about 7 minutes) and the crowd soak join it. A new L1 test that plays a whole match or a perf
-scene is tagged `slow` from the start. `verifySoak` runs
+scene is tagged `slow` from the start. From M13, `:core:test` runs its classes in two test JVMs
+(`maxParallelForks = 2`): M11 to M13 grew it from 61 s to 127 s locally and CI's two cores past five minutes again; no
+core test may assert a wall-clock time or share a file outside its temporary directory. `verifySoak` runs
 `:core:soak` from M0 (it is also inside `verify`); the L3 samples of QA-12 (M6) and QA-16 (M10)
 join it later. The roadmap's
 [test aggregates](roadmap/M0-foundation.md#test-aggregates-and-wall-time-budgets) give the
