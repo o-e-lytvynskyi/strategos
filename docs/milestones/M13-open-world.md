@@ -763,8 +763,9 @@ Findings rows 9–15 (§1.6). Read these first:
 
 ### 10.4 Follow-ups
 
-1. **The health check.** These production classes are over 800 lines, base → now: `MatchRegistry` 829 → 1,095,
-   `PathService` 778 → 960, `HierarchicalSearch` 361 → 871, `MatchState` 796 → 851, `MatchSnapshotCodec` 764 → 818.
+1. **The health check.** These production classes are over 800 lines, base → now: `MatchRegistry` 1,164 (`main`
+   after M12) → 1,461, `PathService` 778 → 961, `HierarchicalSearch` 361 → 877, `MatchState` 796 → 876,
+   `MatchSnapshotCodec` 764 → 850.
    Splitting them is the next spec's first task. There are no new TODOs, every new `@SuppressWarnings` states its
    reason, and no ArchUnit rule was loosened.
 2. **Unexplained hash changes.** 303 of 2,254 pages change their hash in a static world under the perf scene. They
@@ -783,8 +784,9 @@ Findings rows 9–15 (§1.6). Read these first:
 
 ### 10.5 Planned against actual
 
-Planned 18 tasks of about 11,000 lines (the sizes in §7.2); T5 was split in two. Built in 26 commits, 259 files, +29,764 / −677 lines
+Planned 18 tasks of about 11,000 lines (the sizes in §7.2); T5 was split in two. Built in 30 commits, 262 files, +30,987 / −712 lines
 including tests, fixtures and docs. Over plan: T5 (residency, split into T5.1 and T5.2), T6 (the second level: the
-entrance rule and the corridor were found by measuring, rows 11–12), and T16 (the perf gate needed a second,
-unplanned task: the paced rebuilds and the chunk-load fix, three review rounds). Under or on plan: T2–T4, T7–T9,
+entrance rule and the corridor were found by measuring, rows 11–12), and T16 (the perf gate needed two more
+rounds: the paced rebuilds and the chunk-load fix, then the large grid's pacing and its determinism, six review rounds
+in all). Unplanned: the merge of M12 and its slow-suite heap fix. Under or on plan: T2–T4, T7–T9,
 T12–T14, T17.

@@ -416,6 +416,10 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- **M13 is handed in with AI-16 `changed` and PERF-13 `in_progress`**, as M11 was with AI-11 and PERF-11: both
+  wait on the owner's reading ("For the owner" 4 and 7), and every other gate is green. Undo: hold the hand-in
+  until both are resolved.
+
 - **The seed smoke batches wait for each map's light (`LightBarrier`)**; the import itself keeps M12's end, since
   waiting there broke M12's time limits. A test-side fix for a test-made load: production imports one map at a
   time. Undo: drop the two barrier steps in `MapSeedSmokeTests`.
