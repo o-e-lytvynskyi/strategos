@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.sim.MatchBounds;
+import dev.strategos.core.sim.space.ChunkMask;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -102,5 +103,30 @@ class MatchSpaceTest {
         assertThat(MatchSpace.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()).isEqualTo(space);
         JsonElement empty = JsonParser.parseString(json.toString().replace("\"sizeX\":12", "\"sizeX\":0"));
         assertThat(MatchSpace.CODEC.parse(JsonOps.INSTANCE, empty).error()).isPresent();
+    }
+
+    @Test
+    void maskedSpaceSetsBoundsMaskRespectsHolesAndRoundTripsCodec() {
+        ChunkMask lShape = ChunkMask.of(8, 8, (cx, cz) -> cx < 2 || cz < 2);
+        MatchSpace area = new MatchSpace(Level.OVERWORLD, new BlockPos(160, -64, 320), 128, 128, -64, 319, lShape);
+
+        assertThat(area.toBounds(64.0).mask()).isEqualTo(lShape);
+        assertThat(area.contains(new BlockPos(160, 64, 320))).isTrue();
+        assertThat(area.contains(new BlockPos(160 + 64, 64, 320 + 64)))
+                .as("hole outside mask")
+                .isFalse();
+
+        // Another masked space inside the same bounding box, 2 chunks (32 blocks) apart, does not overlap.
+        ChunkMask corner = ChunkMask.of(8, 8, (cx, cz) -> cx >= 4 && cz >= 4);
+        MatchSpace other = new MatchSpace(Level.OVERWORLD, new BlockPos(160, -64, 320), 128, 128, -64, 319, corner);
+        assertThat(area.overlaps(other, MatchRegistry.MARGIN)).isFalse();
+
+        // Touching within 2 blocks overlaps.
+        ChunkMask touching = ChunkMask.of(8, 8, (cx, cz) -> cx == 2 && cz == 2);
+        MatchSpace near = new MatchSpace(Level.OVERWORLD, new BlockPos(160, -64, 320), 128, 128, -64, 319, touching);
+        assertThat(area.overlaps(near, MatchRegistry.MARGIN)).isTrue();
+
+        JsonElement json = MatchSpace.CODEC.encodeStart(JsonOps.INSTANCE, area).getOrThrow();
+        assertThat(MatchSpace.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()).isEqualTo(area);
     }
 }

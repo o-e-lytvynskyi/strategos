@@ -247,7 +247,7 @@ public final class Placing {
         if (kind == Surface.SHALLOW_WATER || kind == Surface.DEEP_WATER) {
             return PlacementRules.NO_LAND;
         }
-        return bounds.minY() + Surface.floor(top) / 16.0;
+        return bounds.minY() + grid.absFloor(x, z, n - 1) / 16.0;
     }
 
     /**
@@ -266,11 +266,15 @@ public final class Placing {
     public static PlacementRules.Params params(MatchState s, int template, int faction) {
         UnitTemplate t = s.templates().byIndex(template);
         long[] cost = s.costs().of(s.stats(), template, faction);
+        boolean centre =
+                t.classes().contains(s.civs().centreClass(faction)); // its civilisation's centre class (CIV-01)
+        boolean large = centre || t.classes().contains(PlacementRules.WALL_CLASS);
         return new PlacementRules.Params(
-                t.classes().contains(s.civs().centreClass(faction)), // its civilisation's centre class (CIV-01)
+                centre,
                 value(s, template, faction, SPACING),
                 (int) Math.round(value(s, template, faction, TERRITORY)),
-                s.treasury().missing(faction, cost) == null);
+                s.treasury().missing(faction, cost) == null,
+                large ? PlacementRules.MAX_SPREAD_LARGE : PlacementRules.MAX_SPREAD);
     }
 
     private static double value(MatchState s, int template, int faction, String path) {

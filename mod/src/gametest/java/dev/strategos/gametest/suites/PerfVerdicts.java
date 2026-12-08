@@ -15,6 +15,7 @@ import dev.strategos.core.testkit.ForeignLoad.Assessment;
 import dev.strategos.core.testkit.ForeignLoad.Reading;
 import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.M10Scene;
+import dev.strategos.core.testkit.M11Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.Percentiles;
@@ -87,6 +88,9 @@ final class PerfVerdicts {
         // PERF-11 (the M11 scene): three computers at the top level and an idle seat, gated as the territory soak is
         boolean m11Scene = r.config().scene() instanceof M11Scene.Config;
         boolean territoryScene = r.config().scene() instanceof TerritoryScene.Config || m10Scene || m11Scene;
+        // PERF-13 (the open-world scene): A-C and G gate; D is reported, and E is: the walkers' chunks are most of its
+        // bytes
+        OpenWorldScene.Config openWorld = r.config().scene() instanceof OpenWorldScene.Config ow ? ow : null;
         SoakResult.GeneratedLoad generatedLoad = generated
                 ? Objects.requireNonNull(
                         Objects.requireNonNull(r.multiplayerLoad()).generated())
@@ -137,7 +141,7 @@ final class PerfVerdicts {
                             0.99,
                             scaled(2 * MS),
                             broken,
-                            gated("d") && !melee && !territoryScene));
+                            gated("d") && !melee && !territoryScene && openWorld == null));
             JsonArray viewers = new JsonArray();
             for (long bytes : r.viewerBytes()) {
                 long perSecond = Math.round(bytes / seconds);
@@ -147,7 +151,7 @@ final class PerfVerdicts {
                 if (multiplayer && !generated) viewer.addProperty("totalGameplayBytes", bytes);
                 if (generated) viewer.addProperty("totalEncodedBytes", bytes);
                 boolean exceeds = multiplayer ? bytes > (100 * 1024) * seconds : perSecond > 100 * 1024;
-                if (exceeds && gated("e") && !melee) {
+                if (exceeds && gated("e") && !melee && openWorld == null) {
                     broken.add("budget E: " + perSecond + " bytes per second for a viewer, above 102,400");
                 }
                 viewers.add(viewer);
@@ -263,18 +267,26 @@ final class PerfVerdicts {
                             ? "multiplayer"
                             : r.config().scene() instanceof MvpScene.Config
                                     ? "mvp"
-                                    : m11Scene
-                                            ? "m11"
-                                            : m10Scene
-                                                    ? "m10"
-                                                    : territoryScene
-                                                            ? "territory"
-                                                            : r.config().scene() instanceof BattleScene.Config
-                                                                    ? "battle"
-                                                                    : r.config().scene() instanceof EconomyScene.Config
-                                                                            ? "economy"
-                                                                            : "firstLoop",
-                    firstLoop(r, costs, b, broken, !stress && !fast && !territoryScene));
+                                    : openWorld != null
+                                            ? "m13"
+                                            : m11Scene
+                                                    ? "m11"
+                                                    : m10Scene
+                                                            ? "m10"
+                                                            : territoryScene
+                                                                    ? "territory"
+                                                                    : r.config().scene() instanceof BattleScene.Config
+                                                                            ? "battle"
+                                                                            : r.config()
+                                                                                                    .scene()
+                                                                                            instanceof
+                                                                                            EconomyScene.Config
+                                                                                    ? "economy"
+                                                                                    : "firstLoop",
+                    firstLoop(r, costs, b, broken, !stress && !fast && !territoryScene && openWorld == null));
+            if (openWorld != null) {
+                json.add("openWorld", openWorld.probe().report(broken));
+            }
             if (m11Scene && costs.thinks() != null) {
                 json.add("ai", aiGate(costs, broken));
             }
@@ -354,7 +366,8 @@ final class PerfVerdicts {
     /**
      * PERF-11: the AI phase's p50, p95, p99 and largest over the sampled ticks, the slice's time (a think runs over
      * its level's slices, one a tick, M11 §2.4) and the work units it spends, over the window's slices, and the
-     * modules' time and the worst slices; the AI phase's p95 at most 1 ms and the longest slice at most 5 ms, both scaled by the CI factor, gate under {@code a}.
+     * modules' time and the worst slices; the AI phase's p95 at most 2.5 ms, scaled by the CI factor, gates under {@code a},
+     * and the longest slice is reported only (judged through budgets A and C).
      */
     private static JsonObject aiGate(SoakCosts costs, List<String> broken) {
         int ai = costs.phaseNames().indexOf("AI");
@@ -378,7 +391,6 @@ final class PerfVerdicts {
         slice.addProperty("p50", report.sliceP50());
         slice.addProperty("p95", report.sliceP95());
         slice.addProperty("max", report.sliceMax());
-        slice.addProperty("limitMax", Math.round(AiGate.SLICE_LIMIT * ciFactor()));
         json.add("slice", slice);
         JsonObject units = new JsonObject();
         units.addProperty("p50", report.unitsP50());
@@ -533,12 +545,15 @@ final class PerfVerdicts {
         economy.addProperty("dropsiteQueries", e.dropsites());
         economy.addProperty("dropsiteQueryNsMean", e.dropsites() == 0 ? 0 : e.dropsiteNanos() / e.dropsites());
         json.add("economyTimes", economy);
-        if (gates && gated("g") && costs.saveNanos() > scaled(100 * MS)) {
+        boolean openWorld =
+                r.config().scene() instanceof OpenWorldScene.Config; // its save gates, its per-unit A does not
+        if ((gates || openWorld) && gated("g") && costs.saveNanos() > scaled(100 * MS)) {
             broken.add("budget G: the save took " + costs.saveNanos() + " ns, above " + scaled(100 * MS));
         }
         if (r.config().scene() instanceof MvpScene.Config
                 || r.config().scene() instanceof TerritoryScene.Config
                 || r.config().scene() instanceof M10Scene.Config
+                || openWorld
                 || r.config().scene() instanceof MultiplayerScene.Config
                 || r.config().scene() instanceof GeneratedMultiplayerScene.Config) {
             mvp(json, r, costs, b, broken, gates);

@@ -9,6 +9,7 @@ import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import java.util.Arrays;
 import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,7 +67,24 @@ public final class UnitGrid {
     /** As {@link #rebuild(EntityStore, MotionStore, IdentityStore)}, but the units inside a building (BLD-16) are left out. */
     public void rebuild(
             EntityStore entities, MotionStore motion, IdentityStore identity, @Nullable GarrisonStore garrison) {
-        fill(entities, motion, identity, garrison);
+        rebuild(entities, motion, identity, garrison, null);
+    }
+
+    /**
+     * As above, and the units {@code hidden} names are left out too: units on an abstract march (CORE-09) are neither
+     * found nor in anyone's way.
+     */
+    public void rebuild(
+            EntityStore entities,
+            MotionStore motion,
+            IdentityStore identity,
+            @Nullable GarrisonStore garrison,
+            @Nullable IntPredicate hidden) {
+        if (hidden == null) {
+            fill(entities, motion, identity, garrison);
+        } else {
+            fillHiding(entities, motion, identity, garrison, hidden);
+        }
         builtAt = motion.writes();
     }
 
@@ -92,6 +110,73 @@ public final class UnitGrid {
         if (garrison != null && !garrison.empty()) { // units inside a building are in no cell (BLD-16)
             for (int i = 0; i < highWater; i++) {
                 if (cellOf[i] >= 0 && garrison.inside(i)) {
+                    start[cellOf[i] + 1]--;
+                    cellOf[i] = -1;
+                    n--;
+                }
+            }
+        }
+        int cells = cellsX * cellsZ;
+        for (int c = 0; c < cells; c++) {
+            start[c + 1] += start[c];
+        }
+        System.arraycopy(start, 0, next, 0, cells);
+        for (int i = 0; i < highWater; i++) {
+            int c = cellOf[i];
+            if (c >= 0) {
+                int at = next[c]++;
+                int faction = identity.faction(i);
+                units[at] = i;
+                xs[at] = motion.x(i);
+                zs[at] = motion.z(i);
+                unitFaction[at] = faction;
+                unitClasses[at] = templateClasses[identity.templateIndex(i)];
+                factions[c] |= 1 << faction;
+            }
+        }
+        count = n;
+    }
+
+    /**
+     * {@link #fill} that also leaves out the units {@code hidden} names (CORE-09's abstract marches). A copy, not a flag
+     * on {@code fill}: the extra pass in the shared loop body cost the arena's rebuild half again
+     * (SpatialBench.rebuild1000 4.8 to 7.5 us, M13 T10).
+     */
+    private void fillHiding(
+            EntityStore entities,
+            MotionStore motion,
+            IdentityStore identity,
+            @Nullable GarrisonStore garrison,
+            @Nullable IntPredicate hidden) {
+        int highWater = entities.highWater();
+        if (highWater > cellOf.length) {
+            grow(highWater);
+        }
+        Arrays.fill(start, 0);
+        Arrays.fill(factions, 0);
+        int n = 0;
+        for (int i = 0; i < highWater; i++) {
+            if (entities.aliveAt(i)) {
+                int c = cell(motion.x(i), motion.z(i));
+                cellOf[i] = c;
+                start[c + 1]++;
+                n++;
+            } else {
+                cellOf[i] = -1;
+            }
+        }
+        if (garrison != null && !garrison.empty()) { // units inside a building are in no cell (BLD-16)
+            for (int i = 0; i < highWater; i++) {
+                if (cellOf[i] >= 0 && garrison.inside(i)) {
+                    start[cellOf[i] + 1]--;
+                    cellOf[i] = -1;
+                    n--;
+                }
+            }
+        }
+        if (hidden != null) {
+            for (int i = 0; i < highWater; i++) {
+                if (cellOf[i] >= 0 && hidden.test(i)) {
                     start[cellOf[i] + 1]--;
                     cellOf[i] = -1;
                     n--;

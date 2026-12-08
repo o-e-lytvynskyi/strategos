@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-06 · **Owner last seen:** 2026-12-06 · **Milestones done:** M0–M11 (M0 accepted) · **Open for claims:** none
+**Last update:** 2026-12-08 · **Owner last seen:** 2026-12-08 · **Milestones done:** M0–M13 (M0 accepted) · **Open for claims:** none (M14 claimed on the owner's word, item 42)
 
 ## For the owner
 
@@ -99,13 +99,14 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
     with the screen on): `./gradlew :core:jmh :core:jmhCompare` with the screen asleep. Nothing is blocked.
 30. **M9 (dev/o-e-lytvynskyi/m9): long runs, [PR #57](https://github.com/o-e-lytvynskyi/strategos/pull/57).** The
     unsharded AI soak no longer fits its 4-hour task limit (20 seeds at 12–15 min); the sharded soak is in that pull
-    request: finish it or close it.
+    request: finish it or close it. Update 2026-12-08: PR #57 was closed unmerged on 2026-12-04; the branch
+    `dev/o-e-lytvynskyi/long-runs` stays on `origin` (self-hosted runner trial) until you decide.
 31. **M9 (dev/o-e-lytvynskyi/m9): proposal, an owner banner on buildings.** A captured building shows its owner only on
     the minimap and the capture bar; a banner would add scope (a card).
 32. **M10 (dev/o-e-lytvynskyi/m10): PERF-14's M10 results** in `perf/client/m4pro.json` wait for your approval as
     baselines (PERF-14.2); every budget holds.
 33. **M10: the default civilisation's name** in game, "Settlers" (one lang key): veto or rename at any time.
-34. **M10: M11's seven cards are `proposed`.** Approving them makes M11's spec claimable.
+34. ~~**M10: M11's seven cards are `proposed`.**~~ Done: approved 2026-12-04; M11 merged 2026-12-06.
 35. **M10: Dependabot** reports 36 alerts on `main`'s dependencies (1 critical, 16 high); five bump pull requests
     (#48–#52) are open.
 36. **M10: two meanings of "civilisation".** M7's lobby picks an art style per seat; M10's civilisation is the
@@ -132,9 +133,48 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
     full-ci's AI-soak evidence step is red on every branch although the shards pass (runs 47002322694 and
     47196520439, "expected exactly one AI soak case").
 
+39. **M11 Adaptive AI: merged 2026-12-06** ([PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75); records
+    folded 2026-12-08). Six of seven cards `done`. Still yours or for your information (numbers from its
+    [branch file](branches/o-e-lytvynskyi-m11.md) "For the owner"):
+    - **PERF-11** stays `in_progress`: re-based on your word of 2026-12-08 (AI phase p95 ≤ 2.5 ms, the longest slice
+      reported only); it closes on a fresh `m_11_ai` run on `main` (item 41).
+    - For information: the AI expands late (5); AI-13 at home is M3's defence (6); the depth block stays off in the
+      shipped script (7); the personalities are not balanced against each other (8); `weaker_battle` stays open (9).
+    - Known follow-up for after M12: split `MatchRegistry` and `NetGateway` (3) — M12 has merged, so it is claimable.
+    - The M11 demo and playtest (L7), with item 28.
+40. **M12 Maps and game setup (`lev1pes`): merged 2026-12-07** ([PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77)).
+    MAP-03–05, ECO-11, MATCH-08 `done`; UI-18 and PERF-12 `in_progress`. Its developer asks (from its
+    [branch file](branches/lev1pes-m12.md) "For the owner"):
+    - **CI capacity:** `:core:slowTest` (37 classes since M11) hits its 20-minute timeout on 2-vCPU runners: a checked
+      shard selector in `nightly.yml`, or a raised timeout? Recommendation: shards (no weakened check).
+    - **PR #77's minors as follow-up claims** (async map loading and a `pending()` deadline, `/strategos map`
+      permissions and eviction, an atomic `MapExporter` swap, test-only `createGenerated*` helpers, eager personality
+      validation): open to anyone as one `fix-m12-followups` claim.
+    - **Goldens:** sign off Linux `m12_full_setup` (with the new `m12_setup_slots.png`) and `m12_tutorial`; refresh and
+      sign off the Mac `m11_goldens` for the tabbed setup screen.
+    - **PERF-12:** Mac client budget F (PERF-14's harness). **UI-18:** the timed novice L7 playtest
+      (`docs/testing/tutorial-l7-protocol.md`).
+    - `perf/jmh-suite.json` omits `BorderBench.extractSection` (item 29).
+41. **M13 Open world: merged 2026-12-08** ([PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78)). MAP-06,
+    CORE-09, PATH-13, MATCH-09, AI-16 `done`; PERF-13 `in_progress`. Your answers of 2026-12-08 are applied (its
+    [branch file](branches/o-e-lytvynskyi-m13.md) "For the owner"). What they leave to do:
+    - **A quiet-Mac batch on `main`, on your go:** the JMH re-baseline of `perf/baseline-m4pro.json` (your (a): the
+      drift is the machine's, `publish1000` +17 % with `MatchBus` unchanged since M0), and the fresh `m_11_ai` run
+      that closes PERF-11. Both need the Mac quiet for about an hour.
+    - **PERF-13's cap variant** (`m_13_open_world_cap` A p99 10.41 of 10 ms): your (a), halo strips persisted in page
+      summaries, as a follow-up card — proposed for M14's spec.
+    - **M12's map import lights per block** (light settles tens of seconds after the import): a follow-up card, on
+      your word — proposed for M14's spec, or for M12's developer.
+    - **The M13 demo:** `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m13 -Pscenario.timeoutSeconds=900`
+      (about 3 minutes), and the survival session of [spec §1.3](milestones/M13-open-world.md#13-demo-script-l7-the-owner).
+42. **M14 Expansion: claimed on your word of 2026-12-08** («готовимся брать м14») by `o-e-lytvynskyi`. Its 15 cards
+    (and CIV-02, ART-04 from M10) are `proposed`, 106 card-days at most: the spec comes first and proposes the cards'
+    order and, likely, a split; D-03 (the second civilisation's theme) is needed before CIV-02. The claim waits for its
+    pull request's merge.
+
 ## Since the owner's last visit
 
-Nothing yet: the owner was here on 2026-12-06.
+Nothing yet: the owner was here on 2026-12-08.
 
 ## Milestones
 
@@ -151,8 +191,10 @@ Nothing yet: the owner was here on 2026-12-06.
 | M8 Fog of war | Done 2026-12-04 | `lev1pes` | [M8](milestones/M8-fog-of-war.md) | 12 tasks; T1–T6 assigned in [PR #31](https://github.com/o-e-lytvynskyi/strategos/pull/31) (hand-in [PR #61](https://github.com/o-e-lytvynskyi/strategos/pull/61), contained in #66); the whole milestone approved by the owner on 2026-12-03, after the work (as for M7); delivered by [PR #66](https://github.com/o-e-lytvynskyi/strategos/pull/66) after the review of 2026-12-03 and the re-review of 2026-12-04, merged by the owner 2026-12-04; FOW-02, FOW-05 and AI-07 done, FOW-03 and PERF-15 wait for the GPU consent batch; Accepted waits for the L7 playtest (item 37) |
 | M9 Territory, capture and defence | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M9](milestones/M9-territory-capture-and-defence.md) | 21 tasks, ten cards done; claim [PR #56](https://github.com/o-e-lytvynskyi/strategos/pull/56); delivered by [PR #58](https://github.com/o-e-lytvynskyi/strategos/pull/58), merged by the owner 2026-12-02 without a separate maintainer review; T21 after M7; Accepted waits for the playtest (item 28) |
 | M10 Civilisations and depth | Done 2026-12-01 | the owner's sessions (`o-e-lytvynskyi`) | [M10](milestones/M10-civilisations-and-depth.md) | 34 tasks; claim [PR #59](https://github.com/o-e-lytvynskyi/strategos/pull/59), reshaped on the owner's word (one default civilisation and a civilisation foundation; CIV-02 and ART-04 to M14); delivered by [PR #60](https://github.com/o-e-lytvynskyi/strategos/pull/60), merged by the owner 2026-12-02 without a separate maintainer review; T32 after M7; Accepted waits for the playtest (item 28) |
-| M11 Adaptive AI | Done 2026-12-06 | the owner's sessions (`o-e-lytvynskyi`) | [M11](milestones/M11-adaptive-ai.md) | Delivered by [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75), merged by the owner 2026-12-06; its records are a follow-up (Known follow-ups) |
-| M12–M15 | see the branch files | `python3 tools/claims.py list` | — | M13 in progress (`o-e-lytvynskyi`); rows filled at their merges |
+| M11 Adaptive AI | Done 2026-12-06 | the owner's sessions (`o-e-lytvynskyi`) | [M11](milestones/M11-adaptive-ai.md) | 21 tasks; delivered by [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75), merged by the owner 2026-12-06; records folded 2026-12-08; PERF-11 `in_progress` (item 39); Accepted waits for the playtest |
+| M12 Maps and game setup | Done 2026-12-07 | `lev1pes` | [M12](milestones/M12-maps-and-setup.md) | Claim [PR #71](https://github.com/o-e-lytvynskyi/strategos/pull/71); delivered by [PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77), merged by the owner 2026-12-07; UI-18 and PERF-12 `in_progress` (item 40) |
+| M13 Open world | Done 2026-12-08 | the owner's sessions (`o-e-lytvynskyi`) | [M13](milestones/M13-open-world.md) | Delivered by [PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78), merged by the owner 2026-12-08; PERF-13 `in_progress` (item 41); Accepted waits for the demo |
+| M14–M15 | see the branch files | `python3 tools/claims.py list` | — | M14 claimed by `o-e-lytvynskyi` on the owner's word, 2026-12-08 (item 42); M15 reserved for `lev1pes` |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
 
@@ -328,6 +370,9 @@ branch), and the maintainer's own: what, why, how to undo. The owner vetoes by a
 - (maintainer) 2026-12-01 · M6's missed merge records ride on M7's branch (commit 58f9d9ad), because a direct records commit to main was not permitted from the maintainer session. Undo: none needed.
 - (m9) 2026-11-24…12-01 · 26 decisions of M9, in its [branch file](branches/o-e-lytvynskyi-m9.md) "Decisions taken"; new since the owner last saw them: wire ids 33–35 after M7's; the palisade keeps its wood under the Roman art; the soak's seeds 17–20 covered by M10's sharded soak.
 - (m10) 2026-11-25…12-01 · 111 decisions of M10, in its [branch file](branches/o-e-lytvynskyi-m10.md) "Decisions taken"; new: wire ids 36–40; the play codec in two groups (saved JSON unchanged); the lobby's skirmish setup length-prefixed; the AI soak in two shards of ten seeds.
+- (m11) 2026-12-04…12-06 · 69 decisions of M11, in its [branch file](branches/o-e-lytvynskyi-m11.md) "Decisions taken"; the owner accepted items 3–12 as recommended (2026-12-06); four whole-match tests moved to `verifySlow`.
+- (dev/lev1pes/m12) 2026-12-04…12-07 · 21 decisions of M12, in its [branch file](branches/lev1pes-m12.md) "Decisions taken".
+- (m13) 2026-12-04…12-08 · 87 decisions of M13, in its [branch file](branches/o-e-lytvynskyi-m13.md) "Decisions taken"; new: `:core:test` runs in two test JVMs, and `PacedGridTest`'s two grids share one oracle, so CI's two cores keep it inside five minutes.
 - (core-test-budget) 2026-12-02 · Thirteen whole-match and scene core tests run in `verifySlow`, not `verify`; `OpeningBalanceTest` stays. Undo: remove their class-level `@Tag("slow")`.
 - (dev/lev1pes/m8-foundations) 2026-10-28 · Scope the assignment to the specification and contract-tested foundations (T1–T6); test vision, building memory and audiences over explicit inputs, never rebuilding M6/M7 internals; keep the five cards specified, never `done` from isolated contracts.
 - (dev/lev1pes/m8-foundations) 2026-12-01 · `ScoutKnowledge.capture` freezes start-observation evidence (no live read-time predicate); `BuildingMemory` persists up to 4,096 same-watermark clear handles; DETAIL follows M6's owner/explicit-observer gate (a visible opponent gets SUMMARY, never DETAIL).
@@ -474,9 +519,10 @@ Details are in [worklog.md](worklog.md).
 
 ## Known follow-ups (not blocking)
 
-- M11's merge records (2026-12-06): PR #75 was merged without folding its branch file; its status was set `merged` with
-  the t3-orchestration merge so the records gate passes. Its Log into worklog.md and its Decisions and "For the
-  owner" items into STATE are the next maintainer session's.
+- M13's spec §10.4 follow-ups (2026-12-08): halo strips in page summaries (PERF-13), the M12 import's per-chunk
+  lighting, a JMH re-baseline from `main`, a fresh `m_11_ai` run (PERF-11), `:core:test`'s CI budget watched as the
+  suite grows (items 39–41).
+- M12's PR #77 minors and the `:core:slowTest` CI timeout (item 40).
 - fix-main review (2026-10-27, minor): a differential test of the rest shortcut (state hashes with it on and off in a
   dense settled scene); `RestingGround`'s reliance on `SurfaceGrid.version()` rising with every change, unstated and
   untested, and its slot reuse after a unit's removal; `IdleBench` does not assert its units settled; UNIT-05 and the

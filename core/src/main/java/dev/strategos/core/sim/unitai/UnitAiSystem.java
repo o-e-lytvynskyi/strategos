@@ -98,7 +98,9 @@ public final class UnitAiSystem implements MatchSystem {
                     }
                     inRun = wild;
                 }
-                machine.think(tick, entities.handleAt(i));
+                if (!state.abstractTravel().active(i)) { // CORE-09: an abstract unit thinks nothing, scans nothing
+                    machine.think(tick, entities.handleAt(i));
+                }
             }
         }
         if (inRun) {

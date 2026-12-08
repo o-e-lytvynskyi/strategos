@@ -38,7 +38,9 @@ public final class FogTerrainBaseline {
         int maxY = Math.min(space.maxY(), level.getMaxBuildHeight() - 1);
         for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
             for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
-                LevelChunk chunk = level.getChunk(cx, cz);
+                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                // Missing sections use the air baseline. Never sample live terrain after match start.
+                if (chunk == null) continue;
                 for (int cy = minY >> 4; cy <= maxY >> 4; cy++) {
                     LevelChunkSection section = chunk.getSection(level.getSectionIndexFromSectionY(cy));
                     if (!section.getStates().maybeHas(state -> !state.equals(AIR))) continue;

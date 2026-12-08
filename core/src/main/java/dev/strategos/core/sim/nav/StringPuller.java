@@ -146,6 +146,6 @@ public final class StringPuller {
     }
 
     private static int floor(SurfaceGrid grid, int node) {
-        return Surface.floor(grid.surface(grid.nodeX(node), grid.nodeZ(node), SurfaceGrid.nodeLayer(node)));
+        return grid.absFloor(node);
     }
 }

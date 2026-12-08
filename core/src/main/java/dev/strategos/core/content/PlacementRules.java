@@ -10,15 +10,22 @@ import org.jspecify.annotations.Nullable;
  * Where a building may be placed (BLD-02, 04 §11.6, M3 spec §1.6 rows 12–13): one class for the client's prediction
  * and the server's verdict, which differ only in the {@link World} they read. The rules, in the order they are told:
  * every footprint column inside the match space, free of footprints (foundations included), nodes and reserved cells,
- * on land and explored; a floor spread of at most {@value #MAX_SPREAD} blocks; a civic centre at least its spacing from
+ * on land and explored; a floor spread of at most {@value #MAX_SPREAD} blocks ({@value #MAX_SPREAD_LARGE} for a civic
+ * centre or a wall, M13 T15; the construction fills the foundation up to the highest floor, nothing is dug); a civic centre at least its spacing from
  * every other, any other building within its reach of one of its faction's civic centres; and the cost paid. The
  * column rules are told per cell, so a ghost colours each; the others fail every cell. A column under a building is
  * told as taken, not as without land, though the server's surfaces have none there.
  */
 @CoreApi
 public final class PlacementRules {
-    /** The most a footprint's floor may rise across its columns, in blocks: flat sites until BLD-04 levels them. */
+    /** The most a footprint's floor may rise across its columns, in blocks: houses, fields and the rest. */
     public static final double MAX_SPREAD = 2;
+
+    /** The same for a civic centre and a wall (AI-16): the foundation fills up to the highest floor under it. */
+    public static final double MAX_SPREAD_LARGE = 3;
+
+    /** The template class of a wall segment: like a civic centre it may stand on a floor spread of {@link #MAX_SPREAD_LARGE}. */
+    public static final String WALL_CLASS = "Wall";
 
     /** No standing floor in a column: water, or no ground at all. */
     public static final double NO_LAND = Double.NaN;
@@ -92,9 +99,13 @@ public final class PlacementRules {
     /**
      * What the template being placed asks: whether it is a civic centre, the spacing civic centres keep between their
      * centres, where it may stand ({@link #ANYWHERE}, {@link #OWN} or {@link #OWN_OR_NEUTRAL} territory, TERR-02), and
-     * whether its faction can pay for it.
+     * whether its faction can pay for it, and the floor spread it may stand on ({@link #MAX_SPREAD} unless given).
      */
-    public record Params(boolean civicCentre, double spacing, int territory, boolean affordable) {}
+    public record Params(boolean civicCentre, double spacing, int territory, boolean affordable, double maxSpread) {
+        public Params(boolean civicCentre, double spacing, int territory, boolean affordable) {
+            this(civicCentre, spacing, territory, affordable, MAX_SPREAD);
+        }
+    }
 
     /**
      * A verdict: the first rule that fails, null for a placement that may go ahead, and per footprint column ({@code
@@ -159,7 +170,7 @@ public final class PlacementRules {
             }
         }
         Rule whole = null;
-        if (high - low > MAX_SPREAD + 1e-9) {
+        if (high - low > params.maxSpread() + 1e-9) {
             whole = Rule.FLAT;
         } else if (params.civicCentre() && tooClose(world, at, params.spacing())) {
             whole = Rule.SPACING;

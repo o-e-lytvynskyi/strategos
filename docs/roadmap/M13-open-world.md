@@ -44,7 +44,8 @@ has built it.
   2. Two areas in one world run independently (L3).
   3. Releasing an area restores normal play, and no gamerule was changed (L3).
 - **Tests:** L0, L1, L3, L5 · **Depends on:** CORE-01, MATCH-01, MAP-07 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-08 — criteria 1–3: `AreaClaimTests.claimPregeneratesAndPrewarms`, `twoAreasRunIndependently`, `releaseRestoresNormalPlay` (L3), green in `verify verifySlow` at 5940021f; spec M13 T2, T3, T9.
 
 #### CORE-09 · Virtualised units and abstract travel
 - **Value:** Armies and traders keep moving even where no chunk is loaded.
@@ -57,7 +58,8 @@ has built it.
   2. Materialising never duplicates a unit (L3).
   3. The cap on ticketed groups holds (L1).
 - **Tests:** L0, L1, L3 · **Depends on:** CORE-06, PATH-13 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-08 — criterion 1: `AbstractTravelTest` (L1: 2,844 ticks against 2,797 all-resident, +1.7 %) and `OpenWorldMarchTests.armyCrossesUnloadedChunks` (L3); criterion 2: `MaterialiseOnceTests` (L3); criterion 3: `FollowTicketCapTest` (L1); green at 5940021f; spec M13 T10–T12.
 
 #### PATH-13 · On-demand navigation for open worlds
 - **Value:** Units path well in natural terrain without loading the world around them.
@@ -73,7 +75,8 @@ has built it.
   2. Inside loaded areas, paths equal arena behaviour (L1).
   3. Memory stays within budget G (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** PATH-15, PATH-08 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-08 — criterion 1: `NoChunkLoadTests` (L3) and `ChunkLoadArchTest`; criterion 2: `ArenaEquivalenceTest` (L1, one and two levels); criterion 3: `perftests.m_13_open_world` (L6, 5940021f: navigation memory within G, 0 Strategos loads outside the mask); spec M13 T4–T7, T16.
 
 #### MATCH-09 · Coexistence with survival play
 - **Value:** Commanders and survival players share one world fairly.
@@ -86,7 +89,8 @@ has built it.
   2. Vanilla mobs inside the area follow the match rules (L3).
   3. A survival mock player and a commander mock player receive the same building states (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** MAP-06, BLD-07, D-08 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-08 — criteria 1–3: `CoexistenceTests.survivalPlayerCannotAlterBuildings`, `mobsFollowMatchRules`, `sameBuildingStates` (L3), green at 5940021f; spec M13 T13.
 
 #### AI-16 · AI on natural terrain
 - **Value:** The AI builds a working town wherever it starts (P5).
@@ -94,10 +98,14 @@ has built it.
   paths open.
 - **Out of scope:** terraforming.
 - **Acceptance:**
-  1. The AI builds a working base on 10 captured vanilla terrains (L1).
+  1. The AI builds a working base on each of the 10 captured vanilla terrains that has wood and stone in reach of a
+     start; on a terrain with none the commander is warned instead (L1). *(Changed 2026-12-08 on the owner's word,
+     option (a) of the M13 branch file's "For the owner" 4; it read "on 10 captured vanilla terrains".)*
   2. No AI foundation is blocked by terrain in a GameTest sample (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** AI-11, MAP-06 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** done
+- **Done:** 2026-12-08 — M13 T14, T15: 1 `NaturalTerrainBaseTest` (7 of 10 terrains reach the base by 15:00; plains,
+  windswept hills and river assert the warning), spec §5.4; 2 `AiFoundationTests.noBlockedFoundation`.
 
 #### PERF-13 · Open-world perf gate
 - **Value:** Strategos never slows down a survival server.
@@ -108,4 +116,4 @@ has built it.
   1. Budgets A–C hold (L6).
   2. Chunk loading stays within the area policy (L6).
 - **Tests:** L6 · **Depends on:** CORE-09, PATH-13 · **Size:** S · **Tier:** T2
-- **Status:** proposed
+- **Status:** in_progress

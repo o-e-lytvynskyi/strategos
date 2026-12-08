@@ -1,8 +1,8 @@
 # M12 on dev/lev1pes/m12
 
-**Developer:** lev1pes (Codex, GPT-6 family) · **Branch:** dev/lev1pes/m12 · **Work:** M12 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** ready for review
+**Developer:** lev1pes (Codex, GPT-6 family) · **Branch:** dev/lev1pes/m12 · **Work:** M12 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** merged 2026-12-07
 
-**Note:** The user in this session authorized M12 start, sending the claim, development before claim merge, and future pushes to `dev/lev1pes/m12` after green checks on 2026-12-04; [claim PR #71](https://github.com/o-e-lytvynskyi/strategos/pull/71) contains only the branch file and used frozen head `dev/lev1pes/m12-claim`, so development on `dev/lev1pes/m12` did not add code to the claim PR. This authorization does not include merging into main.
+**Note:** The user in this session authorized M12 start, sending the claim, development before claim merge, and future pushes to `dev/lev1pes/m12` after green checks on 2026-12-04; [claim PR #71](https://github.com/o-e-lytvynskyi/strategos/pull/71) contains only the branch file and used frozen head `dev/lev1pes/m12-claim`, so development on `dev/lev1pes/m12` did not add code to the claim PR. This authorization does not include merging into main. Delivered by [PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77), merged by the owner on 2026-12-07 (15d6787e); this status set on the owner's word on 2026-12-08.
 
 ## Now
 

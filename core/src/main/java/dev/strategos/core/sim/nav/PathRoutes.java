@@ -41,8 +41,7 @@ final class PathRoutes {
         int[] floors = new int[keep + 1];
         xs[0] = fromX;
         zs[0] = fromZ;
-        floors[0] = Surface.floor(
-                grid.surface(grid.nodeX(fromNode), grid.nodeZ(fromNode), SurfaceGrid.nodeLayer(fromNode)));
+        floors[0] = grid.absFloor(fromNode);
         for (int k = 0; k < keep; k++) {
             xs[k + 1] = w.x(k);
             zs[k + 1] = w.z(k);

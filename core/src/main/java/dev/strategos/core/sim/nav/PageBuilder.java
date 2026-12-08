@@ -126,7 +126,42 @@ public final class PageBuilder {
             components = Math.max(components, component[i] + 1);
             labels[i] = (short) component[i]; // at most 1,024 surfaces a page
         }
-        return new SurfacePage(coord, start, surfaces, labels, components, drops, layers, overflow, overflowColumns);
+        return new SurfacePage(
+                coord, slice.base(), start, surfaces, labels, components, drops, layers, overflow, overflowColumns);
+    }
+
+    /**
+     * Whether the neighbouring page lying in direction {@code (dx, dz)} of this one (not (0, 0)) changes this page's
+     * surfaces when its columns are read as {@code after} instead of {@code before}. A large footprint reads a
+     * neighbour's columns only one column past the page's edge, so only the cells along the shared border (the corner
+     * cell for a diagonal neighbour) can differ: each candidate floor there is tested both ways. Conservative: it
+     * answers true for a candidate the builder would drop for another reason, never false for one that would change.
+     */
+    public boolean haloChanges(
+            VoxelSlice slice, NavOverlay overlay, PageCoord coord, Columns before, Columns after, int dx, int dz) {
+        int x0 = dx < 0 ? 0 : dx > 0 ? VoxelSlice.SIDE - 1 : 0;
+        int x1 = dx == 0 ? VoxelSlice.SIDE - 1 : x0;
+        int z0 = dz < 0 ? 0 : dz > 0 ? VoxelSlice.SIDE - 1 : 0;
+        int z1 = dz == 0 ? VoxelSlice.SIDE - 1 : z0;
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                if (overlay.blocked(coord, SurfacePage.column(x, z))) {
+                    continue;
+                }
+                for (int y = slice.height() - 1; y >= 0; y--) {
+                    short c = slice.get(x, y, z);
+                    if (!BlockClass.is(c, BlockClass.STANDABLE) || BlockClass.top(c) == 0) {
+                        continue;
+                    }
+                    int floor = y * 16 + BlockClass.top(c);
+                    if (fits(slice, overlay, coord, x, z, floor, before)
+                            != fits(slice, overlay, coord, x, z, floor, after)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private boolean fits(
@@ -327,15 +362,25 @@ public final class PageBuilder {
      * linkable surfaces of one column the one with the smallest rise or fall wins, the upper on a tie (the scan order).
      */
     public static boolean linkable(int from, int to, MobilityClass mobility) {
+        return linkable(from, to, mobility, 0);
+    }
+
+    /**
+     * As {@link #linkable(int, int, MobilityClass)} across a page edge: {@code lift}, in sixteenths, is how much higher
+     * {@code to}'s page band lies than {@code from}'s ({@code (baseTo - baseFrom) * 16}), so the floors and ceilings
+     * compare as absolute heights (PATH-13); the in-page calls pass 0.
+     */
+    public static boolean linkable(int from, int to, MobilityClass mobility, int lift) {
         if (!Surface.passable(from) || !Surface.passable(to)) {
             return false;
         }
-        int rise = Surface.floor(to) - Surface.floor(from);
+        int toFloor = Surface.floor(to) + lift;
+        int rise = toFloor - Surface.floor(from);
         if (rise > mobility.step() || rise < -mobility.drop()) {
             return false;
         }
-        int high = Math.max(Surface.floor(from), Surface.floor(to));
+        int high = Math.max(Surface.floor(from), toFloor);
         return Surface.ceiling(from) >= high + mobility.clearance()
-                && Surface.ceiling(to) >= high + mobility.clearance();
+                && Surface.ceiling(to) + lift >= high + mobility.clearance();
     }
 }

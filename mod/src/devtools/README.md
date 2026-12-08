@@ -20,6 +20,11 @@ without one (`.github/workflows/scenario.yml`).
   list, each shot twice (`setup_<level>`, `setup_<level>_2`); about 1 minute.
 - `rts_frame_veterans`: PERF-14 on `rts_frame_battle`'s scene with every unit ranked, so the bars' timer holds the
   insignia (M10).
+- `open_world_camera_clamp`: M13's camera clamp (T17): an 8 x 8 chunk area at the origin, a match on it, the RTS camera
+  pushed past each edge of its box in turn (`edge_west`, `edge_east`, `edge_north`, `edge_south`); each stop is checked
+  against the box and its margin, then shot. About 1 minute. Its goldens are made by the first run per platform: run it
+  three times, compare the candidates, propose them as below.
+- `-Pdemo=m13`: the open-world chapters (`open_world`, `march`, `visitor`), about 6 minutes in a flat demo world.
 - `-Pcompat` adds the client set most players run (Sodium, Iris and others) to the run's `mods`.
 - `-Pscenario.jfr=profile` (or a `.jfc` file) records the run into `mod/build/scenario/scenario.jfr`.
 

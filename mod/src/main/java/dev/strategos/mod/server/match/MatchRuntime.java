@@ -17,6 +17,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.AgentUpdate;
+import dev.strategos.core.sim.BuildingDestroyed;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ComputerStyle;
@@ -35,6 +36,7 @@ import dev.strategos.core.sim.PresentationSetup;
 import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.TickOutputs;
+import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.DeliveryMode;
 import dev.strategos.core.sim.nav.PageCoord;
@@ -50,9 +52,11 @@ import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.tick.InputCollector;
 import dev.strategos.mod.server.tick.OutputAppliers;
 import dev.strategos.mod.server.world.BlockClassTable;
+import dev.strategos.mod.server.world.FollowTickets;
 import dev.strategos.mod.server.world.GateDoorBlocks;
 import dev.strategos.mod.server.world.MaterialTable;
 import dev.strategos.mod.server.world.PageJobs;
+import dev.strategos.mod.server.world.WorldReconciler;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -99,9 +103,12 @@ public final class MatchRuntime {
 
     private boolean styleLogged;
     private final @Nullable ResourceLocation map;
+    private final @Nullable Integer areaId;
     private final PageJobs pages;
+    private @Nullable FollowTickets follow;
     private final MatchRoster roster;
     private final AgentTracker agents;
+    private final WorldReconciler.ClaimIndex claimIndex = new WorldReconciler.ClaimIndex();
     private final List<CommandEnvelope> inbox = new ArrayList<>();
     private final Set<FactionSlot> expiryIssued = new HashSet<>();
     private final List<FactionExpiry> expiryInputs = new ArrayList<>();
@@ -132,8 +139,11 @@ public final class MatchRuntime {
             @Nullable MatchData data,
             SpawnBudget spawnBudget,
             @Nullable ResourceLocation map,
+            @Nullable Integer areaId,
+            boolean maskTerrain,
             long reclaimNanos) {
         this.map = map;
+        this.areaId = areaId;
         this.pages = new PageJobs(
                 space, core != null ? core.queries().config().rules().pageK() : MatchRules.DEFAULTS.pageK());
         this.id = id;
@@ -143,7 +153,7 @@ public final class MatchRuntime {
         this.persistent = persistent;
         this.core = core;
         this.data = data;
-        this.fogTerrain = core == null
+        this.fogTerrain = core == null || !maskTerrain
                 ? null
                 : new FogTerrainService(
                         space, core.queries().config().factions(), data == null ? null : data.fogTerrain());
@@ -175,6 +185,39 @@ public final class MatchRuntime {
     /** The match's terrain pages: dirtied by block changes, captured, built and delivered as inputs. */
     public PageJobs pages() {
         return pages;
+    }
+
+    /** The match's follow tickets (CORE-09), made when it first wants a page; open-world matches only. */
+    public FollowTickets followTickets(ServerLevel level) {
+        FollowTickets tickets = follow;
+        if (tickets == null) {
+            tickets = new FollowTickets(level, space, pages);
+            follow = tickets;
+        }
+        return tickets;
+    }
+
+    /** The match's follow tickets, or null while it has made none. */
+    public @Nullable FollowTickets existingFollowTickets() {
+        return follow;
+    }
+
+    /** Releases the match's follow tickets (it paused, ended or was disposed). */
+    public void releaseFollowTickets() {
+        FollowTickets tickets = follow;
+        if (tickets != null) {
+            tickets.release();
+        }
+    }
+
+    /** The open-world area id this match runs on, or null for arena/region matches. */
+    public @Nullable Integer areaId() {
+        return areaId;
+    }
+
+    /** Per-chunk world-claims index used by {@link WorldReconciler#reconcileChunk}. */
+    public WorldReconciler.ClaimIndex claimIndex() {
+        return claimIndex;
     }
 
     /** The map package the match was made on, or null. */
@@ -562,6 +605,12 @@ public final class MatchRuntime {
             presentationSetup = null;
         }
         TickOutputs out = c.step(inputs);
+        for (OutputEvent event : out.events()) {
+            if ((event instanceof WorldEffect w && !w.propertiesOnly()) || event instanceof BuildingDestroyed) {
+                claimIndex.invalidate();
+                break;
+            }
+        }
         MatchData blob = data;
         if (blob != null) {
             for (FactionSlot faction : expiryIssued)
@@ -703,6 +752,7 @@ public final class MatchRuntime {
         if (lifecycle.canTransitionTo(MatchLifecycle.FAULTED)) {
             lifecycle = MatchLifecycle.FAULTED;
         }
+        releaseFollowTickets(); // a faulted match steps no more
         onLifecycleChange.run();
     }
 

@@ -34,6 +34,8 @@ public final class TickDriver {
             server.fullSkirmishes().tick(server);
             server.tutorials().tick(server);
             server.lobby().tick();
+            server.pregeneration()
+                    .tick(server.server(), server.areas(), server.blockClasses(), server.materials(), server.jobs());
         }
     }
 

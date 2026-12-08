@@ -83,6 +83,17 @@ class DemoCatalogTest {
     }
 
     @Test
+    void m13IsThreeChaptersTheOpenWorldTheMarchAndTheVisitor() {
+        List<DemoChapter> m13 = DemoCatalog.pick(ALL, "m13", "", Set.of());
+        assertThat(ids(m13)).containsExactly("open_world", "march", "visitor");
+        assertThat(m13).allMatch(c -> c.version() == 1 && c.groups().getFirst().equals("m13"));
+        assertThat(m13).allMatch(c -> c.groups().contains("open-world") && !c.fogged());
+        assertThat(DemoCatalog.describe(m13)).hasSize(3);
+        assertThat(ids(DemoCatalog.pick(ALL, "open-world", "march", Set.of())))
+                .containsExactly("open_world", "visitor");
+    }
+
+    @Test
     void m8IsOneChapterInTheOrderOfTheSpecsScript() {
         List<DemoChapter> m8 = DemoCatalog.pick(ALL, "m8", "", Set.of());
         assertThat(ids(m8)).containsExactly("team_fog");

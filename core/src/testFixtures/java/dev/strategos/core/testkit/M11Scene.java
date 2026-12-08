@@ -1,4 +1,4 @@
-package dev.strategos.gametest.suites;
+package dev.strategos.core.testkit;
 
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
@@ -11,8 +11,6 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.command.ScenarioSetup;
-import dev.strategos.core.testkit.BattleScene;
-import dev.strategos.core.testkit.SoakScene;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,15 +21,15 @@ import java.util.List;
  * scene fills its factions, since a 15-minute match may never reach the cap by itself; the computer plays from there
  * and the scene sends nothing after the first tick.
  */
-final class M11Scene implements SoakScene {
+public final class M11Scene implements SoakScene {
     /** The soak's length: 15 game minutes at 20 ticks a second. */
-    static final int SOAK_TICKS = 18_000;
+    public static final int SOAK_TICKS = 18_000;
 
     /** The seats: the idle one and the three computers. */
-    static final int FACTIONS = 4;
+    public static final int FACTIONS = 4;
 
     /** The first computer seat. */
-    static final int FIRST_COMPUTER = 1;
+    public static final int FIRST_COMPUTER = 1;
 
     /** How far from its start the fill is spawned along z, in blocks, away from the kit's units. */
     private static final int YARD = 16;
@@ -39,8 +37,8 @@ final class M11Scene implements SoakScene {
     private static final double SPREAD = 10;
 
     /** {@code scenario} with its computer slots on {@code ai:skirmish}, {@code script} their strategy. */
-    record Config(Scenario scenario, String script, int population) implements SoakScene.Spec {
-        Config {
+    public record Config(Scenario scenario, String script, int population) implements SoakScene.Spec {
+        public Config {
             if (scenario.slots().size() != FACTIONS) {
                 throw new IllegalArgumentException(
                         "the scene needs four slots, not " + scenario.slots().size());

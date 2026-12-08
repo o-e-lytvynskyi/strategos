@@ -99,8 +99,7 @@ public final class GateLinks {
                     if (!crosses(columns[g], ax, az, bx, bz)) {
                         continue; // the same side of the gate: nothing to cross
                     }
-                    int rise = Math.abs(Surface.floor(grid.surface(ax, az, SurfaceGrid.nodeLayer(a)))
-                            - Surface.floor(grid.surface(bx, bz, SurfaceGrid.nodeLayer(b))));
+                    int rise = Math.abs(grid.absFloor(a) - grid.absFloor(b));
                     if (rise > MAX_STEP) {
                         continue;
                     }

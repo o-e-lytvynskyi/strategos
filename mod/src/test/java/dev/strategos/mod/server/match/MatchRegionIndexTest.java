@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.sim.space.ChunkMask;
+import dev.strategos.mod.server.area.AreaShape;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
@@ -80,5 +82,46 @@ class MatchRegionIndexTest {
         assertThat(index.at(new BlockPos(43, 5, 3))).as("the other match stays").isEqualTo(TWO);
         index.remove(ONE); // twice is harmless
         assertThatThrownBy(() -> index.add(TWO, box(100, 100, 8, 8))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void areaMaskIndexingRoutesOnlyInMaskChunksAndLeavesAtUntouched() {
+        MatchRegionIndex index = new MatchRegionIndex();
+        AreaShape lShape = new AreaShape(10, 10, ChunkMask.of(8, 8, (cx, cz) -> cx < 2 || cz < 2));
+        index.addArea(1, lShape);
+
+        // Inside the mask: chunk (10, 10) and (15, 11) are indexed; (12, 12) is in the bounding box but outside mask.
+        assertThat(index.areaAt(10, 10)).isEqualTo(1);
+        assertThat(index.areasInChunk(15, 11)).containsExactly(1);
+        assertThat(index.areaAt(12, 12)).isNull();
+        // Match lookup `at` only sees matches, never areas.
+        assertThat(index.at(new BlockPos(10 * 16 + 5, 64, 10 * 16 + 5))).isNull();
+
+        // A match space overlapping or within 2 blocks of an indexed area chunk is detected; 2+ blocks away is not.
+        assertThat(index.overlappingArea(box(10 * 16, 10 * 16, 16, 16), 2)).isEqualTo(1);
+        assertThat(index.overlappingArea(box(12 * 16, 12 * 16, 16, 16), 2)).isEqualTo(1); // 0 blocks from z=11 chunk
+        assertThat(index.overlappingArea(box(12 * 16 + 2, 12 * 16 + 2, 16, 16), 2))
+                .isNull();
+
+        index.removeArea(1);
+        assertThat(index.areaAt(10, 10)).isNull();
+    }
+
+    @Test
+    void maskedMatchIndexesOnlyMaskChunksAndIgnoreAreaIdSkipsOwnArea() {
+        MatchRegionIndex index = new MatchRegionIndex();
+        ChunkMask mask = ChunkMask.of(8, 8, (cx, cz) -> cx < 2 || cz < 2);
+        AreaShape shape = new AreaShape(10, 10, mask);
+        index.addArea(7, shape);
+
+        MatchSpace space = shape.toMatchSpace(Level.OVERWORLD, -64, 319);
+        assertThat(index.overlappingArea(space, MatchRegistry.MARGIN)).isEqualTo(7);
+        assertThat(index.overlappingArea(space, MatchRegistry.MARGIN, 7)).isNull();
+
+        index.add(ONE, space);
+        assertThat(index.inChunk(10, 10)).containsExactly(1);
+        assertThat(index.inChunk(13, 13)).as("hole chunk not indexed for match").isNull();
+        assertThat(index.at(new BlockPos(10 * 16 + 4, 64, 10 * 16 + 4))).isEqualTo(ONE);
+        assertThat(index.at(new BlockPos(13 * 16 + 4, 64, 13 * 16 + 4))).isNull();
     }
 }

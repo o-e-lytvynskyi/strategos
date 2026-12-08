@@ -32,3 +32,14 @@ Neighbouring large pages depend on full-height effective border voxel classes an
 bits, not just infantry surface hashes. Keep signatures for every edge and corner, conservatively
 invalidate first publication and invalidate a decoded slice when a later capture replaces it
 within the same batch. Differential fresh-grid tests catch stale ceiling and footprint state.
+
+## A large page depends on its neighbours' residency (M13, 2026-12-08)
+
+- The large-unit grid's 3 × 3 footprint reads one column past a page's edge. A page built while its neighbour is
+  resident sees the real columns; built while the neighbour is evicted (a summary), it sees walls.
+- A live match that evicts a neighbour keeps the old page. A restore builds it against walls. The two then differ in
+  abstract nodes (12 against 10 a page in the cap scene), and large units can path differently after a restore. The
+  state hash does not cover graph content, so nothing catches this unless a test compares the graphs.
+- Rule: whatever a page's content reads from outside the page must be rebuilt when that outside changes residency.
+  M13 rebuilds a neighbour when its edge cells change (`PageBuilder.haloChanges`, exact and cheap). Tests compare
+  settled graph digests live against restored, not only hashes.

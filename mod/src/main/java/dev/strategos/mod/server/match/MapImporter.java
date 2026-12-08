@@ -23,7 +23,9 @@ import org.jspecify.annotations.Nullable;
  * level runs. Each column gets the base block below its lowest stored block. Blocks go in Y order, so sand never waits
  * for its support, and fluids go last, so water never flows into a space a later block fills. The import is done once
  * every write is made and the light engine has no work left (LevelLightEngine.java:38); then the terrain hash of what
- * stands in the level is taken, for the caller to compare with the manifest's.
+ * stands in the level is taken, for the caller to compare with the manifest's. The engines do not see light tasks still
+ * queued in the chunk task sorter, so the map's light may still settle after the import ends; the hash does not read
+ * light (KB minecraft-mod.md).
  */
 public final class MapImporter {
     /** Import sites start here, so they never meet a match's own sites. */
@@ -130,6 +132,7 @@ public final class MapImporter {
             long key = ((long) (pos.getX() >> 4) << 32) | ((pos.getZ() >> 4) & 0xFFFF_FFFFL);
             LevelChunk chunk = cache.chunk;
             if (chunk == null || key != cache.key) {
+                // M13 T7: arena maps run under their own chunk tickets, so synchronous getChunk is safe here.
                 chunk = level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
                 cache.chunk = chunk;
                 cache.key = key;

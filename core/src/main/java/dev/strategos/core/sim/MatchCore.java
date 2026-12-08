@@ -80,7 +80,20 @@ public interface MatchCore {
 
     /** As {@link #restore(MatchSnapshot, TemplateSet, CorePorts)}, its terrain pages rebuilt from {@code slices}. */
     static MatchCore restore(MatchSnapshot snapshot, TemplateSet templates, CorePorts ports, SliceSource slices) {
-        return restore(snapshot, templates, RuleCatalogue.DEFAULT, ports, slices);
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, ports, slices, SummarySource.NONE);
+    }
+
+    /**
+     * As {@link #restore(MatchSnapshot, TemplateSet, CorePorts, SliceSource)}, with {@code summaries} for evicted
+     * open-world pages.
+     */
+    static MatchCore restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            CorePorts ports,
+            SliceSource slices,
+            SummarySource summaries) {
+        return restore(snapshot, templates, RuleCatalogue.DEFAULT, ports, slices, summaries);
     }
 
     /** As {@link #restore(MatchSnapshot, TemplateSet, CorePorts, SliceSource)}, the rules drawn from {@code catalogue}. */
@@ -90,12 +103,24 @@ public interface MatchCore {
             RuleCatalogue catalogue,
             CorePorts ports,
             SliceSource slices) {
+        return restore(snapshot, templates, catalogue, ports, slices, SummarySource.NONE);
+    }
+
+    /** As {@link #restore(MatchSnapshot, TemplateSet, RuleCatalogue, CorePorts, SliceSource)}, with {@code summaries}. */
+    static MatchCore restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            CorePorts ports,
+            SliceSource slices,
+            SummarySource summaries) {
         return MatchCoreImpl.restore(
                 snapshot,
                 templates,
                 catalogue,
                 ports,
                 slices,
+                summaries,
                 Journal.DEFAULT_CHECKPOINT_EVERY,
                 ports.journal().keepTicks());
     }

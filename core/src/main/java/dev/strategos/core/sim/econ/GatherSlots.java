@@ -34,7 +34,7 @@ public final class GatherSlots {
             }
             for (int layer = 0; layer < grid.count(x, z); layer++) {
                 int surface = grid.surface(x, z, layer);
-                if (Surface.passable(surface) && Math.abs(minY + Surface.floor(surface) / 16.0 - base) <= RISE) {
+                if (Surface.passable(surface) && Math.abs(minY + grid.absFloor(x, z, layer) / 16.0 - base) <= RISE) {
                     return true;
                 }
             }

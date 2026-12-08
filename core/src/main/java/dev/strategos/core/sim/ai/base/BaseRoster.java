@@ -220,4 +220,24 @@ public final class BaseRoster {
     public static boolean starving(Reach reach, int owned, int floor) {
         return reach.free() > 0 && owned < floor;
     }
+
+    /** The faction's finished civic centres' middles, (x, z) pairs: where its work reaches from (AI-08). */
+    static double[] ownCentres(AiView view) {
+        int count = 0;
+        for (BuildingView b : view.buildings()) {
+            if (b.state() == 2 && view.isCentre(b)) {
+                count++;
+            }
+        }
+        double[] out = new double[count * 2];
+        int i = 0;
+        for (BuildingView b : view.buildings()) {
+            if (b.state() == 2 && view.isCentre(b)) {
+                Footprint f = b.footprint();
+                out[i++] = f.anchorX() + f.spanX() / 2.0;
+                out[i++] = f.anchorZ() + f.spanZ() / 2.0;
+            }
+        }
+        return out;
+    }
 }

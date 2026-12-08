@@ -73,7 +73,7 @@ final class Footing {
                 int count = grid.count(cx, cz);
                 for (int layer = 0; layer < count; layer++) {
                     int surface = grid.surface(cx, cz, layer);
-                    int f = Surface.floor(surface);
+                    int f = grid.absFloor(cx, cz, layer);
                     if (Surface.passable(surface) && f > best && f <= floor + STEP_UP) {
                         best = f;
                     }

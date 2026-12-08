@@ -37,6 +37,7 @@ import dev.strategos.core.testkit.BattleScene;
 import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.JournalFiles;
 import dev.strategos.core.testkit.M10Scene;
+import dev.strategos.core.testkit.M11Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.ProvingGround;
@@ -169,7 +170,8 @@ final class CrowdSoak {
     private final Config config;
     private final long seed;
     private final MatchRuntime rt;
-    private final MapManifest manifest;
+    private final @Nullable MapManifest manifest;
+    private final @Nullable OpenWorldProbe probe;
     private final SoakOrders orders;
     private final Consumer<SoakResult> done;
     private final Runnable windowStarts;
@@ -271,19 +273,23 @@ final class CrowdSoak {
         this.multiplayer = generated || config.scene() instanceof MultiplayerScene.Config;
         this.fogEdge = config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
         this.multiplayerLoad = multiplayer ? new SoakResult.MultiplayerLoad() : null;
-        this.rt = arena != null
-                ? arena.runtime()
-                : multiplayer
-                        ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
-                        : m11Scene
-                                ? MapTests.teamSkirmish(h, config.lane(), true)
-                                : skirmish
-                                        ? MapTests.firstSkirmish(
-                                                h,
-                                                config.lane(),
-                                                true,
-                                                territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
-                                        : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
+        OpenWorldScene.Config openWorld = config.scene() instanceof OpenWorldScene.Config ow ? ow : null;
+        this.probe = openWorld == null ? null : openWorld.probe();
+        this.rt = openWorld != null
+                ? openWorld.startMatch(h)
+                : arena != null
+                        ? arena.runtime()
+                        : multiplayer
+                                ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
+                                : m11Scene
+                                        ? MapTests.teamSkirmish(h, config.lane(), true)
+                                        : skirmish
+                                                ? MapTests.firstSkirmish(
+                                                        h,
+                                                        config.lane(),
+                                                        true,
+                                                        territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
+                                                : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
         if (this.fogEdge) {
             this.rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(MultiplayerScene.FACTIONS)
                     .withTeam(new FactionSlot(1), 0)
@@ -291,11 +297,13 @@ final class CrowdSoak {
                     .lockTeams()
                     .snapshot()));
         }
-        this.manifest = arena != null
-                ? arena.manifest()
-                : m11Scene
-                        ? MapTests.teamSkirmishManifest(h)
-                        : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
+        this.manifest = openWorld != null
+                ? null
+                : arena != null
+                        ? arena.manifest()
+                        : m11Scene
+                                ? MapTests.teamSkirmishManifest(h)
+                                : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
         this.orders = new SoakOrders(seed, ProvingGround.generate());
         this.done = done;
         this.windowStarts = windowStarts;
@@ -306,7 +314,7 @@ final class CrowdSoak {
         this.between = new long[samples];
         this.paths = new long[samples];
         SoakScene.Spec sc = config.scene();
-        this.scene = sc == null ? null : sc.create(manifest.startSlots());
+        this.scene = sc == null ? null : sc.create(manifest == null ? List.of() : manifest.startSlots());
         if (sc instanceof GeneratedMultiplayerScene.Config gen) {
             populationRecovery = new GeneratedMultiplayerScene.PopulationRecovery[GeneratedMultiplayerScene.FACTIONS];
             Arrays.setAll(
@@ -321,6 +329,7 @@ final class CrowdSoak {
                 || scene instanceof TerritoryScene
                 || scene instanceof M10Scene
                 || scene instanceof M11Scene
+                || scene instanceof OpenWorldScene
                 || multiplayer; // the computer's matches
         this.trackers = new long[mvp ? samples : 0];
         this.vision = new long[multiplayer ? samples : 0];
@@ -426,7 +435,11 @@ final class CrowdSoak {
     }
 
     private void tick() {
-        pollViewers(viewers, phaseTicks);
+        if (probe == null) { // PERF-13's walkers move themselves, every tick
+            pollViewers(viewers, phaseTicks);
+        } else {
+            viewers.forEach(MockViewer::poll);
+        }
         if (phase == Phase.PREPARING) {
             if (generated) phaseTicks++;
             if (rt.lifecycle() == MatchLifecycle.PREPARING) {
@@ -467,6 +480,16 @@ final class CrowdSoak {
                 }
             }
             case SPAWNING -> {
+                OpenWorldProbe walkers = probe;
+                if (walkers != null) { // the computers grow by themselves, in a world whose bodies come and go
+                    check(refusedSpawn == null, "a setup command was refused: " + refusedSpawn);
+                    if (phaseTicks >= 2) {
+                        longest = new int[maxIndex() + 1];
+                        walkers.begin(rt);
+                        next(Phase.SOAK);
+                    }
+                    return;
+                }
                 SoakScene.Spec sc = config.scene();
                 int units =
                         sc == null ? 2 * config.perFaction() : sc.unitsAtStart(); // its soldiers come with its waves
@@ -486,7 +509,12 @@ final class CrowdSoak {
                     next(Phase.SOAK);
                 }
             }
-            case SOAK -> soak();
+            case SOAK -> {
+                if (probe != null) {
+                    probe.step(phaseTicks - 1);
+                }
+                soak();
+            }
             case DONE -> {}
             default -> throw new IllegalStateException("phase " + phase);
         }
@@ -748,6 +776,9 @@ final class CrowdSoak {
                         .mapToLong(v -> v.bytes().bytes() - (multiplayer ? S11Bandwidth.terrainBytes(v.bytes()) : 0))
                         .toArray();
         if (multiplayer) viewers.forEach(v -> check(v.bytes().failures().isEmpty(), "PERF-10 unencodable packet"));
+        if (probe != null) {
+            probe.end(); // the walkers leave, the counters stop
+        }
         viewers.forEach(MockViewer::close);
         if (multiplayerLoad != null && scene instanceof MultiplayerScene loadScene) {
             multiplayerLoad.replacements(
@@ -882,6 +913,12 @@ final class CrowdSoak {
     }
 
     private void seatViewers() {
+        OpenWorldProbe walkers = probe;
+        if (walkers != null) { // survival players, members of nothing, who walk
+            viewers.addAll(walkers.seat());
+            return;
+        }
+        MapManifest manifest = Objects.requireNonNull(this.manifest);
         double cx = manifest.sizeX() / 2.0;
         double cz = manifest.sizeZ() / 2.0;
         StartSlot west = manifest.startSlots().get(0);
@@ -1000,6 +1037,7 @@ final class CrowdSoak {
             next(Phase.SPAWNING);
             return;
         }
+        MapManifest manifest = Objects.requireNonNull(this.manifest);
         for (int f = 0; f < 2; f++) {
             StartSlot slot = manifest.startSlots().get(f);
             int left = config.perFaction();

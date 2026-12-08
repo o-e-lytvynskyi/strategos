@@ -10,6 +10,8 @@ import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.mod.registry.ModDataMaps;
+import dev.strategos.mod.server.area.AreaRegistry;
+import dev.strategos.mod.server.area.Pregeneration;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.commander.CommanderService;
@@ -50,10 +52,13 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -81,6 +86,8 @@ public final class StrategosServer {
     private final FaultBarrier faults;
     private final Protection protection = new Protection();
     private final MatchRegistry matches;
+    private final AreaRegistry areas;
+    private final Pregeneration pregeneration = new Pregeneration();
     private final BlockWriter writer;
     private final MapImports mapImports = new MapImports();
     private final MapDrafts mapDrafts = new MapDrafts();
@@ -122,6 +129,9 @@ public final class StrategosServer {
                 jobs,
                 () -> templates.set(),
                 this::economy);
+        this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
+        this.matches.areas(this.areas);
+        this.areas.onReleaseMatch(this.matches::disposeAreaMatch);
         this.matches.onUnseated(uuid -> {
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player != null) {
@@ -169,6 +179,16 @@ public final class StrategosServer {
 
     public MatchRegistry matches() {
         return matches;
+    }
+
+    /** The server's claimed open-world areas (MAP-06). */
+    public AreaRegistry areas() {
+        return areas;
+    }
+
+    /** The per-tick area pregeneration runner (MAP-06). */
+    public Pregeneration pregeneration() {
+        return pregeneration;
     }
 
     /** Where page and path jobs run: the {@code strategos-path-N} pool, or inline with {@code pathThreads = 0}. */
@@ -464,6 +484,16 @@ public final class StrategosServer {
         }
     }
 
+    /** A chunk loaded on a server level: release its deferred writes and refresh ticketless matches (M13 §2.5). */
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        StrategosServer s = current;
+        if (s != null && event.getLevel() instanceof ServerLevel level) {
+            ChunkPos pos = event.getChunk().getPos();
+            s.writer.onChunkLoad(level, event.getChunk());
+            s.matches.onChunkLoad(level, pos.x, pos.z);
+        }
+    }
+
     /** A player came in: one that sits in a match hears which, as it did when it joined it ({@code match_join}). */
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         StrategosServer s = current;
@@ -497,6 +527,8 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null) {
             s.matches.loadPersisted();
+            s.areas.loadPersisted(s.server);
+            s.areas.readyUnmatched(s.matches.areaIds(false));
             s.arena = ArenaWorld.onStarted(s.server, s.matches.persisted(), s.writer);
         }
     }
@@ -517,7 +549,11 @@ public final class StrategosServer {
                             }
                         }
                     },
-                    s.matches::prepareSave);
+                    () -> {
+                        s.areas.prepareSave();
+                        s.areas.readyUnmatched(s.matches.areaIds(true));
+                        s.matches.prepareSave();
+                    });
         }
     }
 
@@ -542,6 +578,8 @@ public final class StrategosServer {
     public static void onStopped(ServerStoppedEvent event) {
         StrategosServer s = current;
         if (s != null) {
+            s.pregeneration.shutdown();
+            s.areas.shutdown();
             s.matches.shutdown();
             if (s.jobs instanceof AutoCloseable pool) {
                 try {

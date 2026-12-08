@@ -30,8 +30,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * BLD-02.2 in L1: the client's placement, read from its {@code building_state}, its faction's stock and its blocks,
- * gives the server's verdict for every footprint of a house, a barracks and a civic centre, every rotation, every
- * third cell of a 64² match with a civic centre, a house's foundation, trees, a bush, a pond and a raised step.
+ * gives the server's verdict for every footprint of a house, a barracks, a civic centre and a palisade, every rotation, every
+ * third cell of a 64² match with a civic centre, a house's foundation, trees, a bush, a pond and a raised step (three high: the spread a wall or a centre may stand on).
  */
 class PlacementParityTest {
     /** A test-only placement variant: today's checks with no territory rule, on both sides of the wire. */
@@ -116,14 +116,22 @@ class PlacementParityTest {
         int compared = 0;
         int refused = 0;
         int differing = 0;
-        for (String id :
-                List.of("strategos:building/house", "strategos:building/barracks", "strategos:building/civic_centre")) {
+        for (String id : List.of(
+                "strategos:building/house",
+                "strategos:building/barracks",
+                "strategos:building/civic_centre",
+                "strategos:building/palisade")) {
             UnitTemplate t = Objects.requireNonNull(templates.byId(new dev.strategos.core.shared.TemplateId(id)));
             Blueprint b = Objects.requireNonNull(templates.blueprint(t.netIndex()));
             PlacementRules.Params serverParams = Placing.params(s, t.netIndex(), 0);
             PlacementRules.Params clientParams =
                     ClientPlacement.params(templates, t.netIndex(), resources, faction.stock(), "CivicCentre");
             assertThat(clientParams).as(id).isEqualTo(serverParams);
+            if (id.endsWith("/palisade") || id.endsWith("/civic_centre")) {
+                assertThat(serverParams.maxSpread())
+                        .as(id + " may stand on a spread of 3")
+                        .isEqualTo(3);
+            }
             for (int rotation = 0; rotation < 4; rotation++) {
                 for (int x = -3; x < 64; x += 3) {
                     for (int z = -3; z < 64; z += 3) {

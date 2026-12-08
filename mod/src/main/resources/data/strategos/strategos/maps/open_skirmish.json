@@ -1,0 +1,16 @@
+{
+  "id": "strategos:open_skirmish",
+  "sizeX": 384,
+  "sizeZ": 384,
+  "minY": 0,
+  "height": 64,
+  "baseBlock": "minecraft:stone",
+  "tileSize": 32,
+  "palette": [
+    "minecraft:air"
+  ],
+  "startSlots": [],
+  "waypoints": {},
+  "version": 1,
+  "terrainHash": "0000000000000000000000000000000000000000000000000000000000000000"
+}

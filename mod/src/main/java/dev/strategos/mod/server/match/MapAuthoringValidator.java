@@ -27,6 +27,7 @@ import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.MaterialTable;
+import dev.strategos.mod.server.world.PageJob;
 import dev.strategos.mod.server.world.SliceCapture;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -106,9 +107,14 @@ public final class MapAuthoringValidator {
         JobExecutor inline = JobExecutor.inline();
         for (int px = 0; px < pagesX; px++) {
             for (int pz = 0; pz < pagesZ; pz++) {
-                TerrainPage page = inline.submit(SliceCapture.capture(
-                                level, space, new PageCoord(px, pz), classes, materials, Map.of(), TerrainPage.UNKNOWN))
-                        .join();
+                PageJob job = SliceCapture.capture(
+                        level, space, new PageCoord(px, pz), classes, materials, Map.of(), TerrainPage.UNKNOWN);
+                if (job == null) { // a capture never loads a chunk (M13 §2.5): the author stands too far
+                    problems.add(
+                            "page " + px + ", " + pz + " has chunks that are not loaded; move closer and check again");
+                    return new MapChecker.Report(problems, List.of());
+                }
+                TerrainPage page = inline.submit(job).join();
                 slices[px][pz] = clipSlice(VoxelSlice.decode(page.slice()), px, pz, bounds.width(), bounds.depth());
             }
         }

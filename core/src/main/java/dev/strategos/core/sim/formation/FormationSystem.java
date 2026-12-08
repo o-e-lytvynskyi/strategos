@@ -6,6 +6,8 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MatchSystem;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.Phase;
+import dev.strategos.core.sim.move.AbstractTravelSystem;
+import dev.strategos.core.sim.nav.CoarseStretch;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 
@@ -177,6 +179,15 @@ public final class FormationSystem implements MatchSystem {
                     s.play().formations().scratch());
             if (plan != null) {
                 double[] route = FormationRoute.join(c.anchorEndX(), c.anchorEndZ(), plan.points());
+                CoarseStretch stretch = plan.stretch();
+                if (stretch != null) {
+                    double margin = Formations.crossingMargin(c);
+                    if (FormationRoute.length(route) <= margin + NEAR_GOAL) { // the places are on the last held page
+                        cross(s, c, stretch);
+                        return;
+                    }
+                    route = FormationRoute.trim(route, margin);
+                }
                 if (route.length > 2
                         && DetMath.length(
                                         route[route.length - 2] - c.anchorEndX(),
@@ -186,6 +197,14 @@ public final class FormationSystem implements MatchSystem {
                     return;
                 }
             }
+        }
+        c.setHolding(true);
+    }
+
+    /** The formation stands holding at a stretch's entry while its members travel it; the first to land goes on. */
+    private static void cross(MatchState s, FormationController c, CoarseStretch stretch) {
+        for (int k = 0; k < c.size(); k++) {
+            AbstractTravelSystem.begin(s, Handle.index(c.member(k)), stretch);
         }
         c.setHolding(true);
     }

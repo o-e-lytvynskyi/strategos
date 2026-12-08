@@ -55,9 +55,14 @@ public final class MopUp {
         List<UnitView> rams = new ArrayList<>();
         Map<Integer, Integer> burners = new TreeMap<>(); // building -> own units on it
         java.util.Set<Integer> taking = new java.util.TreeSet<>(); // the buildings own units capture
+        // the soldiers are units of this view, one a handle (M13 T1: a list scan of record equality a unit before)
+        java.util.Set<Integer> soldierHandles = new java.util.TreeSet<>();
+        for (UnitView u : soldiers) {
+            soldierHandles.add(u.handle());
+        }
         for (UnitView u : view.units()) {
             boolean ram = view.is(u.template(), "Ram");
-            if (!ram && !soldiers.contains(u)) {
+            if (!ram && !soldierHandles.contains(u.handle())) {
                 continue;
             }
             if (u.state() == UnitState.GARRISONED) {

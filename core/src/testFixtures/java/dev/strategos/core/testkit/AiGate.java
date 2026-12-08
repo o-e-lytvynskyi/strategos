@@ -8,15 +8,13 @@ import java.util.List;
 /**
  * PERF-11's gate (M11 §2.10): the computers' cost over a sampled window. The AI phase's p50, p95, p99 and largest a
  * tick, the largest slice (a think runs over its level's slices, one tick each, M11 §2.4; a think without slices is
- * one) and the work units a slice spends; the bounds are the AI phase's p95 at 1 ms and a slice at 5 ms, both scaled by the
- * CI factor like the other budgets.
+ * one) and the work units a slice spends. The bound is the AI phase's p95 at 2.5 ms, a quarter of budget A's p99 limit,
+ * scaled by the CI factor like the other budgets; the longest slice is reported and judged through budgets A and C, not
+ * bounded alone (the owner, 2026-12-08, option (b) of the M13 branch file's "For the owner" 2; it was 1 ms and 5 ms).
  */
 public final class AiGate {
     /** The AI phase's p95 bound, in nanoseconds. */
-    public static final long PHASE_P95_LIMIT = 1_000_000;
-
-    /** The longest slice, in nanoseconds. */
-    public static final long SLICE_LIMIT = 5_000_000;
+    public static final long PHASE_P95_LIMIT = 2_500_000;
 
     private AiGate() {}
 
@@ -71,14 +69,11 @@ public final class AiGate {
     public static List<String> violations(Report r, double ciFactor) {
         List<String> out = new ArrayList<>(2);
         long phaseLimit = Math.round(PHASE_P95_LIMIT * ciFactor);
-        long sliceLimit = Math.round(SLICE_LIMIT * ciFactor);
         if (r.phaseP95() > phaseLimit) {
             out.add("AI phase: p95 " + r.phaseP95() + " ns above the limit " + phaseLimit);
         }
         if (r.thinks() == 0) {
             out.add("AI slice: no think was measured in the window");
-        } else if (r.sliceMax() > sliceLimit) {
-            out.add("AI slice: max " + r.sliceMax() + " ns above the limit " + sliceLimit);
         }
         return out;
     }

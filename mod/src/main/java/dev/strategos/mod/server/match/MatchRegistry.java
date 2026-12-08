@@ -29,30 +29,38 @@ import dev.strategos.core.sim.econ.TreasureTemplate;
 import dev.strategos.core.sim.map.GeneratedMap;
 import dev.strategos.core.sim.map.MapGenerationRequest;
 import dev.strategos.mod.StrategosSettings;
+import dev.strategos.mod.server.area.AreaRecord;
+import dev.strategos.mod.server.area.AreaRegistry;
+import dev.strategos.mod.server.area.AreaState;
+import dev.strategos.mod.server.body.BodyInvariant;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
 import dev.strategos.mod.server.content.MapPackage;
 import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.match.MatchRuntime.InitialTerrain;
+import dev.strategos.mod.server.persist.AreaTerrainStore;
 import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.Quarantine;
 import dev.strategos.mod.server.persist.RegistryData;
 import dev.strategos.mod.server.world.ArenaPolicy;
-import dev.strategos.mod.server.world.ArenaTickets;
 import dev.strategos.mod.server.world.ArenaWorld;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.BlockWriter;
 import dev.strategos.mod.server.world.MaterialTable;
+import dev.strategos.mod.server.world.RegionPolicy;
+import dev.strategos.mod.server.world.SpacePolicy;
 import dev.strategos.mod.server.world.WorldReconciler;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -95,10 +103,17 @@ public final class MatchRegistry {
     private final TreeMap<Integer, MatchRuntime> matches = new TreeMap<>();
     private final Map<UUID, MatchId> seated = new HashMap<>(); // who sits where, across the matches' rosters
     private final Map<ResourceKey<Level>, MatchRegionIndex> regions = new HashMap<>();
+    private final Map<Integer, AreaTerrainStore> terrainStores = new HashMap<>();
+    private @Nullable AreaRegistry areas;
     private @Nullable RegistryData persisted;
     private int nextId = 1; // ids while no registry blob is usable; such matches are never saved
 
     private Consumer<UUID> unseated = player -> {};
+
+    /** Wires the server's area registry so area matches update and restore {@link AreaState}. */
+    public void areas(AreaRegistry areas) {
+        this.areas = areas;
+    }
 
     public MatchRegistry(
             MinecraftServer server,
@@ -139,7 +154,7 @@ public final class MatchRegistry {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
         }
-        check(level, space);
+        check(level, space, -1);
         ResourceLocation mapId = options.map();
         MapPackage map = mapId == null ? null : loadMap(mapId, space);
         return createWithPackage(
@@ -156,7 +171,7 @@ public final class MatchRegistry {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
         }
-        check(level, space);
+        check(level, space, -1);
         ResourceLocation mapId = resolveMapId(options, map.manifest());
         checkMapFits(mapId, map.manifest(), space);
         return createWithPackage(
@@ -175,7 +190,7 @@ public final class MatchRegistry {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
         }
-        check(level, space);
+        check(level, space, -1);
         if (request.size() != space.sizeX() || request.size() != space.sizeZ()) {
             throw new MatchRefusedException("generated map " + request.script().id() + " is " + request.size() + " x "
                     + request.size() + ", the space " + space.sizeX() + " x " + space.sizeZ());
@@ -212,7 +227,7 @@ public final class MatchRegistry {
         RegistryData saved = usableRegistry();
         MatchSpace space =
                 ArenaPolicy.slotSpace(saved.nextArenaSlot(), m.sizeX(), m.sizeZ(), m.minY(), m.minY() + m.height() - 1);
-        check(server.overworld(), space);
+        check(server.overworld(), space, -1);
         checkMapFits(mapId, m, space);
         double floor =
                 m.minY() + (m.startSlots().isEmpty() ? 0 : m.startSlots().get(0).y());
@@ -284,7 +299,7 @@ public final class MatchRegistry {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
         }
-        check(level, space);
+        check(level, space, -1);
         MapManifest manifest = map.manifest();
         TemplateSet templateSet = templates.get();
         if (!templateSet.version().equals(plan.templateSetHash())) {
@@ -386,7 +401,10 @@ public final class MatchRegistry {
         MatchData data = null;
         if (saved != null) {
             data = MatchData.live(
-                    id, core::snapshot, saved::epoch, settings.reconnect().timeoutNanos());
+                    id,
+                    snapshotSupplier(core, null),
+                    saved::epoch,
+                    settings.reconnect().timeoutNanos());
             level.getDataStorage().set(MatchData.name(id), data);
             data.setDirty();
             saved.put(new MatchRecord(
@@ -399,6 +417,7 @@ public final class MatchRegistry {
                     Optional.empty(),
                     Optional.ofNullable(mapId).map(ResourceLocation::toString)));
         }
+        SpacePolicy policyForSpace = SpacePolicy.of(server, space, options.source(), mapId != null);
         MatchRuntime rt = new MatchRuntime(
                 id,
                 space,
@@ -409,12 +428,12 @@ public final class MatchRegistry {
                 data,
                 spawnBudget,
                 mapId,
+                null,
+                masksTerrain(policyForSpace, options.source()),
                 settings.reconnect().timeoutNanos());
         rt.onLifecycleChange(() -> recordChanged(rt));
         rt.transition(MatchLifecycle.PREPARING);
-        if (holdsTickets(rt)) {
-            ArenaTickets.force(level, id, space);
-        }
+        policyForSpace.prepare(level, id, space);
         register(rt);
         if (map != null) {
             rt.importWith(new MapImporter(level, map, space.origin(), id.value(), writer), terrain);
@@ -425,6 +444,157 @@ public final class MatchRegistry {
         rt.transition(MatchLifecycle.READY);
         rt.transition(MatchLifecycle.RUNNING);
         return rt;
+    }
+
+    /**
+     * Creates a RUNNING open-world match on a {@link AreaState#READY} area: uses {@code OpenWorldPolicy}, takes its
+     * initial terrain pages from the area's {@link AreaTerrainStore} without importing map tiles, and transitions the
+     * area record to {@link AreaState#IN_MATCH}. If {@code options.map()} is set, only its manifest's rules/starts are
+     * consulted.
+     */
+    public MatchRuntime create(ServerLevel level, AreaRecord area, MatchOptions options) {
+        if (area.state() != AreaState.READY) {
+            throw new MatchRefusedException("area '" + area.name() + "' is " + area.state() + ", not READY");
+        }
+        if (!area.level().equals(level.dimension())) {
+            throw new IllegalArgumentException("area '" + area.name() + "' in "
+                    + area.level().location() + ", level " + level.dimension().location());
+        }
+        for (MatchRuntime existing : matches.values()) {
+            if (Integer.valueOf(area.id()).equals(existing.areaId())) {
+                throw new MatchRefusedException("area '" + area.name() + "' already has match " + existing.id());
+            }
+        }
+        int minY = level.getMinBuildHeight();
+        int maxY = level.getMaxBuildHeight() - 1;
+        MatchSpace space = area.shape().toMatchSpace(level.dimension(), minY, maxY);
+        check(level, space, area.id());
+        ResourceLocation mapId = options.map();
+        MapManifest manifest = mapId == null ? null : loadManifest(mapId);
+        double floorY = Math.max(minY, Math.min(maxY, options.flatFloorY()));
+        MatchBounds bounds;
+        try {
+            bounds = space.toBounds(floorY);
+        } catch (IllegalArgumentException e) {
+            throw new MatchRefusedException(String.valueOf(e.getMessage()));
+        }
+        RegistryData saved = options.persistent() ? usableRegistry() : null;
+        if (areas != null) {
+            areas.markInMatch(area.id()); // can refuse: before anything is placed or registered
+        }
+        MatchId id = allocateId();
+        try {
+            return createOnArea(level, area, options, space, mapId, manifest, bounds, saved, id);
+        } catch (RuntimeException e) {
+            rollbackAreaMatch(id, area, e);
+            throw e;
+        }
+    }
+
+    private MatchRuntime createOnArea(
+            ServerLevel level,
+            AreaRecord area,
+            MatchOptions options,
+            MatchSpace space,
+            @Nullable ResourceLocation mapId,
+            @Nullable MapManifest manifest,
+            MatchBounds bounds,
+            @Nullable RegistryData saved,
+            MatchId id) {
+        Long seed = options.seed();
+        MatchConfig config = new MatchConfig(
+                id,
+                seed != null ? seed : level.getRandom().nextLong(),
+                bounds,
+                options.factions(),
+                MatchRules.DEFAULTS.withEconomy(economy.get()).withPlay(options.play()),
+                manifest == null ? List.of() : manifest.startSlots(),
+                options.civs());
+        MatchCore core;
+        try {
+            core = MatchCore.create(config, templates.get(), ports(options.metrics(), id));
+        } catch (CivBindException e) {
+            throw new MatchRefusedException(String.valueOf(e.getMessage()));
+        }
+        FaultPolicy policy = options.faultPolicy();
+        if (policy == null) {
+            policy = defaultPolicy();
+        }
+        AreaTerrainStore store = AreaTerrainStore.open(server, area.id(), bounds, new MatchLog(LOG, id));
+        MatchData data = null;
+        if (saved != null) {
+            terrainStores.put(id.value(), store);
+            data = MatchData.live(
+                    id,
+                    snapshotSupplier(core, store),
+                    saved::epoch,
+                    settings.reconnect().timeoutNanos());
+            level.getDataStorage().set(MatchData.name(id), data);
+            data.setDirty();
+            saved.put(new MatchRecord(
+                    id,
+                    space,
+                    config.seed(),
+                    MatchLifecycle.CREATED,
+                    options.source(),
+                    saved.epoch(),
+                    Optional.empty(),
+                    Optional.ofNullable(mapId).map(ResourceLocation::toString),
+                    Optional.of(area.id())));
+        }
+        MatchRuntime rt = new MatchRuntime(
+                id,
+                space,
+                options.source(),
+                policy,
+                saved != null,
+                core,
+                data,
+                spawnBudget,
+                mapId,
+                area.id(),
+                false,
+                settings.reconnect().timeoutNanos());
+        rt.onLifecycleChange(() -> recordChanged(rt));
+        register(rt);
+        rt.transition(MatchLifecycle.PREPARING);
+        spacePolicy(rt).prepare(level, id, space);
+        rt.pages().prewarmFromStore(store, rt.tick() + 1, jobs);
+        store.releaseRestoreCache();
+        rt.transition(MatchLifecycle.READY);
+        rt.transition(MatchLifecycle.RUNNING);
+        return rt;
+    }
+
+    /** A failed area match leaves nothing behind: disposed when registered, else its store and record dropped. */
+    private void rollbackAreaMatch(MatchId id, AreaRecord area, RuntimeException cause) {
+        try {
+            if (matches.containsKey(id.value())) {
+                dispose(id);
+                return;
+            }
+            AreaTerrainStore store = terrainStores.remove(id.value());
+            if (store != null) {
+                store.awaitPendingWrites();
+            }
+            RegistryData saved = persisted;
+            if (saved != null && saved.record(id) != null) {
+                saved.remove(id);
+            }
+            if (areas != null) {
+                areas.markReadyAfterMatch(area.id());
+            }
+        } catch (RuntimeException rollbackFailure) {
+            cause.addSuppressed(rollbackFailure);
+        }
+    }
+
+    private MapManifest loadManifest(ResourceLocation mapId) {
+        try {
+            return MapPackageLoader.manifest(server, mapId);
+        } catch (IllegalArgumentException e) {
+            throw new MatchRefusedException(String.valueOf(e.getMessage()));
+        }
     }
 
     /** Every page of the match captured now, built and published on its next tick (PATH-15: prewarm at prepare). */
@@ -514,14 +684,19 @@ public final class MatchRegistry {
         rt.transition(MatchLifecycle.RUNNING);
     }
 
+    /** The match's space policy: an arena match, or one on a map, holds tickets over its whole space (M13 T3). */
+    private static boolean masksTerrain(SpacePolicy policy, MatchSource source) {
+        // GameTests use bounded fixture spaces in place of an arena.
+        return policy instanceof ArenaPolicy || (policy instanceof RegionPolicy && source == MatchSource.GAMETEST);
+    }
+
+    private SpacePolicy spacePolicy(MatchRuntime rt) {
+        return SpacePolicy.of(server, rt.space(), rt.source(), rt.map() != null);
+    }
+
     private static void faultStartup(MatchRuntime rt, RuntimeException failure) {
         rt.log().error(rt.tick(), "map " + rt.map() + " startup failed", failure);
         rt.fault(failure, "startup");
-    }
-
-    /** An arena match, or one on a map, holds tickets over its whole space until it is disposed. */
-    private boolean holdsTickets(MatchRuntime rt) {
-        return rt.map() != null || ArenaPolicy.governs(server, rt.space(), rt.source());
     }
 
     /** The package, checked against the space: the same size, and a band as high as the map. */
@@ -611,17 +786,10 @@ public final class MatchRegistry {
      * MatchRefusedException} outside an arena world and when the registry blob cannot count the slot.
      */
     public MatchRuntime createInArena(int sizeX, int sizeZ, MatchOptions options) {
-        if (!ArenaWorld.isArena(server)) {
-            throw new MatchRefusedException("this world is not a Strategos arena");
-        }
-        int slot = usableRegistry().allocateArenaSlot();
-        return create(server.overworld(), ArenaPolicy.slotSpace(slot, sizeX, sizeZ), options);
+        return ArenaMatches.create(this, server, sizeX, sizeZ, options);
     }
 
-    /**
-     * A match on map package {@code map} in the arena's next slot: the map's size, its band from its {@code minY}, its
-     * units standing at its first start slot until movement follows the terrain (T9).
-     */
+    /** A match on map package {@code map} in the arena's next slot ({@link ArenaMatches#create}). */
     public MatchRuntime createInArena(ResourceLocation map, MatchOptions options) {
         if (!ArenaWorld.isArena(server)) {
             throw new MatchRefusedException("this world is not a Strategos arena");
@@ -642,23 +810,30 @@ public final class MatchRegistry {
         return create(server.overworld(), space, options.withMap(map, floor));
     }
 
+    /** The next arena slot, counted in the registry blob. */
+    int allocateArenaSlot() {
+        return usableRegistry().allocateArenaSlot();
+    }
+
     /** The registry blob as loaded on server start, quarantined or not; null before. */
     public @Nullable RegistryData persisted() {
         return persisted;
     }
 
-    private void check(ServerLevel level, MatchSpace space) {
+    private void check(ServerLevel level, MatchSpace space, int ignoreAreaId) {
+        int maxSide = space.mask() != null ? MatchBounds.MAX_SIZE : MAX_SIZE;
+        int maxBand = space.mask() != null ? MatchBounds.MAX_HEIGHT : MAX_HEIGHT;
         if (space.sizeX() < MIN_SIZE
-                || space.sizeX() > MAX_SIZE
+                || space.sizeX() > maxSide
                 || space.sizeZ() < MIN_SIZE
-                || space.sizeZ() > MAX_SIZE) {
+                || space.sizeZ() > maxSide) {
             throw new MatchRefusedException(
-                    "match size " + space.sizeX() + " x " + space.sizeZ() + " outside " + MIN_SIZE + ".." + MAX_SIZE);
+                    "match size " + space.sizeX() + " x " + space.sizeZ() + " outside " + MIN_SIZE + ".." + maxSide);
         }
         int height = space.maxY() - space.minY() + 1;
-        if (height > MAX_HEIGHT) {
+        if (height > maxBand) {
             throw new MatchRefusedException("match Y band " + space.minY() + ".." + space.maxY() + " is " + height
-                    + " blocks, more than " + MAX_HEIGHT);
+                    + " blocks, more than " + maxBand);
         }
         if (space.minY() < level.getMinBuildHeight() || space.maxY() >= level.getMaxBuildHeight()) {
             throw new MatchRefusedException(
@@ -668,6 +843,10 @@ public final class MatchRegistry {
         MatchId other = regionsOf(space.level()).overlapping(space, MARGIN);
         if (other != null) {
             throw new MatchRefusedException("match space overlaps match " + other + " within " + MARGIN + " blocks");
+        }
+        Integer area = regionsOf(space.level()).overlappingArea(space, MARGIN, ignoreAreaId);
+        if (area != null) {
+            throw new MatchRefusedException("match space overlaps area #" + area + " within " + MARGIN + " blocks");
         }
     }
 
@@ -705,12 +884,54 @@ public final class MatchRegistry {
         return id == null ? null : matches.get(id.value());
     }
 
+    /**
+     * Chunk {@code (chunkX, chunkZ)} loaded in {@code level}: ticketless matches covering it reconcile their claims in
+     * that chunk and mark its overlapping pages for re-capture under the existing budget (M13 §2.5, PATH-13). Arena
+     * matches hold tickets and never unload, so they are skipped.
+     */
+    public void onChunkLoad(ServerLevel level, int chunkX, int chunkZ) {
+        MatchRegionIndex index = regions.get(level.dimension());
+        if (index == null) {
+            return;
+        }
+        int[] ids = index.inChunk(chunkX, chunkZ);
+        if (ids == null) {
+            return;
+        }
+        for (int id : ids) {
+            MatchRuntime rt = matches.get(id);
+            if (rt == null || spacePolicy(rt).holdsTickets()) {
+                continue;
+            }
+            MatchLifecycle lifecycle = rt.lifecycle();
+            if (lifecycle != MatchLifecycle.RUNNING && lifecycle != MatchLifecycle.PAUSED) {
+                continue;
+            }
+            MatchCore core = rt.core();
+            if (core != null) {
+                WorldReconciler.reconcileChunk(writer, level, rt, core, chunkX, chunkZ);
+            }
+            rt.pages().chunkLoaded(chunkX, chunkZ, rt.tick());
+        }
+    }
+
     public void pause(MatchId id) {
-        require(id).transition(MatchLifecycle.PAUSED);
+        MatchRuntime rt = require(id);
+        rt.transition(MatchLifecycle.PAUSED);
+        rt.releaseFollowTickets(); // a paused match wants no page
+        ServerLevel level = server.getLevel(rt.space().level());
+        if (level != null && !settings.leakTickets()) {
+            spacePolicy(rt).onPause(level, id, rt.space());
+        }
     }
 
     public void resume(MatchId id) {
-        require(id).transition(MatchLifecycle.RUNNING);
+        MatchRuntime rt = require(id);
+        rt.transition(MatchLifecycle.RUNNING);
+        ServerLevel level = server.getLevel(rt.space().level());
+        if (level != null) {
+            spacePolicy(rt).onResume(level, id, rt.space());
+        }
     }
 
     /** The match is over (MATCH-01): it steps no more and takes no commands; its world stays until it is disposed. */
@@ -719,6 +940,11 @@ public final class MatchRegistry {
         if (rt.lifecycle().canTransitionTo(MatchLifecycle.ENDED)) {
             rt.transition(MatchLifecycle.ENDED);
             writeJournal(rt);
+        }
+        rt.releaseFollowTickets(); // an ended match steps no more
+        ServerLevel level = server.getLevel(rt.space().level());
+        if (level != null && !settings.leakTickets()) {
+            spacePolicy(rt).onPause(level, id, rt.space());
         }
         normalPace();
     }
@@ -744,6 +970,7 @@ public final class MatchRegistry {
         }
         rt.clearImport();
         rt.transition(MatchLifecycle.DISPOSED);
+        rt.releaseFollowTickets();
         normalPace();
         drop(rt);
         if (rt.persistent()) {
@@ -752,8 +979,32 @@ public final class MatchRegistry {
         ServerLevel level = server.getLevel(rt.space().level());
         if (level != null) {
             writer.forget(level, id.value());
-            if (holdsTickets(rt) && !settings.leakTickets()) {
-                ArenaTickets.release(level, id, rt.space());
+            if (!settings.leakTickets()) {
+                spacePolicy(rt).release(level, id, rt.space());
+            }
+        }
+        Integer areaId = rt.areaId();
+        if (areaId != null && areas != null) {
+            areas.markReadyAfterMatch(areaId);
+        }
+    }
+
+    /** The areas of the open-world matches that are loaded; with {@code savedOnly}, only those saved with the world. */
+    public Set<Integer> areaIds(boolean savedOnly) {
+        Set<Integer> ids = new HashSet<>();
+        for (MatchRuntime rt : matches.values()) {
+            if (rt.areaId() != null && (!savedOnly || rt.persistent())) {
+                ids.add(rt.areaId());
+            }
+        }
+        return ids;
+    }
+
+    /** Disposes the match currently running on {@code areaId}, if any; used by {@code AreaRegistry#release}. */
+    public void disposeAreaMatch(int areaId) {
+        for (MatchRuntime rt : all()) {
+            if (Integer.valueOf(areaId).equals(rt.areaId())) {
+                dispose(rt.id());
             }
         }
     }
@@ -808,9 +1059,29 @@ public final class MatchRegistry {
                         data.loadedEpoch(),
                         record.lastEpoch());
             }
+            AreaTerrainStore loadedStore = null;
             try {
-                core = MatchCore.restore(snapshot, templates.get(), ports(MetricsSink.none(), record.id()));
+                if (snapshot.config().bounds().mask() != null) {
+                    if (record.areaId().isEmpty()) {
+                        throw new IllegalStateException("open-world match record has no areaId");
+                    }
+                    loadedStore = AreaTerrainStore.open(
+                            server, record.areaId().get(), snapshot.config().bounds(), log);
+                    core = MatchCore.restore(
+                            snapshot,
+                            templates.get(),
+                            ports(MetricsSink.none(), record.id()),
+                            loadedStore.sliceSource(),
+                            loadedStore.summarySource());
+                    loadedStore.releaseRestoreCache();
+                    terrainStores.put(record.id().value(), loadedStore);
+                } else {
+                    core = MatchCore.restore(snapshot, templates.get(), ports(MetricsSink.none(), record.id()));
+                }
             } catch (RuntimeException e) {
+                if (loadedStore != null) {
+                    loadedStore.releaseRestoreCache();
+                }
                 reason = "its snapshot does not restore: " + e.getMessage();
             }
         }
@@ -824,11 +1095,20 @@ public final class MatchRegistry {
                 data,
                 spawnBudget,
                 record.map().map(ResourceLocation::parse).orElse(null),
+                record.areaId().orElse(null),
+                masksTerrain(
+                        SpacePolicy.of(
+                                server,
+                                record.space(),
+                                record.source(),
+                                record.map().isPresent()),
+                        record.source()),
                 settings.reconnect().timeoutNanos());
         rt.onLifecycleChange(() -> recordChanged(rt));
         if (core == null) {
             rt.restoredFaulted(String.valueOf(reason));
             recordChanged(rt);
+            releaseLevelAlive(level, rt);
             log.error(-1, "restored FAULTED: " + reason, new IllegalStateException(reason));
         } else {
             rt.transition(MatchLifecycle.PREPARING);
@@ -850,12 +1130,17 @@ public final class MatchRegistry {
                                     || (snapshot != null && snapshot.play().ended())
                             ? MatchLifecycle.ENDED
                             : MatchLifecycle.PAUSED);
+            if (!settings.leakTickets()) {
+                spacePolicy(rt).onPause(level, record.id(), record.space());
+            }
             for (int handle : core.queries().unitHandles()) {
                 rt.bodies().want(handle);
             }
+            BodyInvariant.onePerHandle(rt.id(), rt.bodies(), level); // always: a restore is rare
             RegistryData saved = persisted;
             long lastEpoch = record.lastEpoch();
-            data.attach(core::snapshot, saved != null ? saved::epoch : () -> lastEpoch);
+            AreaTerrainStore store = terrainStores.get(record.id().value());
+            data.attach(snapshotSupplier(core, store), saved != null ? saved::epoch : () -> lastEpoch);
         }
         register(rt);
         return rt;
@@ -921,6 +1206,10 @@ public final class MatchRegistry {
 
     /** At server stop, after the levels unloaded every body: forgets every match without touching the world. */
     public void shutdown() {
+        for (AreaTerrainStore store : terrainStores.values()) {
+            store.awaitPendingWrites();
+        }
+        terrainStores.clear();
         matches.clear();
         regions.clear();
         persisted = null;
@@ -937,13 +1226,26 @@ public final class MatchRegistry {
                 null,
                 spawnBudget,
                 record.map().map(ResourceLocation::parse).orElse(null),
+                record.areaId().orElse(null),
+                false,
                 settings.reconnect().timeoutNanos());
         rt.restoredFaulted(reason);
         rt.onLifecycleChange(() -> recordChanged(rt));
         recordChanged(rt);
+        releaseLevelAlive(server.getLevel(record.space().level()), rt);
         new MatchLog(LOG, record.id()).error(-1, "restored FAULTED: " + reason, new IllegalStateException(reason));
         register(rt);
         return rt;
+    }
+
+    /**
+     * A match that restored FAULTED never runs, so the level-alive forced chunk an open-world match left in the saved
+     * level goes (the chunk is a forced one, which the level persists across a restart).
+     */
+    private void releaseLevelAlive(@Nullable ServerLevel level, MatchRuntime rt) {
+        if (level != null && rt.areaId() != null && !settings.leakTickets()) {
+            spacePolicy(rt).release(level, rt.id(), rt.space());
+        }
     }
 
     /** A saved match's record follows its lifecycle; dispose removes the record itself. */
@@ -1041,6 +1343,10 @@ public final class MatchRegistry {
     }
 
     private void drop(MatchRuntime rt) {
+        AreaTerrainStore store = terrainStores.remove(rt.id().value());
+        if (store != null) {
+            store.awaitPendingWrites();
+        }
         rt.bodies().discardAll();
         matches.remove(rt.id().value());
         regionsOf(rt.space().level()).remove(rt.id());
@@ -1198,7 +1504,16 @@ public final class MatchRegistry {
         return rt;
     }
 
-    private MatchRegionIndex regionsOf(ResourceKey<Level> level) {
+    private static Supplier<MatchSnapshot> snapshotSupplier(MatchCore core, @Nullable AreaTerrainStore store) {
+        return store == null
+                ? core::snapshot
+                : () -> {
+                    store.saveDirty(core.queries());
+                    return core.snapshot();
+                };
+    }
+
+    public MatchRegionIndex regionsOf(ResourceKey<Level> level) {
         return regions.computeIfAbsent(level, k -> new MatchRegionIndex());
     }
 }

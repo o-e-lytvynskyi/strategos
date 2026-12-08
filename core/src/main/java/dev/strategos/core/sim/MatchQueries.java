@@ -20,6 +20,8 @@ import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.econ.FactionTreasury;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.econ.TreasureStore;
+import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
@@ -162,8 +164,46 @@ public interface MatchQueries {
         return surfaces().bytes();
     }
 
+    /** Pages published since the match began, and those whose slice differed from the known one (PERF-13's counters). */
+    default long pagePublications() {
+        return 0;
+    }
+
+    default long pagePublicationsChanged() {
+        return 0;
+    }
+
     /** The published pages by the hash of their slices, in page order. */
     List<PageRef> pageRefs();
+
+    /** Per-page residency state in the terrain store (M13 §2.3). */
+    @CoreApi
+    enum PageState {
+        OUTSIDE,
+        UNPUBLISHED,
+        RESIDENT,
+        SUMMARY
+    }
+
+    /** Residency state of page {@code page} (row-major {@code pz * pagesX + px}), or {@link PageState#OUTSIDE}. */
+    default PageState pageState(int page) {
+        return PageState.OUTSIDE;
+    }
+
+    /** The slice hash of a {@link PageState#RESIDENT} page, or {@code 0} otherwise. */
+    default long pageSliceHash(int page) {
+        return 0L;
+    }
+
+    /** A defensive copy of the core's held slice of a {@link PageState#RESIDENT} page, or {@code null}. */
+    default byte @Nullable [] pageSlice(int page) {
+        return null;
+    }
+
+    /** The immutable summary of a {@link PageState#SUMMARY} page for {@code mobility}, or {@code null}. */
+    default @Nullable PageSummary pageSummary(int page, MobilityClass mobility) {
+        return null;
+    }
 
     /** A live unit's path: its waypoints, the next one, and the request it waits for; null for a dead handle. */
     PathStore.@Nullable UnitPath path(int handle);

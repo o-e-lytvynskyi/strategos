@@ -12,12 +12,14 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchEnded;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OutputEvent;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnderAttack;
 import dev.strategos.core.sim.UnitCreated;
@@ -29,11 +31,15 @@ import dev.strategos.core.sim.WaveAnnounced;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.sim.journal.JournalExport;
+import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.PageBuilder;
+import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.testkit.AiProfileFiles;
 import dev.strategos.core.testkit.FirstSkirmish;
 import dev.strategos.core.testkit.FixedClock;
 import dev.strategos.core.testkit.ProvingGround;
 import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.TerrainFixture;
 import dev.strategos.core.testkit.VoxelWorld;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -41,6 +47,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One bot-versus-bot match in the core (QA-11, M3 spec §1.6 row 16): the first-loop scenario on the proving ground,
@@ -161,8 +168,24 @@ public final class HeadlessMatch {
         return run(Ground.provingGround(), firstLoop(), seed, limit, List.of(script, script), watcher, decided, ai);
     }
 
-    /** The map a run plays on: its terrain and its start slots. */
-    public record Ground(int size, int height, VoxelWorld voxels, List<StartSlot> starts) {
+    /** The map a run plays on: its bounds, its terrain (voxel world or captured fixture), and its start slots. */
+    public record Ground(
+            MatchBounds bounds,
+            @Nullable VoxelWorld voxels,
+            @Nullable TerrainFixture fixture,
+            List<StartSlot> starts) {
+        public Ground(int size, int height, VoxelWorld voxels, List<StartSlot> starts) {
+            this(new MatchBounds(size, size, 0, height, 16), voxels, null, starts);
+        }
+
+        public static Ground of(TerrainFixture fixture) {
+            return of(fixture, fixture.defaultStartSlots());
+        }
+
+        public static Ground of(TerrainFixture fixture, List<StartSlot> starts) {
+            return new Ground(fixture.bounds(), null, fixture, starts);
+        }
+
         static Ground provingGround() {
             ProvingGround g = ProvingGround.generate();
             return new Ground(ProvingGround.SIZE, ProvingGround.HEIGHT, g.voxels(), g.startSlots());
@@ -171,6 +194,22 @@ public final class HeadlessMatch {
         static Ground firstSkirmish() {
             FirstSkirmish g = FirstSkirmish.generate();
             return new Ground(FirstSkirmish.SIZE, FirstSkirmish.HEIGHT, g.voxels(), g.startSlots());
+        }
+
+        void publishTo(SimHarness harness) {
+            if (voxels != null) {
+                harness.publishAll(voxels);
+                return;
+            }
+            if (fixture != null) {
+                PageBuilder builder = new PageBuilder(MobilityClass.INFANTRY);
+                for (int pz = 0; pz < fixture.pagesZ(); pz++) {
+                    for (int px = 0; px < fixture.pagesX(); px++) {
+                        PageCoord coord = new PageCoord(px, pz);
+                        harness.publish(TerrainPage.build(coord, fixture.slice(coord), builder));
+                    }
+                }
+            }
         }
     }
 
@@ -249,13 +288,12 @@ public final class HeadlessMatch {
                 .clock(clock)
                 .templates(set)
                 .civs(civs)
-                .size(ground.size(), ground.size())
-                .yBand(0, ground.height(), 16)
+                .bounds(ground.bounds())
                 .seed(seed)
                 .rules(MatchRules.DEFAULTS.withPlay(ai))
                 .starts(ground.starts()) // AI-18: the AI knows the starts under fog
                 .build();
-        h.publishAll(ground.voxels());
+        ground.publishTo(h);
         h.step();
         MatchState s = KernelAccess.state(h.core());
         List<Scenario.Slot> computers = new ArrayList<>();

@@ -306,7 +306,7 @@ public final class StuckLadder {
             int at = grid.surface(x, z, layer);
             surface = Surface.passable(at)
                     && (component < 0 || grid.component(grid.node(x, z, layer)) == component)
-                    && Math.abs(minY + Surface.floor(at) / 16.0 - y) < 2;
+                    && Math.abs(minY + grid.absFloor(x, z, layer) / 16.0 - y) < 2;
         }
         if (!surface) {
             return false;

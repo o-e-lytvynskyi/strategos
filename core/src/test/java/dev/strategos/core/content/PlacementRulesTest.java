@@ -133,6 +133,32 @@ class PlacementRulesTest {
                 10,
                 HOUSE_PARAMS,
                 Rule.FLAT));
+        // M13 T15: a civic centre or a wall may stand on a spread of 3, the foundation filling to the highest floor
+        Params largeHouse = new Params(false, 0, PlacementRules.OWN, true, PlacementRules.MAX_SPREAD_LARGE);
+        rows.add(row(
+                "a spread of exactly 3 for a large footprint",
+                new World((x, z) -> x == 34 ? 13 : 10, (x, z) -> false, (x, z) -> true, List.of(OWN)),
+                HOUSE,
+                30,
+                10,
+                largeHouse,
+                null));
+        rows.add(row(
+                "a spread of 3 for a house",
+                new World((x, z) -> x == 34 ? 13 : 10, (x, z) -> false, (x, z) -> true, List.of(OWN)),
+                HOUSE,
+                30,
+                10,
+                HOUSE_PARAMS,
+                Rule.FLAT));
+        rows.add(row(
+                "a sixteenth over 3 for a large footprint",
+                new World((x, z) -> x == 34 ? 13.0625 : 10, (x, z) -> false, (x, z) -> true, List.of(OWN)),
+                HOUSE,
+                30,
+                10,
+                largeHouse,
+                Rule.FLAT));
         // the house's footprint 59..63 is the last inside its own land; one block on, a column is neutral
         rows.add(row("inside its own land", flat(OWN), HOUSE, 59, 10, HOUSE_PARAMS, null));
         rows.add(row("a column over the border", flat(OWN), HOUSE, 60, 10, HOUSE_PARAMS, Rule.TERRITORY));

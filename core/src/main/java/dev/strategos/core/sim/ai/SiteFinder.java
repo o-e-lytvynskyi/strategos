@@ -68,8 +68,52 @@ public final class SiteFinder {
         return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 
+    /**
+     * The share of a new footprint's one-block ring that must be open, in percent (AI-16, M13 T15): standable, free of
+     * footprints and, where the centre's ground is walked, reached from it. Builders and gatherers walk the ring; a site
+     * pressed against water, a cliff or its neighbours leaves them none.
+     */
+    static final int RING_OPEN = 75;
+
+    /**
+     * Whether the ring of footprint {@code f} is open as {@value #RING_OPEN} percent: the cells of the ring inside the
+     * match that have a floor and no footprint of a building, and (with {@code reach}, the walk's) were reached.
+     */
+    static boolean ringOpen(AiView view, Footprint f, @Nullable Reach reach) {
+        int ring = 0;
+        int open = 0;
+        for (int x = f.anchorX() - 1; x <= f.anchorX() + f.spanX(); x++) {
+            for (int z = f.anchorZ() - 1; z <= f.anchorZ() + f.spanZ(); z++) {
+                boolean inside = x >= f.anchorX()
+                        && x < f.anchorX() + f.spanX()
+                        && z >= f.anchorZ()
+                        && z < f.anchorZ() + f.spanZ();
+                if (inside
+                        || x < 0
+                        || z < 0
+                        || x >= view.bounds().sizeX()
+                        || z >= view.bounds().sizeZ()) {
+                    continue;
+                }
+                ring++;
+                boolean standable = !Double.isNaN(view.floorAt(x, z)) && !view.footprintAt(x, z);
+                if (standable && (reach == null || reach.reached(x, z))) {
+                    open++;
+                }
+            }
+        }
+        return ring == 0 || open * 100 >= ring * RING_OPEN;
+    }
+
     /** What the seed's ground reaches in the region: the nodes and the own units by index in the view's lists. */
-    record Reach(BitSet nodes, BitSet units) {
+    record Reach(BitSet nodes, BitSet units, BitSet seen, int x0, int z0, int w, int h) {
+        /** Whether column (x, z) was walked to; false outside the region. */
+        boolean reached(int x, int z) {
+            int lx = x - x0;
+            int lz = z - z0;
+            return lx >= 0 && lz >= 0 && lx < w && lz < h && seen.get(lx * h + lz);
+        }
+
         boolean covers(Reach other) {
             BitSet lostNodes = (BitSet) other.nodes.clone();
             lostNodes.andNot(nodes);
@@ -144,7 +188,11 @@ public final class SiteFinder {
                 UnitView u = units.get(i);
                 reachedUnits.set(i, touches(seen, x0, z0, w, h, (int) Math.floor(u.x()), (int) Math.floor(u.z())));
             }
-            return new Reach(reachedNodes, reachedUnits);
+            BitSet walked = new BitSet(w * h);
+            for (int k = 0; k < seen.length; k++) {
+                walked.set(k, seen[k]);
+            }
+            return new Reach(reachedNodes, reachedUnits, walked, x0, z0, w, h);
         }
 
         /** Whether cell (x, z) or one of the eight round it was reached. */

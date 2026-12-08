@@ -26,6 +26,7 @@ import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.area.AreaRecord;
 import dev.strategos.mod.server.content.MapPackageLoader;
 import dev.strategos.mod.server.content.Scenarios;
 import dev.strategos.mod.server.match.MatchOptions;
@@ -69,7 +70,7 @@ final class MatchCommands {
                         .then(Commands.literal("map")
                                 .then(Commands.argument("map", ResourceLocationArgument.id())
                                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
-                                                MapPackageLoader.list(
+                                                MapPackageLoader.listArena(
                                                         ctx.getSource().getServer()),
                                                 builder))
                                         .executes(ctx -> createOnMap(
@@ -257,18 +258,70 @@ final class MatchCommands {
                                                 StringArgumentType.getString(ctx, "seed"))))));
     }
 
+    private static final String OPEN_SKIRMISH = "strategos:open_skirmish";
+
+    /** Parsed {@code /strategos skirmish <map> ...} options, with an optional open-world {@code area=<name>}. */
+    record SkirmishArgs(SkirmishSetup setup, @Nullable String area) {}
+
     private static int play(CommandSourceStack source, ResourceLocation map, String options) {
         return run(source, () -> {
             ServerPlayer player = source.getPlayer();
             if (player == null) {
                 throw new MatchRefusedException("a skirmish is played by a player");
             }
-            SkirmishSetup setup = setup(map, options);
+            SkirmishArgs args = parseSkirmishArgs(map, options);
+            SkirmishSetup setup = args.setup();
+            String areaName = args.area();
+            if (areaName != null) {
+                // as `area claim`: the whole tree is level 2 already, and this branch keeps it if it is ever reached
+                // otherwise
+                if (!source.hasPermission(2)) {
+                    throw new MatchRefusedException("area skirmishes need permission level 2");
+                }
+                AreaRecord area = StrategosServer.get().areas().byName(areaName);
+                if (area == null) {
+                    throw new MatchRefusedException("no live area named '" + areaName + "'");
+                }
+                MatchRuntime rt =
+                        StrategosServer.get().skirmishes().startOnArea(StrategosServer.get(), setup, area, player);
+                return rt.id() + " created on area '" + area.name() + "' with " + map + " (" + setup.level() + ", "
+                        + setup.visibility() + ", " + setup.resources() + " resources, population "
+                        + setup.populationCap() + "); you play slot 0";
+            }
+            if (OPEN_SKIRMISH.equals(map.toString())) {
+                throw new MatchRefusedException(OPEN_SKIRMISH + " has no terrain and requires area=<name>");
+            }
             MatchRuntime rt = StrategosServer.get().skirmishes().start(StrategosServer.get(), setup, player);
             return rt.id() + " created on " + map + " (" + setup.level() + ", " + setup.visibility() + ", "
                     + setup.resources() + " resources, population " + setup.populationCap()
                     + "); you play slot 0 once it is imported";
         });
+    }
+
+    static SkirmishArgs parseSkirmishArgs(ResourceLocation map, String options) {
+        String area = null;
+        StringBuilder rest = new StringBuilder();
+        for (String token : options.trim().split("\\s+", -1)) {
+            if (token.isEmpty()) {
+                continue;
+            }
+            if (token.startsWith("area=")) {
+                String value = token.substring("area=".length());
+                if (value.isEmpty() || area != null) {
+                    throw new MatchRefusedException("bad skirmish option " + token);
+                }
+                area = value;
+                continue;
+            }
+            if ("area".equals(token)) {
+                throw new MatchRefusedException("bad skirmish option " + token);
+            }
+            if (rest.length() > 0) {
+                rest.append(' ');
+            }
+            rest.append(token);
+        }
+        return new SkirmishArgs(setup(map, rest.toString()), area);
     }
 
     /** {@code on} or {@code off} (MATCH-16's day and night); anything else is a bad option. */

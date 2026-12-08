@@ -62,7 +62,7 @@ public final class LobbyPreparation implements LobbyService.Preparation {
 
     private static Inputs inspect(StrategosServer server, MatchLobby lobby, SkirmishSetup setup) {
         ResourceLocation map = ResourceLocation.tryParse(setup.map());
-        if (map == null || !MapPackageLoader.list(server.server()).contains(map)) {
+        if (map == null || !MapPackageLoader.listArena(server.server()).contains(map)) {
             throw new IllegalArgumentException("map is not available");
         }
         ResourceLocation scenario = Skirmishes.scenarioFor(server, map);
