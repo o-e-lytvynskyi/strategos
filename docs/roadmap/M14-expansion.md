@@ -24,7 +24,7 @@ a wonder victory.
 
 **Retires.** No risk from the register; each card carries its own.
 
-**Size and critical path.** 15 cards (1 S, 5 M, 9 L), at most 106 card-days. Critical path: CMB-14 →
+**Size and critical path.** 16 cards (2 S, 5 M, 9 L), at most 110 card-days. Critical path: CMB-14 →
 MATCH-10 → MATCH-15 (23 card-days).
 
 ---
@@ -40,7 +40,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Training and yields match the data (L1).
   2. Animals stay inside their match area (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-16, BLD-08 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### ECO-13 · Trade routes and barter
 - **Value:** Long, risky trade routes that pay more the farther they reach, and a market that turns
@@ -54,7 +54,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Prices move and recover as specified, and conservation holds with trade and barter (L1).
   3. Traders run their route unattended until stopped or killed (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-05, MATCH-06, PATH-09 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### CMB-14 · Heroes and auras
 - **Value:** Unique leaders who change how a fight goes (P4).
@@ -67,7 +67,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A hero and its aura work in a GameTest (L3).
   3. Aura evaluation fits budget A at full population (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** DATA-02, CMB-11, UNIT-10 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### CMB-15 · Catapults and splash damage
 - **Value:** Artillery that breaks walls and punishes clumped armies (P4).
@@ -79,7 +79,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A packed catapult can't fire, and an unpacked one can't move (L1).
   3. A catapult volley works in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** CMB-04, CMB-09 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### BLD-14 · Stone walls and gates
 - **Value:** Real fortifications for the late game (P1).
@@ -91,7 +91,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Drawn walls follow the terrain as continuous segments with gates (L3).
   3. Units walk on wall tops (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** BLD-13, CMB-15 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### TERR-04 · Territory decay
 - **Value:** Buildings cut off from your territory slowly change hands (P4).
@@ -103,7 +103,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A cut-off building changes hands in the expected time (L1).
   3. Decay runs in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** TERR-01, CMB-10 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### MATCH-10 · Wonder, regicide and relic victories
 - **Value:** Other ways to win than conquest (P4).
@@ -115,7 +115,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Countdown timers reach every player (L3).
   3. Countdown golden (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** MATCH-03, CMB-14 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### MATCH-11 · Neutral diplomacy, tribute and shared vision
 - **Value:** Richer politics in team games.
@@ -126,7 +126,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Tribute moves resources exactly, and conservation holds (L1).
   2. Shared vision reveals allies' sight only after the technology (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** MATCH-06, FOW-02 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### MATCH-15 · Sacred sites as beacons
 - **Value:** A fast game mode with a landmark every Minecraft player knows, visible across the
@@ -143,7 +143,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   4. Golden of a captured site (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** CMB-10, MATCH-10 · **Size:** M ·
   **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### ORD-08 · Special formations
 - **Value:** Formations with tactical meaning, if playtests ask for them (P3).
@@ -154,7 +154,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Each formation keeps its slot error under 1 block on flat ground (L1).
   2. Each formation marches in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ORD-06 · **Size:** M · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### PATH-14 · Water navigation
 - **Value:** Ships sail, and land troops where the shore allows.
@@ -165,7 +165,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Water reachability equals a flood fill (L1).
   2. A ship paths around islands to a landing point (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** PATH-11 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### UNIT-08 · Ships, docks and fishing
 - **Value:** Naval skirmishes, transports and an economy of their own on water maps.
@@ -178,7 +178,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Fishing yields match the data, and boats return to the nearest dock (L1).
   3. A transport loads, crosses and unloads 10 units (L3).
 - **Tests:** L0, L1, L2, L3 · **Depends on:** PATH-14, CMB-04, BLD-08 · **Size:** L · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
 
 #### CIV-03 · Civilisations 3 and 4
 - **Value:** More peoples to play, each with its own style (P4).
@@ -212,4 +212,15 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. The stress pass holds C p95 ≤ 50 ms (L6).
   3. The report lists splash, naval and trade costs (R).
 - **Tests:** L6, R · **Depends on:** CMB-15, UNIT-08, ECO-13, PERF-17 · **Size:** S · **Tier:** T2
-- **Status:** proposed
+- **Status:** specified
+
+#### MAP-08 · Map import lit per chunk
+- **Value:** An imported map is lit when the import says it is done, and imports stop flooding the light engine.
+- **In scope:** M12's `MapImporter` writes chunk sections directly and lights each imported chunk once; the import
+  reports done only when its light work is done. Added 2026-12-08 on the owner's word (M13 "For the owner" 9).
+- **Out of scope:** the generator's own terrain writes; open-world areas (they import nothing).
+- **Acceptance:**
+  1. After the import reports done, no light work is pending and sampled light equals a vanilla relight (L3).
+  2. Light tasks queued per imported chunk stay within one per chunk plus its sections (L3).
+- **Tests:** L3 · **Depends on:** MAP-05 · **Size:** S · **Tier:** T2
+- **Status:** specified

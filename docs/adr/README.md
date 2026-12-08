@@ -46,6 +46,7 @@ governs.
 | [0032](0032-faction-presentation-persistence.md) | Durable public faction presentation, first-tick journal setup and schema-7 legacy migration | Accepted (functional; parent gates pending) | 2026-11-19 | §5.8, §12 |
 | [0033](0033-ai-planner-blackboard-and-treasury.md) | The AI planner: a blackboard, one treasury, jobs and think slices | Proposed (M11 T4) | 2026-12-04 | §14 |
 | [0034](0034-open-world-areas-and-abstract-travel.md) | Open-world areas, resident pages and abstract travel | Accepted (M13 T12) | 2026-12-06 | §3.2, §5.7, §6.4, §6.5, §9.3 |
+| [0035](0035-naval-mobility-and-ship-bodies.md) | Naval mobility, ship bodies and unit carriers | Proposed (M14 spec) | 2026-12-08 | §6.3, §9 |
 
 ## Pending measurements
 

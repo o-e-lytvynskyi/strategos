@@ -102,7 +102,7 @@ below, and mirror the statuses here. Revised on 2026-10-21 from the
 | [M11 Adaptive AI](roadmap/M11-adaptive-ai.md) | Managers with one budget, expansion, attack plans, five levels | Losing to the top level | Each level beats the one below ≥ 124 of 200 · two levels played | 7 / 40 |
 | [M12 Maps and game setup](roadmap/M12-maps-and-setup.md) | Random maps, authoring tools, the full setup screen, a tutorial | A generated four-player map; a friend finishes the tutorial | Fairness on every seed; the 512² gate · a friend's tutorial run | 7 / 38 |
 | [M13 Open world](roadmap/M13-open-world.md) | Matches in an ordinary survival world | A claimed valley in a survival world | Armies cross unloaded chunks with no duplicates · a session | 6 / 37 |
-| [M14 Expansion](roadmap/M14-expansion.md) | Trade, heroes, catapults, walls, naval play, more victories, sacred sites, two more civilisations | Each approved feature | Four-civilisation pairings in bounds · per feature | 15 / 106 |
+| [M14 Expansion](roadmap/M14-expansion.md) | Trade, heroes, catapults, walls, naval play, more victories, sacred sites, two more civilisations | Each approved feature | Four-civilisation pairings in bounds · per feature | 16 / 110 |
 | [M15 Long tail](roadmap/M15-long-tail.md) | Scenarios, replays, terrain secrecy, a content API, localisation, spectators, music | Each approved feature | Per card · per feature | 8 / 52 |
 | **All** | | | | **243 / 928**, plus 2 reserve cards (13) |
 
@@ -613,25 +613,33 @@ Cards: [roadmap/M13-open-world.md](roadmap/M13-open-world.md#cards). 6 cards, at
 
 ### M14 · Expansion
 
-Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 15 cards, at most 106 card-days.
+Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at most 110 card-days.
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| ECO-12 | Corrals and domestic animals | M | ECO-16, BLD-08 | proposed |
-| ECO-13 | Trade routes and barter | L | ECO-05, MATCH-06, PATH-09 | proposed |
-| CMB-14 | Heroes and auras | L | DATA-02, CMB-11, UNIT-10 | proposed |
-| CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | proposed |
-| BLD-14 | Stone walls and gates | L | BLD-13, CMB-15 | proposed |
-| TERR-04 | Territory decay | M | TERR-01, CMB-10 | proposed |
-| MATCH-10 | Wonder, regicide and relic victories | L | MATCH-03, CMB-14 | proposed |
-| MATCH-11 | Neutral diplomacy, tribute and shared vision | M | MATCH-06, FOW-02 | proposed |
-| MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | proposed |
-| ORD-08 | Special formations | M | ORD-06 | proposed |
-| PATH-14 | Water navigation | L | PATH-11 | proposed |
-| UNIT-08 | Ships, docks and fishing | L | PATH-14, CMB-04, BLD-08 | proposed |
+| ECO-12 | Corrals and domestic animals | M | ECO-16, BLD-08 | specified |
+| ECO-13 | Trade routes and barter | L | ECO-05, MATCH-06, PATH-09 | specified |
+| CMB-14 | Heroes and auras | L | DATA-02, CMB-11, UNIT-10 | specified |
+| CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | specified |
+| BLD-14 | Stone walls and gates | L | BLD-13, CMB-15 | specified |
+| TERR-04 | Territory decay | M | TERR-01, CMB-10 | specified |
+| MATCH-10 | Wonder, regicide and relic victories | L | MATCH-03, CMB-14 | specified |
+| MATCH-11 | Neutral diplomacy, tribute and shared vision | M | MATCH-06, FOW-02 | specified |
+| MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | specified |
+| ORD-08 | Special formations | M | ORD-06 | specified |
+| PATH-14 | Water navigation | L | PATH-11 | specified |
+| UNIT-08 | Ships, docks and fishing | L | PATH-14, CMB-04, BLD-08 | specified |
 | CIV-03 | Civilisations 3 and 4 | L | CIV-02 | proposed |
 | ART-05 | Civilisations 3 and 4 art | L | CIV-03, ART-04 | proposed |
-| PERF-18 | Expansion perf gate | S | CMB-15, UNIT-08, ECO-13, PERF-17 | proposed |
+| PERF-18 | Expansion perf gate | S | CMB-15, UNIT-08, ECO-13, PERF-17 | specified |
+| MAP-08 | Map import lit per chunk | S | MAP-05 | specified |
+
+> 2026-12-08: M14 claimed by `o-e-lytvynskyi` on the owner's word («готовимся брать м14»). On the owner's word in the
+> developer session («все автономно, решения принимай сам рекомендуемые») the recommended option is taken: the
+> thirteen non-civilisation cards are approved as the [M14 spec](milestones/M14-expansion.md) specifies them, and
+> `specified`. MAP-08 is new: the follow-up card the owner asked for on 2026-12-08 (M13 "For the owner" 9). CIV-03 and
+> ART-05 stay `proposed`, and CIV-02 and ART-04 `deferred (M14)`, until the owner decides D-03 and civilisations 3
+> and 4.
 
 ### M15 · Long tail
 

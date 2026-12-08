@@ -1,16 +1,16 @@
 # M14 on dev/o-e-lytvynskyi/m14
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m14 · **Work:** M14 · **Base:** main @ 3b0afa71 · **Claimed:** 2026-12-08 · **Status:** claimed
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m14 · **Work:** M14 · **Base:** main @ 3b0afa71 · **Claimed:** 2026-12-08 · **Status:** in progress
 
 **Note:** the owner's word in the developer session, 2026-12-08: «м13 влита, приведи в порядок репо и проект, готовимся брать м14». The claim covers the M14 spec and every M14 task: the 15 cards of [roadmap/M14-expansion.md](../roadmap/M14-expansion.md#cards) (ECO-12, ECO-13, CMB-14, CMB-15, BLD-14, TERR-04, MATCH-10, MATCH-11, MATCH-15, ORD-08, PATH-14, UNIT-08, CIV-03, ART-05, PERF-18) and CIV-02 and ART-04, deferred from M10 to M14. The cards are `proposed`; the spec is written first and proposes their order (and a split, at 106 card-days); the cards become `specified` once the owner approves them. M13's follow-ups the owner accepted on 2026-12-08 (PERF-13's halo strips, the M12 import's per-chunk lighting) are proposed as cards in the spec.
 
 ## Now
 
-- **Milestone:** M14 Expansion, 0 tasks done; spec not yet written.
+- **Milestone:** M14 Expansion, 0 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
 - **Last finished task:** none.
-- **Next task:** the M14 spec, after this claim is merged.
-- **Merged from main last:** 3b0afa71 (2026-12-08, M13 open world, PR #78).
+- **Next task:** T1 · Health: the big-class splits.
+- **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
 
@@ -27,6 +27,15 @@ PATH-11, CIV-01, PERF-17) is `done` or `accepted` on `main`; M8 and M10, the mil
 
 Newest first; one entry per session in the worklog's shape.
 
+### 2026-12-08 — M14 spec
+
+- **The spec** ([M14-expansion.md](../milestones/M14-expansion.md)): 33 tasks in five parts (health, siege, heroes
+  and victories, economy and politics, naval with the perf gate, civilisations) and a close; 20 rows of §1.6;
+  [ADR-0035](../adr/0035-naval-mobility-and-ship-bodies.md) Proposed (naval mobility, ship bodies, carriers). Thirteen
+  cards and the new MAP-08 `specified`; the civilisation cards wait for "For the owner" 1. Code seams mapped by three
+  research workers and the engine names by `api-lookup` (trials in "Decisions taken").
+- **Next:** T1.
+
 ### 2026-12-08 — M14 claim
 
 - **Claim** on the owner's word; base `main` @ 3b0afa71 (M13 merged).
@@ -34,11 +43,38 @@ Newest first; one entry per session in the worklog's shape.
 
 ## For the owner
 
-- None.
+1. **D-03 and civilisations 3 and 4 (Part E, T27–T31).** AGENTS.md keeps this for you; nothing else waits for it.
+   Recommended, in D-03's own line («antiquity, Romans and Gauls»):
+   - civilisation 2: **Gauls** — cheap, fast-building infantry, a strong early raid, weaker walls;
+   - civilisation 3: **Carthaginians** — trade and ships (M14's markets and docks), mercenaries;
+   - civilisation 4: **Hellenes** — a phalanx (heavy infantry in formation), heroes and stone walls.
+
+   Each gets its distinct rules through `RuleCatalogue` (M10's foundation). If no answer comes by the end of Part D,
+   M14 is handed in without Part E, which becomes the claim `m14-civs` ("Decisions taken").
+2. **Veto window on the M14 design** ([spec §1.6](../milestones/M14-expansion.md#16-differences-resolved)). Above all
+   rows 6–14: the rules of heroes (one alive, each once), the victory modes and their timers, decay to gaia on neutral
+   tiles, the trade formula and barter prices, neutral relations requiring a declaration of war, shared vision kept at
+   the start by default. Work goes on as recommended.
+3. **Proposal: an M15 card for the AI playing M14's mechanics** (catapults, walls, trade, corrals, ships, heroes,
+   relics, sites). No M14 card asks for it (spec §1.5); without it the computer will not use them.
+4. **Quiet-Mac runs**, each about an hour with nothing else on the Mac, on your go: T1's `jmhCompare`; T2's
+   `m_13_open_world_cap`; T10's aura scene; T25's expansion scene. Also still due from M13 (STATE item 41): the JMH
+   re-baseline from `main` and a fresh `m_11_ai`. The session announces each when it is next and goes on meanwhile.
 
 ## Decisions taken
 
-- None.
+- 2026-12-08 · The thirteen non-civilisation M14 cards approved as the spec specifies them and `specified`, on the
+  owner's word «все автономно, решения принимай сам рекомендуемые» (as M11 and M13). Undo: set them back to `proposed`
+  in ROADMAP.md and the card file.
+- 2026-12-08 · MAP-08 added to M14 (the import-lighting follow-up the owner accepted on 2026-12-08). Undo: remove the
+  card and T3.
+- 2026-12-08 · M14 built in five parts with a reviewer checkpoint per part and one hand-in; Part E moves to its own
+  claim if D-03 is not answered by Part D's end (spec §1.2). Undo: hand in per part.
+- 2026-12-08 · The §1.6 rows 1–20 of the spec, each the recommended option. Undo: per row.
+- 2026-12-08 · trial research worker ×3 (antigravity gemini-4-hydrogen high): pass — three code-seam maps (economy,
+  combat, naval and civilisations), each with path:line, usable as written; spot-checked four references.
+- 2026-12-08 · trial api-lookup (antigravity gemini-4-hydrogen low): pass — 15 engine names with file:line in one
+  return.
 
 ## Pitfalls
 

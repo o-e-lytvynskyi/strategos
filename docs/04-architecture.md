@@ -1586,6 +1586,11 @@ NeoForge data maps on `minecraft:block`, registered in `RegisterDataMapTypesEven
 
 ## 9. Pathfinding and movement
 
+> **Planned in M14 ([ADR-0035](adr/0035-naval-mobility-and-ship-bodies.md), Proposed).** A third mobility class,
+> NAVAL, with its own water grid built only where ships or docks are in play; SHORE surfaces for docks and landings;
+> ships as the `strategos:unit_ship` entity type on the common body seam (§6.3); carried units as records in a
+> carrier store that generalises the garrison.
+
 Pathfinding was RoN's main performance problem and is this project's highest-rated technical risk
 ([01-feasibility §3.1](01-feasibility.md)). M1 builds it headless, where the assistant can test it
 without a game window.
