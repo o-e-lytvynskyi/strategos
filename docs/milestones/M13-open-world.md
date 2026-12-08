@@ -679,7 +679,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T15 (2026-12-07)
 - [x] T16 (2026-12-08; the cap variant misses A p99 by 0.41 ms, "For the owner" 7)
 - [x] T17 (2026-12-07)
-- [ ] T18
+- [x] T18 (2026-12-08)
 
 ## 8. Acceptance checklist (M13 exit)
 
@@ -687,7 +687,7 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] Done gate 2: the march tests, at both caps.
 - [x] Done gate 3: `m_13_open_world` within A–C and the chunk policy (5940021f).
 - [x] Arena hashes, goldens and `:core:openingBalance` are unchanged where §0.2 says they must be.
-- [ ] Earlier gates: `verify verifySlow verifySoak`, `jmhCompare`.
+- [x] Earlier gates: `verify verifySlow verifySoak`, `jmhCompare` (5940021f–f8a923ac).
 - [ ] Acceptance (owner): a session in a survival world (§1.3).
 
 ## 9. Owner inputs
@@ -743,7 +743,7 @@ M4 Pro, unless noted.
 | `m_13_open_world_cap`, final | A p99 10.41 ms (p50 1.65), C p95 11.71 ms, step p99 10.33 ms, INGEST p99 6.13 ms, WORLD (vision) p99 4.05 ms; 2,284 pages published, 303 changed; 0 Strategos loads outside the mask; at most 10 tickets | **red** (A by 0.41 ms) |
 | `jmhCompare` (5940021f) | green; `SpatialBench.rebuild1000` 4.77 µs (7.46 at 8b93a706, fixed in 50d025c7), `MatchBusBench.publish1000` 14.07 µs | the approved baseline |
 | `verify verifySlow` | green at 5940021f (13 min 29 s; T15: 17–19 min) | — |
-| `verifySoak` | green at e428c009 (T6, 3 h 30 min); the final run at 5940021f is in progress | — |
+| `verifySoak` | green at e428c009 (T6, 3 h 30 min) and at f8a923ac (3 h 9 min, 20 AI seeds) | — |
 
 ### 10.3 Deviations
 

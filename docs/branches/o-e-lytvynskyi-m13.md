@@ -1,16 +1,17 @@
 # M13 on dev/o-e-lytvynskyi/m13
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m13 · **Work:** M13 · **Base:** main @ 171e6114 · **Claimed:** 2026-12-04 · **Status:** in progress
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m13 · **Work:** M13 · **Base:** main @ 171e6114 · **Claimed:** 2026-12-04 · **Status:** ready for review
 
 **Note:** the owner's word in the developer session, 2026-12-04: «м15 на того, кто делает м12, м13 на того, кто делает м11». The claim covers the M13 spec and every M13 task (MAP-06, CORE-09, PATH-13, MATCH-09, AI-16, PERF-13). The six cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them. M11 stays this developer's first work; M13 goes on beside it where it does not wait for M11.
 
 ## Now
 
-- **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md); six cards `in_progress`.
-- **In progress:** T18 (close). T1–T17 are done. T16's second perf round (the large grid paced and saved, its
-  graph equal to a restore's) is in; the quiet-Mac batch and `:core:jmhCompare` run on the owner's go (2026-12-08).
-- **Last finished task:** T17 (2026-12-07).
-- **Next:** the perf batch and `jmhCompare` on the owner's go, `verifySoak`, spec §10, and the hand-in.
+- **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md); handed in 2026-12-08.
+- **Cards:** MAP-06, CORE-09, PATH-13, MATCH-09 `done`; AI-16 `changed` and PERF-13 `in_progress`, both with the
+  owner ("For the owner" 4 and 7).
+- **Gates:** `verify verifySlow`, `verifySoak` (3 h 9 min), `jmhCompare` and `m_13_open_world` green;
+  `m_13_open_world_cap` red by 0.41 ms on A p99.
+- **Next:** review findings, then the next claim.
 - **Merged from main last:** 15d6787e (2026-12-07, M12 maps and game setup, PR #77).
 
 ## Depends on unfinished work
@@ -27,6 +28,12 @@ or decided on `main`.
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-08 — M13 hand-in
+
+- **Milestone report:** the hand-in pull request's body (Built, Gates, Deviations, Decisions, For the owner, Links).
+  Gates: `verify verifySlow` green at 5940021f (13 min 29 s), `verifySoak` green at f8a923ac (3 h 9 min),
+  `jmhCompare` green, `m_13_open_world` green (A p99 6.93 ms), `m_13_open_world_cap` red (A p99 10.41 ms of 10).
 
 ### 2026-12-07 — M13 T6–T17
 
@@ -368,6 +375,8 @@ Newest first; one entry per session in the worklog's shape.
 
    **Recommended: (a)**, with the run made on `main` so the baseline does not carry M13. The bound is not changed and
    nothing is re-baselined until the owner says so. M13 goes on.
+   Update 2026-12-08: the final run at 5940021f is green (`publish1000` 14.07 µs, 2 % under the bound), so the
+   hand-in is not blocked; the drift stays, and (a) is still recommended.
 
 4. **AI-16's working base on wood-starved terrain** ([spec §5.4](../milestones/M13-open-world.md#54-measured-t15-2026-12-07-the-ai-on-the-same-terrains-with-start-sites)).
    Seven of the ten captured terrains reach the base by 15:00 and are asserted. Plains, windswept hills and river
