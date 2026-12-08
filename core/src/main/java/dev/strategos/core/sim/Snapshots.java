@@ -87,7 +87,7 @@ final class Snapshots {
                         s.outcome().save(),
                         s.aiSlots().save(),
                         s.aiSlots().wakeMask(),
-                        s.alerts().save(),
+                        s.matchPlay().alerts().save(),
                         s.progress().save(),
                         s.matchStats().save(),
                         s.visionSystem() != null ? s.visionSystem().save() : List.of(),
@@ -117,7 +117,7 @@ final class Snapshots {
                         : s.templates().all().stream()
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
                                 .toList(),
-                s.saveResidency());
+                s.terrain().saveResidency());
     }
 
     /** The economy ledger's counters, or none while nothing was found or taken (ECO-05). */
@@ -199,8 +199,8 @@ final class Snapshots {
         EntityStore entities = EntityStore.restore(snapshot.slots(), alive);
         MatchState state = new MatchState(snapshot.config(), templates, catalogue, entities, log);
         state.setTick(snapshot.tick());
-        state.restoreDiplomacy(snapshot.diplomacy());
-        state.restorePresentation(snapshot.presentation());
+        MatchStateIo.restoreDiplomacy(state, snapshot.diplomacy());
+        MatchStateIo.restorePresentation(state, snapshot.presentation());
         state.setNextGroup(snapshot.nextGroup());
         state.progress().restore(snapshot.play().progress());
         state.matchStats().restore(snapshot.play().matchStats());
@@ -270,8 +270,10 @@ final class Snapshots {
         }
         dev.strategos.core.sim.econ.Deposits.restoreFootprints(state); // before the pages too (ECO-08)
         if (!snapshot.buildings().isEmpty()) {
-            state.restoreBuildings(SavedTemplates.buildings(
-                    snapshot, templates)); // before the pages, so their footprints are laid over them
+            BuildingRestore.restore(
+                    state,
+                    SavedTemplates.buildings(
+                            snapshot, templates)); // before the pages, so their footprints are laid over them
         }
         state.play().restoreGates(snapshot.play().gates()); // before the pages too (PATH-12)
         state.outcome().restore(snapshot.play().outcome());
@@ -279,7 +281,7 @@ final class Snapshots {
         AiHandicap.reapply(state); // the stats start empty: each computer player's open handicap (AI-05)
         CivBonuses.reapply(state); // and each civilisation's bonuses (CIV-01)
         NightFactor.reapply(state); // and night's vision at the restored tick (MATCH-16)
-        state.alerts().restore(snapshot.play().alerts());
+        state.matchPlay().alerts().restore(snapshot.play().alerts());
         state.shots().restore(snapshot.play().shots());
         state.stances().restore(snapshot.play().stances(), Handle::index);
         Garrisons.restore(state, snapshot.play().garrisons());
@@ -302,21 +304,21 @@ final class Snapshots {
             state.carry().restore(Handle.index(load.handle()), load);
         }
         restoreLedger(state, snapshot);
-        state.restoreClaims();
+        dev.strategos.core.sim.econ.EconomyChecks.restoreClaims(state);
         Production.recount(state); // the population follows from the state (ECO-06)
         int missingSummaries = 0;
         int summaryTotal = 0;
         if (snapshot.residency() != null) {
             summaryTotal = snapshot.residency().infantryHashes().size();
-            missingSummaries = state.restoreResidency(snapshot.residency(), summaries);
+            missingSummaries = state.terrain().restoreResidency(snapshot.residency(), summaries);
         }
         int missing = 0;
-        PageResidency residency = state.residency();
+        PageResidency residency = state.terrain().residency();
         int pagesX = residency != null ? residency.pagesX() : 0;
         List<TerrainPage> pages = new ArrayList<>();
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
-                state.expect(ref);
+                state.terrain().expect(ref);
                 if (residency == null || !residency.isSummary(ref.z() * pagesX + ref.x())) {
                     missing++;
                 }
@@ -324,7 +326,7 @@ final class Snapshots {
             }
             byte[] slice = slices.slice(ref.slice());
             if (slice == null) {
-                state.expect(ref);
+                state.terrain().expect(ref);
                 missing++;
                 continue;
             }
@@ -337,7 +339,7 @@ final class Snapshots {
         }
         state.publishAll(pages);
         if (snapshot.residency() != null) {
-            state.restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt
+            state.terrain().restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt
         }
         state.paths().restore(snapshot.paths()); // after the pages, whose publication must not count as a change
         state.spatial().rebuild(state); // from the poses, as each tick's first rebuild does (spec M9 §1.6 row 24)

@@ -110,7 +110,7 @@ class CoopCommandAuthorityTest {
         Scene s = scene(true, true);
         assertThat(s.command(P2, move(s.own(), 28.5)).outcome()).isEqualTo(CommandOutcome.ACCEPTED);
         s.h().submit(P2, move(s.own(), 40.5));
-        s.state().restoreDiplomacy(s.state().diplomacy().revoke(P0, P2));
+        MatchStateIo.restoreDiplomacy(s.state(), s.state().diplomacy().revoke(P0, P2));
         s.h().step();
         assertThat(s.h().results().getLast().firstReason()).isEqualTo(RejectReason.NOT_OWNER);
     }
@@ -120,7 +120,7 @@ class CoopCommandAuthorityTest {
         Scene s = scene(true, false);
         var vision = Objects.requireNonNull(s.state().visionSystem());
         assertThat(vision.visibility(1).isVisible(s.own())).isTrue();
-        s.state().restoreDiplomacy(s.state().diplomacy().revoke(P0, P2));
+        MatchStateIo.restoreDiplomacy(s.state(), s.state().diplomacy().revoke(P0, P2));
         s.h().step();
         assertThat(vision.visibility(1).isVisible(s.own())).isTrue();
         assertThat(s.command(P2, move(s.own(), 30.5)).firstReason()).isEqualTo(RejectReason.NOT_OWNER);
@@ -215,7 +215,7 @@ class CoopCommandAuthorityTest {
         Scene s = scene(true, false);
         assertThat(s.command(P2, new Train(s.centre(), TemplateSet.WORKER)).outcome())
                 .isEqualTo(CommandOutcome.ACCEPTED);
-        s.state().restoreDiplomacy(s.state().diplomacy().revoke(P0, P2));
+        MatchStateIo.restoreDiplomacy(s.state(), s.state().diplomacy().revoke(P0, P2));
         assertThat(s.command(P2, new Train(s.centre(), TemplateSet.WORKER)).firstReason())
                 .isEqualTo(RejectReason.NOT_OWNER);
         assertThat(s.command(P2, new Train(Integer.MAX_VALUE, TemplateSet.WORKER))

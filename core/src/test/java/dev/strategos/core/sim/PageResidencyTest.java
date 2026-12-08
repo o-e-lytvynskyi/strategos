@@ -79,7 +79,7 @@ final class PageResidencyTest {
     }
 
     private static PageResidency residency(SimHarness h) {
-        PageResidency r = KernelAccess.state(h.core()).residency();
+        PageResidency r = KernelAccess.state(h.core()).terrain().residency();
         assertThat(r).isNotNull();
         return r;
     }
@@ -446,7 +446,7 @@ final class PageResidencyTest {
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(units), new Vec2d(48.5, 48.5)));
         h.runTicks(100);
 
-        assertThat(KernelAccess.state(h.core()).residency()).isNull();
+        assertThat(KernelAccess.state(h.core()).terrain().residency()).isNull();
         assertThat(h.events(PageEvicted.class)).isEmpty();
         assertThat(h.events(PageWanted.class)).isEmpty();
 
@@ -892,7 +892,7 @@ final class PageResidencyTest {
         h.publish(buildPage(world, 0, 0));
         h.step();
         assertThat(state.paths().lastPageChange()).isEqualTo(beforeChange);
-        assertThat(state.hasPendingRebuilds()).isTrue();
+        assertThat(state.terrain().hasPendingRebuilds()).isTrue();
 
         // Also edit a never-captured page (out of bounds for 64x64? No, use a fresh harness where page (1,0) isn't
         // captured):
@@ -901,15 +901,15 @@ final class PageResidencyTest {
             h.step();
         }
         assertThat(state.paths().lastPageChange()).isEqualTo(h.tick());
-        assertThat(state.hasPendingRebuilds()).isFalse();
+        assertThat(state.terrain().hasPendingRebuilds()).isFalse();
 
         // Arena edit on a never-captured page is cleared at rebuildEdited without keeping rebuild set.
         SimHarness partialArena = SimHarness.builder().size(64, 64).build();
         MatchState pState = KernelAccess.state(partialArena.core());
         pState.editVoxel(8, 2, 8, VoxelFixtures.SOLID);
-        assertThat(pState.hasPendingRebuilds()).isTrue();
+        assertThat(pState.terrain().hasPendingRebuilds()).isTrue();
         partialArena.runTicks(pageK);
-        assertThat(pState.hasPendingRebuilds()).isFalse();
+        assertThat(pState.terrain().hasPendingRebuilds()).isFalse();
     }
 
     @Test
@@ -965,7 +965,7 @@ final class PageResidencyTest {
                 (p, m) -> p == missingPage ? null : (m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p)));
         assertThat(missingWarnings).hasSize(1);
         assertThat(missingState.terrain().pageState(missingPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
-        assertThat(missingState.residency().isSummary(missingPage)).isFalse();
+        assertThat(missingState.terrain().residency().isSummary(missingPage)).isFalse();
         assertThat(missingState
                         .surfaces()
                         .page(missingPage % CHUNKS, missingPage / CHUNKS)

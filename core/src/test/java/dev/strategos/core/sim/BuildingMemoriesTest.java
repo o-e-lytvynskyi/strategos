@@ -193,7 +193,8 @@ class BuildingMemoriesTest {
 
     @Test
     void ownAndAlliedBuildingsAreExcludedAndDoNotConsumeCapacity() {
-        state.restoreDiplomacy(DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
+        MatchStateIo.restoreDiplomacy(
+                state, DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
         int own = create(A);
         int allied = create(B);
         h.step();
@@ -286,7 +287,8 @@ class BuildingMemoriesTest {
 
     @Test
     void capturingRememberedEnemyBuildingForOwnOrAlliedFactionClearsStaleMirage() {
-        state.restoreDiplomacy(DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
+        MatchStateIo.restoreDiplomacy(
+                state, DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
         int handle = create(C);
         h.step();
         sight(A, true);
@@ -301,7 +303,7 @@ class BuildingMemoriesTest {
                 state.templates(),
                 new EntityStore(),
                 MatchLog.forSim(state.config().id()));
-        captured.restoreDiplomacy(state.diplomacy());
+        MatchStateIo.restoreDiplomacy(captured, state.diplomacy());
         captured.setTick(state.tick() + 1);
         captured.buildings()
                 .restore(

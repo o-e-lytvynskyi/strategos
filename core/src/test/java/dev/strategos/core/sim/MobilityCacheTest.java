@@ -29,11 +29,11 @@ class MobilityCacheTest {
         MatchState s = KernelAccess.state(h.core());
         assertThat(s.hasLargeMobility()).isFalse();
         assertThat(s.mobility(first)).isEqualTo(MobilityClass.INFANTRY);
-        s.swapTemplates(set("large", 7));
+        MatchStateIo.swapTemplates(s, set("large", 7));
         assertThat(s.hasLargeMobility()).isTrue();
         assertThat(s.mobility(first)).isEqualTo(MobilityClass.LARGE);
         assertThat(s.mobility(spawn(h))).isEqualTo(MobilityClass.LARGE);
-        s.swapTemplates(set("infantry", 7));
+        MatchStateIo.swapTemplates(s, set("infantry", 7));
         assertThat(s.hasLargeMobility()).isFalse();
         assertThat(s.mobility(first)).isEqualTo(MobilityClass.INFANTRY);
     }
@@ -43,11 +43,11 @@ class MobilityCacheTest {
         SimHarness h = SimHarness.builder().templates(set("large", 7)).build();
         int first = spawn(h);
         MatchState s = KernelAccess.state(h.core());
-        s.swapTemplates(set("infantry", 8));
+        MatchStateIo.swapTemplates(s, set("infantry", 8));
         assertThat(s.hasLargeMobility()).isTrue();
         assertThat(s.mobility(first)).isEqualTo(MobilityClass.LARGE);
         assertThat(s.mobility(spawn(h))).isEqualTo(MobilityClass.LARGE);
-        s.swapTemplates(new TemplateSet(List.of()));
+        MatchStateIo.swapTemplates(s, new TemplateSet(List.of()));
         assertThat(s.hasLargeMobility()).isTrue();
         assertThat(s.mobility(first)).isEqualTo(MobilityClass.LARGE);
     }
@@ -57,7 +57,7 @@ class MobilityCacheTest {
         SimHarness h = SimHarness.builder().templates(set("infantry", 7)).build();
         int first = spawn(h);
         MatchState s = KernelAccess.state(h.core());
-        s.swapTemplates(set("unknown", 7));
+        MatchStateIo.swapTemplates(s, set("unknown", 7));
         assertThatThrownBy(() -> s.mobility(first))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("unknown mobility 'unknown'");

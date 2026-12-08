@@ -401,12 +401,12 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public long pagePublications() {
-        return state.publications();
+        return state.terrain().publications();
     }
 
     @Override
     public long pagePublicationsChanged() {
-        return state.publicationsChanged();
+        return state.terrain().publicationsChanged();
     }
 
     @Override
@@ -575,7 +575,7 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public List<DefenceLog.Blow> blows(int faction) {
         List<DefenceLog.Blow> out = new java.util.ArrayList<>();
-        for (Alerts.Blow b : state.alerts().blows) {
+        for (Alerts.Blow b : state.matchPlay().alerts().blows) {
             if (b.faction() == faction) {
                 out.add(new DefenceLog.Blow(b.handle(), b.tick()));
             }
@@ -586,7 +586,7 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public List<DefenceLog.Loss> losses(int faction) {
         List<DefenceLog.Loss> out = new java.util.ArrayList<>();
-        for (Alerts.Loss l : state.alerts().losses) {
+        for (Alerts.Loss l : state.matchPlay().alerts().losses) {
             if (l.faction() == faction) {
                 out.add(new DefenceLog.Loss(l.template(), l.x(), l.z(), l.rotation(), l.tick()));
             }

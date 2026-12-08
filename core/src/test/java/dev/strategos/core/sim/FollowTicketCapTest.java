@@ -118,7 +118,7 @@ final class FollowTicketCapTest {
                     .as("follow pages wanted at tick %d", h.tick())
                     .isLessThanOrEqualTo(cap);
             probe.rank(s);
-            s.drainFollowPages(drained);
+            s.terrain().drainFollowPages(drained);
             drained.clear();
             Set<Integer> pages = new HashSet<>();
             boolean ungranted = false;
@@ -225,7 +225,7 @@ final class FollowTicketCapTest {
                 .hasSize(2);
         FollowRanking probe = new FollowRanking();
         probe.rank(s);
-        s.drainFollowPages(new BitSet());
+        s.terrain().drainFollowPages(new BitSet());
         assertThat(probe.groups()).isEqualTo(3);
         int blocked = 0;
         for (int g = 0; g < probe.groups(); g++) {

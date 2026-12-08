@@ -30,9 +30,9 @@ final class AlertSystem implements MatchSystem {
     public void run(MatchState s) {
         long tick = s.tick();
         WaveCamps.clearLeft(s); // a wave that left takes its camp down (AI-04)
-        List<Alerts.Alert> alerts = s.alerts().list;
+        List<Alerts.Alert> alerts = s.matchPlay().alerts().list;
         alerts.removeIf(a -> tick - a.last() >= QUIET);
-        s.alerts().prune(tick);
+        s.matchPlay().alerts().prune(tick);
         List<OutputEvent> outputs = s.outputs();
         int n = outputs.size(); // the alerts this adds are not attacks
         for (int k = 0; k < n; k++) {
@@ -76,14 +76,16 @@ final class AlertSystem implements MatchSystem {
                 continue;
             }
             if (s.aiSlots().get(faction) != null) {
-                s.alerts().blow(faction, target, tick); // a computer player's defence reads its blows (AI-04)
+                s.matchPlay()
+                        .alerts()
+                        .blow(faction, target, tick); // a computer player's defence reads its blows (AI-04)
             }
             attacked(s, faction, x, z, tick);
         }
     }
 
     private void attacked(MatchState s, int faction, double x, double z, long tick) {
-        List<Alerts.Alert> alerts = s.alerts().list;
+        List<Alerts.Alert> alerts = s.matchPlay().alerts().list;
         for (int k = 0; k < alerts.size(); k++) {
             Alerts.Alert a = alerts.get(k);
             if (a.faction() == faction && DetMath.length(a.x() - x, a.z() - z) <= RADIUS) {

@@ -62,7 +62,8 @@ class TeamVisionRuntimeTest {
         assertThat(vision.grid(1).isExplored(a, a)).isTrue();
         assertThat(vision.grid(0).isExplored(b, b)).isTrue();
 
-        state.restoreDiplomacy(DiplomacyState.identity(3).withTeam(C, 1).lockTeams());
+        MatchStateIo.restoreDiplomacy(
+                state, DiplomacyState.identity(3).withTeam(C, 1).lockTeams());
         h.step();
         assertThat(vision.grid(0).count(b, b)).isZero();
         assertThat(vision.grid(0).isExplored(b, b)).isTrue();
@@ -105,10 +106,10 @@ class TeamVisionRuntimeTest {
         PlayerSlot first = new PlayerSlot(0);
         PlayerSlot second = new PlayerSlot(1);
         var teams = DiplomacyState.identity(3).withTeam(B, 0).lockTeams().grant(second, first);
-        state.restoreDiplomacy(teams);
+        MatchStateIo.restoreDiplomacy(state, teams);
         h.step();
         assertThat(vision.visibility(0).isVisible(b)).isTrue();
-        state.restoreDiplomacy(teams.revoke(second, first));
+        MatchStateIo.restoreDiplomacy(state, teams.revoke(second, first));
         h.step();
         assertThat(vision.visibility(0).isVisible(b)).isTrue();
     }

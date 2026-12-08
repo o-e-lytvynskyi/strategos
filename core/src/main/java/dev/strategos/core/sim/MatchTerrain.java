@@ -514,7 +514,7 @@ final class MatchTerrain {
             }
         }
         if (!state.nodes().discovered() && allExpectedPagesKnown()) {
-            state.discoverNodes(sliceBytes);
+            MatchStateIo.discoverNodes(state, sliceBytes);
         }
     }
 

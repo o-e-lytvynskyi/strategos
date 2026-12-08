@@ -48,7 +48,8 @@ class ReceivedExplorationPersistenceTest {
     @Test
     void lostAllyExplorationSurvivesSaveAndAffectsTheHash() {
         SimHarness h = exploredWithAnAlly();
-        KernelAccess.state(h.core()).restoreDiplomacy(DiplomacyState.identity(2).lockTeams());
+        MatchStateIo.restoreDiplomacy(
+                KernelAccess.state(h.core()), DiplomacyState.identity(2).lockTeams());
         h.step();
         long retained = h.stateHash();
         var restored = restore(encode(h));

@@ -79,7 +79,7 @@ final class MaskedDiscoveryAndEditTest {
         MatchState state = KernelAccess.state(h.core());
         int evicted = -1;
         for (int p = 0; p < MASK_PAGES; p++) {
-            if (state.residency().isSummary(p)) {
+            if (state.terrain().residency().isSummary(p)) {
                 evicted = p;
             }
         }
@@ -103,7 +103,7 @@ final class MaskedDiscoveryAndEditTest {
                 (page, mob) -> page == summaryPage ? (mob == MobilityClass.INFANTRY ? inf : lrg) : null;
         SimHarness restored = SimHarness.restore(decoded, TemplateSet.builtin(), slices::get, summaries);
         MatchState restoredState = KernelAccess.state(restored.core());
-        assertThat(restoredState.residency().isSummary(summaryPage)).isTrue();
+        assertThat(restoredState.terrain().residency().isSummary(summaryPage)).isTrue();
         assertThat(restoredState.nodes().discovered())
                 .as("restored with 5 mask pages still unpublished")
                 .isFalse();

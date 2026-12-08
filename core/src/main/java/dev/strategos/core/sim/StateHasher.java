@@ -47,10 +47,10 @@ public final class StateHasher {
         if (mask != null) { // an area's mask only: arena hashes stay as they were (M13 §0.3)
             h = mask.mix(h);
         }
-        PageResidency residency = s.residency();
+        PageResidency residency = s.terrain().residency();
         if (residency != null) {
             h = residency.mix(h);
-            h = s.mixPace(h);
+            h = s.terrain().mixPace(h);
         }
 
         EntityStore entities = s.entities();
