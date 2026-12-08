@@ -77,11 +77,31 @@ final class PlaySection {
                     Codec.DOUBLE.fieldOf("landingY").forGetter(ShotStore.Shot::landingY),
                     Codec.DOUBLE.fieldOf("landingZ").forGetter(ShotStore.Shot::landingZ),
                     SHOT_DAMAGE.fieldOf("damage").forGetter(ShotStore.Shot::damage),
-                    RELEASE.optionalFieldOf("release").forGetter(shot -> Optional.ofNullable(shot.release())))
+                    RELEASE.optionalFieldOf("release").forGetter(shot -> Optional.ofNullable(shot.release())),
+                    Codec.intRange(1, Integer.MAX_VALUE)
+                            .optionalFieldOf("splashRadius")
+                            .forGetter(shot ->
+                                    shot.splashRadius() > 0 ? Optional.of(shot.splashRadius()) : Optional.empty()),
+                    Codec.BOOL
+                            .optionalFieldOf("splashFriendlyFire")
+                            .forGetter(shot -> shot.splashRadius() > 0
+                                    ? Optional.of(shot.splashFriendlyFire())
+                                    : Optional.empty()))
             .apply(
                     i,
-                    (id, shooter, target, landTick, x, y, z, damage, release) ->
-                            new ShotStore.Shot(id, shooter, target, landTick, x, y, z, damage, release.orElse(null))));
+                    (id, shooter, target, landTick, x, y, z, damage, release, splashRadius, splashFriendlyFire) ->
+                            new ShotStore.Shot(
+                                    id,
+                                    shooter,
+                                    target,
+                                    landTick,
+                                    x,
+                                    y,
+                                    z,
+                                    damage,
+                                    release.orElse(null),
+                                    splashRadius.orElse(0),
+                                    splashFriendlyFire.orElse(false))));
 
     static final Codec<ShotStore.Snapshot> SHOTS = RecordCodecBuilder.create(i -> i.group(
                     Codec.LONG.fieldOf("nextId").forGetter(ShotStore.Snapshot::nextId),

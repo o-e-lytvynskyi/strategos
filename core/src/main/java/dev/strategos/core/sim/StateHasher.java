@@ -222,6 +222,11 @@ public final class StateHasher {
                     h = Hasher.mix(h, Double.doubleToLongBits(release.z()));
                     h = Hasher.mix(h, release.tick());
                 }
+                if (shot.splashRadius() > 0) { // splashless shots keep their exact legacy hash
+                    h = Hasher.mix(h, 0x53504C415348L);
+                    h = Hasher.mix(h, shot.splashRadius());
+                    h = Hasher.mix(h, shot.splashFriendlyFire() ? 1 : 0);
+                }
             }
         }
         MatchRules rules = config.rules();

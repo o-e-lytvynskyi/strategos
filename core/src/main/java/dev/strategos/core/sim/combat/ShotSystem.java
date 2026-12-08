@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.combat;
 
+import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.Handle;
@@ -25,6 +26,7 @@ public final class ShotSystem implements MatchSystem {
     private record Pending(ShotRequested request, double targetX, double targetZ) {}
 
     private final ArrayList<Pending> pending = new ArrayList<>();
+    private final Splash splash = new Splash();
     private final IntConsumer candidate = this::candidate;
     private @Nullable MatchState queryState;
     private ShotStore.@Nullable Shot queryShot;
@@ -104,6 +106,9 @@ public final class ShotSystem implements MatchSystem {
                         d.lethal(),
                         d.sourceFaction()));
             }
+            if (shot.splashRadius() > 0) {
+                splash.applySplash(state, shot, selected);
+            }
         }
         queryShot = null;
         queryState = null;
@@ -148,6 +153,8 @@ public final class ShotSystem implements MatchSystem {
                 fromY = state.motion().y(shooter) + shooterBody.height() * 0.75;
                 fromZ = state.motion().z(shooter);
             }
+            int splashRadius = town ? 0 : splashRadiusMilli(state, shooter);
+            boolean splashFriendlyFire = splashRadius > 0 && splashFriendlyFire(state, shooter);
             ShotStore.Shot shot = store.launch(
                     state.config().seed(),
                     state.tick(),
@@ -162,7 +169,9 @@ public final class ShotSystem implements MatchSystem {
                             vz,
                             request.speed(),
                             request.spread(),
-                            DamageOrigins.captureAttack(state, request.damage())));
+                            DamageOrigins.captureAttack(state, request.damage()),
+                            splashRadius,
+                            splashFriendlyFire));
             ShotStore.Release from = Objects.requireNonNull(shot.release());
             state.outputs()
                     .add(new ShotFired(
@@ -199,5 +208,20 @@ public final class ShotSystem implements MatchSystem {
         return dx * dx + dz * dz <= template.radius() * template.radius()
                 && shot.landingY() >= y
                 && shot.landingY() <= y + template.height();
+    }
+
+    private static int splashRadiusMilli(MatchState state, int shooterIndex) {
+        int path = state.stats().path(CorePaths.RANGED_SPLASH_RADIUS);
+        if (path < 0) return 0;
+        double value = state.stats().read(shooterIndex, path);
+        if (!Double.isFinite(value) || !(value > 0)) return 0;
+        long milli = Math.round(value * 1_000.0);
+        return milli <= 0 ? 0 : (int) Math.min(Integer.MAX_VALUE, milli);
+    }
+
+    /** {@code Attack/Ranged/splash/friendlyFire}: 1 hits own and allied units too, 0 (or absent) spares them. */
+    private static boolean splashFriendlyFire(MatchState state, int shooterIndex) {
+        int path = state.stats().path(CorePaths.RANGED_SPLASH_FRIENDLY_FIRE);
+        return path >= 0 && state.stats().read(shooterIndex, path) > 0;
     }
 }

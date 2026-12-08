@@ -37,6 +37,15 @@ public final class CorePaths {
 
     public static final String HIGH_DAMAGE = "Attack/Ranged/highGround/damagePerBlock";
     public static final String HIGH_MAX = "Attack/Ranged/highGround/maxBlocks";
+
+    /**
+     * Splash damage on ranged shots (CMB-15): {@code radius} in blocks (0 = no splash) and whether the splash
+     * hurts the shooter's own faction and its allies (locked-team {@code DamageOrigins} rules still apply). Optional,
+     * so they stay out of {@link #all()}.
+     */
+    public static final String RANGED_SPLASH_RADIUS = "Attack/Ranged/splash/radius";
+
+    public static final String RANGED_SPLASH_FRIENDLY_FIRE = "Attack/Ranged/splash/friendlyFire";
     public static final String VISION = "Vision/range";
     /** The faction-level equipment tiers units wear (TECH-03): 0 the starting gear, up to {@link #MAX_LOOK}. */
     public static final String LOOK_WEAPON = "Look/weapon";
@@ -223,6 +232,8 @@ public final class CorePaths {
                     HIGH_RANGE,
                     HIGH_DAMAGE,
                     HIGH_MAX,
+                    RANGED_SPLASH_RADIUS,
+                    RANGED_SPLASH_FRIENDLY_FIRE,
                     VISION,
                     LOOK_WEAPON,
                     LOOK_ARMOUR,
@@ -267,6 +278,8 @@ public final class CorePaths {
             case RANGED_SPREAD, BUILDING_SPREAD -> 100;
             case HIGH_RANGE, HIGH_DAMAGE -> 1;
             case HIGH_MAX -> 64;
+            case RANGED_SPLASH_RADIUS -> 128;
+            case RANGED_SPLASH_FRIENDLY_FIRE -> 1;
             case RANGED_HACK, RANGED_PIERCE, RANGED_CRUSH, RANGED_FIRE -> Float.MAX_VALUE;
             case VISION -> 64;
             case LOOK_WEAPON, LOOK_ARMOUR -> MAX_LOOK;
