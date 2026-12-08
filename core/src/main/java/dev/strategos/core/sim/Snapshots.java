@@ -12,6 +12,7 @@ import dev.strategos.core.sim.ability.AbilitySwap;
 import dev.strategos.core.sim.civ.CivBonuses;
 import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.econ.CarryStore;
+import dev.strategos.core.sim.econ.EconomyChecks;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.order.OrderKind;
@@ -304,7 +305,7 @@ final class Snapshots {
             state.carry().restore(Handle.index(load.handle()), load);
         }
         restoreLedger(state, snapshot);
-        dev.strategos.core.sim.econ.EconomyChecks.restoreClaims(state);
+        EconomyChecks.restoreClaims(state);
         Production.recount(state); // the population follows from the state (ECO-06)
         int missingSummaries = 0;
         int summaryTotal = 0;
