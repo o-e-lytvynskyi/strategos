@@ -776,11 +776,23 @@ Findings rows 9–15 (§1.6). Read these first:
    not at L1.
 5. **The south clamp frame** shows the minimap's box but not the wall, because the camera looks north. A tilted shot
    could show it.
-6. **PERF-11's bound and the JMH baseline** ("For the owner" items 2 and 3).
-7. **PERF-13's cap variant** ("For the owner" item 7): A p99 10.41 ms against 10. A large page reads its neighbours'
-   edge columns, so a page's return can rebuild up to four neighbours; vision costs 0.6 ms a tick at p50 in that
-   scene against 0.03 ms in the default one.
-8. **Import lighting** ("For the owner" item 9): a map import lights block by block.
+6. **PERF-11's bound and the JMH baseline** ("For the owner" items 2 and 3, answered 2026-12-08: options (b) and
+   (a)). `AiGate` now bounds the AI phase's p95 at 2.5 ms and reports the slice only. Still to do, each on a quiet
+   Mac with the owner's go: a fresh `perftests.m_11_ai` run, after which PERF-11 can be `done`; and
+   `perf/baseline-m4pro.json` re-measured from a full `:core:jmh` on `main`, the file approved by the owner.
+7. **PERF-13's cap variant** ("For the owner" item 7, answered 2026-12-08: option (a)): A p99 10.41 ms against 10. A
+   large page reads its neighbours' edge columns, so a page's return can rebuild up to four neighbours; vision costs
+   0.6 ms a tick at p50 in that scene against 0.03 ms in the default one. **Next:** persist each page's halo strips in
+   its summary, so that no residency change rebuilds a neighbour, then re-measure `m_13_open_world_cap`. This is the
+   first task of the next spec that takes it, and PERF-13 stays `in_progress` until then.
+8. **Import lighting** ("For the owner" item 9, answered 2026-12-08: a follow-up card). A map import lights block by
+   block: hundreds of thousands of queued light tasks a map, settling tens of seconds after the import ends.
+   **Next:** a card for M12's area or the next milestone. Write chunk sections directly and light each chunk once,
+   then drop the test-side `LightBarrier` wait if the import ends with its light.
+9. **`:core:test`'s budget** (2026-12-08). PR #78's CI timed out at five minutes on two cores. The fix: two test JVMs
+   and a cheaper `PacedGridTest` oracle, now 84 s locally on two workers. The gate grew from 61 s to 127 s between
+   core-test-budget and M13 (M11 and M12 included). The next spec should check its own growth against CI, not only
+   against the Mac.
 
 ### 10.5 Planned against actual
 
