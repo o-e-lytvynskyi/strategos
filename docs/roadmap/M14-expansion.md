@@ -79,7 +79,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A packed catapult can't fire, and an unpacked one can't move (L1).
   3. A catapult volley works in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** CMB-04, CMB-09 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### BLD-14 · Stone walls and gates
 - **Value:** Real fortifications for the late game (P1).

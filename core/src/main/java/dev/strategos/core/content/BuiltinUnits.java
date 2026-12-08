@@ -213,5 +213,37 @@ final class BuiltinUnits {
             }
             """;
 
+    static final String CATAPULT = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.catapult", "icon": "minecraft:cobblestone", "classes": "+Siege +Catapult" },
+              "Promotion": { "value": 320 },
+              "Loot": { "resources": { "wood": 40, "iron": 24 } },
+              "Health": { "max": 300 },
+              "UnitMotion": { "walkSpeed": 0.08, "mobility": "large" },
+              "Attack": {
+                "Ranged": {
+                  "crush": 60,
+                  "minRange": 8,
+                  "range": 40,
+                  "prepare": 20,
+                  "repeat": 60,
+                  "speed": 1.5,
+                  "spread": 3.0,
+                  "splash": { "radius": 3, "friendlyFire": 0 }
+                }
+              },
+              "Deploy": { "packTicks": 60, "unpackTicks": 60 },
+              "Vision": { "range": 44 },
+              "Resistance": { "hack": 1, "pierce": 5, "crush": 2 },
+              "Cost": {
+                "resources": { "wood": 200, "iron": 120 },
+                "population": 3,
+                "time": { "$derive": { "from": "strategos:unit/worker", "path": "Cost/time", "factor": 4 }, "note": "A catapult is framed and wound in four times a worker's training" }
+              },
+              "Body": { "entityType": "strategos:unit_large", "model": "ram", "width": 2.0, "height": 2.0, "radius": 1.0 }
+            }
+            """;
+
     private BuiltinUnits() {}
 }

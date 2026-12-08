@@ -8,6 +8,7 @@ import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.OrderFinished;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.PlaceMoved;
+import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Engagement;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.spatial.UnitFilter;
@@ -79,6 +80,9 @@ final class CombatActions {
         boolean stand = stance == Stance.STAND_GROUND;
         List<String> preferred = s.stats().preferredClasses(i, s.stats().canRanged(i));
         boolean melee = !s.stats().canRanged(i); // only a melee attack restricts its targets (CMB-09)
+        double minRange = !melee && !s.stats().canMelee(i) ? s.stats().deploy().minRange(i) : 0;
+        boolean deployed = s.stats().deploy().has(i);
+        double deployRange = deployed ? s.stats().rangedRange(i) : Double.POSITIVE_INFINITY;
         double[] best = {Double.POSITIVE_INFINITY};
         int[] rank = {preferred.size() + 1};
         int[] found = {-1};
@@ -94,6 +98,10 @@ final class CombatActions {
                         // (QA-12)
                     }
                     if (stand && Engagement.gap(s, i, j) > Math.min(radius, Stances.reachTo(s, i, j)) + 1e-9) return;
+                    if (minRange > 0 && Engagement.gap(s, i, j) < minRange - 1e-9) return;
+                    if (deployed && Engagement.gap(s, i, j) > deployRange + 1e-9) {
+                        return; // a catapult never walks to a target
+                    }
                     double d = DetMath.length(motion.x(j) - x, motion.z(j) - z);
                     int r = preferred.isEmpty() ? 0 : rankOf(s, j, preferred);
                     if (r < rank[0] || (r == rank[0] && d < best[0])) { // ascending indices: the lower on a tie
@@ -190,6 +198,11 @@ final class CombatActions {
         if (!s.stats().canAttack(i)) return;
         int a = Handle.index(attacker);
         if (!s.stats().canRanged(i) && s.stats().restricts(i, s.stats().classes(a))) return; // a ram leaves units be
+        double minRange = s.stats().canRanged(i) && !s.stats().canMelee(i)
+                ? s.stats().deploy().minRange(i)
+                : 0;
+        if (minRange > 0 && Engagement.gap(s, i, a) < minRange - 1e-9) return;
+        if (s.stats().deploy().has(i) && Engagement.gap(s, i, a) > s.stats().rangedRange(i) + 1e-9) return;
         boolean near = switch (stance) {
             case STAND_GROUND -> Engagement.gap(s, i, a) <= Stances.reachTo(s, i, a) + 1e-9;
             case DEFENSIVE ->
@@ -223,7 +236,7 @@ final class CombatActions {
                         0,
                         s.entities().handleAt(next));
         s.bus().publish(new PlaceMoved(ctx.handle()));
-        ctx.go(UnitAi.APPROACHING);
+        CatapultRules.afterRetarget(ctx);
     }
 
     /**
@@ -242,7 +255,7 @@ final class CombatActions {
         s.bus().publish(new OrderFinished(ctx.handle(), false));
         s.orders().pushFront(i, OrderKind.ATTACK, s.motion().x(t), s.motion().z(t), group, 0, next);
         s.bus().publish(new PlaceMoved(ctx.handle()));
-        ctx.go(UnitAi.APPROACHING);
+        CatapultRules.afterRetarget(ctx);
         return true;
     }
 
@@ -252,8 +265,12 @@ final class CombatActions {
 
     /** A ranged order disabled by modifiers must end; older synthetic unarmed melee states keep their old path. */
     private static boolean lostRangedWeapon(Context<MatchState> ctx) {
-        return (ctx.data1() == 1 || ctx.host().orders().slot(ctx.unit()) < 0)
-                && !ctx.host().stats().canAttack(ctx.unit());
+        int i = ctx.unit();
+        return ((ctx.data1() & 1) == 1
+                        || ctx.host().orders().slot(i) < 0
+                        || ctx.host().orders().kind(i) == OrderKind.ATTACK_GROUND
+                        || BuildingStore.isBuilding(ctx.host().orders().target(i)))
+                && !ctx.host().stats().canAttack(i);
     }
 
     static void takePlace(Context<MatchState> ctx, Engagement engagement) {
@@ -272,9 +289,12 @@ final class CombatActions {
             return;
         }
         if (dropped(ctx)) return;
-        int slot = ctx.host().orders().slot(ctx.unit());
+        int i = ctx.unit();
+        int slot = ctx.host().orders().slot(i);
+        boolean cellOrBuilding = ctx.host().orders().kind(i) == OrderKind.ATTACK_GROUND
+                || BuildingStore.isBuilding(ctx.host().orders().target(i));
         if (ranged(ctx)) {
-            if (slot >= 0) Ranged.takePlace(ctx);
+            if (slot >= 0 && !cellOrBuilding) Ranged.takePlace(ctx);
             else Ranged.close(ctx, chasing);
         } else if (slot < 0) {
             Melee.takePlace(ctx, engagement);
@@ -289,9 +309,12 @@ final class CombatActions {
             return;
         }
         if (dropped(ctx)) return;
-        int slot = ctx.host().orders().slot(ctx.unit());
+        int i = ctx.unit();
+        int slot = ctx.host().orders().slot(i);
+        boolean cellOrBuilding = ctx.host().orders().kind(i) == OrderKind.ATTACK_GROUND
+                || BuildingStore.isBuilding(ctx.host().orders().target(i));
         if (ranged(ctx)) {
-            if (slot >= 0) Ranged.takePlace(ctx);
+            if (slot >= 0 && !cellOrBuilding) Ranged.takePlace(ctx);
             else Ranged.close(ctx, false);
         } else if (slot < 0) {
             Melee.takePlace(ctx, engagement);
@@ -315,7 +338,7 @@ final class CombatActions {
             return;
         }
         boolean ranged = ranged(ctx);
-        if ((ranged ? 1 : 0) != ctx.data1()) {
+        if ((ranged ? 1 : 0) != (ctx.data1() & 1)) {
             ctx.go(UnitAi.APPROACHING); // retake the right place and start that weapon's own wind-up
         } else if (ranged) {
             Ranged.strike(ctx);

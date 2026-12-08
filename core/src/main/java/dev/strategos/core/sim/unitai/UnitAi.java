@@ -62,6 +62,10 @@ import org.jspecify.annotations.Nullable;
  *   GUARDING             every 5   enter: the place beside the charge; think: the charge lost ends the order, an enemy
  *                                near it is engaged, close enough: stand; Arrived: stand; Attacked: hit back
  *   GUARD_STANDING       every 5   think: as GUARDING's; a charge that has moved on is followed, walking again
+ *   PACKING (34)         every 1   a deploy unit (catapult) folds its arm, in place, before it moves; done: the next order
+ *   UNPACKED (35)        every 10  the arm is up: think: an enemy within range is engaged; an order that is not a shot in
+ *                                  range packs first
+ *   UNPACKING (36)       every 1   enter: the arm goes up; done: fire, or UNPACKED; a move aborts it and walks
  * </pre>
  *
  * A patrol (ORD-07) is carried out in WALKING_AND_FIGHTING, as an attack-move: where the walk ends, the order's next
@@ -115,6 +119,9 @@ public final class UnitAi {
     public static final StateId FORMATION_HOLDING = new StateId(31, "formation.holding", UnitState.IDLE);
     public static final StateId GUARDING = new StateId(32, "guarding", UnitState.WALKING);
     public static final StateId GUARD_STANDING = new StateId(33, "guarding.standing", UnitState.IDLE);
+    public static final StateId PACKING = new StateId(34, "packing", UnitState.IDLE);
+    public static final StateId UNPACKED = new StateId(35, "unpacked", UnitState.IDLE);
+    public static final StateId UNPACKING = new StateId(36, "unpacking", UnitState.IDLE);
 
     private UnitAi() {}
 
@@ -172,19 +179,21 @@ public final class UnitAi {
                                 .enter(ctx -> CombatActions.takePlace(ctx, engagement))
                                 .think(ctx -> CombatActions.close(ctx, false, engagement))
                                 .on(Arrived.class, (ctx, m) -> CombatActions.arrived(ctx, engagement))
-                                .transitions(next(ATTACKING, APPROACHING))
+                                .transitions(next(ATTACKING, APPROACHING, UNPACKING))
                                 .build(),
                         StateDef.<MatchState>child(ATTACKING, COMBAT)
                                 .thinkEvery(1)
                                 .enter(CombatActions::windUp)
                                 .think(CombatActions::strike)
-                                .transitions(next(CHASING, APPROACHING))
+                                .on(OrderReceived.class, CatapultRules::onOrderWhileAttacking)
+                                .on(StopOrdered.class, CatapultRules::onStopWhileAttacking)
+                                .transitions(next(CHASING, APPROACHING, PACKING, UNPACKED, ATTACKING))
                                 .build(),
                         StateDef.<MatchState>child(CHASING, COMBAT)
                                 .thinkEvery(5)
                                 .think(ctx -> CombatActions.close(ctx, true, engagement))
                                 .on(Arrived.class, (ctx, m) -> CombatActions.close(ctx, true, engagement))
-                                .transitions(next(ATTACKING, APPROACHING))
+                                .transitions(next(ATTACKING, APPROACHING, UNPACKING))
                                 .build(),
                         StateDef.<MatchState>child(FOLLOW, INDIVIDUAL)
                                 .initial(FOLLOW_WALKING)
@@ -362,6 +371,34 @@ public final class UnitAi {
                                 .on(Arrived.class, (ctx, m) -> {}) // beside the charge: nowhere to walk to
                                 .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
                                 .transitions(next())
+                                .build(),
+                        StateDef.<MatchState>child(PACKING, INDIVIDUAL)
+                                .thinkEvery(1)
+                                .enter(CatapultRules::beginPacking)
+                                .think(CatapultRules::tickPacking)
+                                .on(OrderReceived.class, CatapultRules::onOrderWhilePacking)
+                                .on(StopOrdered.class, (ctx, m) -> {})
+                                .transitions(next(UNPACKING))
+                                .build(),
+                        StateDef.<MatchState>child(UNPACKED, INDIVIDUAL)
+                                .thinkEvery(10)
+                                .think(UnitAi::engageNearest)
+                                .on(OrderReceived.class, CatapultRules::onOrderWhileDeployed)
+                                .on(StopOrdered.class, (ctx, m) -> {
+                                    if (!CatapultRules.hasDeploy(ctx.host(), ctx.unit())) {
+                                        ctx.go(IDLE);
+                                    }
+                                })
+                                .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
+                                .transitions(next(PACKING, ATTACKING))
+                                .build(),
+                        StateDef.<MatchState>child(UNPACKING, INDIVIDUAL)
+                                .thinkEvery(1)
+                                .enter(CatapultRules::beginUnpacking)
+                                .think(CatapultRules::tickUnpacking)
+                                .on(OrderReceived.class, CatapultRules::onOrderWhileUnpacking)
+                                .on(StopOrdered.class, (ctx, m) -> ctx.go(IDLE))
+                                .transitions(next(ATTACKING, UNPACKED, PACKING))
                                 .build()),
                 UnitAi::changed);
     }
@@ -477,7 +514,10 @@ public final class UnitAi {
                 FORMATION_MARCHING,
                 FORMATION_HOLDING,
                 GUARDING,
-                GUARD_STANDING);
+                GUARD_STANDING,
+                PACKING,
+                UNPACKED,
+                UNPACKING);
     }
 
     /** The leaf saved as {@code name}, or null for any other name. */
@@ -505,7 +545,7 @@ public final class UnitAi {
         return switch (kind) {
             case OrderKind.MOVE -> WALKING;
             case OrderKind.FLEE -> FLEEING;
-            case OrderKind.ATTACK, OrderKind.ENGAGE -> COMBAT;
+            case OrderKind.ATTACK, OrderKind.ENGAGE, OrderKind.ATTACK_GROUND -> COMBAT;
             case OrderKind.ATTACK_MOVE, OrderKind.PATROL -> WALKING_AND_FIGHTING;
             case OrderKind.GUARD -> GUARDING;
             case OrderKind.FOLLOW -> FOLLOW;
@@ -531,7 +571,7 @@ public final class UnitAi {
             return;
         }
         StateId target = stateFor(kind);
-        if (!ctx.in(target) || OrderKind.targets(kind)) {
+        if (!ctx.in(target) || OrderKind.targets(kind) || kind == OrderKind.ATTACK_GROUND) {
             ctx.go(target);
         }
     }
@@ -552,12 +592,15 @@ public final class UnitAi {
             Stances.returnHome(state, i); // a defensive unit walks back to its spot
         }
         if (state.orders().size(i) == 0) {
-            ctx.go(IDLE);
+            ctx.go(CatapultRules.restState(ctx));
+            return;
+        }
+        if (CatapultRules.onStartOrder(ctx)) {
             return;
         }
         int kind = state.orders().kind(i);
         StateId next = stateFor(kind);
-        if (!ctx.in(next) || OrderKind.targets(kind)) {
+        if (!ctx.in(next) || OrderKind.targets(kind) || kind == OrderKind.ATTACK_GROUND) {
             ctx.go(next);
         }
         state.bus().publish(new OrderReceived(ctx.handle()));

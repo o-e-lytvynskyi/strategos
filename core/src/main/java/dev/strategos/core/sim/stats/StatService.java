@@ -51,6 +51,7 @@ public final class StatService {
     private final MatchBus bus;
     // from the template set, rebuilt by a swap
     private TemplateSet templates;
+    private final DeployStats deploy = new DeployStats(this);
     private int numbers;
     private int lists;
     private long[] classes = new long[0];
@@ -152,6 +153,7 @@ public final class StatService {
     private void build(TemplateSet set) {
         this.templates = set;
         this.numbers = set.valuePaths().size();
+        deploy.bind();
         this.lists = set.tokenPaths().size();
         int count = set.indexCount();
         this.classes = new long[count];
@@ -307,6 +309,11 @@ public final class StatService {
     public double rangedRange(int index) {
         double value = read(index, rangedRange);
         return Double.isNaN(value) ? 0 : value;
+    }
+
+    /** The deploy (catapult) stats: minimum range and pack/unpack ticks (CMB-15). */
+    public DeployStats deploy() {
+        return deploy;
     }
 
     /** Ticks from starting a ranged attack to its first shot. */

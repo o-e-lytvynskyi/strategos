@@ -46,6 +46,14 @@ public final class CorePaths {
     public static final String RANGED_SPLASH_RADIUS = "Attack/Ranged/splash/radius";
 
     public static final String RANGED_SPLASH_FRIENDLY_FIRE = "Attack/Ranged/splash/friendlyFire";
+
+    /** Minimum range for a ranged attack (CMB-15): targets nearer than this are refused. Optional. */
+    public static final String RANGED_MIN_RANGE = "Attack/Ranged/minRange";
+
+    /** Deploy pack/unpack times in ticks for siege units such as catapults (CMB-15). Optional. */
+    public static final String DEPLOY_PACK_TICKS = "Deploy/packTicks";
+
+    public static final String DEPLOY_UNPACK_TICKS = "Deploy/unpackTicks";
     public static final String VISION = "Vision/range";
     /** The faction-level equipment tiers units wear (TECH-03): 0 the starting gear, up to {@link #MAX_LOOK}. */
     public static final String LOOK_WEAPON = "Look/weapon";
@@ -234,6 +242,9 @@ public final class CorePaths {
                     HIGH_MAX,
                     RANGED_SPLASH_RADIUS,
                     RANGED_SPLASH_FRIENDLY_FIRE,
+                    RANGED_MIN_RANGE,
+                    DEPLOY_PACK_TICKS,
+                    DEPLOY_UNPACK_TICKS,
                     VISION,
                     LOOK_WEAPON,
                     LOOK_ARMOUR,
@@ -263,7 +274,7 @@ public final class CorePaths {
             case TURN_RATE -> 180;
             case MELEE_REACH -> 8;
             case MELEE_PREPARE, MELEE_REPEAT -> 200;
-            case RANGED_RANGE, BUILDING_RANGE -> 128;
+            case RANGED_RANGE, RANGED_MIN_RANGE, BUILDING_RANGE -> 128;
             case BUILDING_ARROWS, BUILDING_PER_GARRISONED -> 32;
             case GARRISON_CAPACITY -> 200;
             case GARRISON_HEAL -> 1_000;
@@ -280,6 +291,7 @@ public final class CorePaths {
             case HIGH_MAX -> 64;
             case RANGED_SPLASH_RADIUS -> 128;
             case RANGED_SPLASH_FRIENDLY_FIRE -> 1;
+            case DEPLOY_PACK_TICKS, DEPLOY_UNPACK_TICKS -> 1_200;
             case RANGED_HACK, RANGED_PIERCE, RANGED_CRUSH, RANGED_FIRE -> Float.MAX_VALUE;
             case VISION -> 64;
             case LOOK_WEAPON, LOOK_ARMOUR -> MAX_LOOK;

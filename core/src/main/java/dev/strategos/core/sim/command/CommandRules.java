@@ -26,6 +26,7 @@ public final class CommandRules {
                 .register(new BellRules.AllClearRule())
                 .register(new SpawnUnitsRule())
                 .register(new AttackRule())
+                .register(new AttackGroundRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

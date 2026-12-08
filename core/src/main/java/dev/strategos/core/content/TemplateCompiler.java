@@ -532,11 +532,13 @@ public final class TemplateCompiler {
                         "crush",
                         "fire",
                         "range",
+                        "minRange",
                         "prepare",
                         "repeat",
                         "speed",
                         "spread",
                         "highGround",
+                        "splash",
                         "preferred");
                 f.preferred(ranged, "/Attack/Ranged");
                 JsonObject high = f.object(ranged, "/Attack/Ranged", "highGround", false);
@@ -546,12 +548,19 @@ public final class TemplateCompiler {
                         f.rangedNumber(high, path);
                     }
                 }
+                JsonObject splash = f.object(ranged, "/Attack/Ranged", "splash", false);
+                if (splash != null) {
+                    f.known(splash, "/Attack/Ranged/splash", "radius", "friendlyFire");
+                    f.rangedNumber(splash, CorePaths.RANGED_SPLASH_RADIUS);
+                    f.rangedNumber(splash, CorePaths.RANGED_SPLASH_FRIENDLY_FIRE);
+                }
                 for (String path : List.of(
                         CorePaths.RANGED_HACK,
                         CorePaths.RANGED_PIERCE,
                         CorePaths.RANGED_CRUSH,
                         CorePaths.RANGED_FIRE,
                         CorePaths.RANGED_RANGE,
+                        CorePaths.RANGED_MIN_RANGE,
                         CorePaths.RANGED_PREPARE,
                         CorePaths.RANGED_REPEAT,
                         CorePaths.RANGED_SPEED,
@@ -569,6 +578,12 @@ public final class TemplateCompiler {
         JsonObject behaviour = f.object(json, "", "Behaviour", false);
         if (behaviour != null) {
             f.stance(behaviour);
+        }
+        JsonObject deploy = f.object(json, "", "Deploy", false);
+        if (deploy != null) {
+            f.known(deploy, "/Deploy", "packTicks", "unpackTicks");
+            f.rangedNumber(deploy, CorePaths.DEPLOY_PACK_TICKS);
+            f.rangedNumber(deploy, CorePaths.DEPLOY_UNPACK_TICKS);
         }
         String name = identity == null ? id.value() : f.string(identity, "/Identity", "name", id.value());
         String classes = identity == null ? "" : f.string(identity, "/Identity", "classes", "");

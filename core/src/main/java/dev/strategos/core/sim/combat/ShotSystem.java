@@ -41,11 +41,14 @@ public final class ShotSystem implements MatchSystem {
         this(state.shots());
         state.bus().subscribe(ShotRequested.class, request -> {
             int target = request.target();
-            int index = Handle.index(target);
+            boolean unit = !request.ground()
+                    && !BuildingStore.isBuilding(target)
+                    && state.entities().isAlive(target);
+            int index = unit ? Handle.index(target) : -1;
             pending.add(new Pending(
                     request,
-                    state.entities().isAlive(target) ? state.motion().x(index) : 0,
-                    state.entities().isAlive(target) ? state.motion().z(index) : 0));
+                    unit ? state.motion().x(index) : 0,
+                    unit ? state.motion().z(index) : 0));
         });
     }
 
@@ -75,11 +78,16 @@ public final class ShotSystem implements MatchSystem {
         queryState = state;
         for (ShotStore.Shot shot : due) {
             selected = Handle.NONE;
-            if (state.entities().isAlive(shot.target())
+            if (BuildingStore.isBuilding(shot.target())) {
+                if (state.buildings().alive(shot.target()) && containsBuilding(state, shot.target(), shot)) {
+                    selected = shot.target();
+                }
+            } else if (shot.target() != Handle.NONE
+                    && state.entities().isAlive(shot.target())
                     && !state.garrisoned(Handle.index(shot.target()))
                     && contains(state, Handle.index(shot.target()), shot)) {
                 selected = shot.target();
-            } else {
+            } else if (shot.target() != Handle.NONE || shot.splashRadius() == 0) {
                 queryShot = shot;
                 state.spatial().forEachInRadius(shot.landingX(), shot.landingZ(), radius, UnitFilter.ANY, candidate);
             }
@@ -121,22 +129,57 @@ public final class ShotSystem implements MatchSystem {
             ShotRequested request = row.request();
             boolean town = BuildingStore.isBuilding(request.shooter()); // CMB-07: a building's arrow
             if (!(town
-                            ? state.buildings().alive(request.shooter())
-                            : state.entities().isAlive(request.shooter()))
-                    || !state.entities().isAlive(request.target())
-                    || state.garrisoned(Handle.index(request.target()))) {
+                    ? state.buildings().alive(request.shooter())
+                    : state.entities().isAlive(request.shooter()))) {
                 continue;
             }
+            boolean building = !request.ground() && BuildingStore.isBuilding(request.target());
+            if (!request.ground()) {
+                if (building) {
+                    if (!state.buildings().alive(request.target())) {
+                        continue;
+                    }
+                } else if (!state.entities().isAlive(request.target())
+                        || state.garrisoned(Handle.index(request.target()))) {
+                    continue;
+                }
+            }
             int shooter = Handle.index(request.shooter());
-            int target = Handle.index(request.target());
-            if (!town && Engagement.gap(state, shooter, target) > request.range()) continue;
-            double vx = state.surfaces().version() == 0
-                    ? state.motion().x(target) - row.targetX()
-                    : state.motion().vx(target);
-            double vz = state.surfaces().version() == 0
-                    ? state.motion().z(target) - row.targetZ()
-                    : state.motion().vz(target);
-            UnitTemplate body = state.templates().byIndex(state.identity().templateIndex(target));
+            double tx;
+            double ty;
+            double tz;
+            double vx;
+            double vz;
+            if (request.ground()) {
+                tx = request.cellX() + 0.5;
+                ty = request.cellY();
+                tz = request.cellZ() + 0.5;
+                vx = 0;
+                vz = 0;
+                if (!town && Engagement.cellGap(state, shooter, tx, tz) > request.range()) continue;
+            } else if (building) {
+                if (!town && Engagement.buildingGap(state, shooter, request.target()) > request.range()) continue;
+                Footprint at = state.footprintOf(request.target());
+                tx = at.anchorX() + at.spanX() / 2.0;
+                ty = state.buildings().baseY(request.target())
+                        + state.blueprintOf(request.target()).sizeY() / 2.0;
+                tz = at.anchorZ() + at.spanZ() / 2.0;
+                vx = 0;
+                vz = 0;
+            } else {
+                int target = Handle.index(request.target());
+                if (!town && Engagement.gap(state, shooter, target) > request.range()) continue;
+                vx = state.surfaces().version() == 0
+                        ? state.motion().x(target) - row.targetX()
+                        : state.motion().vx(target);
+                vz = state.surfaces().version() == 0
+                        ? state.motion().z(target) - row.targetZ()
+                        : state.motion().vz(target);
+                UnitTemplate body = state.templates().byIndex(state.identity().templateIndex(target));
+                tx = state.motion().x(target);
+                ty = state.motion().y(target) + body.height() / 2;
+                tz = state.motion().z(target);
+            }
             double fromX;
             double fromY;
             double fromZ;
@@ -162,9 +205,9 @@ public final class ShotSystem implements MatchSystem {
                             fromX,
                             fromY,
                             fromZ,
-                            state.motion().x(target),
-                            state.motion().y(target) + body.height() / 2,
-                            state.motion().z(target),
+                            tx,
+                            ty,
+                            tz,
                             vx,
                             vz,
                             request.speed(),
@@ -185,7 +228,7 @@ public final class ShotSystem implements MatchSystem {
                             shot.landingZ(),
                             from.tick(),
                             shot.landTick()));
-            if (!town) state.outputs().add(new UnitStruck(request.shooter(), request.target()));
+            if (!town && !request.ground()) state.outputs().add(new UnitStruck(request.shooter(), request.target()));
         }
         pending.clear(); // every intent belongs to this tick; FINAL sees none
     }
@@ -198,6 +241,18 @@ public final class ShotSystem implements MatchSystem {
                 && contains(state, index, Objects.requireNonNull(queryShot))) {
             selected = state.entities().handleAt(index);
         }
+    }
+
+    private static boolean containsBuilding(MatchState state, int building, ShotStore.Shot shot) {
+        Footprint at = state.footprintOf(building);
+        int baseY = state.buildings().baseY(building);
+        int height = state.blueprintOf(building).sizeY();
+        return shot.landingX() >= at.anchorX()
+                && shot.landingX() <= at.anchorX() + at.spanX()
+                && shot.landingZ() >= at.anchorZ()
+                && shot.landingZ() <= at.anchorZ() + at.spanZ()
+                && shot.landingY() >= baseY
+                && shot.landingY() <= baseY + height;
     }
 
     private static boolean contains(MatchState state, int index, ShotStore.Shot shot) {

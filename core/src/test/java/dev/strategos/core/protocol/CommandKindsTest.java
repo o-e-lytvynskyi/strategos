@@ -57,7 +57,8 @@ class CommandKindsTest {
                         "strategos:guard",
                         "strategos:formation_move",
                         "strategos:delete_units",
-                        "strategos:spawn_treasure");
+                        "strategos:spawn_treasure",
+                        "strategos:attack_ground");
     }
 
     @Test

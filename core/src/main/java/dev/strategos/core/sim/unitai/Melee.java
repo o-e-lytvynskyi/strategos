@@ -171,9 +171,14 @@ final class Melee {
     }
 
     static void face(MatchState s, int i, int handle, int t) {
+        facePoint(s, i, handle, s.motion().x(t), s.motion().z(t));
+    }
+
+    /** Turns unit {@code i} to look at the point (tx, tz), recording the turn when its yaw changes. */
+    static void facePoint(MatchState s, int i, int handle, double tx, double tz) {
         MotionStore motion = s.motion();
-        double dx = motion.x(t) - motion.x(i);
-        double dz = motion.z(t) - motion.z(i);
+        double dx = tx - motion.x(i);
+        double dz = tz - motion.z(i);
         if (dx == 0 && dz == 0) {
             return;
         }

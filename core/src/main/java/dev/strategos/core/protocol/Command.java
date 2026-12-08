@@ -11,6 +11,7 @@ public sealed interface Command extends Hashable
                 Stop,
                 SpawnUnits,
                 Attack,
+                AttackGround,
                 AttackMove,
                 Follow,
                 Grant,

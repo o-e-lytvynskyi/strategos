@@ -72,7 +72,8 @@ class CommandCodecTest {
                 new Guard(UnitSet.of(5), 0x80003, QueueMode.PUSH_FRONT),
                 new FormationMove(UnitSet.of(2, 6), new Vec2d(40.5, -2), FormationShape.LINE, QueueMode.REPLACE),
                 new DeleteUnits(UnitSet.of(3, 8, 1)),
-                new SpawnTreasure(new TemplateId("strategos:treasure/iron_cache"), 17, -23, 255));
+                new SpawnTreasure(new TemplateId("strategos:treasure/iron_cache"), 17, -23, 255),
+                new AttackGround(UnitSet.of(2, 4), 10, 64, -12, QueueMode.REPLACE));
     }
 
     @Test

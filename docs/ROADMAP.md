@@ -620,7 +620,7 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 | ECO-12 | Corrals and domestic animals | M | ECO-16, BLD-08 | specified |
 | ECO-13 | Trade routes and barter | L | ECO-05, MATCH-06, PATH-09 | specified |
 | CMB-14 | Heroes and auras | L | DATA-02, CMB-11, UNIT-10 | specified |
-| CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | specified |
+| CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | in_progress |
 | BLD-14 | Stone walls and gates | L | BLD-13, CMB-15 | specified |
 | TERR-04 | Territory decay | M | TERR-01, CMB-10 | specified |
 | MATCH-10 | Wonder, regicide and relic victories | L | MATCH-03, CMB-14 | specified |

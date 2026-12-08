@@ -36,7 +36,7 @@ class TemplateSetTest {
                 .as("ids sort the worker after the infantry: M2's indices stay")
                 .isEqualTo(2);
         assertThat(worker.classes()).containsExactly("Builder", "Gatherer", "Organic", "Unit", "Worker");
-        assertThat(set.all()).hasSize(28);
+        assertThat(set.all()).hasSize(29);
         assertThat(set.all().subList(0, 3)).containsExactly(walker, infantry, worker);
         assertThat(set.all().subList(3, 7))
                 .as("the buildings, appended after M2's pinned units, in id order")
@@ -198,7 +198,7 @@ class TemplateSetTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> set(new UnitTemplate(walker.id(), 0, walker.bodyType(), 0, 0.6f, 1.8f)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(28)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(29)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher - pin after M5+M6 merge;
@@ -219,7 +219,7 @@ class TemplateSetTest {
     // its blueprint, its place on the Village worker's list and its Upgrade (BLD-12); M9 T13: the palisade and its
     // gate, the worker's list (BLD-13). Rebaselined after merging M5 combat content into BuiltinTemplates.
     // ECO-11 appends the iron cache; excluding that one template reproduces the previous 27-template SHA.
-    private static final String BUILTIN_VERSION = "2588ba61dd66e9c61481fc11df7e7d9580e4e5de1736527942fab0d308f41dcf";
+    private static final String BUILTIN_VERSION = "dd2a798baba3e62735dd15fd86bf896c42b478d60bd76fdf8624e8dcdfebd067";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

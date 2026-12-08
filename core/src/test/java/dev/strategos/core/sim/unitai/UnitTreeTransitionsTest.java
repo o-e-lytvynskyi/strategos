@@ -111,6 +111,8 @@ class UnitTreeTransitionsTest {
                 FleeTransitionRows.start(this);
             } else if (from.equals(UnitAi.GARRISON_APPROACHING) || from.equals(UnitAi.GARRISONED)) {
                 GarrisonTransitionRows.start(this, from);
+            } else if (from.equals(UnitAi.PACKING) || from.equals(UnitAi.UNPACKED) || from.equals(UnitAi.UNPACKING)) {
+                CatapultTransitionRows.start(this, from);
             } else if (!from.equals(UnitAi.IDLE)) {
                 double ex = from.equals(UnitAi.ATTACKING) ? 5.2 : 10; // in reach (a 0.5 gap), or 6 blocks off
                 place(enemy, ex, 8);
@@ -269,7 +271,8 @@ class UnitTreeTransitionsTest {
                         CaptureTransitionRows.rows(),
                         AbilityTransitionRows.rows(),
                         FormationTransitionRows.rows(),
-                        GuardTransitionRows.rows())
+                        GuardTransitionRows.rows(),
+                        CatapultTransitionRows.rows())
                 .flatMap(r -> r);
     }
 

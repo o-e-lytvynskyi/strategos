@@ -38,3 +38,14 @@ Finite modifiers can still overflow and then multiply by zero within one stage, 
 NaN. Typed ranged accessors fail closed for that result: zero damage/range/spread, minimum
 positive projectile speed, and bounded integral timers. Accepted content must not crash
 COMBAT when its packet or firing intent is constructed.
+
+## A self-transition restarts the wind-up (M14 T4)
+
+`Hfsm` leaves and re-enters a state on a transition to the state the unit is already in, and
+every transition clears the leaf's two data words. A ranged unit that goes `ATTACKING` →
+`ATTACKING` on an order change therefore restarts its wind-up at `tick + prepare`, dropping the
+`tick + repeat` its last shot set. With a short prepare (catapult 20, repeat 60) a queue of
+in-range ground orders fired three times as fast. Catapults now stay in `ATTACKING` on an order
+change (`CatapultRules.enterAttacking`) and wait out the repeat before finishing a one-volley
+order; any new state that must keep a cadence across orders has to do the same, not `go` to
+itself.

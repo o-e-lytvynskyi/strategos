@@ -44,7 +44,7 @@ final class AttackRule implements CommandRule<Attack> {
         }
         int target = attack.target();
         if (BuildingStore.isBuilding(target)) {
-            return burn(envelope, attack, state);
+            return building(envelope, attack, state);
         }
         if (Engagement.gone(state, target)
                 || (Ownership.enforcesTargetVisibility(state)
@@ -85,6 +85,13 @@ final class AttackRule implements CommandRule<Attack> {
                 tally.reject(RejectReason.UNSUPPORTED);
                 continue;
             }
+            if (!slaughter && !state.stats().canMelee(i) && state.stats().canRanged(i)) {
+                double minRange = state.stats().deploy().minRange(i);
+                if (minRange > 0 && Engagement.gap(state, i, t) < minRange - 1e-9) {
+                    tally.reject(RejectReason.TOO_CLOSE);
+                    continue;
+                }
+            }
             // a gatherer that cannot fight is sent to the animal's meat: it slaughters it, then gathers it
             int kind = slaughter ? OrderKind.GATHER : OrderKind.ATTACK;
             int to = slaughter ? meat : target;
@@ -118,10 +125,10 @@ final class AttackRule implements CommandRule<Attack> {
     }
 
     /**
-     * An attack on a building (CMB-03): each owned unit with a torch burns it ({@link OrderKind#BURN}), from a place
-     * round its footprint; a unit without one is unsupported, the issuer's own building an invalid argument unless forced.
+     * An attack on a building (CMB-03, CMB-09, CMB-15): ranged {@code Siege} units (catapults) fire at range
+     * ({@link OrderKind#ATTACK}); other units with a torch or log burn it ({@link OrderKind#BURN}).
      */
-    private CommandResult burn(CommandEnvelope envelope, Attack attack, MatchState state) {
+    private CommandResult building(CommandEnvelope envelope, Attack attack, MatchState state) {
         UnitSet units = attack.units();
         int target = attack.target();
         BuildingStore buildings = state.buildings();
@@ -147,18 +154,34 @@ final class AttackRule implements CommandRule<Attack> {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
                 continue;
             }
-            if (!Siege.canStrike(state, i, target)) {
-                tally.reject(RejectReason.UNSUPPORTED);
-                continue;
+            boolean rangedSiege =
+                    state.stats().canRanged(i) && state.stats().classes(i).contains("Siege");
+            int orderKind;
+            int slot;
+            if (rangedSiege) {
+                double minRange = state.stats().deploy().minRange(i);
+                if (minRange > 0 && Engagement.buildingGap(state, i, target) < minRange - 1e-9) {
+                    tally.reject(RejectReason.TOO_CLOSE);
+                    continue;
+                }
+                orderKind = OrderKind.ATTACK;
+                slot = -1;
+            } else {
+                if (!Siege.canStrike(state, i, target)) {
+                    tally.reject(RejectReason.UNSUPPORTED);
+                    continue;
+                }
+                orderKind = OrderKind.BURN;
+                slot = 0;
             }
             int before = orders.size(i);
             boolean joined = switch (attack.mode()) {
                 case REPLACE -> {
-                    orders.replace(i, OrderKind.BURN, x, z, 0, 0, target);
+                    orders.replace(i, orderKind, x, z, 0, slot, target);
                     yield true;
                 }
-                case QUEUE -> orders.queue(i, OrderKind.BURN, x, z, 0, 0, target);
-                case PUSH_FRONT -> orders.pushFront(i, OrderKind.BURN, x, z, 0, 0, target);
+                case QUEUE -> orders.queue(i, orderKind, x, z, 0, slot, target);
+                case PUSH_FRONT -> orders.pushFront(i, orderKind, x, z, 0, slot, target);
             };
             if (!joined) {
                 tally.reject(RejectReason.QUEUE_FULL);

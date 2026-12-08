@@ -81,7 +81,7 @@ class MobilityCacheTest {
                         "the building adds no large class; the horseman (UNIT-06) and the ram (CMB-09) are the builtin set's only ones")
                 .filteredOn(t -> "large".equals(t.mobility()))
                 .extracting(t -> t.id().value())
-                .containsExactly("strategos:unit/horseman", "strategos:unit/ram");
+                .containsExactly("strategos:unit/horseman", "strategos:unit/ram", "strategos:unit/catapult");
     }
 
     @Test
