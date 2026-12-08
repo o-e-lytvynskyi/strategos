@@ -16,7 +16,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record VisionDeltaPayload(VisionDelta delta) implements CustomPacketPayload {
     public static final Type<VisionDeltaPayload> TYPE = new Type<>(Ids.id("vision_delta"));
     public static final PayloadSpec SPEC =
-            PayloadSpec.toClient(TYPE.id(), VisionDelta.WIRE.maxSize(), Audience.Kind.FACTION);
+            PayloadSpec.toClient(TYPE.id(), VisionDelta.WIRE.maxSize(), Audience.Kind.FACTION, Audience.Kind.PLAYER);
     public static final StreamCodec<RegistryFriendlyByteBuf, VisionDeltaPayload> STREAM_CODEC =
             ByteBufWire.codec(VisionDelta.WIRE, VisionDeltaPayload::new, VisionDeltaPayload::delta);
 

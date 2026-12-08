@@ -29,8 +29,8 @@ public final class FogGate {
     }
 
     /**
-     * With fog: own faction true; an explicit observer true; an enemy only while the viewer faction's visibility holds
-     * it.
+     * The viewer can see its own faction. Omniscient observers see every faction, and other viewers see enemies
+     * while the viewing faction's visibility index includes them.
      */
     public static boolean canSee(
             int bodyMatch,
@@ -39,7 +39,7 @@ public final class FogGate {
             int viewerMatch,
             int viewerFaction,
             int factions,
-            boolean observer,
+            boolean omniscient,
             @Nullable VisibilityIndex viewerVisibility) {
         return canSee(
                 bodyMatch,
@@ -48,13 +48,13 @@ public final class FogGate {
                 viewerMatch,
                 viewerFaction,
                 factions,
-                observer,
+                omniscient,
                 false,
                 viewerVisibility);
     }
 
     /**
-     * With fog: own faction true; an explicit observer true; a revealed map exposes bodies to seated match
+     * With fog: own faction true; an omniscient observer true; a revealed map exposes bodies to seated match
      * participants; otherwise an enemy only while the viewer faction's visibility holds it. Routed through
      * {@link FogAudience}.
      */
@@ -65,7 +65,7 @@ public final class FogGate {
             int viewerMatch,
             int viewerFaction,
             int factions,
-            boolean observer,
+            boolean omniscient,
             boolean revealMap,
             @Nullable VisibilityIndex viewerVisibility) {
         boolean member = decide(bodyMatch, viewerMatch);
@@ -75,6 +75,6 @@ public final class FogGate {
                 validFaction && (revealMap || (viewerVisibility != null && viewerVisibility.isVisible(bodyHandle)));
         return FogAudience.allows(
                 FogAudience.Channel.BODY.name(),
-                new FogAudience.Evidence(member, observer, own, false, sourceVisible, false, false));
+                new FogAudience.Evidence(member, omniscient, own, false, sourceVisible, false, false));
     }
 }

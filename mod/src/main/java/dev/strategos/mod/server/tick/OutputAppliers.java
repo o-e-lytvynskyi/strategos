@@ -136,7 +136,7 @@ public final class OutputAppliers {
                     StrategosServer.get()
                             .net()
                             .send(
-                                    new Audience.Faction(rt.id(), attacked.faction()),
+                                    new Audience.ViewingFaction(rt.id(), attacked.faction()),
                                     new MatchEventPayload(new MatchNews(
                                             rt.id().value(),
                                             out.tick(),

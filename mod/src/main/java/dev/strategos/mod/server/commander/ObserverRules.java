@@ -68,6 +68,9 @@ public final class ObserverRules {
 
     private static boolean observes(ServerPlayer player) {
         StrategosServer server = StrategosServer.getOrNull();
-        return server != null && server.commanders().observes(player);
+        if (server == null) return false;
+        var seat = server.matches().seatOf(player.getUUID());
+        return server.commanders().observes(player)
+                || (seat != null && seat.slot().isAdmin());
     }
 }

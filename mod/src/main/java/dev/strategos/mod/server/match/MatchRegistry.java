@@ -13,6 +13,7 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.PlayerAuthority;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.FullSetupPlan;
@@ -1048,7 +1049,26 @@ public final class MatchRegistry {
     }
 
     /** Where a player sits: its match and slot. */
-    public record Seat(MatchRuntime match, PlayerSlot slot) {
+    public record Seat(MatchRuntime match, PlayerSlot slot, ObserverScope observerScope) {
+        public Seat(MatchRuntime match, PlayerSlot slot) {
+            this(match, slot, ObserverScope.ALL);
+        }
+
+        public boolean omniscient() {
+            return slot.isAdmin() && observerScope.isAll();
+        }
+
+        /** A fog perspective grants sight only. Invalid saved scopes fail closed. */
+        public Optional<FactionSlot> viewingFaction() {
+            if (!slot.isAdmin()) return primaryFaction();
+            MatchCore core = match.core();
+            if (core == null
+                    || observerScope.faction() >= core.queries().config().factions()) {
+                return Optional.empty();
+            }
+            return observerScope.viewingFaction();
+        }
+
         /** Current primary identity; an observer or an absent binding has none. */
         public Optional<FactionSlot> primaryFaction() {
             MatchCore core = match.core();
@@ -1060,8 +1080,11 @@ public final class MatchRegistry {
             MatchCore core = match.core();
             if (core == null) return Optional.empty();
             long tick = core.queries().tick();
-            if (slot.isAdmin())
-                return Optional.of(new PlayerAuthority(match.id().value(), slot, tick, -1, 0, 0));
+            if (slot.isAdmin()) {
+                return hasPerspective()
+                        ? Optional.of(new PlayerAuthority(match.id().value(), slot, tick, -1, 0, 0))
+                        : Optional.empty();
+            }
             var diplomacy = core.queries().diplomacy();
             var primary = diplomacy.factionOf(slot);
             if (primary.isEmpty()) return Optional.empty();
@@ -1077,7 +1100,7 @@ public final class MatchRegistry {
 
         /** Only an explicit ADMIN seat is an observer; an unbound player is never promoted to one. */
         public boolean hasPerspective() {
-            return match.core() != null && (slot.isAdmin() || primaryFaction().isPresent());
+            return match.core() != null && (omniscient() || viewingFaction().isPresent());
         }
     }
 
@@ -1086,6 +1109,10 @@ public final class MatchRegistry {
      * save it. Refused while authority initializes, for an unbound player slot, or one someone else holds.
      */
     public void join(MatchRuntime rt, UUID player, PlayerSlot slot) {
+        join(rt, player, slot, ObserverScope.ALL);
+    }
+
+    public void join(MatchRuntime rt, UUID player, PlayerSlot slot, ObserverScope scope) {
         MatchCore core = rt.core();
         if (core == null) {
             throw new MatchRefusedException("match " + rt.id() + " is " + rt.lifecycle() + " and seats no one");
@@ -1096,7 +1123,10 @@ public final class MatchRegistry {
         if (!slot.isAdmin() && core.queries().diplomacy().factionOf(slot).isEmpty()) {
             throw new MatchRefusedException("match " + rt.id() + " has no bound player slot " + slot.value());
         }
-        rt.roster().seat(player, slot); // refused before anything changes if the slot is taken
+        if (scope.faction() >= core.queries().config().factions()) {
+            throw new MatchRefusedException("observer faction is outside this match");
+        }
+        rt.roster().seat(player, slot, scope); // refused before anything changes if the slot is taken
         MatchId before = seated.put(player, rt.id());
         if (before != null && !before.equals(rt.id())) {
             MatchRuntime old = matches.get(before.value());
@@ -1112,7 +1142,9 @@ public final class MatchRegistry {
         MatchId id = seated.get(player);
         MatchRuntime rt = id == null ? null : matches.get(id.value());
         PlayerSlot slot = rt == null ? null : rt.roster().slotOf(player);
-        return rt == null || slot == null ? null : new Seat(rt, slot);
+        return rt == null || slot == null
+                ? null
+                : new Seat(rt, slot, rt.roster().observerScopeOf(player));
     }
 
     /** Terminal results retain a view until transfer, but an ended seat no longer reserves the player. */

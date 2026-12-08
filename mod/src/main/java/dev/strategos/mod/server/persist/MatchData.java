@@ -152,6 +152,10 @@ public final class MatchData extends SavedData {
                         : MatchRoster.loadSessions(listed, clock, reclaimNanos);
                 for (var member : data.roster.members()) {
                     var slot = data.roster.slotOf(member);
+                    if (data.roster.observerScopeOf(member).faction()
+                            >= snapshot.config().factions()) {
+                        return quarantined(id, tag, "a roster observer scope is outside the match");
+                    }
                     if (slot == null
                             || (!slot.isAdmin()
                                     && snapshot.diplomacy().factionOf(slot).isEmpty())) {

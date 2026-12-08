@@ -48,6 +48,7 @@ record RecipientContext(
         return now != null
                 && now.match() == before.match()
                 && now.slot().equals(before.slot())
+                && now.observerScope().equals(before.observerScope())
                 && generation != 0
                 && now.match().roster().generationOf(online.getUUID()) == generation
                 && primary(now) == primary;

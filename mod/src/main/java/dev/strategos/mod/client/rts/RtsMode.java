@@ -538,7 +538,8 @@ public final class RtsMode {
     /** Asks the server for first person where the camera looks (CAM-05); it answers by switching the game mode. */
     void toFirstPerson() {
         CameraRig r = rig;
-        if (r != null && StrategosClient.match() != null) {
+        MatchJoin join = StrategosClient.match();
+        if (r != null && join != null && !join.slot().isAdmin()) {
             ClientPayloads.toServer(new ModeSwitchPayload(new ModeSwitch(true, r.focusX(), r.focusZ())));
         }
     }

@@ -394,23 +394,26 @@ public final class RtsHud {
         }
         templateOfUnit = templateOf;
         BuildingState.Entry own = selection.building() == null ? null : shown;
-        card = CommandCard.of(
-                new CommandCard.Input(
-                        templates,
-                        StrategosClient.resources(),
-                        StrategosClient.model().faction(),
-                        unitTemplates,
-                        controller.buildPage(),
-                        StrategosClient.model().buildings(),
-                        own != null && controller.demolishAsked(own.handle()),
-                        CardController.shared(stances),
-                        StrategosClient.viewerCiv(),
-                        CommandCard.cooldowns(templates, unitTemplates, restingOf)),
-                own,
-                faction -> {
-                    MatchJoin current = StrategosClient.match();
-                    return current != null && current.controlsFaction(faction);
-                });
+        MatchJoin join = StrategosClient.match();
+        card = join != null && join.slot().isAdmin()
+                ? CommandCard.EMPTY
+                : CommandCard.of(
+                        new CommandCard.Input(
+                                templates,
+                                StrategosClient.resources(),
+                                StrategosClient.model().faction(),
+                                unitTemplates,
+                                controller.buildPage(),
+                                StrategosClient.model().buildings(),
+                                own != null && controller.demolishAsked(own.handle()),
+                                CardController.shared(stances),
+                                StrategosClient.viewerCiv(),
+                                CommandCard.cooldowns(templates, unitTemplates, restingOf)),
+                        own,
+                        faction -> {
+                            MatchJoin current = StrategosClient.match();
+                            return current != null && current.controlsFaction(faction);
+                        });
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(

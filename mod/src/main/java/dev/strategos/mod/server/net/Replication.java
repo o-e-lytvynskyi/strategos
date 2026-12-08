@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.PlayerAuthority;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
+import dev.strategos.core.protocol.VisionDelta;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.TerritoryGrid;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.jspecify.annotations.Nullable;
@@ -90,7 +92,7 @@ public final class Replication {
     private final Map<Long, VisionDeltaTracker> visionTrackers = new HashMap<>();
     private final TerritoryFeed territoryFeed = new TerritoryFeed();
 
-    private final Map<UUID, FactionState> factions = new HashMap<>();
+    private final Map<UUID, Map<Integer, FactionState>> factions = new HashMap<>();
     private final Map<UUID, BuildingState> buildings = new HashMap<>();
     private final Map<UUID, BuildingMemoryState> buildingMemories = new HashMap<>();
     private final Map<UUID, DepositState> deposits = new HashMap<>();
@@ -126,7 +128,7 @@ public final class Replication {
         }
         VisionSystem vision = core == null ? null : core.vision();
         if (vision == null) {
-            return Visibility.ALL;
+            return (viewer, unit) -> false;
         }
         return (viewer, unit) -> vision.visibility(viewer.value()).isVisible(unit.handle());
     }
@@ -141,6 +143,7 @@ public final class Replication {
                 || current == null
                 || current.match() != seat.match()
                 || !current.slot().equals(seat.slot())
+                || !current.observerScope().equals(seat.observerScope())
                 || online == null
                 || !origin.current(online, registry)) {
             net.rejected(player, IngressReason.UI_QUERY_UNAVAILABLE);
@@ -210,9 +213,10 @@ public final class Replication {
         RecipientContext fresh = RecipientContext.capture(player, registry);
         contexts.put(member, fresh);
         MatchRegistry.Seat seat = fresh.seat();
-        if (seat != null && fresh.generation() != 0 && fresh.primary() >= 0) {
-            // The delta tracker is per faction; a joining co-op primary needs a full initial bitmap too.
-            visionTrackers.remove(((long) seat.match().id().value() << 8) | fresh.primary());
+        if (seat != null && fresh.generation() != 0 && seat.hasPerspective()) {
+            // A new recipient needs a full bitmap, including when sharing a perspective with an existing
+            // viewer.
+            visionTrackers.remove(visionKey(seat.match().id(), perspective(seat)));
         }
     }
 
@@ -252,29 +256,53 @@ public final class Replication {
             if (core == null || !publishesSnapshots(rt)) {
                 continue;
             }
-            VisionSystem vision = core.vision();
-            for (int f = 0; f < core.queries().config().factions(); f++) {
-                FactionSlot faction = new FactionSlot(f);
-                if (rt.roster().of(faction, core.queries().diplomacy()).isEmpty()) {
-                    continue;
-                }
+            Map<Integer, List<ServerPlayer>> viewers = new HashMap<>();
+            for (UUID member : rt.roster().members()) {
+                RecipientContext context = contexts.get(member);
+                MatchRegistry.Seat seat = context == null ? null : context.seat();
+                if (context == null || seat == null || seat.match() != rt || !seat.hasPerspective()) continue;
+                viewers.computeIfAbsent(perspective(seat), key -> new ArrayList<>())
+                        .add(context.player());
+            }
+            for (var group : viewers.entrySet()) {
+                int f = group.getKey();
+                FactionSlot faction = f < 0 ? null : new FactionSlot(f);
                 net.offerSummary(
                         rt,
                         faction,
                         () -> new UnitSummaryPayload(ReplicationService.summary(
                                 core.queries(), rt.id().value(), faction, visibility(rt))));
-                if (vision != null) {
-                    long trackerKey = ((long) rt.id().value() << 8) | f;
-                    var grid = vision.grid(f);
-                    VisionDeltaTracker tracker = visionTrackers.computeIfAbsent(
-                            trackerKey, k -> new VisionDeltaTracker(grid.cellsX(), grid.cellsZ()));
-                    net.send(
-                            new Audience.Faction(rt.id(), faction),
-                            new VisionDeltaPayload(tracker.delta(
-                                    rt.id().value(), core.queries().tick(), grid)));
+                VisionDelta delta = visionDelta(rt, core, f);
+                if (delta != null) {
+                    var frame = new VisionDeltaPayload(delta);
+                    for (ServerPlayer player : group.getValue()) net.send(new Audience.Player(player), frame);
                 }
             }
         }
+    }
+
+    private static int perspective(MatchRegistry.Seat seat) {
+        return seat.viewingFaction().map(FactionSlot::value).orElse(-1);
+    }
+
+    private static long visionKey(MatchId match, int perspective) {
+        return ((long) match.value() << 8) | (perspective & 0xff);
+    }
+
+    private @Nullable VisionDelta visionDelta(MatchRuntime match, MatchCore core, int perspective) {
+        VisionSystem vision = core.vision();
+        if (vision == null) return null;
+        int matchId = match.id().value();
+        long tick = core.queries().tick();
+        long key = visionKey(match.id(), perspective);
+        VisionGrid grid = vision.grid(Math.max(0, perspective));
+        if (perspective < 0 && visionTrackers.containsKey(key)) return null;
+        VisionDeltaTracker tracker =
+                visionTrackers.computeIfAbsent(key, ignored -> new VisionDeltaTracker(grid.cellsX(), grid.cellsZ()));
+        if (perspective >= 0) return tracker.delta(matchId, tick, grid);
+
+        int[] cells = IntStream.range(0, grid.cellsX() * grid.cellsZ()).toArray();
+        return new VisionDelta(matchId, tick, grid.cellsX(), grid.cellsZ(), true, cells, cells);
     }
 
     private boolean inRunningMatch(UUID player) {
@@ -432,19 +460,19 @@ public final class Replication {
             for (UUID player : rt.roster().members()) {
                 MatchRegistry.Seat seat = matches.get().seatOf(player);
                 ServerPlayer online = server.getPlayerList().getPlayer(player);
-                if (seat == null
-                        || seat.match() != rt
-                        || !seat.hasPerspective()
-                        || online == null
-                        || seat.slot().isAdmin()) {
-                    continue;
-                }
-                FactionState now = ReplicationService.factionState(
-                        core.queries(), rt.id().value(), seat.primaryFaction().orElseThrow());
-                FactionState last = factions.get(player);
-                if (last == null || !last.sameAs(now)) {
-                    factions.put(player, now);
-                    net.send(new Audience.Player(online), new FactionStatePayload(now));
+                if (seat == null || seat.match() != rt || !seat.hasPerspective() || online == null) continue;
+                int perspective = perspective(seat);
+                int first = Math.max(0, perspective);
+                int limit = perspective < 0 ? core.queries().config().factions() : perspective + 1;
+                var previous = factions.computeIfAbsent(player, ignored -> new HashMap<>());
+                for (int faction = first; faction < limit; faction++) {
+                    FactionState now = ReplicationService.factionState(
+                            core.queries(), rt.id().value(), new FactionSlot(faction));
+                    FactionState last = previous.get(faction);
+                    if (last == null || !last.sameAs(now)) {
+                        previous.put(faction, now);
+                        net.send(new Audience.Player(online), new FactionStatePayload(now));
+                    }
                 }
             }
         }
@@ -613,8 +641,8 @@ public final class Replication {
         }
     }
 
-    /** The faction a seat views as; none for an observer (the admin's slot), who sees every faction. */
+    /** The faction whose vision a seat uses, or null for an omniscient observer. */
     private static @Nullable FactionSlot viewer(MatchRegistry.Seat seat) {
-        return seat.slot().isAdmin() ? null : seat.primaryFaction().orElseThrow();
+        return seat.omniscient() ? null : seat.viewingFaction().orElseThrow();
     }
 }

@@ -9,6 +9,7 @@ public sealed interface Audience {
     enum Kind {
         PLAYER,
         FACTION,
+        VIEWING_FACTION,
         TRACKERS_OF,
         SEES_CELL,
         SEES_EITHER,
@@ -30,6 +31,14 @@ public sealed interface Audience {
         @Override
         public Kind kind() {
             return Kind.FACTION;
+        }
+    }
+
+    /** The faction's players and observers with access to its view. */
+    record ViewingFaction(MatchId match, FactionSlot faction) implements Audience {
+        @Override
+        public Kind kind() {
+            return Kind.VIEWING_FACTION;
         }
     }
 

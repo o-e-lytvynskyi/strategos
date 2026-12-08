@@ -122,7 +122,7 @@ public final class BodyEvents {
                 return false;
             }
             boolean revealMap = core.queries().config().rules().play().revealMap();
-            int viewerFaction = seat.primaryFaction().map(f -> f.value()).orElse(-1);
+            int viewerFaction = seat.viewingFaction().map(f -> f.value()).orElse(-1);
             int factions = core.queries().config().factions();
             VisibilityIndex visibility = null;
             VisionSystem vision = core.vision();
@@ -136,7 +136,7 @@ public final class BodyEvents {
                     viewerMatch,
                     viewerFaction,
                     factions,
-                    seat.slot().isAdmin(),
+                    seat.omniscient(),
                     revealMap,
                     visibility);
         } catch (RuntimeException e) {

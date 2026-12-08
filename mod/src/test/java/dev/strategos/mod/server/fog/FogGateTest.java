@@ -2,6 +2,8 @@ package dev.strategos.mod.server.fog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +58,17 @@ class FogGateTest {
         assertThat(FogGate.canSee(3, 10, 1, 0, -1, 2, true, null)).isFalse();
         assertThat(FogGate.canSee(3, 10, 1, 3, 2, 2, false, null)).isFalse();
         assertThat(FogGate.decide(0, 0)).as("missing match IDs deny").isFalse();
+    }
+
+    @Test
+    void teamObserverUsesFactionSightWhileAllObserverSeesHiddenEnemies() {
+        ObserverScope team = ObserverScope.ofFaction(new FactionSlot(0));
+        assertThat(FogGate.canSee(3, 10, 0, 3, team.faction(), 2, team.isAll(), null))
+                .isTrue();
+        assertThat(FogGate.canSee(3, 10, 1, 3, team.faction(), 2, team.isAll(), null))
+                .isFalse();
+        assertThat(FogGate.canSee(3, 10, 1, 3, ObserverScope.ALL.faction(), 2, ObserverScope.ALL.isAll(), null))
+                .isTrue();
     }
 
     @Test

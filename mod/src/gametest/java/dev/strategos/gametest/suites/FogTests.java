@@ -3,15 +3,19 @@ package dev.strategos.gametest.suites;
 import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
+import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.client.territory.ClientTerritory;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.BuildingState;
+import dev.strategos.core.protocol.CommandBatch;
 import dev.strategos.core.protocol.Demolish;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.Fx;
 import dev.strategos.core.protocol.FxKind;
+import dev.strategos.core.protocol.MatchControl;
+import dev.strategos.core.protocol.ModeSwitch;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SpawnBuilding;
@@ -25,6 +29,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.TerritoryGrid;
@@ -51,14 +56,22 @@ import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSource;
 import dev.strategos.mod.server.net.FxSender;
+import dev.strategos.mod.server.net.IngressReason;
 import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
+import dev.strategos.mod.server.net.payload.CommandsPayload;
 import dev.strategos.mod.server.net.payload.DepositStatePayload;
+import dev.strategos.mod.server.net.payload.FactionStatePayload;
+import dev.strategos.mod.server.net.payload.MatchControlPayload;
+import dev.strategos.mod.server.net.payload.ModeSwitchPayload;
+import dev.strategos.mod.server.net.payload.PingPayload;
+import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
 import dev.strategos.mod.server.net.payload.UiQueryPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
+import dev.strategos.mod.server.net.payload.VisionDeltaPayload;
 import dev.strategos.mod.server.persist.MatchData;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -255,7 +268,8 @@ public final class FogTests {
                             "ordinary non-match players triggered tracking repairs during an active match");
                     check(
                             isolated.trackedViews() == 0,
-                            "ordinary non-match players grew Strategos tracking view state during an active match");
+                            "ordinary non-match players grew Strategos tracking view state during an active"
+                                    + " match");
                     first.close();
                     second.close();
                 })
@@ -1062,6 +1076,257 @@ public final class FogTests {
 
     private static MockViewer viewer(@Nullable MockViewer viewer) {
         return present(viewer, "no viewer yet");
+    }
+
+    @StrategosTest(batch = "observer_commands", timeoutTicks = 200)
+    public static void observerCannotIssueMatchCommands(GameTestHelper h) {
+        MatchRuntime rt = fogMatch(h);
+        spawn(rt, FACTION_0, OWN);
+        MockViewer player = viewerAtOwn(h.getLevel(), rt, "obs-cmd-player");
+        MockViewer team = observerAtOwn(h, rt, "obs-cmd-team", ObserverScope.ofFaction(FACTION_0));
+        MockViewer all = observerAtOwn(h, rt, "obs-cmd-all", ObserverScope.ALL);
+        var counters = StrategosServer.get().net().counters();
+        var state = new Object() {
+            int handle;
+            int journalSize;
+            Vec2d start = OWN;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    int[] units = core(rt).queries().unitHandlesOf(FACTION_0);
+                    check(units.length == 1, "waiting for the command target");
+                    state.handle = units[0];
+                    team.poll();
+                    all.poll();
+                    player.poll();
+                    check(team.epoch() > 0 && all.epoch() > 0 && player.epoch() > 0, "waiting for the three joins");
+                })
+                .thenExecute(() -> {
+                    state.journalSize = NetFixtures.envelopes(rt, -1).size();
+                    UnitView unit = present(core(rt).queries().unit(state.handle), "command target disappeared");
+                    state.start = new Vec2d(unit.x(), unit.z());
+                    var move = Move.replace(UnitSet.of(state.handle), OUT_OF_VISION);
+                    for (MockViewer observer : List.of(team, all)) {
+                        observer.send(CommandsPayload.of(new CommandBatch(1, List.of(move))));
+                        observer.send(new PingPayload(0, 5, 7));
+                        observer.send(new ModeSwitchPayload(new ModeSwitch(true, 5, 7)));
+                        observer.send(new MatchControlPayload(MatchControl.PAUSE_NOW));
+                    }
+                })
+                .thenExecuteAfter(5, () -> {
+                    player.poll();
+                    check(NetFixtures.envelopes(rt, -1).size() == state.journalSize, "observer wrote the journal");
+                    UnitView unit = present(core(rt).queries().unit(state.handle), "command target disappeared");
+                    check(dist2(unit, state.start.x(), state.start.z()) < 0.01, "observer moved the target");
+                    check(NetFixtures.payloads(player, TeamPingPayload.class).isEmpty(), "observer sent a team ping");
+                    var rejections = counters.toJson().getAsJsonObject("rejections");
+                    for (MockViewer observer : List.of(team, all)) {
+                        String key = observer.player().getGameProfile().getName() + " " + IngressReason.OBSERVER.code();
+                        check(
+                                rejections.has(key) && rejections.get(key).getAsInt() == 4,
+                                "observer ingress was not denied");
+                    }
+
+                    player.send(CommandsPayload.of(
+                            new CommandBatch(1, List.of(Move.replace(UnitSet.of(state.handle), OUT_OF_VISION)))));
+                    player.send(new PingPayload(0, 6, 7));
+                })
+                .thenWaitUntil(() -> {
+                    player.poll();
+                    check(
+                            NetFixtures.envelopes(rt, -1).size() == state.journalSize + 1,
+                            "player did not write the journal");
+                    UnitView unit = present(core(rt).queries().unit(state.handle), "command target disappeared");
+                    check(dist2(unit, state.start.x(), state.start.z()) > 1, "player's unit has not moved");
+                    check(
+                            NetFixtures.payloads(player, TeamPingPayload.class).size() == 1,
+                            "player's ping not delivered");
+                })
+                .thenExecute(team::close)
+                .thenExecute(all::close)
+                .thenExecute(player::close)
+                .thenSucceed();
+    }
+
+    @StrategosTest(arena = "arena_flat_48", batch = "observer_vision", timeoutTicks = 600)
+    public static void teamObserverSeesOnlyTeamVisionWithPositiveControl(GameTestHelper h) {
+        MatchRuntime rt = fogMatch(h);
+        spawn(rt, FACTION_0, OWN);
+        spawn(rt, FACTION_1, IN_VISION);
+        spawn(rt, FACTION_1, OUT_OF_VISION);
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, FACTION_0, 4, 8, 0));
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, FACTION_1, 26, 8, 0));
+        MockViewer team = observerAtOwn(h, rt, "obs-fog-team", ObserverScope.ofFaction(FACTION_0));
+        MockViewer all = observerAtOwn(h, rt, "obs-fog-all", ObserverScope.ALL);
+        var state = new Object() {
+            int own;
+            int near;
+            int hidden;
+            int hiddenBuilding;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, team, OWN, OUT_OF_VISION);
+                    chunksSent(rt, all, OWN, OUT_OF_VISION);
+                    int[] units = core(rt).queries().unitHandlesOf(FACTION_0);
+                    var buildings = core(rt).queries().buildings();
+                    check(
+                            units.length == 1
+                                    && buildings.size() == 2
+                                    && core(rt).queries().unitHandlesOf(FACTION_1).length == 2,
+                            "waiting for the fixture");
+                    state.own = units[0];
+                    state.near = enemyNear(rt, IN_VISION);
+                    state.hidden = enemyNear(rt, OUT_OF_VISION);
+                    state.hiddenBuilding = buildings.stream()
+                            .filter(b -> b.faction() == FACTION_1.value())
+                            .findFirst()
+                            .orElseThrow()
+                            .handle();
+                    check(
+                            vision(rt).visibility(0).isVisible(state.near)
+                                    && !vision(rt).visibility(0).isVisible(state.hidden),
+                            "waiting for team vision");
+                    check(
+                            added(all).containsAll(List.of(bodyId(rt, state.own), bodyId(rt, state.hidden))),
+                            "all-scope tracking positive control");
+                    check(
+                            added(team).containsAll(List.of(bodyId(rt, state.own), bodyId(rt, state.near))),
+                            "team has not paired its own and the visible enemy body");
+                    check(!added(team).contains(bodyId(rt, state.hidden)), "team tracked a hidden body");
+                })
+                .thenExecute(() -> {
+                    var net = StrategosServer.get().net();
+                    int y = rt.space().origin().getY() + 2;
+                    FxSender.send(
+                            rt,
+                            new TickOutputs(
+                                    core(rt).queries().tick(),
+                                    BodyFrame.EMPTY,
+                                    List.of(new BlockCracked(4, y, 4, 4), new BlockCracked(24, y, 4, 4))),
+                            net);
+                    rt.damage(new ExternalDamage(
+                            state.hidden, ExternalDamage.Kind.HACK, 20, ExternalDamage.SourceKind.NONE));
+                })
+                .thenExecuteAfter(20, () -> {
+                    team.poll();
+                    all.poll();
+                    check(
+                            summaryContains(team, state.own) && summaryContains(team, state.near),
+                            "team summaries missed own or visible enemy units");
+                    check(
+                            !summaryContains(team, state.hidden) && summaryContains(all, state.hidden),
+                            "hidden unit summary differs from expected scopes");
+                    check(
+                            NetFixtures.payloads(team, FactionStatePayload.class).stream()
+                                    .map(p -> p.state().faction())
+                                    .distinct()
+                                    .toList()
+                                    .equals(List.of(0)),
+                            "team faction state should contain only faction zero");
+                    check(
+                            NetFixtures.payloads(all, FactionStatePayload.class).stream()
+                                    .map(p -> p.state().faction())
+                                    .distinct()
+                                    .sorted()
+                                    .toList()
+                                    .equals(List.of(0, 1)),
+                            "all factions' state did not reach the global observer");
+                    check(
+                            buildingKnown(team, FACTION_0.value())
+                                    && !buildingKnown(team, FACTION_1.value())
+                                    && buildingKnown(all, FACTION_1.value()),
+                            "live buildings differ from scoped sight");
+                    check(
+                            NetFixtures.payloads(team, BuildingMemoryStatePayload.class).stream()
+                                    .noneMatch(p -> p.state().entries().stream()
+                                            .anyMatch(e -> e.handle() == state.hiddenBuilding)),
+                            "unseen building leaked as memory");
+                    check(
+                            !hudContains(team, state.hidden) && hudContains(all, state.hidden),
+                            "hidden health update differs from expected scopes");
+                    check(
+                            hasCrack(team, rt, 4) && !hasCrack(team, rt, 24) && hasCrack(all, rt, 24),
+                            "world FX differ from scoped sight");
+                    check(!hasEnemyHit(team, rt) && hasEnemyHit(all, rt), "hidden unit FX differ from scoped sight");
+                    check(
+                            observerVision(team, rt).isVisible(1, 1)
+                                    && !observerVision(team, rt).isVisible(6, 1)
+                                    && observerVision(all, rt).isVisible(6, 1),
+                            "vision bitmap differs from scoped sight");
+                    rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(state.own), new Vec2d(24, 8)));
+                })
+                .thenWaitUntil(() -> {
+                    team.poll();
+                    check(added(team).contains(bodyId(rt, state.hidden)), "revealed enemy body has not paired");
+                    check(
+                            summaryContains(team, state.hidden) && buildingKnown(team, FACTION_1.value()),
+                            "revealed enemy is missing from live replication");
+                    check(observerVision(team, rt).isVisible(6, 1), "team has not received the vision delta");
+                })
+                .thenExecute(() -> {
+                    int y = rt.space().origin().getY() + 2;
+                    FxSender.send(
+                            rt,
+                            new TickOutputs(
+                                    core(rt).queries().tick(), BodyFrame.EMPTY, List.of(new BlockCracked(24, y, 4, 4))),
+                            StrategosServer.get().net());
+                    rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(state.own), OWN));
+                })
+                .thenWaitUntil(() -> {
+                    team.poll();
+                    check(hasCrack(team, rt, 24), "FX for the scouted cell did not reach the team observer");
+                    check(
+                            NetFixtures.payloads(team, BuildingMemoryStatePayload.class).stream()
+                                    .anyMatch(p -> p.state().entries().stream()
+                                            .anyMatch(e -> e.handle() == state.hiddenBuilding)),
+                            "previously scouted building did not enter team memory");
+                })
+                .thenExecute(team::close)
+                .thenExecute(all::close)
+                .thenSucceed();
+    }
+
+    private static MockViewer observerAtOwn(GameTestHelper h, MatchRuntime rt, String name, ObserverScope scope) {
+        BlockPos origin = rt.space().origin();
+        MockViewer viewer = MockViewer.join(
+                h.getLevel(), name, origin.getX() + OWN.x(), origin.getY() + 2, origin.getZ() + OWN.z(), 2);
+        var server = StrategosServer.get();
+        server.matches().join(rt, viewer.player().getUUID(), PlayerSlot.ADMIN, scope);
+        server.net().joined(rt, viewer.player(), PlayerSlot.ADMIN);
+        return viewer;
+    }
+
+    private static boolean summaryContains(MockViewer viewer, int handle) {
+        return NetFixtures.payloads(viewer, UnitSummaryPayload.class).stream()
+                .anyMatch(p -> p.summary().units().stream().anyMatch(u -> u.index() == Handle.index(handle)));
+    }
+
+    private static boolean buildingKnown(MockViewer viewer, int faction) {
+        return NetFixtures.payloads(viewer, BuildingStatePayload.class).stream()
+                .anyMatch(p -> p.state().buildings().stream().anyMatch(b -> b.faction() == faction));
+    }
+
+    private static boolean hudContains(MockViewer viewer, int handle) {
+        return NetFixtures.payloads(viewer, UnitHudPayload.class).stream()
+                .anyMatch(p -> p.hud().units().stream().anyMatch(u -> u.index() == Handle.index(handle)));
+    }
+
+    private static boolean hasCrack(MockViewer viewer, MatchRuntime rt, int x) {
+        return NetFixtures.fxOf(viewer, rt).stream()
+                .anyMatch(fx -> fx.kind() == FxKind.BLOCK_CRACK && (fx.x8() >> 3) == x);
+    }
+
+    private static boolean hasEnemyHit(MockViewer viewer, MatchRuntime rt) {
+        return NetFixtures.fxOf(viewer, rt).stream().anyMatch(fx -> fx.kind() == FxKind.UNIT_HIT && fx.x8() >= 20 * 8);
+    }
+
+    private static ClientMatchModel observerVision(MockViewer viewer, MatchRuntime rt) {
+        var model = new ClientMatchModel();
+        for (var frame : NetFixtures.payloads(viewer, VisionDeltaPayload.class)) {
+            model.acceptVision(frame.delta(), rt.id().value());
+        }
+        return model;
     }
 
     private static <T> T present(@Nullable T value, String failure) {

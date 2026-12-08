@@ -203,6 +203,22 @@ public final class NetGateway {
                                 .forEach(player -> queue(player, payload));
                 }
             }
+            case Audience.ViewingFaction f -> {
+                MatchRegistry registry = matches.get();
+                MatchRuntime rt = registry.get(f.match());
+                if (rt != null) {
+                    for (UUID member : rt.roster().members()) {
+                        MatchRegistry.Seat seat = registry.seatOf(member);
+                        if (seat == null || seat.match() != rt) continue;
+                        if (seat.omniscient()
+                                || seat.viewingFaction()
+                                        .filter(f.faction()::equals)
+                                        .isPresent()) {
+                            queue(member, payload);
+                        }
+                    }
+                }
+            }
             case Audience.SeesCell c -> toVisibleEvents(c.match(), payload, false);
             case Audience.SeesEither e -> toVisibleEvents(e.match(), payload, true);
             case Audience.Match m -> toMembers(m.match(), payload);
@@ -568,11 +584,24 @@ public final class NetGateway {
     }
 
     /** Admit a map-local intent from the timed handler and project it to current primary allies. */
-    void ping(ServerPlayer player, PingPayload.Point point) {
+    public void ping(ServerPlayer player, PingPayload payload) {
+        PingPayload.Point point = payload.point();
+        if (point == null) {
+            refused(player, IngressReason.INVALID_PING);
+            return;
+        }
+        if (allowAuxiliaryIntent(player)) ping(player, point);
+    }
+
+    private void ping(ServerPlayer player, PingPayload.Point point) {
         var registry = matches.get();
         var seat = registry.seatOf(player.getUUID());
-        if (seat == null || seat.slot().isAdmin()) {
+        if (seat == null) {
             rejected(player, IngressReason.PING_UNAVAILABLE);
+            return;
+        }
+        if (seat.slot().isAdmin()) {
+            rejected(player, IngressReason.OBSERVER);
             return;
         }
         var match = seat.match();
@@ -677,16 +706,19 @@ public final class NetGateway {
     }
 
     /** Offers this faction's live full projection to each authenticated current view. */
-    public void offerSummary(MatchRuntime match, FactionSlot faction, Supplier<UnitSummaryPayload> project) {
-        var core = match.core();
-        if (core == null) return;
+    public void offerSummary(MatchRuntime match, @Nullable FactionSlot faction, Supplier<UnitSummaryPayload> project) {
+        if (match.core() == null) return;
         int tick = server.getTickCount();
         var offer = new SummaryOffer(match, project, tick);
-        for (UUID player : match.roster().of(faction, core.queries().diplomacy())) {
+        for (UUID player : match.roster().members()) {
             var view = wireViews.get(player);
-            if (view == null || view.origin().primary() != faction.value()) continue;
+            if (view == null) continue;
             var seat = view.origin().seat();
             if (seat == null || seat.match() != match) continue;
+            boolean samePerspective = faction == null
+                    ? seat.omniscient()
+                    : seat.viewingFaction().filter(faction::equals).isPresent();
+            if (!samePerspective) continue;
             var lane = view.summaries();
             lane.pending = offer;
             lane.retryAt = tick;
@@ -730,6 +762,10 @@ public final class NetGateway {
 
     /** Project each event, not its coarse batching page; a control grant never grants vision. */
     private void toVisibleEvents(MatchId match, CustomPacketPayload payload, boolean eitherEnd) {
+        toVisibleEvents(match, payload, eitherEnd, false);
+    }
+
+    private void toVisibleEvents(MatchId match, CustomPacketPayload payload, boolean eitherEnd, boolean observersOnly) {
         if (!(payload instanceof FxPayload frame)) {
             throw new IllegalArgumentException("visibility audiences require an fx payload");
         }
@@ -745,14 +781,17 @@ public final class NetGateway {
         var vision = core.vision();
         for (UUID player : rt.roster().members()) {
             MatchRegistry.Seat seat = registry.seatOf(player);
-            if (seat == null || seat.match() != rt) continue;
-            if (seat.slot().isAdmin() || revealed) {
+            if (seat == null
+                    || seat.match() != rt
+                    || !seat.hasPerspective()
+                    || (observersOnly && !seat.slot().isAdmin())) continue;
+            if (seat.omniscient() || revealed) {
                 queue(player, payload);
                 continue;
             }
-            var primary = seat.primaryFaction();
-            if (primary.isEmpty() || vision == null) continue;
-            VisionGrid grid = vision.grid(primary.orElseThrow().value());
+            var faction = seat.viewingFaction();
+            if (faction.isEmpty() || vision == null) continue;
+            VisionGrid grid = vision.grid(faction.orElseThrow().value());
             List<Fx.Event> visible = frame.fx().events().stream()
                     .filter(event -> seesEvent(grid, event, eitherEnd))
                     .toList();
@@ -797,10 +836,20 @@ public final class NetGateway {
     private void toTrackers(Audience.TrackersOf trackers, CustomPacketPayload payload) {
         MatchRuntime rt = matches.get().get(trackers.match());
         UnitEntity body = rt == null ? null : rt.bodies().get(trackers.handle());
-        if (body != null) {
+        if (body == null) return;
+        if (payload instanceof FxPayload && body.level() instanceof ServerLevel level) {
+            // Pairing can lag sight changes during a step. Observers get FX from their current view.
+            for (ServerPlayer player : level.getChunkSource().chunkMap.getPlayersWatching(body)) {
+                var seat = matches.get().seatOf(player.getUUID());
+                if (seat != null && seat.match() == rt && !seat.slot().isAdmin() && acceptsLogin(player)) {
+                    PacketDistributor.sendToPlayer(player, payload);
+                }
+            }
+            toVisibleEvents(trackers.match(), payload, false, true);
+        } else {
             PacketDistributor.sendToPlayersTrackingEntity(body, payload);
-            counters.sent(payload.type().id(), "trackers", size(payload));
         }
+        counters.sent(payload.type().id(), "trackers", size(payload));
     }
 
     /** The units a command names, which the rate limiter counts (security.md): every unit-set command counts. */

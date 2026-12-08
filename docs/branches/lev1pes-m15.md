@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone:** M15 Long tail, 5 of 18 tasks done; spec [M15-long-tail.md](../milestones/M15-long-tail.md).
-- **In progress:** none.
-- **Last finished task:** T5 (2026-12-06).
-- **Next task:** T6 · NET-07: observer slots, team/all scopes and command denial.
-- **Merged from main last:** `484b3cba` (2026-12-05).
+- **Milestone:** M15 Long tail, 7 of 18 tasks done (T1–T7 done and pushed); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
+- **In progress:** M15 T8–T9 (`MATCH-13` full-match replays, segment-indexed seek and playback HUD) since 2026-12-08.
+- **Last finished task:** T6–T7 (`NET-07`, 2026-12-08); merged `origin/main` @ `15d6787e` (M11+M12) on 2026-12-08 (`232b2d99`).
+- **Next task:** T8–T9 (`MATCH-13`), then T10–T12 (`FOW-06`), T13–T14 (`MATCH-12` with merged M12 `UI-18`), T15 (`CIV-04`), T16 (`AUD-03`), T17–T18 (demo/L4, full gates, review & PR).
+- **Merged from main last:** `15d6787e` (2026-12-08).
 
 ## Depends on unfinished work
 
@@ -27,6 +27,12 @@ From the pre-claim dependency assessment (`strategos-dev` §2a step 0). Existing
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-08 — M15 origin/main merge & T6–T7 (`NET-07`)
+
+- **M15 · Merge `origin/main` (`15d6787e`)** — Merged M11 adaptive AI ([PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75)), `t3-orchestration` ([PR #76](https://github.com/o-e-lytvynskyi/strategos/pull/76)), and M12 maps/setup/tutorial ([PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77)) into `dev/lev1pes/m15` (`232b2d99`), preserving M15 `UI-19` localisation and `PaletteMode` in extracted `HudSelectionPanel` and `RtsOutlines`. Cloud `verify.yml` run [47941581947](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47941581947) at snapshot `4a7079d4` passed in 6m21s with 0 failures/errors/skipped (`:core:test` 3,573, `:mod:test` 596, `archTest` 13, `soak` 200, `replayJournals` 73, `smoke` 5, GameTests green). Note: M12 (`UI-18`) is now merged on `dev/lev1pes/m15`, retiring the `AFTER-M12` wait for `MATCH-12`.
+- **M15 T6–T7 · NET-07 spectators and observers** — `NET-07` (`proposed` pending owner approval); implemented `ObserverScope` (`ALL` / faction-team vision), `LobbyConfiguration.Kind.OBSERVER`, wire codecs (protocol v11 + fuzz corpus), `MatchRoster` save/load with legacy `ALL` fallback, `NetGateway`/`C2sHandlers`/`CommanderGuard` `IngressReason.OBSERVER` command & ping denial, scoped `Replication`/`FogGate`/`TrackerRefresher`/`OutputAppliers` (`VisionDeltaPayload` allowing `FACTION, PLAYER` in `m8-outbound-channels.md`), client lobby/HUD handling + `en_us.json`, and L1–L3 tests (`ObserverScopeTest`, `FogGateTest`, `LobbyLaunchPlanTest`, `MatchRosterTest`, `LobbyWireTest`, `FogTests` `observer_commands`/`observer_vision` with `@AfterBatch` hooks in `StrategosGameTests`). Cloud `verify.yml` run [47951704881](https://github.com/o-e-lytvynskyi/strategos/actions/runs/47951704881) at snapshot `8670cc61` passed all 4,831 XML tests with 0 failures/errors/skipped (`:core:test` 3,575, `:core:soak` 200, `:core:replayJournals` 73, `:mod:test` 601, `:mod:archTest` 13, `:mod:gametest` 364, `:mod:smoke` 5).
+- **Next:** T8–T9 · `MATCH-13`: full-match journal retention, segment-indexed seeking, and client replay playback HUD.
 
 ### 2026-12-06 — M15 T4–T5
 

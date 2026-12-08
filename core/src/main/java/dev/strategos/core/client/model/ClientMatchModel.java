@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * points from {@code unit_hud}, whole until told otherwise; and the details its {@code ui_query} asked for.
  */
 public final class ClientMatchModel {
-    private @Nullable FactionState faction;
+    private final TreeMap<Integer, FactionState> factionStates = new TreeMap<>();
     private @Nullable BuildingState buildings;
     private @Nullable BuildingMemoryState buildingMemory;
     private @Nullable DepositState deposits;
@@ -115,10 +116,12 @@ public final class ClientMatchModel {
 
     /** Takes the player's faction's state: the joined match's, newer ticks only (ECO-01). */
     public void accept(FactionState state, int joinedMatch) {
-        FactionState last = faction;
-        if (state.matchId() == joinedMatch
-                && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
-            faction = state;
+        if (state.matchId() != joinedMatch) return;
+        FactionState current = faction();
+        if (current != null && current.matchId() != joinedMatch) factionStates.clear();
+        FactionState last = factionStates.get(state.faction());
+        if (last == null || state.tick() >= last.tick()) {
+            factionStates.put(state.faction(), state);
         }
     }
 
@@ -288,7 +291,12 @@ public final class ClientMatchModel {
 
     /** The last faction state of the joined match, or null before the first. */
     public @Nullable FactionState faction() {
-        return faction;
+        var first = factionStates.firstEntry();
+        return first == null ? null : first.getValue();
+    }
+
+    public @Nullable FactionState faction(int slot) {
+        return factionStates.get(slot);
     }
 
     /** Takes the details the last query asked for: the joined match's. */
@@ -408,7 +416,7 @@ public final class ClientMatchModel {
     /** Forgets the match: the player left it. */
     public void clear() {
         clears++;
-        faction = null;
+        factionStates.clear();
         buildings = null;
         buildingMemory = null;
         deposits = null;

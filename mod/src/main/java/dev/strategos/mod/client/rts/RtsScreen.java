@@ -281,12 +281,16 @@ public final class RtsScreen extends Screen {
                 case CONTROLS -> StrategosClient.hud().toggleControls();
                 case TECH_TREE -> StrategosClient.hud().openTechTree();
                 case PAUSE_MATCH -> {
+                    var join = StrategosClient.match();
+                    if (join == null || join.slot().isAdmin()) continue;
                     MatchStateMsg state = StrategosClient.state();
                     boolean paused = state != null && state.lifecycle() == MatchStateMsg.Lifecycle.PAUSED;
                     ClientPayloads.toServer(
                             new MatchControlPayload(paused ? MatchControl.RESUME_NOW : MatchControl.PAUSE_NOW));
                 }
                 case SLOWER, FASTER -> {
+                    var join = StrategosClient.match();
+                    if (join == null || join.slot().isAdmin()) continue;
                     float now = Minecraft.getInstance().level == null
                             ? MatchControl.NORMAL
                             : Minecraft.getInstance().level.tickRateManager().tickrate() / 20;

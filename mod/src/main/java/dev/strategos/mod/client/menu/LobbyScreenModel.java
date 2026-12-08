@@ -79,6 +79,9 @@ public record LobbyScreenModel(LobbyState state) {
                 .filter(s -> s.player() == player)
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unknown lobby player"));
+        if (seat.kind() == LobbyConfiguration.Kind.OBSERVER) {
+            return IntStream.range(-1, config.factionCapacity()).boxed().toList();
+        }
         if (seat.kind() != LobbyConfiguration.Kind.HUMAN) return List.of(seat.faction());
         return IntStream.range(0, config.factionCapacity())
                 .filter(f -> config.seats().stream()
@@ -106,9 +109,7 @@ public record LobbyScreenModel(LobbyState state) {
         int colour = target.map(LobbyConfiguration.Seat::colour)
                 .orElseGet(() -> IntStream.range(0, 16)
                         .filter(c -> config.seats().stream()
-                                .noneMatch(s -> s.player() != player
-                                        && s.kind() != LobbyConfiguration.Kind.CLOSED
-                                        && s.colour() == c))
+                                .noneMatch(s -> s.player() != player && s.kind().plays() && s.colour() == c))
                         .findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("no unused faction colour")));
         var replacement = new LobbyConfiguration.Seat(
@@ -127,7 +128,9 @@ public record LobbyScreenModel(LobbyState state) {
     }
 
     public boolean mayReady() {
-        return state.phase() == LobbyState.Phase.EDITING;
+        return state.phase() == LobbyState.Phase.EDITING
+                && state.configuration().seats().stream()
+                        .anyMatch(s -> s.player() == state.self() && s.kind() == LobbyConfiguration.Kind.HUMAN);
     }
 
     public boolean ownReady() {

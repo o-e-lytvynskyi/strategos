@@ -203,8 +203,8 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 - [x] T3 · DATA-05: external unit packs, dynamic skin lint and authoring guide (2026-12-05).
 - [x] T4 · UI-19: localisation externalisation and completeness check (2026-12-06).
 - [x] T5 · UI-19: unified colour-blind palettes and HUD UI scale (2026-12-06).
-- [ ] T6 · NET-07: observer slots, team/all scopes and command denial.
-- [ ] T7 · NET-07: observer replication and L3 team-visibility controls.
+- [x] T6 · NET-07: observer slots, team/all scopes and command denial (2026-12-08).
+- [x] T7 · NET-07: observer replication and L3 team-visibility controls (2026-12-08).
 - [ ] T8 · MATCH-13: full-match journal retention and segment-indexed seeking.
 - [ ] T9 · MATCH-13: client replay playback controller and scrubber HUD.
 - [ ] T10 · FOW-06: Placing.world fix, FogGate zero-alloc and terrain baseline snapshot.

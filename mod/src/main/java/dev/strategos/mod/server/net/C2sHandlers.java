@@ -25,6 +25,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.handling.IPayloadHandler;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -122,12 +123,7 @@ public final class C2sHandlers {
     public static void ping(PingPayload payload, IPayloadContext context) {
         StrategosServer server = StrategosServer.getOrNull();
         if (server == null || !(context.player() instanceof ServerPlayer player)) return;
-        var point = payload.point();
-        if (point == null) {
-            server.net().refused(player, IngressReason.INVALID_PING);
-            return;
-        }
-        if (server.net().allowAuxiliaryIntent(player)) server.net().ping(player, point);
+        server.net().ping(player, payload);
     }
 
     /** A seated player's detail subscription (NET-08), kept by replication within its rate. */
@@ -168,6 +164,7 @@ public final class C2sHandlers {
         }
         if (!server.net().allowAuxiliaryIntent(player)) return;
         MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
+        if (rejectObserver(server, player, seat)) return;
         MatchRuntime rt = seat == null ? null : seat.match();
         if (rt == null
                 || !MatchControlPolicy.allows(
@@ -209,6 +206,7 @@ public final class C2sHandlers {
         }
         if (!server.net().allowAuxiliaryIntent(player)) return;
         MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
+        if (rejectObserver(server, player, seat)) return;
         if (seat == null
                 || !server.commanders()
                         .switchMode(
@@ -285,6 +283,10 @@ public final class C2sHandlers {
             player.sendSystemMessage(Component.translatable("message.strategos.invalid_lobby_action"));
             return;
         }
+        if (rejectObserver(server, player, server.matches().seatOf(player.getUUID()))) {
+            server.net().send(new Audience.Player(player), new LobbyReplyPayload(LobbyReply.REFUSED));
+            return;
+        }
         try {
             server.lobby().accept(player.getUUID(), action);
         } catch (IllegalArgumentException | IllegalStateException refused) {
@@ -300,6 +302,13 @@ public final class C2sHandlers {
             server.net().send(new Audience.Player(player), new LobbyReplyPayload(LobbyReply.ERROR));
             player.sendSystemMessage(Component.translatable("message.strategos.lobby_error"));
         }
+    }
+
+    private static boolean rejectObserver(
+            StrategosServer server, ServerPlayer player, MatchRegistry.@Nullable Seat seat) {
+        if (seat == null || !seat.slot().isAdmin()) return false;
+        server.net().rejected(player, IngressReason.OBSERVER);
+        return true;
     }
 
     /** An operator's overlay subscription (PATH-10), for the debug feed to check and keep. */

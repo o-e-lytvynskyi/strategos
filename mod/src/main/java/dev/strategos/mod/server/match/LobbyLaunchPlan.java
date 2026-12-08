@@ -8,6 +8,8 @@ import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
+import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.PresentationSetup;
@@ -20,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,6 +37,9 @@ public final class LobbyLaunchPlan {
     private final DiplomacySetup authority;
     private final PresentationSetup presentation;
     private final List<Command> commands;
+    private final List<Admission> admissions;
+
+    record Admission(UUID member, PlayerSlot slot, ObserverScope observerScope) {}
 
     private LobbyLaunchPlan(
             int factions,
@@ -41,13 +47,15 @@ public final class LobbyLaunchPlan {
             PlayRules play,
             DiplomacySetup authority,
             PresentationSetup presentation,
-            List<Command> commands) {
+            List<Command> commands,
+            List<Admission> admissions) {
         this.factions = factions;
         this.templateSetHash = templateSetHash;
         this.play = play;
         this.authority = authority;
         this.presentation = presentation;
         this.commands = List.copyOf(commands);
+        this.admissions = List.copyOf(admissions);
     }
 
     public static LobbyLaunchPlan create(
@@ -71,7 +79,7 @@ public final class LobbyLaunchPlan {
         for (int f = 0; f < capacity; f++) {
             MatchLobby.@Nullable Seat first = null;
             for (MatchLobby.Seat seat : lobby.seats()) {
-                if (seat.kind() == MatchLobby.Kind.CLOSED || seat.faction().value() != f) continue;
+                if (!seat.kind().plays() || seat.faction().value() != f) continue;
                 if (!civilisations.contains(seat.civilisation())) {
                     throw new IllegalArgumentException("unsupported civilisation " + seat.civilisation());
                 }
@@ -106,13 +114,21 @@ public final class LobbyLaunchPlan {
         List<Command> commands = new ArrayList<>(ScenarioSetup.commands(
                 scenario, starts, templates, profile -> profile.equals(Levels.PROFILE) ? script : null));
         commands.add(new RuleChange("populationMax", String.valueOf(setup.populationCap())));
+        List<Admission> admissions = new ArrayList<>();
+        for (MatchLobby.Seat seat : lobby.seats()) {
+            UUID member = seat.occupant();
+            if (member == null) continue;
+            PlayerSlot slot = seat.kind() == MatchLobby.Kind.OBSERVER ? PlayerSlot.ADMIN : seat.player();
+            admissions.add(new Admission(member, slot, seat.observerScope()));
+        }
         return new LobbyLaunchPlan(
                 capacity,
                 templates.hash(),
                 Skirmishes.play(setup),
                 new DiplomacySetup(authority.lockTeams().snapshot()),
                 new PresentationSetup(new FactionPresentation(styles)),
-                commands);
+                commands,
+                admissions);
     }
 
     public int factions() {
@@ -133,6 +149,10 @@ public final class LobbyLaunchPlan {
 
     public PresentationSetup presentation() {
         return presentation;
+    }
+
+    List<Admission> admissions() {
+        return admissions;
     }
 
     public List<Command> commands() {
