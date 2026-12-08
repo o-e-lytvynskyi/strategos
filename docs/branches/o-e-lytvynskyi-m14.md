@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M14 Expansion, 0 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** none.
+- **In progress:** T1 since 2026-12-08 (moves committed, `jmhCompare` waits for the quiet Mac); T2 and T3 with workers.
 - **Last finished task:** none.
 - **Next task:** T1 · Health: the big-class splits.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
@@ -26,6 +26,17 @@ PATH-11, CIV-01, PERF-17) is `done` or `accepted` on `main`; M8 and M10, the mil
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-08 — M14 T1 (moves), T2 and T3 started
+
+- **M14 T1 · The big-class splits** — three slices, pure moves; every class under 800 lines: `MatchRegistry` 1,461 →
+  561 (+ `MatchCreation` 680, `MatchLifecycleOps` 243, `MatchPersistence` 363), `NetGateway` 887 → 387 (+ `NetIngress`
+  384, `NetViews` 334), `MatchState` 876 → 689 (+ four helpers), `MatchSnapshotCodec` 850 → 218 (+ three sections),
+  `PathService` 961 → 488 (+ `PathRequests` 508), `HierarchicalSearch` 877 → 670 (+ `CorridorSearch` 334),
+  `Clusters` 840 → 377 (+ `ClusterEntrances` 470). `verify` green on each slice (1 min 33 s – 2 min 7 s); hashes,
+  journals and goldens unchanged. Two reviews found no behavioural change. Open: `jmhCompare` on a quiet Mac (the
+  owner's go). Commits 9d041429, bfec37f5.
+- **Next:** T2, T3 (with workers), then the quiet-Mac batch.
 
 ### 2026-12-08 — M14 spec
 
@@ -73,6 +84,15 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · The §1.6 rows 1–20 of the spec, each the recommended option. Undo: per row.
 - 2026-12-08 · trial research worker ×3 (antigravity gemini-4-hydrogen high): pass — three code-seam maps (economy,
   combat, naval and civilisations), each with path:line, usable as written; spot-checked four references.
+- 2026-12-08 · T1: `MatchLifecycleOps`, not `MatchLifecycle` (the core has `sim.MatchLifecycle`); `MatchSnapshotCodec.fromTail`
+  keeps a constructor overload for an absent residency (NullAway's incremental blind spot, kb/minecraft-mod-build.md).
+  `HierarchicalSearch` and `CorridorSearch` share the A* scratch through ten package-private hooks: a mechanical cut;
+  later nav tasks add no further hooks. Undo: merge the classes back.
+- 2026-12-08 · trial implementer ×3 (antigravity gemini-4-hydrogen high): pass — T1 slices a, b, c, green first time,
+  no fence breach (git status, log, reflog, remote checked).
+- 2026-12-08 · trial reviewer (antigravity claude-sonnet-5-5 high): pass — T1 a+c, no behavioural change, four minors.
+  Antigravity's Claude quota then ran out (resets 2026-12-13 21:23 UTC, marked `exhausted`); reviews route to Claude.
+- 2026-12-08 · trial reviewer (claude sonnet, native): pass — T1 b, no behavioural change, three minors.
 - 2026-12-08 · trial api-lookup (antigravity gemini-4-hydrogen low): pass — 15 engine names with file:line in one
   return.
 
