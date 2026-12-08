@@ -150,6 +150,41 @@ final class BuiltinBuildings {
             }
             """;
 
+    static final String STONE_WALL = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.stone_wall", "icon": "minecraft:stone_bricks", "classes": "+Wall +Decoration +Fortification" },
+              "Building": { "blueprint": "strategos:stone_wall" },
+              "Health": { "max": 2400 },
+              "Loot": { "resources": { "stone": 8 } },
+              "Cost": { "resources": { "stone": 40 }, "time": 20 },
+              "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower" }
+            }
+            """;
+
+    static final String STONE_WALL_GATE = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.stone_wall_gate", "icon": "minecraft:iron_bars", "classes": "+Wall +Decoration +Fortification" },
+              "Building": { "blueprint": "strategos:stone_wall_gate" },
+              "Health": { "max": 3000 },
+              "Loot": { "resources": { "stone": 10, "iron": 2 } },
+              "Cost": { "resources": { "stone": 50, "iron": 10 }, "time": 21 },
+              "Wall": { "segment": 4, "gate": 1, "gateLayers": 4, "gateBlock": "minecraft:iron_bars" }
+            }
+            """;
+
+    static final String STONE_TOWER = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.stone_tower", "icon": "minecraft:stone_brick_stairs", "classes": "+Wall +Decoration +Fortification" },
+              "Building": { "blueprint": "strategos:stone_tower" },
+              "Health": { "max": 3600 },
+              "Loot": { "resources": { "stone": 24, "wood": 4 } },
+              "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 }
+            }
+            """;
+
     static final String ARSENAL = """
             {
               "parent": "strategos:template/building_base",

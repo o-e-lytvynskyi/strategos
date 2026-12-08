@@ -214,6 +214,9 @@ public final class StateHasher {
                     h = Hasher.mix(h, 0x534F55524345L);
                     h = Hasher.mix(h, damage.sourceFaction());
                 }
+                if (damage.siege()) { // only a frozen siege shot adds to its hash (BLD-14)
+                    h = Hasher.mix(h, 0x534945474CL);
+                }
                 ShotStore.Release release = shot.release();
                 if (release != null) { // a release-less shot hashes as before
                     h = Hasher.mix(h, 1);

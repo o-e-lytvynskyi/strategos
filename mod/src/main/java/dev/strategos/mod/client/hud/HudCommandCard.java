@@ -54,6 +54,7 @@ final class HudCommandCard {
                 case RESEED -> paint.item(g, "minecraft:wheat_seeds", cell);
                 case BUILD_PAGE -> paint.item(g, "minecraft:bricks", cell);
                 case BACK -> paint.item(g, "minecraft:arrow", cell);
+                case MORE -> paint.item(g, "minecraft:spectral_arrow", cell);
                 case STOP -> paint.item(g, "minecraft:barrier", cell);
                 case AUTO_RESEED -> {
                     paint.item(g, "minecraft:hay_block", cell);

@@ -62,6 +62,7 @@ public final class CardController {
     }
 
     private boolean buildPage;
+    private int buildPageNo;
     private List<Integer> lastUnits = List.of();
     private @Nullable Integer lastBuilding;
     private @Nullable Integer demolishAsked;
@@ -71,10 +72,16 @@ public final class CardController {
         return buildPage;
     }
 
+    /** The build page's page shown: 0 the first (BLD-14). */
+    public int buildPageNo() {
+        return buildPageNo;
+    }
+
     /** The selection now; the build page closes when it changed. */
     public void selected(List<Integer> units, @Nullable Integer building) {
         if (!units.equals(lastUnits) || !java.util.Objects.equals(building, lastBuilding)) {
             buildPage = false;
+            buildPageNo = 0;
             demolishAsked = null;
             lastUnits = List.copyOf(units);
             lastBuilding = building;
@@ -236,14 +243,21 @@ public final class CardController {
             case ATTACK_GROUND -> units.isEmpty() ? Click.NONE : new Click(Effect.GROUND, -1);
             case BUILD_PAGE -> {
                 buildPage = true;
+                buildPageNo = 0;
+                yield new Click(Effect.PAGE, -1);
+            }
+            case MORE -> {
+                buildPageNo = Math.max(0, button.template());
                 yield new Click(Effect.PAGE, -1);
             }
             case BACK -> {
                 buildPage = false;
+                buildPageNo = 0;
                 yield new Click(Effect.PAGE, -1);
             }
             case BUILD -> {
                 buildPage = false;
+                buildPageNo = 0;
                 yield new Click(Effect.ARM, button.template());
             }
         };

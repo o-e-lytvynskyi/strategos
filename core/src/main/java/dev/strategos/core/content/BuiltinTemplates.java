@@ -48,7 +48,10 @@ final class BuiltinTemplates {
             new TemplateId("strategos:unit/healer"),
             new TemplateId("strategos:unit/wild_boar"), // M10 T21
             new TemplateId("strategos:treasure/iron_cache"), // M12 T10
-            new TemplateId("strategos:unit/catapult"))); // M14 T4
+            new TemplateId("strategos:unit/catapult"), // M14 T4
+            new TemplateId("strategos:building/stone_wall"), // M14 T6
+            new TemplateId("strategos:building/stone_wall_gate"),
+            new TemplateId("strategos:building/stone_tower")));
 
     /** The indices the built-in techs were given, kept as {@link #PINNED} keeps the templates' (row 20). */
     private static final TechIdTable PINNED_TECHS = new TechIdTable(List.of(
@@ -207,6 +210,9 @@ final class BuiltinTemplates {
             templates.add(raw("strategos:unit/wild_boar", BuiltinUnits.WILD_BOAR)); // ECO-10
             templates.add(raw("strategos:treasure/iron_cache", TreasureContent.IRON_CACHE)); // ECO-11
             templates.add(raw("strategos:unit/catapult", BuiltinUnits.CATAPULT)); // CMB-15
+            templates.add(raw("strategos:building/stone_wall", BuiltinBuildings.STONE_WALL)); // BLD-14
+            templates.add(raw("strategos:building/stone_wall_gate", BuiltinBuildings.STONE_WALL_GATE));
+            templates.add(raw("strategos:building/stone_tower", BuiltinBuildings.STONE_TOWER));
         }
         TemplateCompiler.Result result = TemplateCompiler.compile(
                 templates,

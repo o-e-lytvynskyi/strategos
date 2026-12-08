@@ -9,7 +9,7 @@ public final class CivilisationArt {
 
     /**
      * Maps only full, solid building blocks. Footprints, door and spawn markers, and crop states are shared; so are the
-     * palisade and its gate (BLD-13), wooden for every civilisation.
+     * palisade and its gate (BLD-13), wooden for every civilisation; the stone walls (BLD-14) are masonry.
      */
     public static String material(String civilisation, String blueprint, String state) {
         if (!ROMAN.equals(civilisation)) {
@@ -24,6 +24,9 @@ public final class CivilisationArt {
                     PlaceholderBlueprints.TOWER,
                     PlaceholderBlueprints.SENTRY_TOWER,
                     PlaceholderBlueprints.TEMPLE,
+                    PlaceholderBlueprints.STONE_WALL,
+                    PlaceholderBlueprints.STONE_WALL_GATE,
+                    PlaceholderBlueprints.STONE_TOWER,
                     PlaceholderBlueprints.ARSENAL -> romanMasonry(state);
             default -> state;
         };

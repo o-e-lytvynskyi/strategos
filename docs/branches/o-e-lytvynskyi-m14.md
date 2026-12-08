@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 2 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 3 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
   Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac).
-- **Last finished task:** T5 · CMB-15 · Catapults in game (2026-12-08).
-- **Next task:** T6 · BLD-14 · Stone walls.
+- **Last finished task:** T6 · BLD-14 · Stone walls (2026-12-08).
+- **Next task:** T7 · BLD-14 · Wall tops.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -74,7 +74,15 @@ Newest first; one entry per session in the worklog's shape.
   faked the card and the deploy state; round 2 moved both into core; the review found the shared `TOO_CLOSE` reason
   (major) and six minors, all fixed. `verify` 2 min 15 s. Not yet seen in a window: model proportions, the arm, the
   boulder (T32's batch).
-- **Next:** T6; the quiet-Mac batch on the owner's go.
+- **M14 T6 · BLD-14 · Stone walls** — `stone_wall`, `stone_wall_gate`, `stone_tower` (Town, `Fortification`),
+  blueprints and the Roman remap; `WallLine` puts towers at the ends and every 12 blocks from the wall's data
+  (`Wall/tower`, `Wall/towerTemplate`; palisades none), reading each piece's base over its whole footprint; the
+  Fortification rule (×0.01 after resistances, but siege crush) with the siege bit frozen at release; stone gates of
+  iron bars four high, restored from the world alone; the build page pages. Three rounds (Claude Sonnet); the review
+  found two majors (bars lost with a runtime or an unloaded chunk; no proof units pass a 2-thick gate) and five
+  minors, all fixed. `FortificationTest`, `StoneWallTest`, `StoneGateMovementTest`, `WallLineTest` (lengths 1–120),
+  GameTests `StoneWallTests` (terrain, bars, reload, walking through); `verify` 2 min 11 s.
+- **Next:** T7; the quiet-Mac batch on the owner's go.
 
 ### 2026-12-08 — M14 spec
 
@@ -149,6 +157,15 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-08 · T6: stone pieces — wall 2,400 hp for 40 stone, gate 3,000 for 50 stone + 10 iron, tower 3,600 for
+  120 stone + 20 wood; all `+Wall +Decoration +Fortification`, opened in Town; starting values against QA-16. The tower
+  is 4 × 4, centred on the 2-thick wall (its corner set back one block); a stone gate opens 4 columns (both rows).
+  Undo: the templates and `WallLine`.
+- 2026-12-08 · T6: the siege bit is frozen on the damage at release (shots, splash, ram blows), saved and hashed only
+  when set, so a boulder from a catapult that died in flight still breaks walls. Undo: read the live attacker.
+- 2026-12-08 · T6: the build page pages when more than 14 buildings are offered (13, More, Back; More on the last page
+  wraps); every faction now offers 17, so the page always pages from Town. Undo: `CommandCard`'s build page.
+- 2026-12-08 · T6: the style guide gains a `Fortification` row (4 wide, 4–8 high, 32–100 blocks).
 - 2026-12-08 · T5: `ModPayloads.VERSION` 10 → 11 at T5, not at the first new payload (spec §0.3): the launch fx's
   format and the body's synched data changed, and an old client would misread both. T22's naval payloads ride the
   same bump. Undo: none needed; a later bump is a new number.
@@ -174,6 +191,9 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · trial implementer (claude sonnet, native): pass — T5 rounds 1–3; round 1's shortcuts were the brief's
   file limit, not the worker's.
 - 2026-12-08 · trial reviewer (claude sonnet, native): pass — T5, found the shared refusal reason.
+- 2026-12-08 · trial implementer (claude sonnet, native): pass — T6 rounds 1–3 (round 1 stopped short of `CommandCard`
+  thinking it out of the brief; asked, not guessed).
+- 2026-12-08 · trial reviewer (claude sonnet, native): pass — T6, found the lost-bars and gate-passage gaps.
 
 ## Pitfalls
 

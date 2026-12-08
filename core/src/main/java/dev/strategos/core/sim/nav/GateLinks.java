@@ -10,7 +10,7 @@ import java.util.TreeMap;
 /**
  * What the gates join on one grid (PATH-12): per gate, the surfaces standing beside its columns and the components
  * they are in. A crossing joins two such surfaces at least two columns apart, at the door's cost of 1.5 a block, when
- * their floors differ by a block at most. The gate graph is tiny (spec §6: at most 64 gates), so reachability over
+ * their floors differ by a block at most. The gate graph is tiny (spec §6: at most {@value GateOverlay#MAX_GATES} gates), so reachability over
  * it is a few loops; the per-faction {@link Pass} is made once per grid and gate-set version.
  */
 @CoreApi

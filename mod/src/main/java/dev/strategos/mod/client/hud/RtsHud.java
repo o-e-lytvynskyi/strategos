@@ -406,7 +406,8 @@ public final class RtsHud {
                         own != null && controller.demolishAsked(own.handle()),
                         CardController.shared(stances),
                         StrategosClient.viewerCiv(),
-                        CommandCard.cooldowns(templates, unitTemplates, restingOf)),
+                        CommandCard.cooldowns(templates, unitTemplates, restingOf),
+                        controller.buildPageNo()),
                 own,
                 faction -> {
                     MatchJoin current = StrategosClient.match();

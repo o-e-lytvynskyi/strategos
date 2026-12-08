@@ -338,6 +338,33 @@
     "Wall/segment": "Four blocks, as a segment: a gate replaces one in a line and fills its place exactly (BLD-13)",
     "Wall/gate": "Marks the segment's middle two columns as a gate: 0 A.D.'s gates open for allies (research second-pass 1.6), so its owner and allies pass and enemies do not (PATH-12, BLD-13)"
   },
+  "strategos:building/stone_wall": {
+    "Loot/resources/stone": "8 stone: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Health/max": "Twenty-four hundred a segment: eight palisades' worth and more than twice a defence tower's thousand; a ram's forty crush every two seconds takes a segment down in two minutes alone, under half a minute with five, while archers and infantry do a hundredth of that (BLD-14, M14 spec §1.6 row 3)",
+    "Cost/resources/stone": "Forty stone a segment: stone alone, a block and a quarter of stone per block of its thirty-two, so a twenty-block line is two hundred stone, the price of a tower; a Town defence a boom player buys with a quarry (BLD-14, P1)",
+    "Cost/time": "Twenty seconds for one builder: two and a half palisades' eight for four times the blocks (32 against 12), so it rises at 1.6 blocks a second, inside the style guide's rate for a growing building (ART-01, BLD-14)",
+    "Wall/segment": "Four blocks, as the palisade: a wall's unit of length, so one line tool cuts either wall into end-to-end segments (BLD-13, BLD-14)",
+    "Wall/tower": "A tower at both ends of a line and every twelve blocks: three segments between towers, so a unit on top is never more than a dozen blocks from a stair (M14 spec §1.6 row 4, BLD-14)"
+  },
+  "strategos:building/stone_wall_gate": {
+    "Loot/resources/stone": "10 stone: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Loot/resources/iron": "2 iron: a fifth of its cost, as its stone (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Health/max": "Three thousand: a quarter over a segment's twenty-four hundred, so a gate is a line's strong point rather than the first thing a siege breaks, as the palisade gate's five hundred over three hundred, a smaller lead because a segment is already strong (BLD-14)",
+    "Cost/resources/stone": "Fifty stone: a segment's forty and a share for the lintel and the pillars (BLD-14)",
+    "Cost/resources/iron": "Ten iron for the bars: the gate's only metal, the price of a gate a good deal over a segment's without being a second tower (BLD-14, ECO-08)",
+    "Cost/time": "Twenty-one seconds for one builder: a second over a segment's twenty, the same thirty-two blocks with the bars to set (BLD-14)",
+    "Wall/segment": "Four blocks, as a segment: a gate replaces one in a line and fills its place exactly (BLD-13, BLD-14)",
+    "Wall/gate": "Marks the segment's middle two lines across its run as a gate, four columns in a stone wall's two rows: 0 A.D.'s gates open for allies (research second-pass 1.6), so its owner and allies pass and enemies do not (PATH-12, BLD-14)",
+    "Wall/gateLayers": "Four layers of bars: the wall's whole height, so nothing climbs over a shut gate at the door's height; a palisade gate's fence gates are two (BLD-14)"
+  },
+  "strategos:building/stone_tower": {
+    "Loot/resources/stone": "24 stone: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Loot/resources/wood": "4 wood: a fifth of its cost, as its stone (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Health/max": "Thirty-six hundred: half again a segment's twenty-four hundred, so a ram that has gone through the wall still has the stronghold of the line in front of it (BLD-14, M14 spec §1.6 row 3)",
+    "Cost/resources/stone": "A hundred and twenty stone: a little under the defence tower's hundred and fifty, as it has no arrows of its own; a line's towers are a fifth of its price (BLD-14)",
+    "Cost/resources/wood": "Twenty wood: the stair and platform timbers inside the shaft (BLD-14)",
+    "Cost/time": "Fifty-five seconds for one builder: nearly three segments' twenty, the tower being the biggest build of a line (93 blocks, 1.7 a second, inside the style guide's rate), so its towers are what the builders wait for (BLD-14)"
+  },
   "strategos:building/arsenal": {
     "Loot/resources/wood": "40 wood: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
     "Loot/resources/stone": "30 stone: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",

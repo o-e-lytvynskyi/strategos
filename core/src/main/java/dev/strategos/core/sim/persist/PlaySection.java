@@ -58,8 +58,23 @@ final class PlaySection {
                     Codec.BOOL.fieldOf("lethal").forGetter(Damage::lethal),
                     Codec.intRange(Damage.UNATTRIBUTED, FactionSlot.MAX + 1)
                             .optionalFieldOf("sourceFaction", Damage.UNATTRIBUTED)
-                            .forGetter(Damage::sourceFaction))
-            .apply(i, Damage::new));
+                            .forGetter(Damage::sourceFaction),
+                    Codec.BOOL
+                            .optionalFieldOf("siege")
+                            .forGetter(d -> d.siege() ? Optional.of(true) : Optional.empty()))
+            .apply(
+                    i,
+                    (target, attacker, hack, pierce, crush, fire, bonuses, lethal, source, siege) -> new Damage(
+                            target,
+                            attacker,
+                            hack,
+                            pierce,
+                            crush,
+                            fire,
+                            bonuses,
+                            lethal,
+                            source,
+                            siege.orElse(false))));
 
     private static final Codec<ShotStore.Release> RELEASE = RecordCodecBuilder.create(i -> i.group(
                     Codec.DOUBLE.fieldOf("x").forGetter(ShotStore.Release::x),

@@ -43,6 +43,7 @@ final class HudCardPresentation {
             case RESEED -> "Reseed";
             case BUILD_PAGE -> "Build";
             case BACK -> "Back";
+            case MORE -> Component.translatable("strategos.card.more_buildings").getString();
             case STOP -> "Stop";
             case AUTO_RESEED -> b.on() ? "Auto-reseed: on (click to turn off)" : "Auto-reseed: off (click to turn on)";
             case CANCEL_BUILDING -> "Cancel: the share not yet built comes back";

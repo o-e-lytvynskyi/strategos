@@ -72,6 +72,7 @@ import dev.strategos.gametest.suites.RetryNoReasonSelfTest;
 import dev.strategos.gametest.suites.SelfTests;
 import dev.strategos.gametest.suites.SharedBatchSelfTest;
 import dev.strategos.gametest.suites.SkirmishTests;
+import dev.strategos.gametest.suites.StoneWallTests;
 import dev.strategos.gametest.suites.TeamPingTests;
 import dev.strategos.gametest.suites.TechTests;
 import dev.strategos.gametest.suites.TerritoryTests;
@@ -173,6 +174,7 @@ public final class Suites {
                         PacingTests.class,
                         ProtectionTests.class,
                         SkirmishTests.class,
+                        StoneWallTests.class,
                         LobbyAdmissionTests.class,
                         LobbyPreparationTests.class,
                         LobbyNetworkTests.class,

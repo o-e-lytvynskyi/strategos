@@ -203,7 +203,8 @@ public final class Splash {
                     d.fire(),
                     d.bonuses(),
                     d.lethal(),
-                    d.sourceFaction());
+                    d.sourceFaction(),
+                    d.siege());
         }
         float hack = scale(d.hack(), falloff);
         float pierce = scale(d.pierce(), falloff);
@@ -212,7 +213,8 @@ public final class Splash {
         if (hack == 0f && pierce == 0f && crush == 0f && fire == 0f) {
             return null;
         }
-        return new Damage(target, d.attacker(), hack, pierce, crush, fire, d.bonuses(), false, d.sourceFaction());
+        return new Damage(
+                target, d.attacker(), hack, pierce, crush, fire, d.bonuses(), false, d.sourceFaction(), d.siege());
     }
 
     private static float scale(float amount, int falloff) {

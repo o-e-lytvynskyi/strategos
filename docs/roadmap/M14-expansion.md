@@ -91,7 +91,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Drawn walls follow the terrain as continuous segments with gates (L3).
   3. Units walk on wall tops (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** BLD-13, CMB-15 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### TERR-04 · Territory decay
 - **Value:** Buildings cut off from your territory slowly change hands (P4).

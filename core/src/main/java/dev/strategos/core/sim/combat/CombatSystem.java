@@ -173,7 +173,7 @@ public final class CombatSystem implements MatchSystem {
         }
         double max = s.buildingMaxHp(target);
         double taken = s.buildings().damage(target);
-        double dealt = d.lethal() ? max - taken : DamageFormula.dealt(d, resistance(s, target), classesOf(s, target));
+        double dealt = d.lethal() ? max - taken : dealtToBuilding(s, d, target);
         s.buildings().setDamage(target, Math.min(max, taken + dealt));
         if (taken + dealt >= max) {
             addFalling(target, Loot.killer(s, d.attacker()));
@@ -181,6 +181,20 @@ public final class CombatSystem implements MatchSystem {
             DamageStages.update(s, target); // its blocks fall at each threshold (BLD-05)
         }
         s.outputs().add(new BuildingHurt(target, d.attacker(), (float) dealt));
+    }
+
+    // The formula's number for a building; the attacker's class matters only against a Fortification (BLD-14).
+    private static double dealtToBuilding(MatchState s, Damage d, int target) {
+        List<String> classes = classesOf(s, target);
+        boolean siege = classes.contains(DamageFormula.FORTIFICATION) && (d.siege() || siegeAttacker(s, d.attacker()));
+        return DamageFormula.dealt(d, resistance(s, target), classes, siege);
+    }
+
+    private static boolean siegeAttacker(MatchState s, int attacker) {
+        return attacker != Handle.NONE
+                && !BuildingStore.isBuilding(attacker)
+                && s.entities().isAlive(attacker)
+                && s.stats().classes(Handle.index(attacker)).contains("Siege");
     }
 
     private boolean fallen(int building) {

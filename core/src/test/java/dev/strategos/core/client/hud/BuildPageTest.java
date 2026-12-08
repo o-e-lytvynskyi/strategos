@@ -29,46 +29,67 @@ class BuildPageTest {
                 1,
                 List.of(0, 0, 0, 0));
         var model = CommandCardTest.model(rich, CommandCardTest.centre(List.of(), 0));
-        CommandCard page = CommandCard.of(
-                new CommandCard.Input(
-                        T,
-                        CommandCardTest.RESOURCES,
-                        model.faction(),
-                        List.of(CommandCardTest.WORKER),
-                        true,
-                        model.buildings(),
-                        false),
-                null);
-        List<CommandCard.Button> builds = page.buttons().stream()
-                .filter(b -> b.kind() == CommandCard.Kind.BUILD)
-                .toList();
-        assertThat(builds).extracting(CommandCard.Button::template).containsExactlyElementsOf(CommandCard.buildings(T));
+        CommandCard first = CommandCardTest.buildCard(model, List.of(CommandCardTest.WORKER), 0);
+        CommandCard second = CommandCardTest.buildCard(model, List.of(CommandCardTest.WORKER), 1);
+        List<CommandCard.Button> builds = new java.util.ArrayList<>();
+        for (CommandCard page : List.of(first, second)) {
+            builds.addAll(page.buttons().stream()
+                    .filter(b -> b.kind() == CommandCard.Kind.BUILD)
+                    .toList());
+            for (int k = 0; k < page.buttons().size(); k++) {
+                assertThat(page.buttons().get(k).slot())
+                        .as("in reading order, Back last")
+                        .isGreaterThanOrEqualTo(k);
+            }
+        }
+        assertThat(builds)
+                .extracting(CommandCard.Button::template)
+                .as("every building once, in order, over the two pages")
+                .containsExactlyElementsOf(CommandCard.buildings(T));
+        assertThat(CommandCardTest.builds(first)).hasSize(CommandCard.SLOTS - 2);
+        assertThat(CommandCardTest.builds(second))
+                .hasSize(CommandCard.buildings(T).size() - (CommandCard.SLOTS - 2));
         assertThat(builds)
                 .extracting(b -> T.byIndex(b.template()).id().value())
                 .contains("strategos:building/house", "strategos:building/storehouse", "strategos:building/farmstead")
                 .doesNotContain("strategos:building/quarry", "strategos:building/iron_mine");
-        for (int k = 0; k < builds.size(); k++) {
-            assertThat(builds.get(k).slot()).as("in reading order").isEqualTo(k);
-            assertThat(builds.get(k).cost())
-                    .as("its cost")
-                    .isEqualTo(CommandCard.cost(
-                            new CommandCard.Input(T, CommandCardTest.RESOURCES, model.faction(), List.of(), true),
-                            builds.get(k).template(),
-                            "Cost/resources/"));
+        for (CommandCard page : List.of(first, second)) {
+            List<CommandCard.Button> onPage = page.buttons().stream()
+                    .filter(b -> b.kind() == CommandCard.Kind.BUILD)
+                    .toList();
+            for (int k = 0; k < onPage.size(); k++) {
+                assertThat(onPage.get(k).slot()).as("in reading order").isEqualTo(k);
+                assertThat(onPage.get(k).cost())
+                        .as("its cost")
+                        .isEqualTo(CommandCard.cost(
+                                new CommandCard.Input(T, CommandCardTest.RESOURCES, model.faction(), List.of(), true),
+                                onPage.get(k).template(),
+                                "Cost/resources/"));
+            }
+            assertThat(page.buttons())
+                    .filteredOn(b -> b.kind() == CommandCard.Kind.MORE)
+                    .singleElement()
+                    .satisfies(b -> assertThat(b.slot()).isEqualTo(CommandCard.SLOTS - 2));
+            assertThat(page.buttons())
+                    .filteredOn(b -> b.kind() == CommandCard.Kind.BACK)
+                    .singleElement()
+                    .satisfies(b -> assertThat(CommandCard.hotkey(b.slot())).isEqualTo('B'));
         }
+        assertThat(CommandCard.hotkey(CommandCard.SLOTS - 2))
+                .as("More uses its cell's own key")
+                .isNotEqualTo(CommandCard.hotkey(CommandCard.SLOTS - 1));
         assertThat(builds.stream().filter(b -> b.reason() != null))
                 .as(
-                        "the second centre: its limit; the tower, the arsenal and the temple: Town (BLD-17, CMB-09, CMB-12), the only requirements")
+                        "the second centre: its limit; the Town buildings, the tower, the arsenal, the temple and the three stone ones: the Town phase (BLD-17, CMB-09, CMB-12, BLD-14), the only requirements")
                 .extracting(b -> T.byIndex(b.template()).id().value() + ": " + b.reason())
                 .containsExactly(
                         "strategos:building/civic_centre: Limit reached",
                         "strategos:building/tower: Needs the Town phase",
                         "strategos:building/arsenal: Needs the Town phase",
-                        "strategos:building/temple: Needs the Town phase");
-        assertThat(page.buttons())
-                .filteredOn(b -> b.kind() == CommandCard.Kind.BACK)
-                .singleElement()
-                .satisfies(b -> assertThat(CommandCard.hotkey(b.slot())).isEqualTo('B'));
+                        "strategos:building/temple: Needs the Town phase",
+                        "strategos:building/stone_wall: Needs the Town phase",
+                        "strategos:building/stone_wall_gate: Needs the Town phase",
+                        "strategos:building/stone_tower: Needs the Town phase");
     }
 
     @Test

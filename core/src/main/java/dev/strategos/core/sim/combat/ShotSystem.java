@@ -112,7 +112,8 @@ public final class ShotSystem implements MatchSystem {
                         d.fire(),
                         d.bonuses(),
                         d.lethal(),
-                        d.sourceFaction()));
+                        d.sourceFaction(),
+                        d.siege()));
             }
             if (shot.splashRadius() > 0) {
                 splash.applySplash(state, shot, selected);
@@ -212,7 +213,8 @@ public final class ShotSystem implements MatchSystem {
                             vz,
                             request.speed(),
                             request.spread(),
-                            DamageOrigins.captureAttack(state, request.damage()),
+                            DamageOrigins.captureAttack(state, request.damage())
+                                    .withSiege(!town && Siege.isSiege(state, shooter)),
                             splashRadius,
                             splashFriendlyFire));
             ShotStore.Release from = Objects.requireNonNull(shot.release());

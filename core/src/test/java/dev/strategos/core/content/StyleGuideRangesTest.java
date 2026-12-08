@@ -26,6 +26,7 @@ class StyleGuideRangesTest {
             new Range("Arsenal", 9, 13, 6, 9, 250, 500),
             new Range("Temple", 9, 13, 6, 9, 250, 500), // M10 T13 (CMB-12)
             new Range("Deposit", 3, 6, 2, 4, 18, 90),
+            new Range("Fortification", 4, 4, 4, 8, 32, 100), // M14 T6: a stone wall segment, its gate and its tower
             new Range("Wall", 4, 4, 3, 4, 12, 16)); // M9 T13: a palisade segment and its gate (BLD-13)
 
     static final double RISE_MIN = 1.5;
@@ -59,6 +60,6 @@ class StyleGuideRangesTest {
             }
             checked++;
         }
-        assertThat(checked).isEqualTo(16);
+        assertThat(checked).isEqualTo(19);
     }
 }

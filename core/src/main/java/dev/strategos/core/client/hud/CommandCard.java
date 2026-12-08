@@ -92,7 +92,12 @@ public record CommandCard(Page page, List<Button> buttons) {
         /** Bombard a cell (CMB-15): the selection's siege engines; the next click picks the cell. */
         ATTACK_GROUND,
         AUTO_RESEED_ENABLE,
-        AUTO_RESEED_DISABLE
+        AUTO_RESEED_DISABLE,
+        /**
+         * The build page's cell before Back, when more buildings are offered than a page holds (BLD-14): the next page
+         * ({@link Button#template} is its number), the last one's back to the first.
+         */
+        MORE
     }
 
     /** The cells ability buttons take, in order (see {@link #abilitySlot}): beside the build page's cell, then above stop (their keys follow the grid). */
@@ -184,12 +189,39 @@ public record CommandCard(Page page, List<Button> buttons) {
             boolean demolishAsked,
             @Nullable Stance stance,
             @Nullable CivDef civ,
-            Map<Integer, Integer> cooldowns) {
+            Map<Integer, Integer> cooldowns,
+            int buildPageNo) {
         public Input {
             resources = List.copyOf(resources);
             unitTemplates = List.copyOf(unitTemplates);
             buildings = List.copyOf(buildings);
             cooldowns = Map.copyOf(cooldowns);
+        }
+
+        /** An input on the build page's first page. */
+        public Input(
+                TemplateSet templates,
+                List<String> resources,
+                @Nullable FactionState faction,
+                List<Integer> unitTemplates,
+                boolean buildPage,
+                List<BuildingState.Entry> buildings,
+                boolean demolishAsked,
+                @Nullable Stance stance,
+                @Nullable CivDef civ,
+                Map<Integer, Integer> cooldowns) {
+            this(
+                    templates,
+                    resources,
+                    faction,
+                    unitTemplates,
+                    buildPage,
+                    buildings,
+                    demolishAsked,
+                    stance,
+                    civ,
+                    cooldowns,
+                    0);
         }
 
         /** An input of a selection whose abilities are all ready. */
@@ -342,20 +374,29 @@ public record CommandCard(Page page, List<Button> buttons) {
                         && in.templates().byIndex(t).classes().contains("Builder"));
         List<Button> out = new ArrayList<>();
         if (builders && in.buildPage()) {
-            int slot = 0;
+            List<Integer> offered = new ArrayList<>();
             for (int t : buildings(in.templates())) {
-                if (slot == SLOTS - 1) {
-                    break;
+                if (!CardGate.HIDDEN.equals(
+                        CardGate.gate(in.templates(), in.faction(), in.civ(), in.unitTemplates(), t))) {
+                    offered.add(t); // not hidden: on no list a research adds to
                 }
+            }
+            boolean paged = offered.size() > SLOTS - 1; // more than a page holds: the cell before Back turns the page
+            int perPage = paged ? SLOTS - 2 : SLOTS - 1;
+            int pages = (offered.size() + perPage - 1) / perPage;
+            int page = paged ? Math.max(0, Math.min(in.buildPageNo(), pages - 1)) : 0;
+            int slot = 0;
+            for (int k = page * perPage; k < Math.min(offered.size(), (page + 1) * perPage); k++) {
+                int t = offered.get(k);
                 String gate = CardGate.gate(in.templates(), in.faction(), in.civ(), in.unitTemplates(), t);
-                if (CardGate.HIDDEN.equals(gate)) {
-                    continue; // on no list a research adds to
-                }
                 Button build = button(in, Kind.BUILD, slot++, t, cost(in, t, "Cost/resources/"));
                 out.add(
                         CardGate.atLimit(in, t)
                                 ? disabled(build, "Limit reached")
                                 : gate != null ? disabled(build, gate) : build);
+            }
+            if (paged) {
+                out.add(new Button(Kind.MORE, SLOTS - 2, (page + 1) % pages, List.of(), true));
             }
             out.add(new Button(Kind.BACK, SLOTS - 1, -1, List.of(), true));
             return new CommandCard(Page.BUILD, out);

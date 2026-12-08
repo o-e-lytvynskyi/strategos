@@ -220,7 +220,8 @@ class PlaceWallTest {
     void aGateSegmentPastTheGateLimitIsRefusedNotLaidAsAPlainWall() {
         fund(5_000);
         for (int k = 0; k < GateOverlay.MAX_GATES - 1; k++) {
-            s.play().addGate(0, new int[] {200 << 16 | 2 * k, 200 << 16 | 2 * k + 1}); // 63 gates stand elsewhere
+            int x = 200 + k / 40; // 127 gates stand elsewhere, 40 to a column of the grid
+            s.play().addGate(0, new int[] {x << 16 | 2 * (k % 40), x << 16 | 2 * (k % 40) + 1});
         }
         CommandResult result = wall(PALISADE, 60, 90, 75, 90, List.of(1, 3), UnitSet.of());
         assertThat(result.outcome()).isEqualTo(CommandOutcome.PARTIAL);

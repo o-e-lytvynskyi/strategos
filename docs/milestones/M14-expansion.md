@@ -242,8 +242,8 @@ hashes hold. The test-side `LightBarrier` goes.
   spacing from data, so palisades keep theirs (none).
 - **Damage.** `DamageFormula` applies the `Fortification` rule after resistances; `Siege` units' CRUSH bypasses it.
 - **Gates.** `GateDoorBlocks` takes the gate's door block and layer count from the template (palisades: fence gates, 2
-  layers; stone: iron bars, 4 layers). `GateOverlay.MAX_GATES` 64 → 128 (an int array; the hash of matches with fewer
-  gates is unchanged).
+  layers; stone: iron bars, 4 layers). `GateOverlay.MAX_GATES` 64 → 128 (a cap only: nothing is sized by it, and the overlay saves and
+  hashes only the gates that exist).
 - **Tops** (T7). `FootprintOverlay` marks a wall cell `blocked` for the ground layer and `walkable top at +4` for a
   second layer. `PageBuilder` emits the top as an extra surface (`MAX_LAYERS` 4 holds), and towers carry a stair link
   between the ground layer and the top layer. `TerrainSystem`'s eviction spares units on a top layer. Infantry only:
@@ -529,7 +529,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T3
 - [ ] T4
 - [x] T5
-- [ ] T6
+- [x] T6
 - [ ] T7
 - [ ] T8
 - [ ] T9

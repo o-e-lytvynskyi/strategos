@@ -20,8 +20,23 @@ public record Damage(
         float fire,
         List<Bonus> bonuses,
         boolean lethal,
-        int sourceFaction) {
+        int sourceFaction,
+        boolean siege) {
     public static final int UNATTRIBUTED = -1;
+
+    /** A packet whose source is not known to be a {@code Siege} unit: the legacy shape, saved and hashed as before. */
+    public Damage(
+            int target,
+            int attacker,
+            float hack,
+            float pierce,
+            float crush,
+            float fire,
+            List<Bonus> bonuses,
+            boolean lethal,
+            int sourceFaction) {
+        this(target, attacker, hack, pierce, crush, fire, bonuses, lethal, sourceFaction, false);
+    }
 
     /** Compatibility/world or trusted structural damage; hostile producers capture the actual source owner. */
     public Damage(
@@ -60,7 +75,17 @@ public record Damage(
     public Damage withSourceFaction(int faction) {
         return faction == sourceFaction
                 ? this
-                : new Damage(target, attacker, hack, pierce, crush, fire, bonuses, lethal, faction);
+                : new Damage(target, attacker, hack, pierce, crush, fire, bonuses, lethal, faction, siege);
+    }
+
+    /**
+     * The packet with its frozen siege bit (BLD-14): set at a shot's release when the shooter is a {@code Siege} unit,
+     * so a boulder from a catapult that died in flight still deals its full crush to a fortification.
+     */
+    public Damage withSiege(boolean value) {
+        return value == siege
+                ? this
+                : new Damage(target, attacker, hack, pierce, crush, fire, bonuses, lethal, sourceFaction, value);
     }
 
     /** A packet of one type, with no bonuses. */

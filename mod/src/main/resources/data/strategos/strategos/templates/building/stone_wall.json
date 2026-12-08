@@ -1,0 +1,9 @@
+{
+  "parent": "strategos:template/building_base",
+  "Identity": { "name": "strategos.building.stone_wall", "icon": "minecraft:stone_bricks", "classes": "+Wall +Decoration +Fortification" },
+  "Building": { "blueprint": "strategos:stone_wall" },
+  "Health": { "max": 2400 },
+  "Loot": { "resources": { "stone": 8 } },
+  "Cost": { "resources": { "stone": 40 }, "time": 20 },
+  "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower" }
+}

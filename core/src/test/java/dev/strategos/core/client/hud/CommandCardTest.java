@@ -93,6 +93,24 @@ class CommandCardTest {
         return CommandCard.of(new CommandCard.Input(T, RESOURCES, model.faction(), unitTemplates, buildPage), b);
     }
 
+    /** The card on build page {@code pageNo} (BLD-14), the build page open. */
+    static CommandCard buildCard(ClientMatchModel model, List<Integer> unitTemplates, int pageNo) {
+        return CommandCard.of(
+                new CommandCard.Input(
+                        T,
+                        RESOURCES,
+                        model.faction(),
+                        unitTemplates,
+                        true,
+                        model.buildings(),
+                        false,
+                        null,
+                        null,
+                        java.util.Map.of(),
+                        pageNo),
+                null);
+    }
+
     static double[] centreOf(HudRect r) {
         return new double[] {r.x() + r.width() / 2.0, r.y() + r.height() / 2.0};
     }
@@ -184,12 +202,33 @@ class CommandCardTest {
                         .click(main.buttons().get(0), units, null, T, sent::add)
                         .effect())
                 .isEqualTo(CardController.Effect.PAGE);
-        CommandCard build = card(model, List.of(WORKER), null, controller.buildPage());
+        CommandCard build = buildCard(model, List.of(WORKER), controller.buildPageNo());
         assertThat(build.page()).isEqualTo(CommandCard.Page.BUILD);
-        assertThat(build.buttons())
-                .filteredOn(b -> b.kind() == CommandCard.Kind.BUILD)
-                .extracting(CommandCard.Button::template)
-                .containsExactlyElementsOf(CommandCard.buildings(T));
+        List<Integer> all = CommandCard.buildings(T);
+        assertThat(all.size()).as("more buildings than a page holds").isGreaterThan(CommandCard.SLOTS - 1);
+        List<Integer> first = builds(build);
+        assertThat(first)
+                .as("the first page: the first 13, in order")
+                .containsExactlyElementsOf(all.subList(0, CommandCard.SLOTS - 2));
+        CommandCard.Button more = button(build, CommandCard.Kind.MORE);
+        assertThat(more.slot()).as("the cell before Back").isEqualTo(CommandCard.SLOTS - 2);
+        assertThat(button(build, CommandCard.Kind.BACK).slot()).isEqualTo(CommandCard.SLOTS - 1);
+        assertThat(controller.click(more, units, null, T, sent::add).effect()).isEqualTo(CardController.Effect.PAGE);
+        assertThat(controller.buildPage()).as("More keeps the page open").isTrue();
+        assertThat(controller.buildPageNo()).isEqualTo(1);
+        CommandCard second = buildCard(model, List.of(WORKER), controller.buildPageNo());
+        assertThat(builds(second))
+                .as("the rest, in order")
+                .containsExactlyElementsOf(all.subList(CommandCard.SLOTS - 2, all.size()));
+        assertThat(button(second, CommandCard.Kind.MORE).slot())
+                .as("the same cell")
+                .isEqualTo(more.slot());
+        assertThat(button(second, CommandCard.Kind.BACK).slot()).isEqualTo(CommandCard.SLOTS - 1);
+        controller.click(button(second, CommandCard.Kind.MORE), units, null, T, sent::add);
+        assertThat(controller.buildPageNo())
+                .as("it goes back to the first page")
+                .isZero();
+        assertThat(builds(buildCard(model, List.of(WORKER), 0))).isEqualTo(first);
         CommandCard.Button house = build.buttons().stream()
                 .filter(b -> b.template() == index("strategos:building/house"))
                 .findFirst()
@@ -199,6 +238,21 @@ class CommandCardTest {
         CardController.Click arm = controller.click(house, units, null, T, sent::add);
         assertThat(arm).isEqualTo(new CardController.Click(CardController.Effect.ARM, house.template()));
         assertThat(controller.buildPage()).as("placing closes the page").isFalse();
+        assertThat(controller.buildPageNo()).isZero();
+        controller.click(main.buttons().get(0), units, null, T, sent::add);
+        controller.click(more, units, null, T, sent::add);
+        CommandCard.Button gate = buildCard(model, List.of(WORKER), controller.buildPageNo()).buttons().stream()
+                .filter(b -> b.template() == index("strategos:building/stone_wall_gate"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(gate.reason()).as("a Village faction sees it, shut").isEqualTo("Needs the Town phase");
+        controller.click(button(main, CommandCard.Kind.BUILD_PAGE), units, null, T, sent::add);
+        assertThat(controller.buildPageNo())
+                .as("opening the page starts on its first")
+                .isZero();
+        controller.click(
+                button(buildCard(model, List.of(WORKER), 0), CommandCard.Kind.BACK), units, null, T, sent::add);
+        assertThat(controller.buildPage()).isFalse();
         controller.click(button(main, CommandCard.Kind.STOP), units, null, T, sent::add);
         assertThat(sent).as("only stop sent anything").containsExactly(new Stop(UnitSet.of(5, 6)));
 
@@ -211,6 +265,14 @@ class CommandCardTest {
                 .as("a spearman builds nothing")
                 .filteredOn(k -> k != CommandCard.Kind.STANCE)
                 .containsExactly(CommandCard.Kind.PATROL, CommandCard.Kind.GUARD, CommandCard.Kind.STOP);
+    }
+
+    /** The templates of a build page's building buttons, in cell order. */
+    static List<Integer> builds(CommandCard page) {
+        return page.buttons().stream()
+                .filter(b -> b.kind() == CommandCard.Kind.BUILD)
+                .map(CommandCard.Button::template)
+                .toList();
     }
 
     private static CommandCard.Button button(CommandCard card, CommandCard.Kind kind) {
