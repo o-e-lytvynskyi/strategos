@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The server's side of placement (BLD-02): the match as {@link PlacementRules.World} reads it (the surface grid's top
- * floors, water no land; every building's footprint, foundations included, and every standing node block taken), a
+ * floors, water no land; known footprints and visible standing node blocks taken), a
  * template's {@link PlacementRules.Params}, the height a building's floor layer takes, and its builder slots.
  */
 @CoreApi
@@ -78,7 +78,8 @@ public final class Placing {
                 Blueprint blueprint = template == null ? null : s.templates().blueprint(template.netIndex());
                 if (template == null || blueprint == null) continue;
                 Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
-                // Memory is cleared by positive scouting. A visible current footprint supersedes its old location.
+                // Memory is cleared by positive scouting. A visible current footprint supersedes its old
+                // location.
                 int handle = seen.handle();
                 if (buildings.alive(handle) && anyVisible(visionGrid, s.footprintOf(handle))) continue;
                 if (allVisible(visionGrid, at, blueprint)) continue;
@@ -90,7 +91,7 @@ public final class Placing {
             for (int k = s.nodes().gone(id); k < blocks.length; k++) {
                 int x = NodeStore.x(blocks[k]);
                 int z = NodeStore.z(blocks[k]);
-                if (x < bounds.sizeX() && z < bounds.sizeZ()) {
+                if (x < bounds.sizeX() && z < bounds.sizeZ() && (visionGrid == null || visible(visionGrid, x, z))) {
                     taken.set(x * bounds.sizeZ() + z);
                 }
             }
@@ -122,7 +123,8 @@ public final class Placing {
             @Override
             public boolean occupied(int x, int z) {
                 return taken.get(x * bounds.sizeZ() + z)
-                        || (s.play().treasures().occupied(x, z) && explored(x, z));
+                        || ((visionGrid == null || visible(visionGrid, x, z))
+                                && s.play().treasures().occupied(x, z));
             }
 
             @Override
@@ -197,6 +199,20 @@ public final class Placing {
     private static boolean allVisible(VisionGrid grid, Footprint at, Blueprint blueprint) {
         for (int cell : at.columns(blueprint)) {
             if (!visible(grid, cell >>> 16, cell & 0xFFFF)) return false;
+        }
+        return true;
+    }
+
+    /** Checks coordinates before consulting the viewer's sight or live placement state. */
+    public static boolean inside(MatchBounds bounds, Footprint at, Blueprint blueprint) {
+        if (!bounds.contains(at.anchorX(), at.anchorZ())) return false;
+        if (at.anchorX() + at.spanX() <= bounds.sizeX() && at.anchorZ() + at.spanZ() <= bounds.sizeZ()) {
+            return true;
+        }
+        for (int i = 0; i < blueprint.count(); i++) {
+            int x = blueprint.x(i);
+            int z = blueprint.z(i);
+            if (!bounds.contains(at.worldX(x, z), at.worldZ(x, z))) return false;
         }
         return true;
     }
@@ -278,6 +294,12 @@ public final class Placing {
         if (!s.civs().hasTemplate(faction, template)) { // outside the faction's civilisation's roster (CIV-01)
             return false;
         }
+        if (!s.civs()
+                .rules(faction)
+                .phase()
+                .mayBuild(s, faction, s.templates().byIndex(template).id())) {
+            return false;
+        }
         int path = s.stats().tokenPath(BUILD_LIST);
         if (path < 0) {
             return true;
@@ -292,6 +314,11 @@ public final class Placing {
             }
         }
         return false;
+    }
+
+    /** Whether the template becomes a gate when completed. */
+    public static boolean isGate(MatchState s, int template, int faction) {
+        return value(s, template, faction, WallGates.GATE) > 0;
     }
 
     /** How many buildings of {@code template} faction {@code faction} has, foundations and sites among them. */

@@ -3,6 +3,7 @@ package dev.strategos.core.sim.build;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.WorldEffect;
@@ -50,6 +51,7 @@ public final class BuildingLife {
             }
         }
         writeBlueprint(s, Handle.index(handle), handle, b, at, baseY);
+        s.scenario().signal(Event.BUILDING_COMPLETED);
         Production.finished(s, handle); // its housing counts (ECO-06)
         WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
         return handle;

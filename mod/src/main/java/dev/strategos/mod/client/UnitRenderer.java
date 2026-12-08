@@ -7,6 +7,10 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.mod.entity.UnitEntity;
 import dev.strategos.mod.entity.UnitSpawnData;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidArmorModel;
 import net.minecraft.client.model.PlayerModel;
@@ -33,8 +37,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The unit renderer for the RTS view (UNIT-03, ART-01): the placeholder player model with the wide Steve skin, read from
- * the game's own resources, vanilla's armour and held-item layers, no name tag, an outline in its faction's colour when
+ * The unit renderer for the RTS view (UNIT-03, ART-01): the player model with the unit's skin, vanilla's armour and
+ * held-item layers, no name tag, an outline in its faction's colour when
  * selected (the body's client glow), out to 192 blocks (the body's render distance). A body is dressed once, on its
  * first frame, in its {@link UnitLook}: the tunic dyed its faction's colour, its role's armour and its rest gear, and
  * again when its faction's equipment tiers move (TECH-03). Far or
@@ -48,6 +52,9 @@ public final class UnitRenderer extends LivingEntityRenderer<UnitEntity, PlayerM
     private static final ResourceLocation ROMAN_TEXTURE =
             ResourceLocation.fromNamespaceAndPath("strategos", "textures/entity/roman.png");
     private static final int ROMAN_LOOK = 1 << 8;
+
+    // Entity renderers are rebuilt on resource reload, so misses expire with the resource manager.
+    private final Map<String, Optional<ResourceLocation>> skins = new HashMap<>();
 
     private boolean detailed = true; // this frame's verdict for the body being drawn (UnitLod)
 
@@ -191,7 +198,42 @@ public final class UnitRenderer extends LivingEntityRenderer<UnitEntity, PlayerM
 
     @Override
     public ResourceLocation getTextureLocation(UnitEntity entity) {
-        return isRoman(entity.spawnData()) ? ROMAN_TEXTURE : TEXTURE;
+        UnitSpawnData data = entity.spawnData();
+        var templates = StrategosClient.templates();
+        String skin = data != null && templates.has(data.templateIndex())
+                ? templates.byIndex(data.templateIndex()).skin()
+                : "";
+        ResourceLocation fallback = isRoman(data) ? ROMAN_TEXTURE : TEXTURE;
+        return skin.isEmpty()
+                ? fallback
+                : skins.computeIfAbsent(
+                                skin,
+                                key -> resolveSkin(
+                                        key,
+                                        id -> Minecraft.getInstance()
+                                                .getResourceManager()
+                                                .getResource(id)
+                                                .isPresent()))
+                        .orElse(fallback);
+    }
+
+    static Optional<ResourceLocation> resolveSkin(String skin, Predicate<ResourceLocation> present) {
+        if ("steve".equals(skin)) return Optional.of(TEXTURE);
+        if ("roman".equals(skin)) return Optional.of(ROMAN_TEXTURE).filter(present);
+        if (skin.indexOf(':') <= 0) return Optional.empty();
+        ResourceLocation location = ResourceLocation.tryParse(skin);
+        if (location == null
+                || location.getPath().isEmpty()
+                || location.getPath().contains("..")) {
+            return Optional.empty();
+        }
+        String path = location.getPath();
+        if (path.endsWith(".png") && present.test(location)) return Optional.of(location);
+        String texture = path.startsWith("textures/") ? path : "textures/entity/" + path;
+        if (!texture.endsWith(".png")) texture += ".png";
+        if (texture.equals(path)) return Optional.empty(); // the exact path was already checked
+        ResourceLocation entityTexture = ResourceLocation.fromNamespaceAndPath(location.getNamespace(), texture);
+        return Optional.of(entityTexture).filter(present);
     }
 
     private static boolean isRoman(@Nullable UnitSpawnData data) {

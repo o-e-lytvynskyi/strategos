@@ -110,7 +110,7 @@ public final class LobbyLaunchPlan {
                 ? Levels.resolve(
                         Objects.requireNonNull(aiJson), setup.level().name().toLowerCase(Locale.ROOT))
                 : null;
-        Scenario scenario = new Scenario(source.map(), source.victory(), slots);
+        Scenario scenario = new Scenario(source.map(), source.victory(), slots, source.script());
         List<Command> commands = new ArrayList<>(ScenarioSetup.commands(
                 scenario, starts, templates, profile -> profile.equals(Levels.PROFILE) ? script : null));
         commands.add(new RuleChange("populationMax", String.valueOf(setup.populationCap())));

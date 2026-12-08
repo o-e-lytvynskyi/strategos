@@ -113,6 +113,7 @@ public final class ScenarioRunner {
             case "m9_goldens" -> new M9GoldensScenario();
             case "m10_goldens" -> new M10GoldensScenario();
             case "m11_goldens" -> new M11GoldensScenario();
+            case M15ReplayUiScenario.NAME -> new M15ReplayUiScenario();
             case "skirmish_flow" -> new SkirmishFlowScenario();
             case M12AcceptanceScenario.FULL_SETUP -> new M12AcceptanceScenario(false);
             case M12AcceptanceScenario.TUTORIAL -> new M12AcceptanceScenario(true);
@@ -249,11 +250,15 @@ public final class ScenarioRunner {
         }
         switch (r.phase) {
             case PRE_WORLD -> {
-                if (!r.scenario.prepareTitle(mc, r.ctx) || r.ctx.captureName != null) {
+                if (!prepareTitle(mc, r) || r.ctx.captureName != null) {
                     return;
                 }
                 if (r.ctx.result.has("ok") && !r.ctx.result.get("ok").getAsBoolean()) {
                     finish(mc, r);
+                    return;
+                }
+                if (r.scenario.runsWithoutWorld()) {
+                    r.phase = Phase.RUNNING;
                     return;
                 }
                 String address = r.scenario.server();
@@ -298,13 +303,31 @@ public final class ScenarioRunner {
             case RUNNING -> {
                 r.scenario.clientTickEnd();
                 r.ticks++;
-                if (r.scenario.tick(mc, r.ctx, r.ticks)) {
+                if (tick(mc, r)) {
                     finish(mc, r);
                 } else if (r.ctx.nextWorld != null) {
                     switchWorld(mc, r);
                 }
             }
             case TITLE, DONE -> {}
+        }
+    }
+
+    private static boolean prepareTitle(Minecraft mc, Run r) {
+        try {
+            return r.scenario.prepareTitle(mc, r.ctx);
+        } catch (RuntimeException failure) {
+            r.scenario.cleanup();
+            throw failure;
+        }
+    }
+
+    private static boolean tick(Minecraft mc, Run r) {
+        try {
+            return r.scenario.tick(mc, r.ctx, r.ticks);
+        } catch (RuntimeException failure) {
+            r.scenario.cleanup();
+            throw failure;
         }
     }
 
@@ -335,6 +358,7 @@ public final class ScenarioRunner {
                 Files.createDirectories(r.ctx.out);
                 image.writeToFile(r.ctx.out.resolve(name + ".png"));
             } catch (IOException e) {
+                r.scenario.cleanup();
                 throw new UncheckedIOException("cannot write the screenshot " + name, e);
             }
         }
@@ -383,6 +407,7 @@ public final class ScenarioRunner {
 
     private static void finish(Minecraft mc, Run r) {
         r.phase = Phase.DONE;
+        r.scenario.cleanup();
         if (!r.ctx.result.has("ok")) {
             r.ctx.result.addProperty("ok", true);
         }

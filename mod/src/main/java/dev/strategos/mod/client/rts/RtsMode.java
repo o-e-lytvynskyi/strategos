@@ -6,6 +6,7 @@ import dev.strategos.core.client.camera.CameraPose;
 import dev.strategos.core.client.camera.CameraRig;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.input.InputState;
+import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.client.model.ClientResume;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.pick.View;
@@ -13,18 +14,22 @@ import dev.strategos.core.client.replay.ReplayPlaybackController;
 import dev.strategos.core.client.select.ControlGroups;
 import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.select.UnitRole;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.CameraJump;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
+import dev.strategos.core.protocol.MatchNews;
+import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.ModeSwitch;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.shared.Handle;
-import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.core.sim.journal.JournalPlayback;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.StrategosClientConfig;
+import dev.strategos.mod.client.audio.MatchCues;
+import dev.strategos.mod.client.audio.PhaseMusicPlayer;
 import dev.strategos.mod.client.menu.ReplayBrowserScreen;
 import dev.strategos.mod.client.net.ClientPayloads;
 import dev.strategos.mod.entity.UnitEntity;
@@ -47,10 +52,12 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SelectMusicEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -84,6 +91,8 @@ public final class RtsMode {
     private static final double TELEPORTED = 16;
 
     private final RtsKeys keys = new RtsKeys();
+    private final PhaseMusicPlayer phaseMusic = new PhaseMusicPlayer();
+    private final MatchCues matchCues = new MatchCues();
     private final ControlGroups groups = new ControlGroups();
     private final ClientResumeSession resume = new ClientResumeSession();
     private int groupsMatch = -1; // the match the groups are of
@@ -119,6 +128,7 @@ public final class RtsMode {
         modBus.addListener(RegisterKeyMappingsEvent.class, keys::register);
         OrthoView.register(this);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick());
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, SelectMusicEvent.class, phaseMusic::selectMusic);
         NeoForge.EVENT_BUS.addListener(PlayerTickEvent.Pre.class, this::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeCameraAngles.class, this::onAngles);
         NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov.class, this::onFov);
@@ -401,6 +411,7 @@ public final class RtsMode {
     }
 
     private void resetView() {
+        matchCues.reset();
         autoEntered = 0;
         groupsMatch = -1;
         groups.restore(java.util.List.of());
@@ -421,7 +432,7 @@ public final class RtsMode {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null || replay != null) throw new IllegalStateException("A replay requires the local menu");
         var journal = JournalFormat.decode(DiskJournal.readReplay(file)).journal();
-        var source = new JournalPlayback(journal, StrategosClient.templates(), RuleCatalogue.DEFAULT);
+        var source = ReplayPlaybackController.openSource(journal, StrategosClient.templates(), TemplateSet.builtin());
         var playback = new ReplayPlaybackController(source);
         var camera = new CameraRig(
                 new CameraLimits(0, 0, source.sizeX(), source.sizeZ(), CameraLimits.MARGIN),
@@ -441,6 +452,7 @@ public final class RtsMode {
 
     public void exitReplay() {
         if (replay == null) return;
+        replay.cancelSeekPreview();
         replay = null;
         replayCamera = null;
         replaySource = null;
@@ -456,11 +468,12 @@ public final class RtsMode {
         return replay;
     }
 
-    void seekReplay(float fraction) {
+    void commitReplaySeek(float fraction) {
         ReplayPlaybackController playback = replay;
         if (playback == null) return;
         try {
-            playback.seekFraction(fraction);
+            playback.previewSeek(fraction);
+            playback.commitSeekPreview();
             playback.projectTo(StrategosClient.model(), REPLAY_MATCH);
         } catch (RuntimeException invalid) {
             replayFailed(invalid);
@@ -551,8 +564,9 @@ public final class RtsMode {
         remember();
         rig = null;
         input = null;
-        RtsOutlines.outlines(Minecraft.getInstance(), selection(), false);
         Minecraft mc = Minecraft.getInstance();
+        phaseMusic.stop(mc);
+        RtsOutlines.outlines(mc, selection(), false);
         if (mc.screen instanceof RtsScreen) {
             mc.setScreen(null);
         }
@@ -603,6 +617,7 @@ public final class RtsMode {
             lastMode = mode;
             modeChanged(mode);
         }
+        tickAudio(mc);
         if (rig == null) {
             while (keys.mapping(Action.TOGGLE_RTS).consumeClick()) {
                 if (firstPerson) {
@@ -634,9 +649,28 @@ public final class RtsMode {
         orders.showPreview(mc, ticks);
         orders.showMarkers(mc, ticks);
         placement.tick(mc, ticks);
-        if (mc.screen == null) { // chat, the pause menu or anything else closed over it: the RTS screen comes back
+        if (mc.screen == null) { // chat, the pause menu or anything else closed over it: the RTS screen comes
+            // back
             mc.setScreen(new RtsScreen(this));
         }
+    }
+
+    private void tickAudio(Minecraft game) {
+        MatchJoin join = StrategosClient.match();
+        if (rig == null || join == null || join.primaryFaction() < 0) {
+            phaseMusic.stop(game);
+            return;
+        }
+        MatchStateMsg state = StrategosClient.state();
+        boolean running = state != null
+                && state.matchId() == join.matchId()
+                && (state.lifecycle() == MatchStateMsg.Lifecycle.RUNNING
+                        || state.lifecycle() == MatchStateMsg.Lifecycle.PAUSED);
+        int faction = join.primaryFaction();
+        ClientMatchModel model = StrategosClient.model();
+        MatchNews end = model.end();
+        phaseMusic.tick(game, join, model.faction(faction), !running || end != null);
+        matchCues.tick(faction, running, model.defeated(faction), end);
     }
 
     /**

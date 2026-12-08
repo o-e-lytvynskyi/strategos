@@ -20,6 +20,7 @@ import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.rank.Ranks;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
 import java.util.ArrayList;
@@ -103,7 +104,8 @@ final class Snapshots {
                                 s.play().abilities().save(s),
                                 ranked,
                                 s.play().formations().save(),
-                                s.play().treasures().save()),
+                                s.play().treasures().save(),
+                                s.scenario().save()),
                         s.diplomacy(),
                         s.presentation(),
                         new FogSnapshot(
@@ -253,6 +255,18 @@ final class Snapshots {
         }
         state.play().restoreGates(snapshot.play().gates()); // before the pages too (PATH-12)
         state.outcome().restore(snapshot.play().outcome());
+        var scenario = snapshot.play().depth().scenario();
+        if (!scenario.script().empty()) {
+            var problems = ScenarioValidation.problems(
+                    scenario.script(),
+                    "saved scenario",
+                    state.config().factions(),
+                    templates,
+                    state.config().rules().economy());
+            if (!problems.isEmpty())
+                throw new IllegalArgumentException(problems.getFirst().toString());
+            state.scenario().restore(scenario);
+        }
         state.aiSlots().restore(snapshot.play().ai(), snapshot.play().aiWake());
         AiHandicap.reapply(state); // the stats start empty: each computer player's open handicap (AI-05)
         CivBonuses.reapply(state); // and each civilisation's bonuses (CIV-01)

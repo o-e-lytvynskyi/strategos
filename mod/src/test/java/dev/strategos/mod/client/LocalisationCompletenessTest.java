@@ -6,7 +6,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
+import dev.strategos.core.client.hud.ClientFactionView;
+import dev.strategos.core.client.hud.TechTreeModel;
 import dev.strategos.core.client.look.PaletteMode;
+import dev.strategos.core.content.TemplateSet;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
@@ -62,6 +65,46 @@ class LocalisationCompletenessTest {
                 Assertions.fail("Missing lang key " + mode.langKey());
             }
         }
+    }
+
+    @Test
+    void sampleCampaignAndItsObjectiveTitlesAreLocalised() throws IOException {
+        JsonObject lang = loadLang();
+        Path data = repoRoot().resolve("mod/src/main/resources/data/strategos/strategos");
+        JsonObject campaign = JsonParser.parseString(
+                        Files.readString(data.resolve("campaigns/sample_campaign_01.json")))
+                .getAsJsonObject();
+        JsonObject scenario = JsonParser.parseString(
+                        Files.readString(data.resolve("scenarios/sample_campaign_01.json")))
+                .getAsJsonObject();
+        assertThat(lang.has(campaign.get("titleKey").getAsString())).isTrue();
+        assertThat(lang.has(campaign.get("descriptionKey").getAsString())).isTrue();
+        for (JsonElement chapter : campaign.getAsJsonArray("chapters")) {
+            assertThat(lang.has(chapter.getAsJsonObject().get("titleKey").getAsString()))
+                    .isTrue();
+        }
+        for (JsonElement objective : scenario.getAsJsonArray("objectives")) {
+            assertThat(lang.has(objective.getAsJsonObject().get("titleKey").getAsString()))
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void technologyTreeLocalisesBuiltInBranchesAndFilteredEffects() throws IOException {
+        JsonObject lang = loadLang();
+        TemplateSet templates = TemplateSet.builtin();
+        var tree =
+                TechTreeModel.of(templates, new ClientFactionView(templates, null, List.of(), null), null, List.of());
+        for (var branch : tree.rows()) {
+            assertThat(lang.has(branch.nameKey())).as(branch.nameKey()).isTrue();
+        }
+        assertThat(lang.get("strategos.tech.effect.filtered").getAsString()).contains("%4$s");
+        String screen = Files.readString(
+                repoRoot().resolve("mod/src/main/java/dev/strategos/mod/client/hud/TechTreeScreen.java"));
+        String card = Files.readString(
+                repoRoot().resolve("core/src/main/java/dev/strategos/core/client/hud/CommandCard.java"));
+        assertThat(screen).doesNotContain("Component.literal(", "label(line.line())", "\" for \"");
+        assertThat(card).doesNotContain("\" for \"");
     }
 
     @Test

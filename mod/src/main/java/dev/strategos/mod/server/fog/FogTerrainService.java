@@ -272,6 +272,19 @@ public final class FogTerrainService {
         }
     }
 
+    /** Refreshes already-sent arena chunks under the recipient's new seat and its terrain filter. */
+    public void resendTrackedChunks(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        if (!space.level().equals(level.dimension())) return;
+        player.getChunkTrackingView().forEach(pos -> {
+            if (!intersects(pos.x, pos.z) || player.connection.chunkSender.isPending(pos.toLong())) return;
+            LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+            if (chunk == null) return;
+            var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
+            NetGateway.sendRawPacket(player, chunk.getAuxLightManager(pos).sendLightDataTo(packet));
+        });
+    }
+
     public static void refresh(StrategosServer server) {
         var players = server.server().getPlayerList().getPlayers();
         if (players.isEmpty()) return;

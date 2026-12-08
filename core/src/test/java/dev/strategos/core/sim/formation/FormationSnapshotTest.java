@@ -54,7 +54,7 @@ class FormationSnapshotTest {
         FormationFixtures f = marching();
         JsonObject json = encode(f.h.core().snapshot());
         assertThat(json.getAsJsonObject("play").getAsJsonArray("formations")).hasSize(1);
-        assertThat(SchemaVersion.CURRENT).isEqualTo(9); // M8's; M10's sections need none
+        assertThat(SchemaVersion.CURRENT).isEqualTo(10); // M15 scenario migration
         json.getAsJsonObject("play").remove("formations");
         assertThat(decode(json).play().formations()).isEqualTo(PlaySnapshot.EMPTY.formations());
     }

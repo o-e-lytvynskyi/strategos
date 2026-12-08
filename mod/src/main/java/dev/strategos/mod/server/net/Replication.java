@@ -7,6 +7,7 @@ import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.PlayerAuthority;
+import dev.strategos.core.protocol.ScenarioObjectivesView;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -31,6 +32,7 @@ import dev.strategos.mod.server.net.payload.DepositStatePayload;
 import dev.strategos.mod.server.net.payload.FactionStatePayload;
 import dev.strategos.mod.server.net.payload.MatchPresentationPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
+import dev.strategos.mod.server.net.payload.ScenarioObjectivesPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
@@ -82,6 +84,8 @@ public final class Replication {
     private final Map<UUID, HudMemory> huds = new HashMap<>();
     private final Map<UUID, Subscription> subscriptions = new HashMap<>();
     private long queriesRefused;
+    private long replicationTick;
+    private final Map<UUID, ScenarioObjectivesView> objectives = new HashMap<>();
 
     private final MinecraftServer server;
     private final Supplier<MatchRegistry> matches;
@@ -174,6 +178,7 @@ public final class Replication {
         contexts.remove(player);
         huds.remove(player);
         authorities.remove(player);
+        objectives.remove(player);
         presentations.remove(player);
         nameTeams.forget(player);
         subscriptions.remove(player);
@@ -230,6 +235,8 @@ public final class Replication {
         refreshRecipients();
         sendAuthorities();
         sendPresentations();
+        replicationTick++;
+        sendObjectives();
         int now = server.getTickCount();
         sendTerritory();
         if (now % HUD_EVERY == 0) {
@@ -392,6 +399,30 @@ public final class Replication {
             }
         }
         return false;
+    }
+
+    private void sendObjectives() {
+        MatchRegistry registry = matches.get();
+        for (MatchRuntime rt : registry.all()) {
+            MatchCore core = rt.core();
+            if (core == null) continue;
+            for (UUID player : rt.roster().members()) {
+                MatchRegistry.Seat seat = registry.seatOf(player);
+                ServerPlayer online = server.getPlayerList().getPlayer(player);
+                if (seat == null
+                        || seat.match() != rt
+                        || !seat.hasPerspective()
+                        || online == null
+                        || online.hasDisconnected()) continue;
+                var visible = core.queries().scenarioObjectives(perspective(seat), seat.omniscient());
+                ScenarioObjectivesView last = objectives.get(player);
+                if (last == null ? visible.isEmpty() : last.objectives().equals(visible)) continue;
+                ScenarioObjectivesView frame =
+                        new ScenarioObjectivesView(rt.id().value(), replicationTick, visible);
+                net.send(new Audience.Player(online), new ScenarioObjectivesPayload(frame));
+                objectives.put(player, frame);
+            }
+        }
     }
 
     private void sendPresentations() {

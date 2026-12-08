@@ -1,0 +1,169 @@
+package dev.strategos.core.sim.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.google.gson.JsonParser;
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.JsonOps;
+import dev.strategos.core.content.Scenario;
+import dev.strategos.core.content.ScenarioScript.State;
+import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.InstallScenario;
+import dev.strategos.core.protocol.ScenarioObjectivesView.ObjectiveView;
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.MatchEnded;
+import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.sim.journal.JournalExport;
+import dev.strategos.core.sim.journal.JournalFormat;
+import dev.strategos.core.sim.journal.ReplayDriver;
+import dev.strategos.core.sim.persist.MatchSnapshotCodec;
+import dev.strategos.core.sim.persist.Migrations;
+import dev.strategos.core.testkit.SimHarness;
+import java.util.List;
+import java.util.Objects;
+import org.junit.jupiter.api.Test;
+
+class ScenarioEngineTest {
+    private static final TemplateSet TEMPLATES = TemplateSet.builtin();
+
+    @Test
+    void aRejectedWaveStopsTheOneShotAndItsFailureSurvivesRestore() {
+        var live =
+                SimHarness.builder().size(64, 64).rules(new MatchRules(64, 1)).build();
+        live.submit(PlayerSlot.ADMIN, new InstallScenario("""
+            {"objectives":[{"id":"muster","titleKey":"test.muster"}],
+             "triggers":[{"id":"arrival","actions":[
+               {"type":"SHOW_OBJECTIVE","objectiveId":"muster"},
+               {"type":"GRANT","faction":0,"resource":"food","amount":1},
+               {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":8,"z":8,"count":2},
+               {"type":"COMPLETE_OBJECTIVE","objectiveId":"muster"},
+               {"type":"END_MATCH","winnerFaction":0}
+             ]}]}
+            """));
+        live.step();
+        var active = new ObjectiveView("muster", "test.muster", State.ACTIVE);
+        assertThat(live.core().queries().scenarioObjectives(0, false)).containsExactly(active);
+        assertThat(live.core().queries().unitHandlesOf(new FactionSlot(0))).isEmpty();
+
+        var restored = SimHarness.restore(live.core().snapshot(), TEMPLATES);
+        live.runTicks(3);
+        restored.runTicks(3);
+        assertThat(restored.stateHash()).isEqualTo(live.stateHash());
+        assertThat(restored.core().queries().scenarioObjectives(0, false)).containsExactly(active);
+        int food = restored.core().queries().config().rules().economy().indexOf("food");
+        assertThat(restored.core()
+                        .queries()
+                        .treasury(new FactionSlot(0))
+                        .granted()
+                        .get(food))
+                .isEqualTo(1_000L);
+    }
+
+    @Test
+    void aScriptWithAnOutOfBoundsActionCannotRunEarlierActionsEither() {
+        var h = SimHarness.builder().size(64, 64).build();
+        h.submit(PlayerSlot.ADMIN, new InstallScenario("""
+            {"objectives":[{"id":"muster","titleKey":"test.muster","initialState":"ACTIVE"}],
+             "triggers":[{"id":"arrival","actions":[
+               {"type":"GRANT","faction":0,"resource":"food","amount":1},
+               {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":64,"z":8,"count":1}
+             ]}]}
+            """));
+        h.step();
+        assertThat(h.core().queries().scenarioObjectives(0, false)).isEmpty();
+        assertThat(h.core().queries().unitHandlesOf(new FactionSlot(0))).isEmpty();
+        int food = h.core().queries().config().rules().economy().indexOf("food");
+        assertThat(h.core().queries().treasury(new FactionSlot(0)).granted().get(food))
+                .isZero();
+    }
+
+    @Test
+    void orderedActionsAndPendingEventsSurviveSaveRestoreAndJournalReplay() {
+        Scenario scenario = Scenario.CODEC
+                .parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                    {
+                      "map": "test:flat", "victory": "none", "slots": [],
+                      "objectives": [
+                        {"id":"final","titleKey":"test.final","order":3},
+                        {"id":"muster","titleKey":"test.muster","order":1},
+                        {"id":"optional","titleKey":"test.optional","order":2,"faction":1}
+                      ],
+                      "triggers": [
+                        {"id":"arrival","actions":[
+                          {"type":"SHOW_OBJECTIVE","objectiveId":"muster"},
+                          {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":8,"z":8,"count":2},
+                          {"type":"REVEAL_AREA","faction":0,"x":48,"z":48,"radius":4}
+                        ]},
+                        {"id":"muster","conditions":[
+                          {"type":"OWN_COUNT","faction":0,"target":"strategos:unit/worker","minCount":2},
+                          {"type":"AREA_ENTERED","faction":0,"x1":7,"z1":7,"x2":9,"z2":9,"minCount":2},
+                          {"type":"OBJECTIVE_STATE","objectiveId":"muster","state":"ACTIVE"}
+                        ],"actions":[{"type":"COMPLETE_OBJECTIVE","objectiveId":"muster"}]},
+                        {"id":"new_units","event":"UNIT_CREATED","actions":[
+                          {"type":"SHOW_OBJECTIVE","objectiveId":"final"},
+                          {"type":"FAIL_OBJECTIVE","objectiveId":"optional"}
+                        ]},
+                        {"id":"stipend","repeatable":true,"cooldownTicks":2,
+                          "actions":[{"type":"GRANT","faction":0,"resource":"food","amount":1}]},
+                        {"id":"victory","conditions":[
+                          {"type":"ELAPSED_TICKS","minTick":4},
+                          {"type":"OBJECTIVE_STATE","objectiveId":"final","state":"ACTIVE"}
+                        ],"actions":[{"type":"COMPLETE_OBJECTIVE","objectiveId":"final"},
+                                     {"type":"END_MATCH","winnerFaction":0}]}
+                      ]
+                    }
+                    """))
+                .getOrThrow();
+        SimHarness live =
+                SimHarness.builder().size(64, 64).rules(MatchRules.DEFAULTS).build();
+        for (var command : ScenarioSetup.commands(scenario, List.of(), TEMPLATES)) {
+            live.submit(PlayerSlot.ADMIN, command);
+        }
+        live.step();
+        assertThat(live.core().queries().scenarioObjectives(0, false))
+                .containsExactly(new ObjectiveView("muster", "test.muster", State.COMPLETED));
+        assertThat(live.core().queries().unitHandlesOf(new FactionSlot(0))).hasSize(2);
+        assertThat(Objects.requireNonNull(live.core().vision()).grid(0).isExplored(12, 12))
+                .isTrue();
+
+        assertThat(Objects.requireNonNull(live.core().vision()).grid(1).isExplored(12, 12))
+                .isFalse();
+
+        var encoded = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
+        var snapshot = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), Migrations.production())
+                .getOrThrow();
+        SimHarness restored = SimHarness.restore(snapshot, TEMPLATES);
+        assertThat(restored.stateHash()).isEqualTo(live.stateHash());
+
+        for (int tick = 2; tick <= 4; tick++) {
+            var outputs = live.step();
+            restored.step();
+            assertThat(restored.stateHash()).isEqualTo(live.stateHash());
+            if (tick == 4) assertThat(outputs.events()).contains(new MatchEnded(0, 4));
+        }
+        assertThat(live.core().queries().scenarioObjectives(0, false))
+                .extracting(ObjectiveView::state)
+                .containsExactly(State.COMPLETED, State.COMPLETED);
+        assertThat(live.core().queries().scenarioObjectives(1, false))
+                .extracting(ObjectiveView::state)
+                .containsExactly(State.COMPLETED, State.FAILED, State.COMPLETED);
+        assertThat(live.core().queries().scenarioObjectives(-1, true))
+                .isEqualTo(live.core().queries().scenarioObjectives(1, false));
+        int food = live.core().queries().config().rules().economy().indexOf("food");
+        assertThat(live.core().queries().treasury(new FactionSlot(0)).granted().get(food))
+                .isEqualTo(2_000L);
+
+        byte[] bytes = JournalFormat.encode(new JournalExport(live.core().journal(), 4, live.stateHash()));
+        var replay = ReplayDriver.seekToTick(JournalFormat.decode(bytes).journal(), 4, TEMPLATES);
+        assertThat(replay.checkpointsMatched()).isTrue();
+        assertThat(replay.stateHash()).isEqualTo(live.stateHash());
+        var terminal = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
+        assertThat(MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, terminal), Migrations.production())
+                        .getOrThrow()
+                        .play()
+                        .ended())
+                .isTrue();
+    }
+}

@@ -44,8 +44,6 @@ public final class RtsScreen extends Screen {
     /** Whether the press now held went to the HUD, so its release does too. */
     private boolean hudPress;
 
-    private boolean scrubDrag;
-
     RtsScreen(RtsMode mode) {
         super(Component.translatable("strategos.screen.rts"));
         this.mode = mode;
@@ -101,7 +99,8 @@ public final class RtsScreen extends Screen {
             }
             return true;
         }
-        // placing a building is the placement context, however it was armed: Escape disarms it, not pause
+        // placing a building is the placement context, however it was armed: Escape disarms it, not
+        // pause
         ActionContext context = mode.placement().armed() ? ActionContext.PLACEMENT : in.context();
         switch (ScreenKeys.route(keyCode, context)) {
             case HIDE_GUI -> mc.options.hideGui = !mc.options.hideGui;
@@ -165,9 +164,7 @@ public final class RtsScreen extends Screen {
             var layout = RtsHud.layout().replayBar();
             if (button == 0 && layout.panel().contains(mouseX, mouseY)) {
                 if (layout.timeline().contains(mouseX, mouseY)) {
-                    scrubDrag = true;
-                    if (!playback.bar().paused()) playback.togglePause();
-                    mode.seekReplay(layout.fractionAt(mouseX));
+                    playback.previewSeek(layout.fractionAt(mouseX));
                 } else if (layout.play().contains(mouseX, mouseY)) {
                     playback.togglePause();
                 } else if (layout.speed().contains(mouseX, mouseY)) {
@@ -195,10 +192,10 @@ public final class RtsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (mode.replay() != null) {
-            if (button == 0 && scrubDrag) {
-                scrubDrag = false;
-                mode.seekReplay(RtsHud.layout().replayBar().fractionAt(mouseX));
+        ReplayPlaybackController playback = mode.replay();
+        if (playback != null) {
+            if (button == 0 && playback.previewing()) {
+                mode.commitReplaySeek(RtsHud.layout().replayBar().fractionAt(mouseX));
             } else if (button == 2) {
                 InputState in = mode.input();
                 if (in != null) in.mouseUp(button, mouseX, mouseY, modifiers(), Util.getMillis());
@@ -227,8 +224,9 @@ public final class RtsScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (mode.replay() != null && button == 0 && scrubDrag) {
-            mode.seekReplay(RtsHud.layout().replayBar().fractionAt(mouseX));
+        ReplayPlaybackController playback = mode.replay();
+        if (playback != null && button == 0 && playback.previewing()) {
+            playback.previewSeek(RtsHud.layout().replayBar().fractionAt(mouseX));
         } else {
             mouseMoved(mouseX, mouseY);
         }
@@ -251,7 +249,8 @@ public final class RtsScreen extends Screen {
             switch (e.action()) {
                 case SELECT -> {
                     if (mode.fireArmed(x(e.x()), y(e.y()), shift)) {
-                        // an armed ability (UNIT-10), formation march (ORD-06) or patrol or guard (ORD-07) took the
+                        // an armed ability (UNIT-10), formation march (ORD-06) or patrol or guard (ORD-07) took
+                        // the
                         // click
                     } else if (!mode.placement().place(shift)) {
                         RtsMode.Pick pick = pickAt(e.x(), e.y());

@@ -15,6 +15,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import dev.strategos.mod.server.match.MatchRuntime;
 import java.io.IOException;
 import java.io.Reader;
@@ -65,19 +66,25 @@ public final class Scenarios {
 
     /** Parses and migrates a scenario JSON document, failing clearly on unsupported {@code schemaVersion}. */
     static Scenario parse(JsonElement element, String file, String label) {
-        JsonElement normalized = element;
-        if (element.isJsonObject()) {
-            List<TemplateProblem> problems = new ArrayList<>();
-            JsonObject migrated =
-                    ContentSchema.migrate(ContentSchema.Kind.SCENARIO, element.getAsJsonObject(), file, problems);
-            if (migrated == null) {
-                throw new IllegalArgumentException(label + ": " + problems.get(0));
-            }
-            normalized = migrated;
+        List<TemplateProblem> problems = new ArrayList<>();
+        Scenario scenario = parse(element, file, problems);
+        if (scenario == null || problems.stream().anyMatch(p -> p.severity() == TemplateProblem.Severity.ERROR)) {
+            throw new IllegalArgumentException(label + ": " + problems);
         }
-        return Scenario.CODEC
-                .parse(JsonOps.INSTANCE, normalized)
-                .getOrThrow(message -> new IllegalArgumentException(label + ": " + message));
+        return scenario;
+    }
+
+    static @Nullable Scenario parse(JsonElement element, String file, List<TemplateProblem> problems) {
+        if (!element.isJsonObject()) {
+            problems.add(TemplateProblem.error(file, "/", "expected a scenario object"));
+            return null;
+        }
+        JsonObject migrated =
+                ContentSchema.migrate(ContentSchema.Kind.SCENARIO, element.getAsJsonObject(), file, problems);
+        if (migrated == null) return null;
+        var parsed = Scenario.CODEC.parse(JsonOps.INSTANCE, migrated);
+        parsed.error().ifPresent(error -> problems.add(TemplateProblem.error(file, "/", error.message())));
+        return parsed.result().orElse(null);
     }
 
     /** The data packs' computer strategies: {@code data/<ns>/strategos/ai/<profile>.json}. */
@@ -123,6 +130,16 @@ public final class Scenarios {
             Function<String, @Nullable String> scripts,
             UnaryOperator<Map<String, Long>> scale) {
         MatchCore core = rt.core();
+        if (core != null && !scenario.script().empty()) {
+            var config = core.queries().config();
+            var problems = ScenarioValidation.problems(
+                    scenario.script(),
+                    "scenario",
+                    config.factions(),
+                    templates,
+                    config.rules().economy());
+            if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
+        }
         List<CivId> civs = core == null ? List.of() : core.queries().config().civs();
         List<Command> commands = ScenarioSetup.commands(scenario, starts, templates, scripts, civs, scale);
         for (Command c : commands) {

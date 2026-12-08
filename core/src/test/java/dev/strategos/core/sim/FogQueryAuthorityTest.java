@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.CancelBuilding;
 import dev.strategos.core.protocol.Capture;
+import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Garrison;
 import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.Guard;
@@ -29,6 +30,9 @@ import dev.strategos.core.sim.ai.ScoutKnowledge;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.GateOverlay;
+import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.testkit.SimHarness;
@@ -172,7 +176,8 @@ class FogQueryAuthorityTest {
                     .isEqualTo(RejectReason.UNKNOWN_TARGET);
         }
 
-        // Positive controls: once visible, Guard/Garrison/UseAbility reach their non-fog validation branches.
+        // Positive controls: once visible, Guard/Garrison/UseAbility reach their non-fog validation
+        // branches.
         int visibleUnit = h.spawn(new FactionSlot(1), new Vec2d(14.5, 8.5), 1, 0)[0];
         h.submit(
                 PlayerSlot.ADMIN,
@@ -311,6 +316,70 @@ class FogQueryAuthorityTest {
             h.step();
             assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
         }
+    }
+
+    @Test
+    void exploredFogHidesNodeDepletionFromBuildingAndWallPlacement() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
+        grid.exploreAll();
+        int x = 82;
+        int z = 82;
+        int wood = state.config().rules().economy().indexOf("wood");
+        int node = state.nodes()
+                .add(
+                        MaterialKind.LOG,
+                        wood,
+                        0,
+                        1_000,
+                        1_000,
+                        x + 0.5,
+                        z + 0.5,
+                        1,
+                        new long[] {NodeStore.pack(x, 1, z)},
+                        new int[0]);
+        var building =
+                new PlaceBuilding(new TemplateId("strategos:building/house"), x, z, 0, UnitSet.of(), QueueMode.REPLACE);
+        var wall =
+                new PlaceWall(new TemplateId("strategos:building/palisade"), x, z, x + 6, z, List.of(), UnitSet.of());
+        var seat = new PlayerSlot(0);
+        for (boolean depleted : List.of(false, true)) {
+            if (depleted) {
+                state.nodes().take(node, 1_000);
+                state.nodes().removeTop(node);
+            }
+            assertThat(Placing.world(state, -1).occupied(x, z)).isEqualTo(!depleted);
+            assertThat(Placing.world(state, 0).occupied(x, z)).isFalse();
+            for (var order : List.of(building, wall)) {
+                h.submit(seat, order);
+                h.step();
+                assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
+            }
+        }
+    }
+
+    @Test
+    void hiddenEnemyGatesDoNotSpendTheViewersPlacementAllowance() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var faction = new FactionSlot(0);
+        var seat = new PlayerSlot(0);
+        h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 10_000));
+        h.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), faction, 8, 8, 0));
+        h.step();
+
+        for (int i = 0; i < GateOverlay.MAX_GATES; i++) {
+            state.play().addGate(1, new int[] {NodeStore.cell(100, 64 + i)});
+        }
+        var gate = new PlaceWall(new TemplateId("strategos:building/palisade"), 6, 15, 6, 15, List.of(0), UnitSet.of());
+        assertThat(h.core().queries().visibleCell(0, 6, 15)).isTrue();
+        assertThat(h.core().queries().visibleCell(0, 100, 64)).isFalse();
+        h.submit(seat, gate);
+        h.step();
+        assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
     }
 
     @Test

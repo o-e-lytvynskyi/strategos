@@ -13,6 +13,7 @@ import dev.strategos.mod.registry.ModDataMaps;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.commander.CommanderService;
+import dev.strategos.mod.server.content.Campaigns;
 import dev.strategos.mod.server.content.ResourceFiles;
 import dev.strategos.mod.server.content.ServerTemplates;
 import dev.strategos.mod.server.content.TemplateFiles;
@@ -234,7 +235,15 @@ public final class StrategosServer {
             List<RawCiv> civs,
             List<TemplateProblem> problems,
             Map<String, Blueprint> blueprints) {
-        return report(templates.load(raws, techs, civs, problems, server.registryAccess(), matches.all(), blueprints));
+        return report(templates.load(
+                raws,
+                techs,
+                civs,
+                problems,
+                server.registryAccess(),
+                matches.all(),
+                blueprints,
+                set -> Campaigns.lint(server.getResourceManager(), set, economy())));
     }
 
     /** The blueprints of the loaded data packs, read now on this thread. */
@@ -302,7 +311,8 @@ public final class StrategosServer {
                 problems,
                 server.registryAccess(),
                 List.of(),
-                TemplateFiles.blueprints(read, problems)));
+                TemplateFiles.blueprints(read, problems),
+                set -> Campaigns.lint(server.getResourceManager(), set, economy())));
     }
 
     /** The technologies of the loaded data packs, read now on this thread; the files' problems go to {@code problems}. */

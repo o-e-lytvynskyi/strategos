@@ -57,6 +57,7 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSource;
 import dev.strategos.mod.server.net.FxSender;
 import dev.strategos.mod.server.net.IngressReason;
+import dev.strategos.mod.server.net.NetGateway;
 import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
 import dev.strategos.mod.server.net.payload.CommandsPayload;
@@ -73,7 +74,10 @@ import dev.strategos.mod.server.net.payload.UnitHudPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
 import dev.strategos.mod.server.net.payload.VisionDeltaPayload;
 import dev.strategos.mod.server.persist.MatchData;
+import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -82,11 +86,14 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundLightUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
@@ -101,7 +108,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -281,7 +290,8 @@ public final class FogTests {
         BlockState hiddenState = Blocks.DIAMOND_BLOCK.defaultBlockState();
         spawn(rt, FACTION_0, OWN);
         var state = new Object() {
-            @Nullable MockViewer rejoined;
+            @Nullable
+            MockViewer rejoined;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -318,6 +328,146 @@ public final class FogTests {
                 .thenSucceed();
     }
 
+    @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
+    public static void hiddenStatesAndLightDoNotAppearInSerializedTerrain(GameTestHelper h) {
+        var rt = fogMatch(h);
+        var level = h.getLevel();
+        var viewer = viewerAtOwn(level, rt, "stg-fog-palette");
+        BlockPos hidden = rt.space().origin().offset(24, 1, 24);
+        ChunkPos pos = new ChunkPos(hidden);
+        spawn(rt, FACTION_0, OWN);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
+                    check(!core(rt).queries().visibleCell(0, 24, 24), "test column must be in fog");
+                })
+                .thenExecute(() -> {
+                    var chunk = present(level.getChunkSource().getChunkNow(pos.x, pos.z), "chunk is not loaded");
+                    var light = level.getLightEngine();
+                    BitSet none = new BitSet();
+                    viewer.capture().clear();
+                    NetGateway.sendRawPacket(
+                            viewer.player(), new ClientboundLevelChunkWithLightPacket(chunk, light, none, none));
+                    NetGateway.sendRawPacket(viewer.player(), hiddenLight(level, hidden, false));
+                    viewer.poll();
+                    byte[] chunkBefore = chunkBytes(level, chunkPacket(viewer, hidden));
+                    byte[] lightBefore = capturedLightBytes(viewer, pos);
+
+                    viewer.capture().clear();
+                    level.setBlock(hidden, Blocks.DIAMOND_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                    NetGateway.sendRawPacket(
+                            viewer.player(), new ClientboundLevelChunkWithLightPacket(chunk, light, none, none));
+                    NetGateway.sendRawPacket(viewer.player(), hiddenLight(level, hidden, true));
+                    viewer.poll();
+                    check(
+                            Arrays.equals(chunkBefore, chunkBytes(level, chunkPacket(viewer, hidden))),
+                            "a hidden block state changed the serialized chunk");
+                    check(
+                            Arrays.equals(lightBefore, capturedLightBytes(viewer, pos)),
+                            "hidden light changed the serialized light masks or layers");
+                })
+                .thenExecute(viewer::close)
+                .thenSucceed();
+    }
+
+    @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
+    public static void stationaryFactionObserverReceivesLiveChunkWhenSwitchingToAll(GameTestHelper h) {
+        var rt = fogMatch(h);
+        var level = h.getLevel();
+        var viewer = viewerAtOwn(level, rt, "stg-fog-scope");
+        var player = viewer.player();
+        var host = StrategosServer.get();
+        BlockPos hidden = rt.space().origin().offset(24, 1, 24);
+        BlockState baseline = level.getBlockState(hidden);
+        BlockState live = Blocks.DIAMOND_BLOCK.defaultBlockState();
+        spawn(rt, FACTION_0, OWN);
+        var state = new Object() {
+            @Nullable
+            Vec3 positionBeforeSwitch;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
+                    check(!core(rt).queries().visibleCell(0, 24, 24), "test column must be in fog");
+                })
+                .thenExecute(() -> {
+                    level.setBlock(hidden, live, Block.UPDATE_ALL);
+                    viewer.capture().clear();
+                    host.matches().join(rt, player.getUUID(), PlayerSlot.ADMIN, ObserverScope.ofFaction(FACTION_0));
+                    host.net().joined(rt, player, PlayerSlot.ADMIN);
+                })
+                .thenWaitUntil(() -> {
+                    viewer.poll();
+                    check(chunkBlock(level, viewer, hidden).equals(baseline), "faction observer saw the fogged block");
+                })
+                .thenExecute(() -> {
+                    viewer.capture().clear();
+                    state.positionBeforeSwitch = player.position();
+                    host.matches().join(rt, player.getUUID(), PlayerSlot.ADMIN, ObserverScope.ALL);
+                    host.net().joined(rt, player, PlayerSlot.ADMIN);
+                })
+                .thenWaitUntil(() -> {
+                    viewer.poll();
+                    check(chunkBlock(level, viewer, hidden).equals(live), "full observer kept the masked chunk");
+                    check(player.position().equals(state.positionBeforeSwitch), "observer moved while switching scope");
+                })
+                .thenExecute(viewer::close)
+                .thenSucceed();
+    }
+
+    private static byte[] chunkBytes(ServerLevel level, ClientboundLevelChunkWithLightPacket packet) {
+        var wire = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            ClientboundLevelChunkWithLightPacket.STREAM_CODEC.encode(wire, packet);
+            byte[] bytes = new byte[wire.readableBytes()];
+            wire.readBytes(bytes);
+            return bytes;
+        } finally {
+            wire.release();
+        }
+    }
+
+    private static ClientboundLightUpdatePacket hiddenLight(ServerLevel level, BlockPos hidden, boolean lit) {
+        int section = (hidden.getY() >> 4) - level.getLightEngine().getMinLightSection();
+        var mask = new BitSet();
+        mask.set(section);
+        var none = new BitSet();
+        var wire = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            wire.writeVarInt(hidden.getX() >> 4);
+            wire.writeVarInt(hidden.getZ() >> 4);
+            wire.writeBitSet(lit ? mask : none);
+            wire.writeBitSet(lit ? mask : none);
+            wire.writeBitSet(lit ? none : mask);
+            wire.writeBitSet(lit ? none : mask);
+            var data = new DataLayer();
+            if (lit) data.set(hidden.getX() & 15, hidden.getY() & 15, hidden.getZ() & 15, 15);
+            for (int i = 0; i < 2; i++) {
+                wire.writeVarInt(lit ? 1 : 0);
+                if (lit) wire.writeByteArray(data.getData());
+            }
+            return ClientboundLightUpdatePacket.STREAM_CODEC.decode(wire);
+        } finally {
+            wire.release();
+        }
+    }
+
+    private static byte[] capturedLightBytes(MockViewer viewer, ChunkPos pos) {
+        var packet = viewer.capture().of(ClientboundLightUpdatePacket.class).stream()
+                .filter(p -> p.getX() == pos.x && p.getZ() == pos.z)
+                .findFirst()
+                .orElseThrow(() -> new GameTestAssertException("arena light update was not sent"));
+        var wire = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            ClientboundLightUpdatePacket.STREAM_CODEC.encode(wire, packet);
+            byte[] bytes = new byte[wire.readableBytes()];
+            wire.readBytes(bytes);
+            return bytes;
+        } finally {
+            wire.release();
+        }
+    }
+
     private static List<BlockState> blockUpdates(MockViewer viewer, BlockPos target) {
         List<BlockState> states = new ArrayList<>();
         for (var packet : viewer.capture().of(ClientboundBlockUpdatePacket.class)) {
@@ -331,12 +481,16 @@ public final class FogTests {
         return states;
     }
 
-    private static BlockState chunkBlock(ServerLevel level, MockViewer viewer, BlockPos target) {
+    private static ClientboundLevelChunkWithLightPacket chunkPacket(MockViewer viewer, BlockPos target) {
         var pos = new ChunkPos(target);
-        var packet = viewer.capture().of(ClientboundLevelChunkWithLightPacket.class).stream()
+        return viewer.capture().of(ClientboundLevelChunkWithLightPacket.class).stream()
                 .filter(p -> p.getX() == pos.x && p.getZ() == pos.z)
                 .findFirst()
-                .orElseThrow(() -> new GameTestAssertException("arena chunk did not reach the reconnecting viewer"));
+                .orElseThrow(() -> new GameTestAssertException("arena chunk did not reach the viewer"));
+    }
+
+    private static BlockState chunkBlock(ServerLevel level, MockViewer viewer, BlockPos target) {
+        var packet = chunkPacket(viewer, target);
         var buffer = packet.getChunkData().getReadBuffer();
         try {
             var section = new LevelChunkSection(level.registryAccess().registryOrThrow(Registries.BIOME));
@@ -357,7 +511,8 @@ public final class FogTests {
         var second = MockViewer.join(level, "stg-fog-normal-b", at.getX() + 2, at.getY() + 16, at.getZ(), 2);
         var isolated = new TrackerRefresher(server.server(), server::matches, server.interest());
         var state = new Object() {
-            @Nullable MatchRuntime active;
+            @Nullable
+            MatchRuntime active;
         };
 
         h.startSequence()
@@ -378,7 +533,8 @@ public final class FogTests {
                     check(isolated.targetedPairs() == 0, "ordinary player pairs reached Strategos tracking");
                     check(isolated.trackedViews() == 0, "empty server allocated tracking views for ordinary players");
 
-                    // Also prove ordinary non-match players remain zero-overhead while an active match is running.
+                    // Also prove ordinary non-match players remain zero-overhead while an active match is
+                    // running.
                     MatchRuntime rt = fogMatch(h);
                     spawn(rt, FACTION_0, OWN);
                     state.active = rt;
@@ -421,7 +577,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int own;
             int visible;
@@ -475,7 +632,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int phase;
             int enemy;
@@ -563,7 +721,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int own;
             int visible;
@@ -627,7 +786,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -671,11 +831,14 @@ public final class FogTests {
         spawn(rt, FACTION_2, HIDDEN_CORNER);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
-            @Nullable MockViewer outsider;
+            @Nullable
+            MockViewer outsider;
 
-            @Nullable MockViewer observer;
+            @Nullable
+            MockViewer observer;
 
             int ally;
             int allySeen;
@@ -790,9 +953,11 @@ public final class FogTests {
             int allyUnit;
             int ownUnit;
 
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
-            @Nullable MatchRuntime reloaded;
+            @Nullable
+            MatchRuntime reloaded;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -897,9 +1062,11 @@ public final class FogTests {
         var state = new Object() {
             int handle;
 
-            @Nullable MockViewer operator;
+            @Nullable
+            MockViewer operator;
 
-            @Nullable MockViewer outsider;
+            @Nullable
+            MockViewer outsider;
         };
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -973,7 +1140,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, OUT_OF_VISION);
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int visible;
             int hidden;
@@ -1057,7 +1225,8 @@ public final class FogTests {
         spawn(rt, FACTION_1, new Vec2d(36, 10));
         ServerLevel level = h.getLevel();
         var state = new Object() {
-            @Nullable MockViewer viewer;
+            @Nullable
+            MockViewer viewer;
 
             int own;
             int visible;

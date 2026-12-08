@@ -80,7 +80,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 : world.floor(x, z);
         List<WallLine.Segment> segments =
                 WallLine.of(place.x1(), place.z1(), place.x2(), place.z2(), length, place.gates(), floor);
-        int gatesStanding = standingAndQueuedGates(state);
+        int gatesAvailable = place.gates().isEmpty() ? 0 : remainingGates(state, faction);
         int laid = 0;
         int refused = 0;
         RejectReason first = null;
@@ -89,6 +89,16 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             UnitTemplate template = segment.gate() ? gate : wall;
             Blueprint b = segment.gate() ? gateBlueprint : wallBlueprint;
             Footprint at = Footprint.of(b, segment.x(), segment.z(), segment.rotation());
+            if (!Placing.inside(bounds, at, b)) {
+                refused++;
+                if (first == null) first = RejectReason.OUT_OF_BOUNDS;
+                continue;
+            }
+            if (!Placing.hasPlacementSight(state, faction, at, b)) {
+                refused++;
+                if (first == null) first = RejectReason.NOT_EXPLORED;
+                continue;
+            }
             PlacementRules.Verdict verdict = PlacementRules.check(
                     state.civs().rules(faction).placement(),
                     world,
@@ -108,12 +118,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 }
                 continue;
             }
-            if (!Placing.hasPlacementSight(state, faction, at, b)) {
-                refused++;
-                if (first == null) first = RejectReason.NOT_EXPLORED;
-                continue;
-            }
-            if (segment.gate() && gatesStanding >= GateOverlay.MAX_GATES) {
+            if (segment.gate() && gatesAvailable <= 0) {
                 refused++; // the overlay holds no more: never a gate that finishes as a plain wall
                 if (first == null) {
                     first = RejectReason.LIMIT;
@@ -129,7 +134,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 Builders.assign(envelope, state, builders, handle, at, laid == 0 ? QueueMode.REPLACE : QueueMode.QUEUE);
             }
             laid++;
-            gatesStanding += segment.gate() ? 1 : 0;
+            if (segment.gate()) gatesAvailable--;
         }
         CommandOutcome outcome =
                 refused == 0 ? CommandOutcome.ACCEPTED : laid > 0 ? CommandOutcome.PARTIAL : CommandOutcome.REJECTED;
@@ -146,19 +151,34 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                         : java.util.Arrays.stream(missing).boxed().toList());
     }
 
+    static int remainingGates(MatchState state, int faction) {
+        boolean sharedLimit = state.config().rules().play().revealMap();
+        int limit = sharedLimit
+                ? GateOverlay.MAX_GATES
+                : GateOverlay.MAX_GATES / state.config().factions();
+        return limit - standingAndQueuedGates(state, sharedLimit ? -1 : faction);
+    }
+
     // The gates in the overlay plus the gate buildings still to be finished, which will join it.
-    private static int standingAndQueuedGates(MatchState state) {
-        int n = state.play().gates().count();
+    private static int standingAndQueuedGates(MatchState state, int faction) {
+        var gates = state.play().gates();
+        int n = 0;
+        for (int id : gates.ids()) {
+            if (faction < 0 || gates.owner(id) == faction) n++;
+        }
         BuildingStore b = state.buildings();
         for (int handle : b.handles()) {
-            if (b.state(handle) != BuildingStore.COMPLETE && WallGates.isGate(state, handle)) {
+            if ((faction < 0 || b.faction(handle) == faction)
+                    && b.state(handle) != BuildingStore.COMPLETE
+                    && WallGates.isGate(state, handle)) {
                 n++;
             }
         }
         return n;
     }
 
-    // How many blocks a segment of the wall template is long, its Wall/segment; 0 for a template that is no wall.
+    // How many blocks a segment of the wall template is long, its Wall/segment; 0 for a template that
+    // is no wall.
     private static int segmentLength(MatchState state, UnitTemplate wall, int faction) {
         int p = state.stats().path(WallLine.SEGMENT);
         double v = p < 0 ? Double.NaN : state.stats().blockValue(wall.netIndex(), faction, p);

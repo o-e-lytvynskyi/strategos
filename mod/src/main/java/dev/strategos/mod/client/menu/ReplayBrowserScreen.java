@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.menu;
 
+import dev.strategos.core.client.replay.ReplayPlaybackController.TemplateMismatchException;
 import dev.strategos.mod.client.StrategosClient;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -105,6 +106,9 @@ public final class ReplayBrowserScreen extends Screen {
     private void open(ReplayFile replay) {
         try {
             StrategosClient.rts().openReplay(replay.path());
+        } catch (TemplateMismatchException error) {
+            LOG.warn("Could not open replay {}", replay.path(), error);
+            status = Component.translatable("strategos.replay.template_mismatch");
         } catch (IOException | RuntimeException error) {
             LOG.warn("Could not open replay {}", replay.path(), error);
             playbackFailed();

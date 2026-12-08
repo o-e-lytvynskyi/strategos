@@ -31,7 +31,8 @@ public final class ContentSchema {
         TEMPLATE,
         TECH,
         CIV,
-        SCENARIO
+        SCENARIO,
+        CAMPAIGN
     }
 
     private ContentSchema() {}
@@ -77,6 +78,7 @@ public final class ContentSchema {
             case TECH -> renameAlias(copy, "researchTime", "time", file, problems);
             case CIV -> migrateLegacyCiv(copy, file, problems);
             case SCENARIO -> renameAlias(copy, "victoryRule", "victory", file, problems);
+            case CAMPAIGN -> {}
         }
     }
 

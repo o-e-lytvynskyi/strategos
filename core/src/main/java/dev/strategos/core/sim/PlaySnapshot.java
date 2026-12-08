@@ -10,6 +10,7 @@ import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -49,7 +50,16 @@ public record PlaySnapshot(
             AbilityStore.Saved abilities,
             ExperienceStore.Saved experience,
             FormationStore.Saved formations,
-            TreasureStore.Saved treasures) {
+            TreasureStore.Saved treasures,
+            ScenarioRuntime.Saved scenario) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures) {
+            this(abilities, experience, formations, treasures, ScenarioRuntime.Saved.EMPTY);
+        }
+
         public Depth(AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
             this(abilities, experience, formations, TreasureStore.Saved.EMPTY);
         }

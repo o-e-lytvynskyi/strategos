@@ -96,6 +96,15 @@ class SeamVariantsTest {
     }
 
     @Test
+    void aSignatureCivilisationRequiresItsPremiumResourceAtMatchBind() {
+        TemplateSet set = dev.strategos.core.testkit.ProbeCiv.signatureSet();
+        assertThatThrownBy(() ->
+                        CivScene.match(set, List.of(dev.strategos.core.testkit.ProbeCiv.SIGNATURE, CivId.DEFAULT)))
+                .isInstanceOf(CivBindException.class)
+                .hasMessageContaining("unknown premium resource renown");
+    }
+
+    @Test
     void aPhaseRuleTellsThePhase() {
         SimHarness h = lean("{\"phase\":{\"id\":\"buildings\",\"params\":{\"cap\":2}}}");
         MatchState s = KernelAccess.state(h.core());

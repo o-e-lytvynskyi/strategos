@@ -26,6 +26,7 @@ import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.map.MapGenerationRequest;
 import dev.strategos.core.sim.map.MapGenerationRequest.Script;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -221,6 +222,11 @@ public final class FullSetupPlan {
             throw new IllegalArgumentException("the template set changed after full setup validation");
         }
         Scenario scenario = scenario(source, map);
+        if (!scenario.script().empty()) {
+            var problems = ScenarioValidation.problems(
+                    scenario.script(), map.id(), setup.players(), templates, rules.economy());
+            if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
+        }
         List<Command> out = new ArrayList<>(ScenarioSetup.commands(
                 scenario, map.startSlots(), templates, profile -> null, civs, setup.base()::startResources));
         for (Command command : out) {
@@ -260,7 +266,7 @@ public final class FullSetupPlan {
         List<Scenario.Slot> slots = source.slots().subList(0, setup.players()).stream()
                 .map(slot -> slot.with("human", slot.resources()))
                 .toList();
-        return new Scenario(map.id(), victory, slots);
+        return new Scenario(map.id(), victory, slots, source.script());
     }
 
     private void validateMap(MapManifest map) {

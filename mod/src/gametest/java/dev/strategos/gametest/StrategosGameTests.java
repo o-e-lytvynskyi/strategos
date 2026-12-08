@@ -48,7 +48,13 @@ public final class StrategosGameTests {
 
     private StrategosGameTests() {}
 
-    // After each batch: its matches go, then nothing of it may be left (QA-04.6). Vanilla finds these by batch name.
+    // After each batch: its matches go, then nothing of it may be left (QA-04.6). Vanilla finds these
+    // by batch name.
+
+    @AfterBatch(batch = "scenario_campaign")
+    public static void afterScenarioCampaign(ServerLevel level) {
+        afterBatch(level, "scenario_campaign");
+    }
 
     @AfterBatch(batch = "production")
     public static void afterProduction(ServerLevel level) {
@@ -383,6 +389,12 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "civ_two")
     public static void afterCivTwo(ServerLevel level) {
         afterBatch(level, "civ_two");
+        CivTests.unloadProbe();
+    }
+
+    @AfterBatch(batch = "civ_signature")
+    public static void afterCivSignature(ServerLevel level) {
+        afterBatch(level, "civ_signature");
         CivTests.unloadProbe();
     }
 

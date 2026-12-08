@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.protocol.ScenarioObjectivesView;
 import dev.strategos.core.protocol.TerritoryUpdate;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -43,6 +44,7 @@ public final class ClientMatchModel {
     private long defeatedMask;
 
     private int matchId = -1;
+    private @Nullable ScenarioObjectivesView objectives;
     private long tick = -1;
     private List<UnitSummary.Entry> units = List.of();
     private final Map<Integer, Integer> health = new HashMap<>();
@@ -144,6 +146,18 @@ public final class ClientMatchModel {
     }
 
     /** Takes the match's deposits: the joined match's, newer ticks only (ECO-08). */
+    public void accept(ScenarioObjectivesView view, int joinedMatch) {
+        ScenarioObjectivesView last = objectives;
+        if (view.matchId() == joinedMatch
+                && (last == null || last.matchId() != joinedMatch || view.revision() > last.revision())) {
+            objectives = view;
+        }
+    }
+
+    public @Nullable ScenarioObjectivesView scenarioObjectives() {
+        return objectives;
+    }
+
     public void accept(DepositState state, int joinedMatch) {
         DepositState last = deposits;
         if (state.matchId() == joinedMatch
@@ -415,6 +429,7 @@ public final class ClientMatchModel {
 
     /** Forgets the match: the player left it. */
     public void clear() {
+        objectives = null;
         clears++;
         factionStates.clear();
         buildings = null;

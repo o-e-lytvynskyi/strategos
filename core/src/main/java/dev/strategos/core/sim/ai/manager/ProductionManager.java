@@ -110,6 +110,8 @@ final class ProductionManager implements AiModule {
                 Managers.PRODUCTION, Treasury.FIELD, "reseed", board.price("wood", TreasuryMarket.RESEED_WOOD));
         Request workerRequest = worker == null ? null : request(Treasury.WORKER, worker);
         Predicate<TemplateId> affordable = u -> treasury.affordable(board.price(u)); // the ledger's, not the view's
+        String premium = view.needs(AiHint.MERCENARIES) ? view.premiumResource() : null;
+        int free = view.populationCap() - view.populationUsed();
         for (BuildingView b : view.buildings()) {
             if (budget.exhausted()) {
                 return;
@@ -122,6 +124,13 @@ final class ProductionManager implements AiModule {
                 treasury.ask(reseed);
                 sink.send(new Reseed(b.handle())); // a field reaped empty is sown again (ECO-09, manual in M3)
                 continue;
+            }
+            if (premium != null && b.queue().isEmpty()) {
+                int hired = hire(view, budget, sink, b, premium, free);
+                if (hired >= 0) {
+                    free -= hired;
+                    continue;
+                }
             }
             if (ram != null
                     && battle.rams() > 0
@@ -207,6 +216,25 @@ final class ProductionManager implements AiModule {
                 }
             }
         }
+    }
+
+    /** Sends the first eligible hire and returns the population it needs, or -1 if none was sent. */
+    private int hire(AiView view, AiBudget budget, CommandSink sink, BuildingView building, String resource, int free) {
+        Treasury treasury = board.treasury();
+        for (var hire : view.mercenaries()) {
+            if (!hire.building().equals(building.template())) {
+                continue;
+            }
+            int population = view.trainingPopulation(hire.unit());
+            Request request = treasury.request(
+                    Managers.PRODUCTION, Treasury.SOLDIER, hire.unit().value(), board.price(resource, hire.cost()));
+            if (population <= free && treasury.affords(request) && budget.spend(10)) {
+                treasury.ask(request);
+                sink.send(new Train(building.handle(), hire.unit()));
+                return population;
+            }
+        }
+        return -1;
     }
 
     private Request request(int category, TemplateId unit) {

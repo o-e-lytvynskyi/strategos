@@ -67,6 +67,7 @@ import dev.strategos.gametest.suites.ReconnectLifecycleTests;
 import dev.strategos.gametest.suites.ReconnectRestoreTests;
 import dev.strategos.gametest.suites.ReplicationTests;
 import dev.strategos.gametest.suites.RetryNoReasonSelfTest;
+import dev.strategos.gametest.suites.ScenarioTests;
 import dev.strategos.gametest.suites.SelfTests;
 import dev.strategos.gametest.suites.SharedBatchSelfTest;
 import dev.strategos.gametest.suites.SkirmishTests;
@@ -109,6 +110,7 @@ public final class Suites {
                         CommanderBoundsTests.class,
                         CommanderPairingTests.class,
                         ReplicationTests.class,
+                        ScenarioTests.class,
                         CivTests.class,
                         CombatTests.class,
                         FirstPersonTests.class,

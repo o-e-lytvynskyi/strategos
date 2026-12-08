@@ -251,7 +251,7 @@ public final class StateHasher {
             h = s.diplomacy().mixHash(h);
         }
         if (!s.presentation().isLegacy()) h = s.presentation().mixHash(h);
-        return Hasher.finish(h);
+        return Hasher.finish(s.scenario().mix(h));
     }
 
     private static long mixBuildingMemories(long h, MatchState state) {

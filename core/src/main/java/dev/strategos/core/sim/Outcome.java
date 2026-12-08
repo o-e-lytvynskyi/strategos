@@ -35,6 +35,10 @@ public final class Outcome {
         defeated |= 1L << faction;
     }
 
+    void clearDefeat(int faction) {
+        defeated &= ~(1L << faction);
+    }
+
     public boolean ended() {
         return ended;
     }

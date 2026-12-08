@@ -65,7 +65,10 @@ public final class DemoCatalog {
             new ExpandChapter(),
             new PlanChapter(),
             new DefendChapter(),
-            new RiverChapter());
+            new RiverChapter(),
+            M15DemoChapters.SCENARIO,
+            M15DemoChapters.OBSERVER_FOG,
+            M15DemoChapters.ACCESSIBILITY);
 
     private DemoCatalog() {}
 

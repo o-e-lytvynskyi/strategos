@@ -191,11 +191,12 @@ class SeamDefaultsTest {
     @Test
     void aCivilisationListingEveryDefaultIdHashesLikeOneWithoutRules() {
         TemplateSet bare = TemplateSet.builtin();
-        JsonObject explicit = JsonParser.parseString("{\"roles\":{\"house\":\"strategos:building/house\"},\"rules\":{"
-                        + "\"population\":{\"id\":\"default\"},\"delivery\":{\"id\":\"default\"},"
-                        + "\"construction\":{\"id\":\"default\"},\"upkeep\":{\"id\":\"default\"},"
-                        + "\"resources\":{\"id\":\"default\"},\"phase\":{\"id\":\"default\"},"
-                        + "\"placement\":{\"id\":\"default\"},\"defeat\":{\"id\":\"default\"}}}")
+        JsonObject explicit = JsonParser.parseString(
+                        "{\"roles\":{\"house\":\"strategos:building/house\"},\"rules\":{"
+                                + "\"population\":{\"id\":\"default\"},\"delivery\":{\"id\":\"default\"},"
+                                + "\"construction\":{\"id\":\"default\"},\"upkeep\":{\"id\":\"default\"},"
+                                + "\"resources\":{\"id\":\"default\"},\"phase\":{\"id\":\"default\"},"
+                                + "\"placement\":{\"id\":\"default\"},\"defeat\":{\"id\":\"default\"},\"mercenary\":{\"id\":\"default\"}}}")
                 .getAsJsonObject();
         CivDef def = CivDef.fromJson(CivId.DEFAULT, explicit, "d.json", new java.util.ArrayList<>());
         assertThat(def).isNotNull();

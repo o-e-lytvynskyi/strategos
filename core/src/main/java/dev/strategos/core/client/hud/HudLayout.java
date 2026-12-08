@@ -1,6 +1,7 @@
 package dev.strategos.core.client.hud;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Where the HUD's parts go (UI-02, 04 §13.5), in GUI pixels for a window of {@code screenWidth} × {@code screenHeight}
@@ -19,7 +20,8 @@ public record HudLayout(
         HudRect minimap,
         HudRect groupBar,
         HudRect selectionPanel,
-        HudRect commandCard) {
+        HudRect commandCard,
+        double hudScale) {
     public static final int MARGIN = 4;
     public static final int GAP = 4;
     public static final int BAR_HEIGHT = 12;
@@ -64,24 +66,44 @@ public record HudLayout(
         HudRect resources = new HudRect(safe.x(), safe.y(), resourceWidth, barHeight);
         HudRect notices =
                 new HudRect(resources.right() + GAP, safe.y(), safe.right() - resources.right() - GAP, barHeight);
-        return new HudLayout(w, h, safe, resources, notices, minimap, groups, selection, card);
+        return new HudLayout(w, h, safe, resources, notices, minimap, groups, selection, card, scale);
+    }
+
+    /** Top-left objective panel, within the gap between the resource bar and the bottom row. */
+    public Optional<HudRect> scenarioObjectives(int requestedLines) {
+        int y = resourceBar.bottom() + GAP;
+        int bottom = Math.min(minimap.y(), groupBar.y()) - GAP;
+        int lines = Math.min(requestedLines, (bottom - y - 6) / 10);
+        int width = Math.min(240, safe.width());
+        if (lines < 2 || width < 80) return Optional.empty();
+        return Optional.of(new HudRect(safe.x(), y, width, 6 + lines * 10));
     }
 
     /** Optional replay controls, immediately above the normal bottom row. */
     public ReplayBarLayout replayBar() {
-        int width = Math.min(480, safe.width());
+        int width = Math.min(scaled(480), safe.width());
         int x = safe.x() + (safe.width() - width) / 2;
-        int y = Math.max(resourceBar.bottom() + GAP, Math.min(minimap.y(), groupBar.y()) - 24);
-        int half = Math.min(40, width / 8);
-        int time = Math.min(96, width / 4);
-        HudRect panel = new HudRect(x, y, width, 20);
+        int y = Math.max(resourceBar.bottom() + GAP, Math.min(minimap.y(), groupBar.y()) - scaled(24));
+        int buttonHeight = scaled(16);
+        int time = Math.min(scaled(96), width / 4);
+        int inset = scaled(2);
+        // Leave room for the timeline even when the panel is already as wide as the screen allows.
+        int buttonBudget = Math.max(1, (width - time - 7 * inset - 2) / 3);
+        int buttonWidth = Math.min(scaled(Math.min(40, width / 8)), buttonBudget);
+        int left = x + 2 * buttonWidth + 4 * inset;
+        HudRect panel = new HudRect(x, y, width, buttonHeight + 2 * inset);
+        int timeX = panel.right() - buttonWidth - time - 2 * inset;
         return new ReplayBarLayout(
                 panel,
-                new HudRect(x + 2, y + 2, half, 16),
-                new HudRect(x + half + 4, y + 2, half, 16),
-                new HudRect(x + 2 * half + 8, y + 2, Math.max(1, width - 3 * half - time - 14), 16),
-                new HudRect(panel.right() - half - time - 4, y + 2, time, 16),
-                new HudRect(panel.right() - half - 2, y + 2, half, 16));
+                new HudRect(x + inset, y + inset, buttonWidth, buttonHeight),
+                new HudRect(x + buttonWidth + 2 * inset, y + inset, buttonWidth, buttonHeight),
+                new HudRect(left, y + inset, Math.max(1, timeX - left - inset), buttonHeight),
+                new HudRect(timeX, y + inset, time, buttonHeight),
+                new HudRect(panel.right() - buttonWidth - inset, y + inset, buttonWidth, buttonHeight));
+    }
+
+    private int scaled(int pixels) {
+        return (int) Math.round(pixels * hudScale);
     }
 
     public record ReplayBarLayout(

@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       scenario:
-        description: 'smoke, world_switch, s4_units, s10_steps, rts_basics, rts_select, rts_goldens, overlay_goldens or stall'
+        description: 'smoke, world_switch, s4_units, s10_steps, rts_basics, rts_select, rts_goldens, overlay_goldens, m15_replay_ui or stall'
         required: true
         default: 'smoke'
       goldens:

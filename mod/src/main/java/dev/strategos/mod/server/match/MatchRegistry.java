@@ -130,6 +130,11 @@ public final class MatchRegistry {
      * blob is not usable.
      */
     public MatchRuntime create(ServerLevel level, MatchSpace space, MatchOptions options) {
+        return create(level, space, options, economy.get());
+    }
+
+    /** Creates a match with an explicit, match-local resource catalogue. */
+    public MatchRuntime create(ServerLevel level, MatchSpace space, MatchOptions options, EconomyRules economyRules) {
         if (!space.level().equals(level.dimension())) {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
@@ -138,7 +143,7 @@ public final class MatchRegistry {
         ResourceLocation mapId = options.map();
         MapPackage map = mapId == null ? null : loadMap(mapId, space);
         return createWithPackage(
-                level, space, options, map, mapId, templates.get(), economy.get(), captureInitialTerrain(), null);
+                level, space, options, map, mapId, templates.get(), economyRules, captureInitialTerrain(), null);
     }
 
     /**

@@ -47,4 +47,5 @@ public sealed interface Command extends Hashable
                 Patrol,
                 Guard,
                 FormationMove,
-                DeleteUnits {}
+                DeleteUnits,
+                InstallScenario {}

@@ -51,6 +51,7 @@
     "strategos:mode_switch",
     "strategos:ping",
     "strategos:player_authority",
+    "strategos:scenario_objectives",
     "strategos:skirmish",
     "strategos:team_ping",
     "strategos:template_ack",

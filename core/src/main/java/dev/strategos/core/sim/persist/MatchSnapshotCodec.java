@@ -46,6 +46,7 @@ import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
 import java.util.Arrays;
@@ -542,7 +543,10 @@ public final class MatchSnapshotCodec {
                             .forGetter(PlaySnapshot.Depth::formations),
                     TreasureCodec.SAVED
                             .optionalFieldOf("treasures", TreasureStore.Saved.EMPTY)
-                            .forGetter(PlaySnapshot.Depth::treasures))
+                            .forGetter(PlaySnapshot.Depth::treasures),
+                    ScenarioRuntime.Saved.CODEC
+                            .optionalFieldOf("scenario", ScenarioRuntime.Saved.EMPTY)
+                            .forGetter(PlaySnapshot.Depth::scenario))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */
@@ -720,6 +724,9 @@ public final class MatchSnapshotCodec {
                                         snapshot.config().bounds(),
                                         snapshot.config().rules().economy().size())) {
                             return DataResult.error(() -> "invalid saved treasure records");
+                        }
+                        if (!snapshot.play().depth().scenario().validAt(snapshot.tick())) {
+                            return DataResult.error(() -> "invalid saved scenario runtime");
                         }
                         List<Long> outcome = snapshot.play().outcome();
                         if (!outcome.isEmpty()) {

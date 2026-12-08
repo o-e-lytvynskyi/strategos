@@ -22,6 +22,7 @@ import dev.strategos.core.sim.journal.JournalWriter;
 import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.scenario.ScenarioSystem;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.unitai.UnitAiSystem;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -103,6 +104,7 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(new GearSystem());
         scheduler.register(new AlertSystem());
         this.finalSystem = new FinalSystem(metrics, timers, journal, ports.journal());
+        scheduler.register(new ScenarioSystem(rules));
         scheduler.register(finalSystem);
     }
 

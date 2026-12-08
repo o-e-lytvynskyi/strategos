@@ -39,6 +39,7 @@ import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.Research;
 import dev.strategos.core.protocol.Reseed;
 import dev.strategos.core.protocol.RingBell;
+import dev.strategos.core.protocol.ScenarioObjectivesView;
 import dev.strategos.core.protocol.SetAutoReseed;
 import dev.strategos.core.protocol.SetRally;
 import dev.strategos.core.protocol.SetStance;
@@ -78,6 +79,7 @@ import dev.strategos.mod.server.net.payload.MatchPresentationPayload;
 import dev.strategos.mod.server.net.payload.MatchStatePayload;
 import dev.strategos.mod.server.net.payload.PingPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
+import dev.strategos.mod.server.net.payload.ScenarioObjectivesPayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
@@ -165,8 +167,10 @@ public final class NetGateway {
     }
 
     private final Map<UUID, WireView> wireViews = new HashMap<>();
-    // A fresh boot namespace prevents an old client's retained epoch from being reused after a server restart.
-    // The counter then has at least 2^62 increments of positive headroom; neither value is game state.
+    // A fresh boot namespace prevents an old client's retained epoch from being reused after a server
+    // restart.
+    // The counter then has at least 2^62 increments of positive headroom; neither value is game
+    // state.
     private long nextEpoch = new SecureRandom().nextLong() & 0x3fff_ffff_ffff_ffffL;
 
     private final Map<UUID, List<QueuedFrame>> queued = new LinkedHashMap<>();
@@ -315,6 +319,10 @@ public final class NetGateway {
                                 authority.orElseThrow(),
                                 civs(core.queries().config()))));
         send(new Audience.Player(player), new MatchPresentationPayload(presentation(rt)));
+        var terrain = rt.fogTerrain();
+        if (terrain != null && !core.queries().config().rules().play().revealMap()) {
+            terrain.resendTrackedChunks(player);
+        }
         lastState.remove(rt.id().value());
         lastLooks.remove(rt.id().value());
     }
@@ -513,7 +521,8 @@ public final class NetGateway {
             return;
         }
         if (seat.slot().isAdmin()) {
-            // the admin's slot seats watchers, whose commands would rule every faction: dropped, not a fault
+            // the admin's slot seats watchers, whose commands would rule every faction: dropped, not a
+            // fault
             counters.violation(player.getGameProfile().getName(), IngressReason.OBSERVER);
             return;
         }
@@ -814,7 +823,8 @@ public final class NetGateway {
     }
 
     private static boolean seesEvent(VisionGrid grid, Fx.Event event, boolean eitherEnd) {
-        // Protocol coordinates are eighths of a block; vision cells are four blocks, not 16-block FX pages.
+        // Protocol coordinates are eighths of a block; vision cells are four blocks, not 16-block FX
+        // pages.
         return grid.count(event.x8() >> 5, event.z8() >> 5) > 0
                 || (eitherEnd && event.kind().carriesPath() && grid.count(event.toX8() >> 5, event.toZ8() >> 5) > 0);
     }
@@ -931,6 +941,7 @@ public final class NetGateway {
                 UnitSummary.WIRE.write(out, p.summary());
                 yield out.size();
             }
+            case ScenarioObjectivesPayload p -> WireCodec.encode(ScenarioObjectivesView.WIRE, p.view()).length;
             case BuildingMemoryStatePayload p -> WireCodec.encode(BuildingMemoryState.WIRE, p.state()).length;
             case TutorialStartPayload p -> TutorialStartPayload.SPEC.cap();
             case TeamPingPayload p -> TeamPingPayload.SPEC.cap();

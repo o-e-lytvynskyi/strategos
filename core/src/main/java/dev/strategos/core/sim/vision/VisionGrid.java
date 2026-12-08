@@ -66,6 +66,25 @@ public final class VisionGrid {
         changeVersion++;
     }
 
+    void exploreDisc(int cellX, int cellZ, int radiusCells) {
+        int radiusSquared = radiusCells * radiusCells;
+        boolean changed = false;
+        for (int z = Math.max(0, cellZ - radiusCells); z <= Math.min(cellsZ - 1, cellZ + radiusCells); z++) {
+            for (int x = Math.max(0, cellX - radiusCells); x <= Math.min(cellsX - 1, cellX + radiusCells); x++) {
+                int dx = x - cellX;
+                int dz = z - cellZ;
+                if (dx * dx + dz * dz > radiusSquared) continue;
+                int cell = z * cellsX + x;
+                long bit = 1L << (cell & 63);
+                if ((explored[cell >>> 6] & bit) == 0L) {
+                    explored[cell >>> 6] |= bit;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) changeVersion++;
+    }
+
     public void unstamp(int cellX, int cellZ, int radiusCells) {
         int[] o = offsets.offsets(radiusCells);
         int rr = Math.max(0, Math.min(radiusCells, DiscOffsets.MAX_RADIUS));

@@ -15,8 +15,13 @@ import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
+import dev.strategos.core.sim.civ.CivRules;
+import dev.strategos.core.sim.civ.MercenaryRule;
+import dev.strategos.core.sim.civ.RuleCatalogue;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -274,9 +279,16 @@ public record CommandCard(Page page, List<Button> buttons) {
 
     /** Control grants permit orders, while owner-only queue, stock and research stay undisclosed. */
     public static CommandCard of(Input in, BuildingState.@Nullable Entry building, IntPredicate controls) {
+        return of(in, building, controls, null);
+    }
+
+    /** Uses the viewer's already resolved civilisation rules when the live client has them. */
+    public static CommandCard of(
+            Input in, BuildingState.@Nullable Entry building, IntPredicate controls, @Nullable CivRules rules) {
         if (building == null) return of(in, null);
         if (!controls.test(building.faction())) return EMPTY;
-        return building.own() ? of(in, building) : new CommandCard(Page.BUILDING, sharedBuildingButtons(in, building));
+        if (!building.own()) return new CommandCard(Page.BUILDING, sharedBuildingButtons(in, building));
+        return new CommandCard(Page.BUILDING, buildingButtons(in, building, rules));
     }
 
     private static List<Button> sharedBuildingButtons(Input in, BuildingState.Entry building) {
@@ -324,7 +336,7 @@ public record CommandCard(Page page, List<Button> buttons) {
     /** The card for {@code in}, or for own building {@code b} when one is selected. */
     public static CommandCard of(Input in, BuildingState.@Nullable Entry b) {
         if (b != null) {
-            return new CommandCard(Page.BUILDING, buildingButtons(in, b));
+            return new CommandCard(Page.BUILDING, buildingButtons(in, b, null));
         }
         if (in.unitTemplates().isEmpty()) {
             return EMPTY;
@@ -438,7 +450,7 @@ public record CommandCard(Page page, List<Button> buttons) {
         return "strategos.stance." + stance.id();
     }
 
-    private static List<Button> buildingButtons(Input in, BuildingState.Entry b) {
+    private static List<Button> buildingButtons(Input in, BuildingState.Entry b, @Nullable CivRules rules) {
         List<Button> out = new ArrayList<>();
         if (!b.own() || !in.templates().has(b.template())) {
             return out;
@@ -449,14 +461,37 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         int slot = 0;
         ClientFactionView view = new ClientFactionView(in.templates(), in.faction(), in.buildings(), in.civ());
-        for (int t : CardLists.trains(in.templates(), view, b.template())) {
+        var host = in.templates().byIndex(b.template()).id();
+        MercenaryRule mercenaries = (rules == null ? RuleCatalogue.DEFAULT.resolve(in.civ()) : rules).mercenary();
+        int premium = in.resources().indexOf(mercenaries.resource());
+        var training = new LinkedHashSet<>(CardLists.trains(in.templates(), view, b.template()));
+        if (premium >= 0) {
+            for (var hire : mercenaries.hires()) {
+                UnitTemplate unit = in.templates().byId(hire.unit());
+                if (unit != null && hire.building().equals(host)) {
+                    training.add(unit.netIndex());
+                }
+            }
+        }
+        for (int t : training) {
             if (slot == SLOTS - 1) {
                 break;
             }
             if (CardGate.outside(in.civ(), in.templates(), t)) {
                 continue; // not in the viewer's civilisation's roster (CIV-01)
             }
-            Button train = button(in, Kind.TRAIN, slot++, t, cost(in, t, "Cost/resources/"));
+            var hire = mercenaries.hire(in.templates().byIndex(t).id());
+            if (hire != null && (premium < 0 || !hire.building().equals(host))) {
+                continue;
+            }
+            List<Long> price;
+            if (hire == null) {
+                price = cost(in, t, "Cost/resources/");
+            } else {
+                price = new ArrayList<>(Collections.nCopies(in.resources().size(), 0L));
+                price.set(premium, hire.cost());
+            }
+            Button train = button(in, Kind.TRAIN, slot++, t, price);
             if (train.reason() == null && b.queue().size() >= QUEUE_MAX) {
                 train = disabled(train, "Queue full");
             } else if (train.reason() == null && !CardGate.houses(in, t)) {
@@ -596,11 +631,15 @@ public record CommandCard(Page page, List<Button> buttons) {
     public static List<String> techEffects(TechDef tech) {
         List<String> out = new ArrayList<>();
         for (TechEffect e : tech.effects()) {
-            String filter = e.filter().isBlank() ? "" : " for " + e.filter();
-            String value = e.tokens() != null ? e.tokens() : plain(e.value());
-            out.add(e.path() + " " + e.op().name().toLowerCase(java.util.Locale.ROOT) + " " + value + filter);
+            String filter = e.filter().isBlank() ? "" : " (" + e.filter() + ")";
+            out.add(e.path() + " " + e.op().name().toLowerCase(java.util.Locale.ROOT) + " " + effectValue(e) + filter);
         }
         return out;
+    }
+
+    /** The value argument of an effect description, whether numeric or a token expression. */
+    public static String effectValue(TechEffect effect) {
+        return effect.tokens() != null ? effect.tokens() : plain(effect.value());
     }
 
     private static String plain(double v) {

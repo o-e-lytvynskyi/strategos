@@ -30,6 +30,7 @@ import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
+import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -398,6 +399,7 @@ public final class RtsHud {
         templateOfUnit = templateOf;
         BuildingState.Entry own = selection.building() == null ? null : shown;
         MatchJoin join = StrategosClient.match();
+        var viewerRules = StrategosClient.viewerRules();
         card = join != null && join.slot().isAdmin()
                 ? CommandCard.EMPTY
                 : CommandCard.of(
@@ -416,7 +418,8 @@ public final class RtsHud {
                         faction -> {
                             MatchJoin current = StrategosClient.match();
                             return current != null && current.controlsFaction(faction);
-                        });
+                        },
+                        viewerRules);
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(
@@ -439,7 +442,7 @@ public final class RtsHud {
             news.notices().population(faction.populationUsed(), faction.populationCap());
         }
         shownNotices = news.notices().shown(clientTicks);
-        ResourceRule used = StrategosClient.viewerRules().resource();
+        ResourceRule used = viewerRules.resource();
         int slot = faction == null ? 0 : faction.faction();
         resources = ResourceBar.of(faction, StrategosClient.resources(), income, r -> used.uses(slot, r));
         segments = ResourceBarSegments.of(mc.font, layout().resourceBar(), resources);
@@ -642,30 +645,36 @@ public final class RtsHud {
         HudRect timeline = layout.timeline();
         int mid = timeline.y() + timeline.height() / 2;
         int handle = timeline.x() + Math.round((timeline.width() - 1) * bar.fraction());
-        graphics.fill(timeline.x(), mid - 2, timeline.right(), mid + 2, 0xFF405164);
-        graphics.fill(timeline.x(), mid - 2, handle + 1, mid + 2, 0xFF8CCEE8);
+        int trackHalf = Math.round(timeline.height() / 8f);
+        int knobHalf = Math.round(timeline.height() * 5 / 16f);
+        graphics.fill(timeline.x(), mid - trackHalf, timeline.right(), mid + trackHalf, 0xFF405164);
+        graphics.fill(timeline.x(), mid - trackHalf, handle + 1, mid + trackHalf, 0xFF8CCEE8);
         graphics.fill(
-                Math.max(timeline.x(), handle - 2),
-                mid - 5,
-                Math.min(timeline.right(), handle + 3),
-                mid + 5,
+                Math.max(timeline.x(), handle - trackHalf),
+                mid - knobHalf,
+                Math.min(timeline.right(), handle + trackHalf + 1),
+                mid + knobHalf,
                 0xFFF8F3E9);
         HudRect time = layout.time();
         graphics.drawCenteredString(
                 Minecraft.getInstance().font,
                 Component.translatable(
                         "strategos.replay.time",
-                        replayTime(bar.currentTick() - bar.startTick()),
+                        replayTime(bar.visibleTick() - bar.startTick()),
                         replayTime(bar.endTick() - bar.startTick())),
                 time.x() + time.width() / 2,
-                time.y() + 4,
+                replayTextY(time),
                 0xF8F3E9);
     }
 
     private static void replayButton(GuiGraphics graphics, HudRect rect, Component label) {
         fillReplay(graphics, rect, 0xFF293747);
         graphics.drawCenteredString(
-                Minecraft.getInstance().font, label, rect.x() + rect.width() / 2, rect.y() + 4, 0xF8F3E9);
+                Minecraft.getInstance().font, label, rect.x() + rect.width() / 2, replayTextY(rect), 0xF8F3E9);
+    }
+
+    private static int replayTextY(HudRect rect) {
+        return rect.y() + (rect.height() - Minecraft.getInstance().font.lineHeight + 1) / 2;
     }
 
     private static void fillReplay(GuiGraphics graphics, HudRect rect, int colour) {
@@ -785,7 +794,50 @@ public final class RtsHud {
             Step step = tutorial.step();
             if (step != null && step != Step.COMPLETE) tutorial.draw(g);
             overlays.draw(g, step == null);
+            if (step == null) drawScenarioObjectives(g);
         }
+    }
+
+    private void drawScenarioObjectives(GuiGraphics g) {
+        var current = StrategosClient.match();
+        var view = StrategosClient.model().scenarioObjectives();
+        MatchStateMsg state = StrategosClient.state();
+        Minecraft mc = Minecraft.getInstance();
+        if (current == null
+                || view == null
+                || current.matchId() != view.matchId()
+                || view.objectives().isEmpty()
+                || mc.isPaused()
+                || StrategosClient.model().end() != null
+                || (state != null && state.lifecycle() != MatchStateMsg.Lifecycle.RUNNING)) return;
+        layout().scenarioObjectives(1 + Math.min(6, view.objectives().size())).ifPresent(rect -> {
+            paint.panel(g, rect);
+            paint.text(
+                    g,
+                    mc.font,
+                    rect,
+                    0,
+                    Component.translatable("strategos.scenario.objectives").getString(),
+                    0xffefdaaf);
+            int rows = (rect.height() - 6) / 10 - 1;
+            int shown = view.objectives().size() > rows ? rows - 1 : rows;
+            for (int i = 0; i < shown; i++) {
+                var objective = view.objectives().get(i);
+                String key = switch (objective.state()) {
+                    case ACTIVE -> "strategos.scenario.objective.active";
+                    case COMPLETED -> "strategos.scenario.objective.completed";
+                    case FAILED -> "strategos.scenario.objective.failed";
+                    case HIDDEN -> throw new IllegalStateException("hidden objective in visible view");
+                };
+                Component text = Component.translatable(key, Component.translatable(objective.titleKey()));
+                paint.text(g, mc.font, rect, i + 1, text.getString(), 0xffeeeeee);
+            }
+            if (shown < view.objectives().size()) {
+                Component more = Component.translatable(
+                        "strategos.scenario.objective.more", view.objectives().size() - shown);
+                paint.text(g, mc.font, rect, shown + 1, more.getString(), 0xffb9b9b9);
+            }
+        });
     }
 
     private void drawEnd(GuiGraphics g, DeltaTracker delta) {

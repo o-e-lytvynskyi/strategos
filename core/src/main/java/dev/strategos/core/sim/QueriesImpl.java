@@ -7,6 +7,7 @@ import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.MatchResults;
+import dev.strategos.core.protocol.ScenarioObjectivesView.ObjectiveView;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Stance;
@@ -18,6 +19,8 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.capture.CaptureSystem;
 import dev.strategos.core.sim.civ.CivBonuses;
+import dev.strategos.core.sim.civ.MercenaryRule.Hire;
+import dev.strategos.core.sim.civ.PhaseRule.Landmark;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.FactionTreasury;
@@ -67,6 +70,11 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public @Nullable String templateSwapProblem(TemplateSet next) {
         return state.templateSwapProblem(next);
+    }
+
+    @Override
+    public List<ObjectiveView> scenarioObjectives(int faction, boolean omniscient) {
+        return state.scenario().view(faction, omniscient);
     }
 
     @Override
@@ -154,12 +162,30 @@ final class QueriesImpl implements MatchQueries {
     public boolean trains(FactionSlot faction, TemplateId building, TemplateId unit) {
         dev.strategos.core.content.UnitTemplate b = state.templates().byId(building);
         dev.strategos.core.content.UnitTemplate u = state.templates().byId(unit);
-        if (b == null || u == null || !state.civs().hasTemplate(faction.value(), u.netIndex())) {
-            return false;
-        }
-        int path = state.stats().tokenPath(dev.strategos.core.sim.prod.Production.TRAINER);
-        List<String> units = path < 0 ? null : state.stats().blockTokens(b.netIndex(), faction.value(), path);
-        return units != null && units.contains(unit.value());
+        return b != null
+                && u != null
+                && dev.strategos.core.sim.prod.Production.trains(state, faction.value(), b.netIndex(), u.netIndex());
+    }
+
+    @Override
+    public @Nullable Landmark nextLandmark(FactionSlot faction) {
+        return state.civs().rules(faction.value()).phase().nextLandmark(state, faction.value());
+    }
+
+    @Override
+    public List<Hire> mercenaries(FactionSlot faction) {
+        return state.civs().rules(faction.value()).mercenary().hires();
+    }
+
+    @Override
+    public @Nullable String premiumResource(FactionSlot faction) {
+        var rule = state.civs().rules(faction.value()).mercenary();
+        return rule.hires().isEmpty() ? null : rule.resource();
+    }
+
+    @Override
+    public int trainingPopulation(FactionSlot faction, int template) {
+        return state.templatePopulation(template, faction.value());
     }
 
     @Override

@@ -65,7 +65,12 @@ public interface TreasuryMarket {
             @Override
             public long[] cost(int category, String item) {
                 long[] cost = new long[resources.size()];
-                if (TreasuryTerms.tech(category)) {
+                if (category == Treasury.PHASE && view.needs(dev.strategos.core.sim.civ.AiHint.LANDMARK_PHASE)) {
+                    var next = view.nextLandmark();
+                    for (int r = 0; next != null && next.tech().value().equals(item) && r < cost.length; r++) {
+                        cost[r] = view.cost(next.building(), resources.get(r));
+                    }
+                } else if (TreasuryTerms.tech(category)) {
                     TechDef tech = view.templates().tech(new TechId(item));
                     for (int r = 0; tech != null && r < cost.length; r++) {
                         cost[r] = view.cost(tech, resources.get(r));

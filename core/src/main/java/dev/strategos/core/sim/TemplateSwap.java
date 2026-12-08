@@ -8,6 +8,7 @@ import dev.strategos.core.sim.civ.CivBonuses;
 import dev.strategos.core.sim.civ.FactionCivs;
 import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.sim.rank.Ranks;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import org.jspecify.annotations.Nullable;
 
 /** INGEST's template swap (DATA-03) and its guard: every template the live state refers to must survive it unchanged. */
@@ -42,10 +43,23 @@ final class TemplateSwap {
 
     /** Why {@code next} cannot replace the match's set, or null when it can. */
     static @Nullable String problem(MatchState state, TemplateSet next) {
+        if (!state.scenario().empty()) {
+            var problems = ScenarioValidation.problems(
+                    state.scenario().script(),
+                    "active scenario",
+                    state.config().factions(),
+                    next,
+                    state.config().rules().economy());
+            if (!problems.isEmpty()) return problems.getFirst().toString();
+        }
         String civ = FactionCivs.problem(
                 state.config(), next, state.catalogue()); // a civilisation in use must survive the swap
         if (civ != null) {
             return civ;
+        }
+        String signature = state.civs().signatureSwapProblem(state.config(), next, state.catalogue());
+        if (signature != null) {
+            return signature;
         }
         String ability = AbilitySwap.problem(state, next); // an ability in use must keep its index (UNIT-10)
         if (ability != null) {

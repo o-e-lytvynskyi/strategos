@@ -96,6 +96,9 @@ public final class CommandKinds {
     public static final CommandKind<SpawnTreasure> SPAWN_TREASURE = new CommandKind<>(
             "strategos:spawn_treasure", 41, SpawnTreasure.class, SpawnTreasure.CODEC, SpawnTreasure.WIRE, true);
 
+    public static final CommandKind<InstallScenario> INSTALL_SCENARIO = new CommandKind<>(
+            "strategos:install_scenario", 42, InstallScenario.class, InstallScenario.CODEC, InstallScenario.WIRE, true);
+
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
             STOP,
@@ -137,7 +140,8 @@ public final class CommandKinds {
             GUARD,
             FORMATION_MOVE,
             DELETE_UNITS,
-            SPAWN_TREASURE));
+            SPAWN_TREASURE,
+            INSTALL_SCENARIO));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

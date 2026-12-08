@@ -55,6 +55,12 @@ final class PlaceBuildingRule implements CommandRule<PlaceBuilding> {
             return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.REQUIREMENTS); // not yet on the list
         }
         Footprint at = Footprint.of(b, place.x(), place.z(), place.rotation());
+        if (!Placing.inside(state.config().bounds(), at, b)) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.OUT_OF_BOUNDS);
+        }
+        if (!Placing.hasPlacementSight(state, faction, at, b)) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.NOT_EXPLORED);
+        }
         PlacementRules.Verdict verdict = PlacementRules.check(
                 state.civs().rules(faction).placement(),
                 Placing.world(state, faction),
@@ -72,8 +78,8 @@ final class PlaceBuildingRule implements CommandRule<PlaceBuilding> {
         if (failed != null) {
             return Tally.rejectAll(envelope, kind(), builders.size(), reason(failed));
         }
-        if (!Placing.hasPlacementSight(state, faction, at, b)) {
-            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.NOT_EXPLORED);
+        if (Placing.isGate(state, template.netIndex(), faction) && PlaceWallRule.remainingGates(state, faction) <= 0) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.LIMIT);
         }
         state.treasury().pay(faction, cost);
         int handle = state.buildings()

@@ -207,7 +207,7 @@ public final class Skirmishes {
             String player = slot.player().startsWith(ScenarioSetup.AI) ? slot.player() : human;
             computers.add(slot.with(player, slot.resources()));
         }
-        apply(server, p.match(), new Scenario(scenario.map(), scenario.victory(), computers), core);
+        apply(server, p.match(), new Scenario(scenario.map(), scenario.victory(), computers, scenario.script()), core);
         seat(server, p.match(), p.player(), PlayerSlot.ADMIN, p.observerScope());
     }
 
@@ -235,7 +235,7 @@ public final class Skirmishes {
         apply(
                 server,
                 p.match(),
-                new Scenario(scenario.map(), scenario.victory(), slots),
+                new Scenario(scenario.map(), scenario.victory(), slots, scenario.script()),
                 core,
                 profile -> profile.equals(Levels.PROFILE)
                         ? Levels.resolve(skirmish, level)

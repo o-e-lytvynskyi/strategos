@@ -7,14 +7,17 @@ import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.SpawnDeposit;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.journal.JournalPlayback;
+import dev.strategos.core.testkit.ProbeCiv;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class ReplayPlaybackControllerTest {
@@ -89,6 +92,58 @@ class ReplayPlaybackControllerTest {
         assertThat(model.deposits()).isEmpty();
         assertThat(model.territory().grid()).isNull();
         assertThat(model.clears()).isEqualTo(clears + 2);
+    }
+
+    @Test
+    void rejectsDifferentTemplatesBeforePlaybackAndVerifiesWithTheRecordedSet() throws Exception {
+        TemplateSet recorded = ProbeCiv.signatureSet();
+        var h = SimHarness.builder().templates(recorded).build();
+        var unit = new TemplateId("strategos:unit/probe_infantry");
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(unit, new FactionSlot(0), new Vec2d(6, 6), 2, 1));
+        h.runTicks(42);
+        var journal = h.core().journal();
+        assertThat(journal.checkpointHashes()).isNotEmpty();
+        assertThatThrownBy(() -> ReplayPlaybackController.openSource(journal, TemplateSet.builtin()))
+                .isInstanceOf(ReplayPlaybackController.TemplateMismatchException.class)
+                .hasMessageContaining("Replay requires template set");
+        var controller = new ReplayPlaybackController(
+                ReplayPlaybackController.openSource(journal, TemplateSet.builtin(), recorded));
+        controller.seekFraction(1);
+        assertThat(controller.bar().currentTick()).isEqualTo(42);
+        var model = new ClientMatchModel();
+        controller.projectTo(model, 7);
+        int index = Objects.requireNonNull(recorded.byId(unit)).netIndex();
+        assertThat(model.units()).hasSize(2).allMatch(entry -> entry.template() == index);
+    }
+
+    @Test
+    void scrubPreviewsLeavePlaybackAndProjectionAtTheCurrentTickUntilCommit() {
+        var h = SimHarness.builder().build();
+        h.runTicks(40);
+        var controller = controller(h);
+        var model = new ClientMatchModel();
+        controller.projectTo(model, 7);
+        int clears = model.clears();
+
+        controller.togglePause();
+        controller.previewSeek(0.25f);
+        controller.previewSeek(0.75f);
+        controller.advanceTicks(3);
+        controller.projectTo(model, 7);
+        assertThat(controller.bar().visibleTick()).isEqualTo(30);
+        assertThat(controller.bar().fraction()).isEqualTo(0.75f);
+        assertThat(controller.bar().currentTick()).isZero();
+        assertThat(model.clears()).isEqualTo(clears);
+
+        controller.cancelSeekPreview();
+        assertThat(controller.bar().visibleTick()).isZero();
+        controller.previewSeek(0.5f);
+        controller.commitSeekPreview();
+        controller.commitSeekPreview();
+        controller.projectTo(model, 7);
+        assertThat(controller.bar().currentTick()).isEqualTo(20);
+        assertThat(model.tick()).isEqualTo(20);
+        assertThat(model.clears()).isEqualTo(clears + 1);
     }
 
     private static ReplayPlaybackController controller(SimHarness h) {

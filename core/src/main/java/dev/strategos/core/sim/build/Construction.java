@@ -2,6 +2,7 @@ package dev.strategos.core.sim.build;
 
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.DetMath;
@@ -14,6 +15,7 @@ import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.prod.Production;
+import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.sim.world.WritePriority;
 import org.jspecify.annotations.Nullable;
 
@@ -308,7 +310,20 @@ public final class Construction {
                 done >= need ? BuildingStore.FULL : progress);
         if (finished) {
             s.matchStats().buildingBuilt(s.buildings().faction(handle));
+            s.scenario().signal(Event.BUILDING_COMPLETED);
             Production.finished(s, handle); // its housing counts and a field ripens, as an instant building's do
+            int faction = buildings.faction(handle);
+            var landmark = s.civs().rules(faction).phase().nextLandmark(s, faction);
+            if (landmark != null
+                    && landmark.building()
+                            .equals(s.templates()
+                                    .byIndex(buildings.template(handle))
+                                    .id())) {
+                Techs.complete(
+                        s,
+                        faction,
+                        java.util.Objects.requireNonNull(s.templates().tech(landmark.tech())));
+            }
             WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
             s.outputs()
                     .add(new Notice(

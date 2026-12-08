@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.CivilisationArt;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.diag.MatchLog;
@@ -39,6 +40,7 @@ import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
 import dev.strategos.core.sim.replicate.BuildingMemories;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import dev.strategos.core.sim.spatial.SpatialQueries;
 import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -86,6 +88,7 @@ public final class MatchState {
     private final Ledger ledger;
     private final Population population;
     private final List<Damage> damage = new ArrayList<>();
+    private final ScenarioRuntime scenario = new ScenarioRuntime();
     private final MatchBus bus = new MatchBus();
     private final StatService stats;
     private @Nullable VisionSystem visionSystem;
@@ -488,7 +491,9 @@ public final class MatchState {
      * store reset; it takes its population (ECO-06). Its handle; {@link UnitCreated} tells the mod.
      */
     public int spawnUnit(int template, int faction, double x, double y, double z, float yaw) {
-        return UnitLifecycle.spawn(this, template, faction, x, y, z, yaw);
+        int handle = UnitLifecycle.spawn(this, template, faction, x, y, z, yaw);
+        scenario.signal(Event.UNIT_CREATED);
+        return handle;
     }
 
     /**
@@ -662,7 +667,14 @@ public final class MatchState {
     public boolean canGather(int i, int resource, int subtype) {
         int faction = identity.faction(i);
         return gatherRates.gathers(stats, i, resource, subtype)
-                && civs.rules(faction).resource().uses(faction, resource);
+                && civs.rules(faction).resource().uses(faction, resource)
+                && !civs.rules(faction)
+                        .mercenary()
+                        .premium(config.rules()
+                                .economy()
+                                .resources()
+                                .get(resource)
+                                .id());
     }
 
     /** The rule variants this match's civilisations may select; the same through restore and replay (CIV-05). */
@@ -731,6 +743,16 @@ public final class MatchState {
     /** Every unit's numbers, through the modifier pipeline (ADR-0013). */
     public StatService stats() {
         return stats;
+    }
+
+    public ScenarioRuntime scenario() {
+        return scenario;
+    }
+
+    public void endScenario(int winnerFaction) {
+        outcome().hold(winnerFaction);
+        outcome().clearDefeat(winnerFaction);
+        VictoryResolution.end(this, List.of(winnerFaction));
     }
 
     public MatchBus bus() {

@@ -1,0 +1,21 @@
+{
+  "phase": {
+    "id": "landmarks@1",
+    "params": {
+      "landmarks": [
+        { "tech": "strategos:phase_town", "building": "strategos:building/probe_barracks" },
+        { "tech": "strategos:phase_city", "building": "strategos:building/arsenal" }
+      ]
+    }
+  },
+  "mercenary": {
+    "id": "mercenaries@1",
+    "params": {
+      "resource": "renown",
+      "bounty": 5,
+      "hires": [
+        { "building": "strategos:building/probe_barracks", "unit": "strategos:unit/horseman", "cost": 5, "ticks": 12 }
+      ]
+    }
+  }
+}

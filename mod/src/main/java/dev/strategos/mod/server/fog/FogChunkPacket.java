@@ -18,11 +18,13 @@ import net.minecraft.network.protocol.game.ClientboundLightUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jspecify.annotations.Nullable;
@@ -50,7 +52,7 @@ final class FogChunkPacket {
                 section.read(source);
                 int y = level.getSectionYFromSectionIndex(i) << 4;
                 if (y <= space.maxY() && y + 15 >= space.minY()) {
-                    maskSection(section, cx << 4, y, cz << 4, masked, space, baseline, dirty);
+                    sections[i] = maskSection(section, cx << 4, y, cz << 4, masked, space, baseline, dirty);
                 }
             }
         } finally {
@@ -84,7 +86,7 @@ final class FogChunkPacket {
         }
     }
 
-    private static void maskSection(
+    private static LevelChunkSection maskSection(
             LevelChunkSection section,
             int minX,
             int minY,
@@ -93,25 +95,31 @@ final class FogChunkPacket {
             MatchSpace space,
             @Nullable FogTerrainBaseline baseline,
             LongSet dirty) {
-        boolean changed = false;
-        for (int z = 0; z < 16; z++) {
-            for (int x = 0; x < 16; x++) {
-                if (!masked[(z << 4) | x]) continue;
-                for (int worldY = Math.max(minY, space.minY()); worldY <= Math.min(minY + 15, space.maxY()); worldY++) {
-                    int worldX = minX + x;
-                    int worldZ = minZ + z;
-                    int y = worldY - minY;
-                    BlockState state =
-                            baseline == null ? Blocks.AIR.defaultBlockState() : baseline.state(worldX, worldY, worldZ);
-                    if (!section.getBlockState(x, y, z).equals(state)) {
-                        section.getStates().getAndSetUnchecked(x, y, z, state);
-                        dirty.add(BlockPos.asLong(worldX, worldY, worldZ));
-                        changed = true;
-                    }
+        // Replacing entries in a decoded palette leaves its unreferenced states on the wire.
+        BlockState first = masked[0] && minY >= space.minY()
+                ? baselineState(baseline, minX, minY, minZ)
+                : section.getBlockState(0, 0, 0);
+        var states =
+                new PalettedContainer<>(Block.BLOCK_STATE_REGISTRY, first, PalettedContainer.Strategy.SECTION_STATES);
+        for (int y = 0; y < 16; y++) {
+            int worldY = minY + y;
+            boolean inArenaY = worldY >= space.minY() && worldY <= space.maxY();
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    BlockState live = section.getBlockState(x, y, z);
+                    BlockState projected = inArenaY && masked[(z << 4) | x]
+                            ? baselineState(baseline, minX + x, worldY, minZ + z)
+                            : live;
+                    if (!projected.equals(live)) dirty.add(BlockPos.asLong(minX + x, worldY, minZ + z));
+                    states.getAndSetUnchecked(x, y, z, projected);
                 }
             }
         }
-        if (changed) section.recalcBlockCounts();
+        return new LevelChunkSection(states, section.getBiomes());
+    }
+
+    private static BlockState baselineState(@Nullable FogTerrainBaseline baseline, int x, int y, int z) {
+        return baseline == null ? Blocks.AIR.defaultBlockState() : baseline.state(x, y, z);
     }
 
     private record EntityTag(
@@ -167,23 +175,36 @@ final class FogChunkPacket {
             ServerLevel level,
             MatchSpace space,
             boolean[] masked) {
-        wire.writeBitSet(source.getSkyYMask());
-        wire.writeBitSet(source.getBlockYMask());
-        wire.writeBitSet(source.getEmptySkyYMask());
-        wire.writeBitSet(source.getEmptyBlockYMask());
         int minSection = level.getLightEngine().getMinLightSection();
-        writeLayers(wire, source.getSkyYMask(), source.getSkyUpdates(), minSection, space, masked);
-        writeLayers(wire, source.getBlockYMask(), source.getBlockUpdates(), minSection, space, masked);
+        LightLayers sky = projectLayers(
+                source.getSkyYMask(), source.getEmptySkyYMask(), source.getSkyUpdates(), minSection, space, masked);
+        LightLayers block = projectLayers(
+                source.getBlockYMask(),
+                source.getEmptyBlockYMask(),
+                source.getBlockUpdates(),
+                minSection,
+                space,
+                masked);
+        wire.writeBitSet(sky.present());
+        wire.writeBitSet(block.present());
+        wire.writeBitSet(sky.empty());
+        wire.writeBitSet(block.empty());
+        writeLayers(wire, sky.updates());
+        writeLayers(wire, block.updates());
     }
 
-    private static void writeLayers(
-            FriendlyByteBuf wire,
+    private record LightLayers(BitSet present, BitSet empty, List<byte[]> updates) {}
+
+    private static LightLayers projectLayers(
             BitSet sections,
+            BitSet emptySections,
             List<byte[]> layers,
             int minSection,
             MatchSpace space,
             boolean[] masked) {
-        wire.writeVarInt(layers.size());
+        BitSet present = new BitSet();
+        BitSet empty = (BitSet) emptySections.clone();
+        List<byte[]> updates = new ArrayList<>(layers.size());
         int layer = 0;
         for (int i = sections.nextSetBit(0); i >= 0; i = sections.nextSetBit(i + 1)) {
             byte[] data = layers.get(layer++);
@@ -198,8 +219,26 @@ final class FogChunkPacket {
                         data[nibble >> 1] &= (byte) ((nibble & 1) == 0 ? 0xF0 : 0x0F);
                     }
                 }
+                if (allZero(data)) {
+                    empty.set(i);
+                    continue;
+                }
             }
-            wire.writeByteArray(data);
+            present.set(i);
+            updates.add(data);
         }
+        return new LightLayers(present, empty, updates);
+    }
+
+    private static boolean allZero(byte[] data) {
+        for (byte value : data) {
+            if (value != 0) return false;
+        }
+        return true;
+    }
+
+    private static void writeLayers(FriendlyByteBuf wire, List<byte[]> layers) {
+        wire.writeVarInt(layers.size());
+        for (byte[] data : layers) wire.writeByteArray(data);
     }
 }

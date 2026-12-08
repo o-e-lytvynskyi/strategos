@@ -61,13 +61,13 @@ class WireCodecSizeTest {
                 .orElseThrow();
         assertThat(COMMANDS.maxSize()).isEqualTo(2 + widestKind);
         assertThat(widestKind)
-                .as("SetAi (admin only, once a match, never in a player's batch) is the widest kind by far: its script")
-                .isEqualTo(SetAi.WIRE.maxSize());
+                .as("the largest admin-only command carries the whole scenario script")
+                .isEqualTo(InstallScenario.WIRE.maxSize());
         assertThat(SetAi.WIRE.maxSize())
                 .as("a faction slot, two lengths, the profile's and the script's bytes (AI-14: 12,000)")
                 .isEqualTo(WireCodecs.FACTION_SLOT.maxSize() + 2 * 5 + SetAi.PROFILE_BYTES + 12_000);
         int widestBatched = CommandKinds.DEFAULT.all().stream()
-                .filter(k -> k.type() != SetAi.class)
+                .filter(k -> !k.adminOnly())
                 .mapToInt(k -> k.wire().maxSize())
                 .max()
                 .orElseThrow();
@@ -186,7 +186,7 @@ class WireCodecSizeTest {
                 new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.LINE, QueueMode.QUEUE);
         assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(39);
         assertThat(CommandKinds.DEFAULT.of(box).adminOnly()).isFalse();
-        assertThat(CommandKinds.DEFAULT.byWireId(42)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(43)).isNull();
         assertThat(size(FormationMove.WIRE, box))
                 .as("count and handle 2, point 16, shape 1, mode 1")
                 .isEqualTo(20);
@@ -292,11 +292,11 @@ class WireCodecSizeTest {
     @Test
     void theCatalogueNumbersItsKindsOnce() {
         assertThat(CommandKinds.DEFAULT.fingerprint())
-                .isEqualTo(
-                        "strategos:move=1,strategos:stop=2,strategos:spawn_units=3,"
-                                + "strategos:attack=4,strategos:attack_move=5,strategos:follow=6,strategos:grant=7,"
-                                + "strategos:spawn_building=8,strategos:gather=9,strategos:place_building=10,strategos:train=11,"
-                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41");
+                .isEqualTo("strategos:move=1,strategos:stop=2,strategos:spawn_units=3,"
+                        + "strategos:attack=4,strategos:attack_move=5,strategos:follow=6,strategos:grant=7,"
+                        + "strategos:spawn_building=8,strategos:gather=9,strategos:place_building=10,strategos:train=11,"
+                        + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41,"
+                        + "strategos:install_scenario=42");
         assertThat(CommandKinds.DEFAULT.reads("strategos:move=1,strategos:stop=2,strategos:spawn_units=3"))
                 .as("M1's journals read")
                 .isTrue();
@@ -457,8 +457,8 @@ class WireCodecSizeTest {
         assertThat(CommandBatch.WIRE.maxSize()).as("commands").isEqualTo(4 * 1024);
         assertThat(MatchJoin.WIRE.maxSize()).as("match_join").isLessThanOrEqualTo(4 * 1024);
         assertThat(SkirmishSetup.WIRE.maxSize())
-                .as("skirmish: the map, the options, up to 16 civilisation ids (CIV-01), the day-and-night byte"
-                        + " (MATCH-16)")
+                .as("skirmish: the map, the options, up to 16 civilisation ids (CIV-01), the day-and-night"
+                        + " byte (MATCH-16)")
                 .isEqualTo(3 + 128 + 1 + 1 + 5 + 1 + 1 + 16 * (1 + 48) + 1);
         assertThat(MatchStateMsg.WIRE.maxSize())
                 .as("match_state")
