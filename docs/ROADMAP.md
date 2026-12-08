@@ -594,12 +594,14 @@ Cards: [roadmap/M13-open-world.md](roadmap/M13-open-world.md#cards). 6 cards, at
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| MAP-06 | Open-world match areas | L | CORE-01, MATCH-01, MAP-07 | in_progress |
-| CORE-09 | Virtualised units and abstract travel | L | CORE-06, PATH-13 | in_progress |
-| PATH-13 | On-demand navigation for open worlds | L | PATH-15, PATH-08 | in_progress |
-| MATCH-09 | Coexistence with survival play | M | MAP-06, BLD-07, D-08 | in_progress |
-| AI-16 | AI on natural terrain | M | AI-11, MAP-06 | in_progress |
-| PERF-13 | Open-world perf gate | S | CORE-09, PATH-13 | specified |
+| MAP-06 | Open-world match areas | L | CORE-01, MATCH-01, MAP-07 | done |
+| CORE-09 | Virtualised units and abstract travel | L | CORE-06, PATH-13 | done |
+| PATH-13 | On-demand navigation for open worlds | L | PATH-15, PATH-08 | done |
+| MATCH-09 | Coexistence with survival play | M | MAP-06, BLD-07, D-08 | done |
+| AI-16 | AI on natural terrain | M | AI-11, MAP-06 | changed |
+| PERF-13 | Open-world perf gate | S | CORE-09, PATH-13 | in_progress |
+
+> 2026-12-08: AI-16 is `changed` and PERF-13 stays `in_progress`; both wait for the owner (the M13 branch file's "For the owner" 4 and 7).
 
 ### M14 · Expansion
 

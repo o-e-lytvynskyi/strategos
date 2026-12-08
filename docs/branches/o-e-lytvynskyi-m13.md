@@ -390,9 +390,20 @@ Newest first; one entry per session in the worklog's shape.
      3 minutes: open world, the march, the visitor);
    - the survival session: `scripts/playtest.sh --world survival`, then the steps of §1.3.
 
-7. **The quiet-Mac runs** (the owner's go came on 2026-12-08: «мак свободен, можно делать любые прогоны»): the perf batch
-   `./gradlew :mod:runGameTestPerfLong -Pperf.filter=m_13_` (about 26 minutes) and `./gradlew :core:jmhCompare`. The
-   hand-in follows their results.
+7. **PERF-13's cap variant is red by 0.41 ms; PERF-13 stays `in_progress`** (the quiet-Mac batch, 2026-12-08, at
+   5940021f). `m_13_open_world` passes every gate (A p99 6.93 ms). `m_13_open_world_cap` (the five-minute variant at a 256-page residency cap)
+   misses A p99: 10.41 ms against 10 (10.48 before the second round). C p95 11.71 ms passes, and 0 Strategos chunk
+   loads fall outside the mask. Half of the peak is navigation: a large page reads its neighbours' edge columns, so a
+   returning page rebuilds up to four neighbours, and that rebuild must stay for determinism (live and restored
+   graphs equal). Vision is the other new cost: WORLD p50 0.6 ms in the cap scene against 0.03 ms in the default.
+   Options:
+   - **(a) Persist each page's halo strips in its summary (recommended).** An evicted neighbour then keeps its real
+     edge, so no residency change rebuilds a neighbour. It is deterministic and cheaper at runtime, costs a few
+     hundred bytes a summary, and fits a follow-up card in the next milestone.
+   - (b) Spread the neighbour rebuilds over ticks through a saved queue, as the pages are paced now.
+   - (c) Measure and trim the vision cost of the cap scene first.
+   - (d) Set the cap variant's A bound at 11 ms. That bound is yours to set; I did not change it.
+   As with PERF-11 in M11, the hand-in does not wait for it.
 
 8. **`main`'s record of M12**: `docs/branches/lev1pes-m12.md` still says `ready for review` after PR #77 merged it.
    `python3 tools/claims.py check --base origin/main` fails on that alone. A maintainer sets `Status: merged

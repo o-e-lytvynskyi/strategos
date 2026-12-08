@@ -677,16 +677,16 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 - [x] T13 (2026-12-07)
 - [x] T14 (2026-12-07)
 - [x] T15 (2026-12-07)
-- [ ] T16
+- [x] T16 (2026-12-08; the cap variant misses A p99 by 0.41 ms, "For the owner" 7)
 - [x] T17 (2026-12-07)
 - [ ] T18
 
 ## 8. Acceptance checklist (M13 exit)
 
-- [ ] Every acceptance criterion of the six cards passes at its level (§1.4).
-- [ ] Done gate 2: the march tests, at both caps.
-- [ ] Done gate 3: `m_13_open_world` within A–C and the chunk policy.
-- [ ] Arena hashes, goldens and `:core:openingBalance` are unchanged where §0.2 says they must be.
+- [ ] Every acceptance criterion of the six cards passes at its level (§1.4). Four cards pass; AI-16 criterion 1 holds on 7 of 10 terrains and PERF-13's cap variant misses A p99, both with the owner ("For the owner" 4 and 7).
+- [x] Done gate 2: the march tests, at both caps.
+- [x] Done gate 3: `m_13_open_world` within A–C and the chunk policy (5940021f).
+- [x] Arena hashes, goldens and `:core:openingBalance` are unchanged where §0.2 says they must be.
 - [ ] Earlier gates: `verify verifySlow verifySoak`, `jmhCompare`.
 - [ ] Acceptance (owner): a session in a survival world (§1.3).
 
@@ -697,8 +697,8 @@ verifySoak`, `:core:jmhCompare`. Size: 200.
 
 ## 10. Implementation results
 
-Written at the close (T18), 2026-12-07, on `dev/o-e-lytvynskyi/m13`. Items marked *pending* wait for the owner's
-quiet Mac (2026-12-07: «предупреди и не стартуй такие прогоны»).
+Written at the close (T18), 2026-12-07, and completed 2026-12-08 on `dev/o-e-lytvynskyi/m13`, after the owner's
+quiet-Mac batch (the go: 2026-12-08).
 
 ### 10.1 What was built
 
@@ -719,8 +719,8 @@ A match can run on a claimed area of a normal survival world.
 - **The perf gate** (PERF-13): an open-world scene in the perf batch, with chunk counters.
 - **Windows**: `scripts/playtest.sh --world survival`, the demo chapters `m13`, and the camera-clamp golden.
 
-Cards: MAP-06, CORE-09, PATH-13, MATCH-09 and AI-16 are done at their levels. PERF-13's gate waits for the quiet-Mac
-measurement (*pending*). The cards move to `done` when it passes.
+Cards: MAP-06, CORE-09, PATH-13, MATCH-09 and AI-16 are done at their levels. PERF-13 stays `in_progress`: the
+default scene passes every gate, and the residency-cap variant misses A p99 by 0.41 ms ("For the owner" item 7).
 
 ### 10.2 Numbers
 
@@ -737,10 +737,13 @@ M4 Pro, unless noted.
 | `m_13_open_world`, first quiet-Mac batch (T16, before the fix) | A p99 12.40 ms, INGEST p99 10.27 ms, 140 Strategos loads outside the mask | A p99 10 ms; 0 loads: **red** |
 | `m_13_open_world_cap`, same batch | A p99 12.95 ms, 25 loads outside the mask | **red** |
 | Short functional runs after the fix (foreign load, not a verdict) | default INGEST p99 8.34 → 2.15 ms, step p99 10.08 → 3.91; cap INGEST p99 10.1 → 7.0, step p99 12.1 → 9.75; 0 loads outside the mask | — |
-| `m_13_open_world` and `_cap` after the fix | *pending* | A–C, G, the chunk policy |
-| `jmhCompare` | *pending*; red at T6 on `MatchBusBench.publish1000` only (machine drift, "For the owner" item 3) | the approved baseline |
-| `verify verifySlow` | green at dd9cc645 (18 min 2 s; T15: 17–19 min) | — |
-| `verifySoak` | green at e428c009 (T6, 3 h 30 min); the final run at dd9cc645 is in progress | — |
+| `m_13_open_world`, second quiet-Mac batch (8b93a706, first fix round) | A p99 6.60 ms, C p95 8.98 ms, INGEST p99 3.59 ms, 0 loads outside the mask | **green** |
+| `m_13_open_world_cap`, same batch | A p99 10.48 ms, C p95 11.79 ms, INGEST p99 7.87 ms, 0 Strategos loads outside the mask, at most 10 tickets | **red** (A) |
+| `m_13_open_world`, final (5940021f, both grids paced) | A p99 6.93 ms, C p95 8.83 ms, INGEST p99 3.44 ms; 4,020 pages published, 51 changed; 0 Strategos loads outside the mask; foreign load 2.1 % | **green** |
+| `m_13_open_world_cap`, final | A p99 10.41 ms (p50 1.65), C p95 11.71 ms, step p99 10.33 ms, INGEST p99 6.13 ms, WORLD (vision) p99 4.05 ms; 2,284 pages published, 303 changed; 0 Strategos loads outside the mask; at most 10 tickets | **red** (A by 0.41 ms) |
+| `jmhCompare` (5940021f) | green; `SpatialBench.rebuild1000` 4.77 µs (7.46 at 8b93a706, fixed in 50d025c7), `MatchBusBench.publish1000` 14.07 µs | the approved baseline |
+| `verify verifySlow` | green at 5940021f (13 min 29 s; T15: 17–19 min) | — |
+| `verifySoak` | green at e428c009 (T6, 3 h 30 min); the final run at 5940021f is in progress | — |
 
 ### 10.3 Deviations
 
@@ -754,6 +757,9 @@ Findings rows 9–15 (§1.6). Read these first:
 - **Row 14, follow tickets.** Blocked groups rank first. A page takes nine distance-0 tickets, counted by reference
   per chunk, because one radius-1 ticket would make its centre chunk tick.
 - **AI-16 on wood-starved terrain** ("For the owner" item 4): asserted as a warning, not a base.
+- **The seed smoke batches wait for each map's light** (`LightBarrier`, found 2026-12-08). M12's import leaves its
+  light tasks queued; sixty imports back to back held about 45 M of them and ran the slow suite out of a 6 GB heap.
+  `main` builds the same queue ("For the owner" item 9).
 
 ### 10.4 Follow-ups
 
@@ -770,6 +776,10 @@ Findings rows 9–15 (§1.6). Read these first:
 5. **The south clamp frame** shows the minimap's box but not the wall, because the camera looks north. A tilted shot
    could show it.
 6. **PERF-11's bound and the JMH baseline** ("For the owner" items 2 and 3).
+7. **PERF-13's cap variant** ("For the owner" item 7): A p99 10.41 ms against 10. A large page reads its neighbours'
+   edge columns, so a page's return can rebuild up to four neighbours; vision costs 0.6 ms a tick at p50 in that
+   scene against 0.03 ms in the default one.
+8. **Import lighting** ("For the owner" item 9): a map import lights block by block.
 
 ### 10.5 Planned against actual
 
