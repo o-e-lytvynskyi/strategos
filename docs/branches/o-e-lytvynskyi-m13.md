@@ -42,6 +42,14 @@ Newest first; one entry per session in the worklog's shape.
     loads one.
   - In the perf filter, `m_12_` stays out of `perf` and `m_13_` stays in `perfLong`.
   - The demo catalog holds both groups' chapters, and `DemoStage.dispose(restorePlayer)` releases an area first.
+- **JMH on the quiet Mac (2026-12-08)**:
+  - `jmhCompare` failed only on `SpatialBench.rebuild1000`: 4.77 → 7.46 µs. All five forks agreed, so it was not
+    noise.
+  - Bisect: 4.78 at `af44b5f0^`, 7.62 at `af44b5f0` (T10). T10 had added a pass over abstract units to the unit
+    grid's rebuild, and the plain rebuild slowed with it. Moving the pass into its own method did not help (7.58).
+  - Fix: the plain rebuild is back to its pre-T10 body, and a separate `fillHiding` runs only while an abstract march
+    is active. It measures 4.78 µs.
+  - `MatchBusBench.publish1000` passed this time ("For the owner" item 3: the machine drift).
 - **Two flaky march failures, fixed** (found by the gate after the merge; `dd9cc645` already failed 3 of 6 runs, so
   the earlier green was luck):
   - A route delivered over a page that was evicted while its job was in flight dropped the unit's order with
