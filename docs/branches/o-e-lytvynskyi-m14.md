@@ -36,7 +36,13 @@ Newest first; one entry per session in the worklog's shape.
   `Clusters` 840 → 377 (+ `ClusterEntrances` 470). `verify` green on each slice (1 min 33 s – 2 min 7 s); hashes,
   journals and goldens unchanged. Two reviews found no behavioural change. Open: `jmhCompare` on a quiet Mac (the
   owner's go). Commits 9d041429, bfec37f5.
-- **Next:** T2, T3 (with workers), then the quiet-Mac batch.
+- **M14 T2 · PERF-13 · Halo strips** — an evicted page's LARGE summary keeps its own edge as a `HaloStrip` (+120 B a
+  flat page, run-length for complex columns); neighbours read it instead of walls, so an eviction rebuilds none. Review
+  (Claude Sonnet): no blocker, one major — a footprint changed on an evicted page's edge rebuilt no neighbour, so live
+  and restored graphs could diverge; fixed (`summaryFootprintDirs` → neighbours dirty), with `wanted` only for pages
+  without a strip, the strip folded into the residency's saved large hashes, and nine new tests. `verify` 2 min 20 s,
+  `verifySlow` 17 min 38 s; `RegionFile` format 2. Open: `m_13_open_world_cap` on the quiet Mac.
+- **Next:** T3's round 2 (a worker), then the quiet-Mac batch.
 
 ### 2026-12-08 — M14 spec
 
@@ -93,6 +99,11 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · trial reviewer (antigravity claude-sonnet-5-5 high): pass — T1 a+c, no behavioural change, four minors.
   Antigravity's Claude quota then ran out (resets 2026-12-13 21:23 UTC, marked `exhausted`); reviews route to Claude.
 - 2026-12-08 · trial reviewer (claude sonnet, native): pass — T1 b, no behavioural change, three minors.
+- 2026-12-08 · T2: the strip is the evicted page's own edge (spec §1.6 row 19, found building it); `RegionFile`
+  format 1 regions are discarded at load and rebuilt (they are caches), so a match saved before T2 restores its
+  neighbours reading walls once, as before T2. Undo: revert T2.
+- 2026-12-08 · trial implementer (antigravity gemini-4-hydrogen high): pass — T2, then its review fixes, green first time.
+- 2026-12-08 · trial reviewer (claude sonnet, native): pass — T2, found the footprint divergence (major) and five minors.
 - 2026-12-08 · trial api-lookup (antigravity gemini-4-hydrogen low): pass — 15 engine names with file:line in one
   return.
 

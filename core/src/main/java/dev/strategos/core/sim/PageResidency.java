@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.Hasher;
+import dev.strategos.core.sim.nav.HaloStrip;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.space.ChunkMask;
@@ -273,7 +274,7 @@ public final class PageResidency {
             if (state[p] == SUMMARY) {
                 words[p >>> 6] |= 1L << (p & 63);
                 inf.add(Objects.requireNonNull(infantrySummaries[p]).hash());
-                lrg.add(Objects.requireNonNull(largeSummaries[p]).hash());
+                lrg.add(summaryHash(Objects.requireNonNull(largeSummaries[p])));
             }
         }
         List<Long> bits = new ArrayList<>(words.length);
@@ -313,7 +314,7 @@ public final class PageResidency {
                         && lrg.coord().x() == px
                         && lrg.coord().z() == pz
                         && inf.hash() == expectedInfHash
-                        && lrg.hash() == expectedLrgHash) {
+                        && summaryHash(lrg) == expectedLrgHash) {
                     state[p] = SUMMARY;
                     infantrySummaries[p] = inf;
                     largeSummaries[p] = lrg;
@@ -327,6 +328,11 @@ public final class PageResidency {
         }
         residentCount = 0;
         return missing;
+    }
+
+    private static long summaryHash(PageSummary summary) {
+        HaloStrip halo = summary.halo();
+        return halo == null ? summary.hash() : halo.mixInto(summary.hash());
     }
 
     /** Validates {@code saved} against {@code bounds} and {@code tick}; returns an error message or null. */

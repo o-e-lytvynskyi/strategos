@@ -20,7 +20,7 @@ public final class RegionFile {
     public static final int REGION_SIDE = 32;
     public static final int MAX_ENTRIES = REGION_SIDE * REGION_SIDE;
     public static final int MAGIC = 0x53415247; // "SARG"
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
     public static final byte FLAG_RESIDENT = 1;
     public static final byte FLAG_SUMMARY = 2;
 

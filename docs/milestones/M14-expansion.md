@@ -179,7 +179,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 16 | UNIT-08 | Ship bodies, whose body mode or entity type an ADR decides | ADR-0035: ships are a new entity type `strategos:unit_ship` with a kinematic body on the water grid; transports carry units as records in a `CarrierStore` (garrison generalised to unit holders), unloaded at a landing point | One body path as for every unit; carried units need no entities |
 | 17 | UNIT-08 | Fish deposits | Shoals are resource nodes (`MaterialKind.FISH`) on water cells, placed by the map; shown by sea pickles and kelp written through the block writer | No fish entities to tick; the block writer already owns cosmetics |
 | 18 | MAP-08 (new) | — | M12's map import writes chunk sections directly and lights each chunk once; `MapImporter` reports done only when its light work is done | The owner's answer to M13's "For the owner" 9 (2026-12-08) |
-| 19 | Architecture, PERF-13 | A page's neighbours' edges are read live | Each page's summary keeps its own halo strips: the floor and clearance of the 60 edge columns' outer neighbours, so a neighbour's eviction never rebuilds it | The owner's answer to M13's "For the owner" 7 (option a) |
+| 19 | Architecture, PERF-13 | A page's neighbours' edges are read live | An evicted page's LARGE summary keeps its own 60 edge columns as a halo strip (2 bytes a column, an exact run-length form for slabs, fences, hazards and overhangs), and its resident neighbours read the strip instead of walls, so an eviction rebuilds no neighbour. Infantry summaries carry none. Found building it (T2): storing the evicted page's own edge, not the neighbour's outer columns, works for restored matches too, where the resident neighbour has no summary | The owner's answer to M13's "For the owner" 7 (option a) |
 | 20 | STATE item 36 | Two meanings of "civilisation" | The multiplayer lobby picks M10's `CivId`, and the art follows the civilisation's record (`CivDef.art`); M7's art pick goes | The recommendation of item 36, needed before a second civilisation |
 
 ### 1.7 Consent plan
@@ -203,10 +203,11 @@ No restriction stands. The windows of T32, back to back: the demo chapters `m14`
 
 Each class ends under 800 lines. T1 is three commits (core, nav, mod), each green on its own.
 
-**T2 halo strips** (PERF-13): `PageSummary` gains, per edge column, the outer neighbour's floor and clearance
-(`haloFloor`, `haloClear`, 2 bytes a column, 120 bytes a page). `LargeNavigation.columns` reads an evicted
-neighbour's strip from the resident page's summary instead of treating it as wall; `rebuildHalos` runs only when the
-strip's hash differs from the neighbour's published one. `RegionFile.FORMAT_VERSION` 1 → 2 (old regions are rebuilt
+**T2 halo strips** (PERF-13; §1.6 row 19): an evicted page's LARGE `PageSummary` gains its own edge columns as a
+`HaloStrip` (`haloFloor`, `haloClear`, 2 bytes a column, about 120 bytes a page; run-length for complex columns).
+`LargeNavigation.columns` reads an evicted neighbour's strip instead of treating it as wall; `rebuildHalos` runs only
+for victims without a strip; a returning page rebuilds its neighbours only when its edge differs from its strip. A
+footprint change on an evicted page marks its neighbours dirty as a resident page's would. `RegionFile.FORMAT_VERSION` 1 → 2 (old regions are rebuilt
 at load; they are caches). Then `m_13_open_world_cap` is re-measured on a quiet Mac.
 
 **T3 import light** (MAP-08): `MapImporter` writes each chunk's blocks into its `LevelChunkSection`s directly (no

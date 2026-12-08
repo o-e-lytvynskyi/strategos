@@ -862,13 +862,97 @@ final class PageResidencyTest {
         KernelAccess.state(h.core()).spawnUnit(1, 0, 168.5, 1.0, 168.5, 0f); // live large unit
         h.runTicks(5); // 0..79 SUMMARY, 80..143 RESIDENT
 
-        // Publish (2, 0) -> (1, 0) and (3, 0) and (2, 1) are SUMMARY neighbours of (2, 0)!
+        // Publish (2, 0) -> (1, 0), (3, 0) and (2, 1) are SUMMARY neighbours of (2, 0).
+        // Snapshot before publishing (2, 0) so we can verify restored strip and no-strip cases on the same state.
+        MatchSnapshot snap = h.core().snapshot();
+        MatchQueries q = h.queries();
+        Map<Long, byte[]> slices = new TreeMap<>();
+        Map<Integer, PageSummary> inf = new TreeMap<>();
+        Map<Integer, PageSummary> lrg = new TreeMap<>();
+        for (int p = 0; p < CHUNKS * CHUNKS; p++) {
+            if (q.pageState(p) == MatchQueries.PageState.RESIDENT) {
+                slices.put(q.pageSliceHash(p), q.pageSlice(p));
+            } else if (q.pageState(p) == MatchQueries.PageState.SUMMARY) {
+                inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
+                lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+            }
+        }
+        SummarySource stripSource = (p, m) -> (m == MobilityClass.INFANTRY ? inf : lrg).get(p);
+        SimHarness stripRestored = SimHarness.restore(snap, templates, slices::get, stripSource);
+
+        // No-strip case: simulate a pre-strip summary for (1, 0) (halo == null, saved hash matches halo-less summary).
+        int p10 = pageIndex(1, 0);
+        SimHarness full = SimHarness.builder()
+                .bounds(maskedBounds())
+                .rules(openRules().withResidentPages(200))
+                .templates(templates)
+                .build();
+        full.publishAll(world);
+        full.step();
+        PageSummary noStrip10 = PageSummary.of(KernelAccess.state(full.core()).surfaces(MobilityClass.LARGE), p10);
+        assertThat(noStrip10.halo()).isNull();
+        PageResidency.Saved origRes = snap.residency();
+        assertThat(origRes).isNotNull();
+        List<Long> patchedLargeHashes = new ArrayList<>(origRes.largeHashes());
+        int p10Ordinal = 0;
+        for (int p = 0; p < p10; p++) {
+            if ((origRes.summaryBits().get(p >>> 6) & (1L << (p & 63))) != 0) {
+                p10Ordinal++;
+            }
+        }
+        patchedLargeHashes.set(p10Ordinal, noStrip10.hash());
+        PageResidency.Saved noStripRes = new PageResidency.Saved(
+                origRes.summaryBits(),
+                origRes.lastOccupied(),
+                origRes.infantryHashes(),
+                patchedLargeHashes,
+                origRes.nav());
+        MatchSnapshot noStripSnap = new MatchSnapshot(
+                snap.config(),
+                snap.tick(),
+                snap.templateSetHash(),
+                snap.slots(),
+                snap.units(),
+                snap.pendingCommands(),
+                snap.pages(),
+                snap.paths(),
+                snap.nextGroup(),
+                snap.treasury(),
+                snap.terrainEdits(),
+                snap.nodes(),
+                snap.buildings(),
+                snap.ledger(),
+                snap.carried(),
+                snap.play(),
+                snap.templateBindings(),
+                noStripRes);
+        SummarySource noStripSource =
+                (p, m) -> (p == p10 && m == MobilityClass.LARGE) ? noStrip10 : stripSource.summary(p, m);
+        SimHarness noStripRestored = SimHarness.restore(noStripSnap, templates, slices::get, noStripSource);
+
+        // Strip-backed neighbours are NOT wanted in either live or restored.
         int beforeWanted = h.events(PageWanted.class).size();
         h.publish(buildPage(world, 2, 0));
         h.step();
-
         List<PageWanted> wanted = h.events(PageWanted.class);
-        assertThat(wanted.subList(beforeWanted, wanted.size())).contains(new PageWanted(1, 0));
+        assertThat(wanted.subList(beforeWanted, wanted.size()))
+                .doesNotContain(new PageWanted(1, 0), new PageWanted(3, 0), new PageWanted(2, 1));
+
+        int beforeRestoredWanted = stripRestored.events(PageWanted.class).size();
+        stripRestored.publish(buildPage(world, 2, 0));
+        stripRestored.step();
+        List<PageWanted> restoredWanted = stripRestored.events(PageWanted.class);
+        assertThat(restoredWanted.subList(beforeRestoredWanted, restoredWanted.size()))
+                .doesNotContain(new PageWanted(1, 0), new PageWanted(3, 0), new PageWanted(2, 1));
+
+        // No-strip summary neighbour (1, 0) IS still wanted, while strip-backed (3, 0) is not.
+        int beforeNoStripWanted = noStripRestored.events(PageWanted.class).size();
+        noStripRestored.publish(buildPage(world, 2, 0));
+        noStripRestored.step();
+        List<PageWanted> noStripWanted = noStripRestored.events(PageWanted.class);
+        assertThat(noStripWanted.subList(beforeNoStripWanted, noStripWanted.size()))
+                .contains(new PageWanted(1, 0))
+                .doesNotContain(new PageWanted(3, 0));
     }
 
     @Test
@@ -1000,6 +1084,66 @@ final class PageResidencyTest {
                 });
         assertThat(mismatchWarnings).hasSize(1);
         assertThat(mismatchState.terrain().pageState(mismatchedPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
+    }
+
+    @Test
+    void restoreWithHaloLessCopyOfStripSummaryRejectsItAsMissing() {
+        VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
+        SimHarness live = openHarness();
+        live.publishAll(world);
+        live.runTicks(5);
+
+        MatchSnapshot snapshot = live.core().snapshot();
+        MatchQueries q = live.queries();
+        Map<Long, byte[]> slices = new TreeMap<>();
+        Map<Integer, PageSummary> inf = new TreeMap<>();
+        Map<Integer, PageSummary> lrg = new TreeMap<>();
+        int targetSummary = -1;
+        int otherSummary = -1;
+        for (int p = 0; p < CHUNKS * CHUNKS; p++) {
+            switch (q.pageState(p)) {
+                case RESIDENT -> slices.put(q.pageSliceHash(p), q.pageSlice(p));
+                case SUMMARY -> {
+                    if (targetSummary < 0) targetSummary = p;
+                    else if (otherSummary < 0) otherSummary = p;
+                    inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
+                    lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                }
+                default -> {}
+            }
+        }
+        assertThat(targetSummary).isNotNegative();
+        assertThat(otherSummary).isNotNegative();
+        assertThat(lrg.get(targetSummary).halo()).isNotNull();
+
+        SimHarness full = SimHarness.builder()
+                .bounds(maskedBounds())
+                .rules(openRules().withResidentPages(200))
+                .build();
+        full.publishAll(world);
+        full.step();
+        PageSummary haloLessCopy =
+                PageSummary.of(KernelAccess.state(full.core()).surfaces(MobilityClass.LARGE), targetSummary);
+        assertThat(haloLessCopy.halo()).isNull();
+        assertThat(haloLessCopy.hash()).isEqualTo(lrg.get(targetSummary).hash());
+
+        int target = targetSummary;
+        List<String> warnings = new ArrayList<>();
+        MatchState restoredState = Snapshots.restore(
+                snapshot,
+                TemplateSet.builtin(),
+                new MatchLog(recordingLogger(warnings), snapshot.config().id()),
+                slices::get,
+                (p, m) -> {
+                    if (p == target && m == MobilityClass.LARGE) {
+                        return haloLessCopy;
+                    }
+                    return m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p);
+                });
+        assertThat(warnings).hasSize(1);
+        assertThat(restoredState.terrain().pageState(targetSummary)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
+        assertThat(restoredState.terrain().residency().isSummary(targetSummary)).isFalse();
+        assertThat(restoredState.terrain().pageState(otherSummary)).isEqualTo(MatchQueries.PageState.SUMMARY);
     }
 
     private static Logger recordingLogger(List<String> warnings) {
