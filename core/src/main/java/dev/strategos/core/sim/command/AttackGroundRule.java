@@ -58,7 +58,7 @@ final class AttackGroundRule implements CommandRule<AttackGround> {
             }
             double minRange = state.stats().deploy().minRange(i);
             if (minRange > 0 && Engagement.cellGap(state, i, tx, tz) < minRange - 1e-9) {
-                tally.reject(RejectReason.TOO_CLOSE);
+                tally.reject(RejectReason.BELOW_MIN_RANGE);
                 continue;
             }
             int before = orders.size(i);

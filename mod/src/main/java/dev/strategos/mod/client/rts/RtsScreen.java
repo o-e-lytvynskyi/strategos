@@ -102,7 +102,7 @@ public final class RtsScreen extends Screen {
                 in.context(ActionContext.RTS);
             }
             case PAUSE -> {
-                if (!mode.standing().cancel()) { // Escape drops a patrol or guard being targeted first
+                if (!mode.cancelAttackGround() && !mode.standing().cancel()) { // Escape drops a targeting first
                     mc.setScreen(null);
                     mc.pauseGame(false);
                 }

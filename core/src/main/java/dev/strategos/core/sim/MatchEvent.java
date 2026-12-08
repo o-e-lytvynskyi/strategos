@@ -29,4 +29,5 @@ public sealed interface MatchEvent extends OutputEvent
                 UnderAttack,
                 WaveAnnounced,
                 TechResearched,
-                UnitRanked {}
+                UnitRanked,
+                UnitDeployChanged {}

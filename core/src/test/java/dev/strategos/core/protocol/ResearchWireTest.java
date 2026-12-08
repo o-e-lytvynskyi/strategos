@@ -51,8 +51,8 @@ class ResearchWireTest {
     @Test
     void requirementsIsCode18OutsideTerritoryCode19AndOnCooldownTheLastReasonAndCode20() {
         RejectReason[] all = RejectReason.values();
-        assertThat(all[all.length - 1]).isEqualTo(RejectReason.ON_COOLDOWN); // UNIT-10, after TERR-02's
-        assertThat(all[all.length - 2]).isEqualTo(RejectReason.OUTSIDE_TERRITORY);
+        assertThat(all[all.length - 1]).isEqualTo(RejectReason.BELOW_MIN_RANGE); // CMB-15, after UNIT-10's
+        assertThat(all[all.length - 2]).isEqualTo(RejectReason.ON_COOLDOWN);
         for (RejectReason reason : all) {
             WireWriter w = new WireWriter();
             WireCodecs.writeReason(w, reason);
@@ -67,6 +67,12 @@ class ResearchWireTest {
         WireWriter c = new WireWriter();
         WireCodecs.writeReason(c, RejectReason.ON_COOLDOWN);
         assertThat(c.toByteArray()).containsExactly(20);
+        WireWriter m = new WireWriter();
+        WireCodecs.writeReason(m, RejectReason.BELOW_MIN_RANGE);
+        assertThat(m.toByteArray()).containsExactly(21);
+        WireWriter p = new WireWriter();
+        WireCodecs.writeReason(p, RejectReason.TOO_CLOSE);
+        assertThat(p.toByteArray()).as("placement spacing keeps 15").containsExactly(15);
     }
 
     @Test

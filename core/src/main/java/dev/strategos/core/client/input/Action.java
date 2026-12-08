@@ -29,6 +29,8 @@ public enum Action {
     PATROL(false),
     /** The selection's next click on a friendly unit or building guards it (ORD-07). */
     GUARD(false),
+    /** The selection's siege engines bombard the cell of the next click (CMB-15). */
+    ATTACK_GROUND(false),
     /** Enter: ends a patrol's points and sends it (ORD-07). */
     CONFIRM(false),
     /** Held while right-clicking an enemy building: the selection captures it instead of attacking it (CMB-10). */

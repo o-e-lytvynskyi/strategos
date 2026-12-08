@@ -528,7 +528,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [ ] T2
 - [x] T3
 - [ ] T4
-- [ ] T5
+- [x] T5
 - [ ] T6
 - [ ] T7
 - [ ] T8

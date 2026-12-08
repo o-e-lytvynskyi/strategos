@@ -6,10 +6,12 @@ import dev.strategos.core.client.hud.PhasePanel;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.protocol.Feedback;
 import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.NoticeMsg;
+import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
@@ -115,6 +117,15 @@ final class HudNews {
                     List.of(s.detail()),
                     null,
                     s.cause() + s.detail());
+        }
+        if (msg instanceof Feedback f && f.reason() == RejectReason.BELOW_MIN_RANGE) {
+            offer(
+                    clientTicks,
+                    NotificationFeed.Kind.REFUSAL,
+                    "strategos.feed.below_min_range",
+                    List.of(),
+                    null,
+                    "below_min_range");
         }
         if (msg instanceof NoticeMsg n) {
             TemplateSet templates = StrategosClient.templates();

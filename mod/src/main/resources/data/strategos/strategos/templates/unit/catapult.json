@@ -25,5 +25,5 @@
     "population": 3,
     "time": { "$derive": { "from": "strategos:unit/worker", "path": "Cost/time", "factor": 4 }, "note": "A catapult is framed and wound in four times a worker's training" }
   },
-  "Body": { "entityType": "strategos:unit_large", "model": "ram", "width": 2.0, "height": 2.0, "radius": 1.0 }
+  "Body": { "entityType": "strategos:unit_large", "model": "catapult", "width": 2.0, "height": 2.0, "radius": 1.0 }
 }

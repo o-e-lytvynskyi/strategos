@@ -33,6 +33,16 @@ class ShotFxTest {
     }
 
     @Test
+    void aLaunchCarriesItsSplashRadiusInWholeBlocksRoundedUpAndAnArrowNone() {
+        ShotFired arrow = fired(10, 40, 5, 9);
+        ShotFired boulder = new ShotFired(1, 2, 10, 70, 5, 40, 70, 9, 5, 9, 2_500);
+        ShotFired huge = new ShotFired(1, 2, 10, 70, 5, 40, 70, 9, 5, 9, Integer.MAX_VALUE);
+        assertThat(ShotFx.events(List.<OutputEvent>of(arrow, boulder, huge), 0))
+                .extracting(Fx.Event::splash)
+                .containsExactly(0, 3, Fx.MAX_SPLASH_BLOCKS);
+    }
+
+    @Test
     void sixtyFiveShotsOnOnePagePairMake64AndOne() {
         List<OutputEvent> shots = new ArrayList<>();
         for (int k = 0; k < 65; k++) {

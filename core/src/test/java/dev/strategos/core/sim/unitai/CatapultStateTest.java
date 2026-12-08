@@ -255,7 +255,7 @@ class CatapultStateTest {
         assertThat(oob.outcome()).isEqualTo(CommandOutcome.REJECTED);
         assertThat(oob.firstReason()).isEqualTo(RejectReason.OUT_OF_BOUNDS);
 
-        // Cell within minRange (8) refused with TOO_CLOSE.
+        // Cell within minRange (8) refused with BELOW_MIN_RANGE.
         h.submit(PlayerSlot.ADMIN, AttackGround.replace(UnitSet.of(cat), 24, 0, 20));
         CommandResult tooClose = h.step().events().stream()
                 .filter(CommandResult.class::isInstance)
@@ -263,7 +263,7 @@ class CatapultStateTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(tooClose.outcome()).isEqualTo(CommandOutcome.REJECTED);
-        assertThat(tooClose.firstReason()).isEqualTo(RejectReason.TOO_CLOSE);
+        assertThat(tooClose.firstReason()).isEqualTo(RejectReason.BELOW_MIN_RANGE);
 
         // Valid AttackGround lands and splashes enemy building, sparing ally unit (friendlyFire = 0).
         h.submit(PlayerSlot.ADMIN, AttackGround.replace(UnitSet.of(cat), 40, 0, 20));
@@ -291,7 +291,7 @@ class CatapultStateTest {
         BuildingView house = spawnBuilding(h, HOUSE, F1, 44, 20);
         BuildingView nearHouse = spawnBuilding(h, HOUSE, F1, 24, 16);
 
-        // Near building (< minRange 8) refused with TOO_CLOSE for catapult.
+        // Near building (< minRange 8) refused with BELOW_MIN_RANGE for catapult.
         h.submit(PlayerSlot.ADMIN, Attack.replace(UnitSet.of(cat), nearHouse.handle()));
         CommandResult nearRejected = h.step().events().stream()
                 .filter(CommandResult.class::isInstance)
@@ -299,7 +299,7 @@ class CatapultStateTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(nearRejected.outcome()).isEqualTo(CommandOutcome.REJECTED);
-        assertThat(nearRejected.firstReason()).isEqualTo(RejectReason.TOO_CLOSE);
+        assertThat(nearRejected.firstReason()).isEqualTo(RejectReason.BELOW_MIN_RANGE);
 
         // Far building: catapult gets OrderKind.ATTACK and fires shots; ram keeps OrderKind.BURN.
         h.submit(PlayerSlot.ADMIN, Attack.replace(UnitSet.of(cat), house.handle()));
@@ -346,7 +346,7 @@ class CatapultStateTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(res.outcome()).isEqualTo(CommandOutcome.REJECTED);
-        assertThat(res.firstReason()).isEqualTo(RejectReason.TOO_CLOSE);
+        assertThat(res.firstReason()).isEqualTo(RejectReason.BELOW_MIN_RANGE);
     }
 
     @Test

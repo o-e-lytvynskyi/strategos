@@ -2,6 +2,7 @@ package dev.strategos.mod.server.net;
 
 import dev.strategos.core.protocol.AllClear;
 import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.AttackGround;
 import dev.strategos.core.protocol.AttackMove;
 import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.Build;
@@ -330,6 +331,7 @@ final class NetIngress {
             case Stop stop -> stop.units().size();
             case Attack attack -> attack.units().size();
             case AttackMove move -> move.units().size();
+            case AttackGround ground -> ground.units().size();
             case Follow follow -> follow.units().size();
             case AttackSpread spread -> spread.units().size();
             case SetStance stance -> stance.units().size();
@@ -358,6 +360,7 @@ final class NetIngress {
             case Stop stop -> stop.units().size();
             case Attack attack -> attack.units().size();
             case AttackMove move -> move.units().size();
+            case AttackGround ground -> ground.units().size();
             case Follow follow -> follow.units().size();
             case AttackSpread spread -> spread.units().size();
             case SetStance stance -> stance.units().size();

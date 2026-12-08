@@ -6,11 +6,11 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 1 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 2 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
   Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac).
-- **Last finished task:** T3 · MAP-08 · Import lit per chunk (2026-12-08).
-- **Next task:** T5 · CMB-15 · Catapults in game.
+- **Last finished task:** T5 · CMB-15 · Catapults in game (2026-12-08).
+- **Next task:** T6 · BLD-14 · Stone walls.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -63,7 +63,18 @@ Newest first; one entry per session in the worklog's shape.
 - **M14 T4 slice a · CMB-15 splash** — `Splash` (linear falloff in thousandths, units by `UnitGrid`, buildings by
   footprint, sorted by handle), shot fields saved and hashed only when non-zero; `SplashTest`; `verify` 1 min 46 s.
   Commit 554ae8b9.
-- **Next:** T5; the quiet-Mac batch on the owner's go.
+- **M14 T5 · CMB-15 · Catapults in game** — `LargeRenderer` picks the ram or the new `CatapultModel` (our own
+  cuboids, vanilla textures at run time) by `Body/model`; the arm follows the real deploy state (core `DeployView` on
+  `UnitView`, a synched int on the body, 0 for every other body) through the 60-tick pack and unpack; boulder shots
+  and impact dust from the splash radius the launch fx now carries; `ATTACK_GROUND` is a core card kind with a
+  rebindable key (apostrophe), targeting in `RtsOrders`; a minimum-range refusal is its own reason
+  (`BELOW_MIN_RANGE`, wire 21) shown as a `REFUSAL` notice. `ModPayloads.VERSION` 10 → 11. `CatapultTests.volley`
+  (approach, unpack phases, splash on enemies, none on its own side), `CatapultDeployViewTest`, `GroundFireCardTest`,
+  `CatapultPoseTest`, wire tests. Three rounds (Claude Sonnet): round 1 was confined to mod files by the brief and
+  faked the card and the deploy state; round 2 moved both into core; the review found the shared `TOO_CLOSE` reason
+  (major) and six minors, all fixed. `verify` 2 min 15 s. Not yet seen in a window: model proportions, the arm, the
+  boulder (T32's batch).
+- **Next:** T6; the quiet-Mac batch on the owner's go.
 
 ### 2026-12-08 — M14 spec
 
@@ -138,6 +149,14 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-08 · T5: `ModPayloads.VERSION` 10 → 11 at T5, not at the first new payload (spec §0.3): the launch fx's
+  format and the body's synched data changed, and an old client would misread both. T22's naval payloads ride the
+  same bump. Undo: none needed; a later bump is a new number.
+- 2026-12-08 · T5: the built-in template set's content hash changed twice in T4–T5 (the catapult, then its
+  `Body/model`); saves and journals made between those commits on this branch refuse to load, as any content change
+  does; `main` never had them. Undo: none.
+- 2026-12-08 · T5: the attack-ground key is the apostrophe: every free letter is vanilla's or ours, and Alt + grid
+  keys are card cells; rebindable. Undo: `DefaultBindings`.
 - 2026-12-08 · T3: a failed import's queued block-entity and POI writes keep flushing after the failure is reported
   (`BlockWriter.forget` is per match; imports write as match 0); the same as before T3, and rare (the importer only
   fails on a broken map file). Left as a known limit; a per-site discard belongs to the next task touching
@@ -152,6 +171,9 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · trial implementer (claude sonnet, native): pass — T4 slice b rounds 1–2, finished the interrupted edits.
 - 2026-12-08 · trial reviewer (claude sonnet, native): pass — T4 slice b rounds 1–2, found the blocker and the cadence
   exploit.
+- 2026-12-08 · trial implementer (claude sonnet, native): pass — T5 rounds 1–3; round 1's shortcuts were the brief's
+  file limit, not the worker's.
+- 2026-12-08 · trial reviewer (claude sonnet, native): pass — T5, found the shared refusal reason.
 
 ## Pitfalls
 

@@ -54,7 +54,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ModPayloads {
     /** The payload protocol's version: a client of another version cannot join. */
-    public static final String VERSION = "10";
+    public static final String VERSION = "11";
 
     private ModPayloads() {}
 

@@ -10,6 +10,7 @@ import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.PathInvalidated;
 import dev.strategos.core.sim.StopOrdered;
 import dev.strategos.core.sim.Stuck;
+import dev.strategos.core.sim.UnitDeployChanged;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitStateChanged;
 import dev.strategos.core.sim.combat.Engagement;
@@ -610,6 +611,10 @@ public final class UnitAi {
     private static void changed(MatchState state, int handle, StateId from, StateId to) {
         if (to.equals(IDLE)) {
             Stances.idled(state, Handle.index(handle));
+        }
+        if (CatapultRules.hasDeploy(state, Handle.index(handle))
+                && DeployPose.phaseOf(from.code()) != DeployPose.phaseOf(to.code())) {
+            state.outputs().add(new UnitDeployChanged(handle, DeployPose.of(state, Handle.index(handle))));
         }
         UnitState was = from.activity();
         UnitState now = to.activity();

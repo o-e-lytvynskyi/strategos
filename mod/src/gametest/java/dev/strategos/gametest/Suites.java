@@ -10,6 +10,7 @@ import dev.strategos.gametest.suites.BuildTests;
 import dev.strategos.gametest.suites.BuildingTests;
 import dev.strategos.gametest.suites.CameraTests;
 import dev.strategos.gametest.suites.CaptureTests;
+import dev.strategos.gametest.suites.CatapultTests;
 import dev.strategos.gametest.suites.CivTests;
 import dev.strategos.gametest.suites.CombatTests;
 import dev.strategos.gametest.suites.CommandTests;
@@ -108,6 +109,7 @@ public final class Suites {
                         BodyTests.class,
                         CameraTests.class,
                         CaptureTests.class,
+                        CatapultTests.class,
                         CoexistenceTests.class,
                         CommanderPowerTests.class,
                         CommanderBoundsTests.class,

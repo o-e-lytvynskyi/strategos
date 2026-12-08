@@ -862,7 +862,7 @@ class WireCodecSizeTest {
         assertThat(roundTrip(Fx.WIRE, one)).isEqualTo(one);
         assertThat(size(Fx.WIRE, one)).isEqualTo(1 + 1 + 1 + 2 + 2 + 2 + 2 + 2 + 2 + 1); // both ys are two-byte zigzags
         Fx.Event widest = new Fx.Event(
-                FxKind.SHOT_IMPACT,
+                FxKind.SHOT_LAUNCH,
                 Fx.MAX_EIGHTHS,
                 Integer.MIN_VALUE,
                 Fx.MAX_EIGHTHS,
@@ -870,13 +870,55 @@ class WireCodecSizeTest {
                 Fx.MAX_EIGHTHS,
                 Integer.MIN_VALUE,
                 Fx.MAX_EIGHTHS,
-                Fx.MAX_FLIGHT_TICKS);
+                Fx.MAX_FLIGHT_TICKS,
+                Fx.MAX_SPLASH_BLOCKS);
         Fx full = new Fx(Integer.MAX_VALUE, java.util.Collections.nCopies(Fx.MAX_EVENTS, widest));
-        assertThat(size(Fx.WIRE, full)).isEqualTo(Fx.WIRE.maxSize()).isEqualTo(5 + 1 + Fx.MAX_EVENTS * 21);
+        assertThat(size(Fx.WIRE, full)).isEqualTo(Fx.WIRE.maxSize()).isEqualTo(5 + 1 + Fx.MAX_EVENTS * 24);
         assertThat(roundTrip(Fx.WIRE, full)).isEqualTo(full);
         assertThat(Fx.Event.shot(FxKind.SHOT_IMPACT, -3, 0, 99999, 0, 0, 0, 1))
                 .extracting(Fx.Event::x8, Fx.Event::z8)
                 .containsExactly(0, Fx.MAX_EIGHTHS);
+    }
+
+    /** CMB-15: a launch carries its splash radius in blocks, 0 for every arrow, and an arrow's bytes stay as they were. */
+    @Test
+    void aLaunchCarriesItsSplashRadiusAndAnArrowCostsNoMoreThanBefore() {
+        Fx.Event arrow = Fx.Event.shot(FxKind.SHOT_LAUNCH, 12.5, 66.25, 200, 30.125, 64, 210.5, 7);
+        Fx.Event boulder = Fx.Event.shot(FxKind.SHOT_LAUNCH, 12.5, 66.25, 200, 30.125, 64, 210.5, 7, 3);
+        assertThat(arrow.splash()).isZero();
+        assertThat(boulder.splash()).isEqualTo(3);
+        Fx both = new Fx(7, List.of(arrow, boulder));
+        assertThat(roundTrip(Fx.WIRE, both)).isEqualTo(both);
+        assertThat(roundTrip(Fx.WIRE, both).events().get(1).splash()).isEqualTo(3);
+        assertThat(size(Fx.WIRE, new Fx(7, List.of(boulder)))).isEqualTo(size(Fx.WIRE, new Fx(7, List.of(arrow))) + 1);
+        assertThat(roundTrip(
+                                Fx.WIRE,
+                                new Fx(7, List.of(Fx.Event.shot(FxKind.SHOT_LAUNCH, 1, 1, 1, 2, 2, 2, 8191, 255))))
+                        .events()
+                        .get(0))
+                .extracting(Fx.Event::flightTicks, Fx.Event::splash)
+                .containsExactly(8191, 255);
+        assertThatThrownBy(() -> Fx.Event.shot(FxKind.SHOT_LAUNCH, 1, 1, 1, 2, 2, 2, 5, Fx.MAX_SPLASH_BLOCKS + 1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Fx.Event.shot(FxKind.SHOT_IMPACT, 1, 1, 1, 2, 2, 2, 5, 3))
+                .as("only a launch carries it")
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** CMB-15: a short-flight arrow is the pre-M14 bytes (the same length); a bare splash flag is malformed. */
+    @Test
+    void aShortArrowKeepsItsPreM14BytesAndABareSplashFlagIsMalformed() {
+        Fx arrow = new Fx(7, List.of(Fx.Event.shot(FxKind.SHOT_LAUNCH, 12.5, 66.25, 200, 30.125, 64, 210.5, 7)));
+        byte[] bytes = WireCodec.encode(Fx.WIRE, arrow);
+        // the pre-M14 length: header 3, origin 6, target 6, the flight in one byte (still one under 64 ticks)
+        assertThat(bytes).hasSize(3 + 6 + 6 + 1);
+        assertThat(bytes[bytes.length - 1])
+                .as("flight 7 shifted past the clear flag")
+                .isEqualTo((byte) 14);
+        byte[] bare = bytes.clone();
+        bare[bare.length - 1] = 15; // flight 7 with the flag and no splash after it
+        byte[] flagged = Arrays.copyOf(bare, bare.length + 1); // a splash of 0 after the flag
+        assertThatThrownBy(() -> WireCodec.decode(Fx.WIRE, flagged)).isInstanceOf(WireException.class);
     }
 
     @Test

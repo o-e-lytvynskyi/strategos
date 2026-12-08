@@ -3,6 +3,7 @@ package dev.strategos.mod.server.net;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.protocol.AllClear;
+import dev.strategos.core.protocol.AttackGround;
 import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.Garrison;
 import dev.strategos.core.protocol.QueueMode;
@@ -42,6 +43,9 @@ class CommandHandlesTest {
                 .isEqualTo(3);
         assertThat(NetGateway.handles(new dev.strategos.core.protocol.DeleteUnits(three)))
                 .as("UI-17")
+                .isEqualTo(3);
+        assertThat(NetGateway.handles(AttackGround.replace(three, 4, 5, 6)))
+                .as("CMB-15: a ground order counts its units, not zero")
                 .isEqualTo(3);
         assertThat(NetGateway.handles(new Ungarrison(0x80001, three))).isEqualTo(3);
         assertThat(NetGateway.handles(new Ungarrison(0x80001, UnitSet.of())))

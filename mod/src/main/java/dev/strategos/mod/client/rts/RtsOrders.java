@@ -1,6 +1,7 @@
 package dev.strategos.mod.client.rts;
 
 import dev.strategos.core.client.hud.CommandCard;
+import dev.strategos.core.client.hud.GroundFireCard;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.order.AbilityIntents;
 import dev.strategos.core.client.order.OrderIntents;
@@ -11,6 +12,7 @@ import dev.strategos.core.client.select.FocusTargets;
 import dev.strategos.core.content.AbilityDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Attack;
+import dev.strategos.core.protocol.AttackGround;
 import dev.strategos.core.protocol.Build;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.Command;
@@ -33,8 +35,10 @@ import dev.strategos.mod.registry.ModDataMaps;
 import dev.strategos.mod.server.net.payload.CommandsPayload;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -70,6 +74,7 @@ final class RtsOrders {
     private final List<double[]> markers =
             new ArrayList<>(); // world x, y, z, ticks left, kind (0 move, 1 attack, 2 attack-move)
     private boolean attackMove;
+    private boolean attackGround; // the card's attack-ground button armed: the next click picks the cell (CMB-15)
     private @Nullable FormationShape formation; // the armed formation march's shape (ORD-06)
     private int ability = NO_ABILITY; // the armed ability's index in the template set (UNIT-10)
     private final FocusTargets focus = new FocusTargets();
@@ -90,6 +95,7 @@ final class RtsOrders {
     /** Another targeting arms: attack-move, a formation march and an ability drop out. */
     void disarmOthers() {
         attackMove = false;
+        attackGround = false;
         formation = null;
         ability = NO_ABILITY;
     }
@@ -102,14 +108,22 @@ final class RtsOrders {
     /** Attack-move arms for the next right click; cancelling or selecting disarms it. */
     void fired(Action action) {
         standing.fired(action);
+        if (action == Action.ATTACK_GROUND) {
+            armAttackGround(); // the next click picks the cell (CMB-15)
+            return;
+        }
         if (action == Action.ATTACK_MOVE) {
             attackMove = true; // for the next right click
+            attackGround = false;
             ability = NO_ABILITY;
             formation = null;
         } else if (action == Action.FORMATION_BOX || action == Action.FORMATION_LINE) {
             armFormation(action == Action.FORMATION_BOX ? FormationShape.BOX : FormationShape.LINE);
         } else if (action == Action.CANCEL || action == Action.SELECT || action == Action.BOX_SELECT) {
             attackMove = false;
+            if (action != Action.SELECT) {
+                attackGround = false; // a click fires it, in the screen's handler; cancel and a box drop it
+            }
             if (action != Action.SELECT) {
                 formation = null; // a click fires it, in the screen's handler; cancel and a box drop it
             } // an armed ability keeps through a click, which fires it, and goes with cancel or a box
@@ -119,11 +133,76 @@ final class RtsOrders {
         }
     }
 
+    /** The command card's attack-ground button: the next click bombards the cell it picks (CMB-15). */
+    void armAttackGround() {
+        standing.disarm();
+        disarmOthers();
+        attackGround = true;
+    }
+
+    /** Whether attack-ground targeting is armed, for the card's frame. */
+    boolean attackGroundArmed() {
+        return attackGround;
+    }
+
+    /** Escape: drops attack-ground targeting; true when it was armed, so the key does not also pause. */
+    boolean cancelAttackGround() {
+        boolean armed = attackGround;
+        attackGround = false;
+        return armed;
+    }
+
+    /**
+     * The click that ends attack-ground targeting (CMB-15): the capable units of the selection are ordered to bombard
+     * the cell the cursor at window points picks, match-local, queued with Shift. It disarms; false when none was armed.
+     */
+    boolean fireAttackGround(double x, double y, boolean shift) {
+        if (!attackGround) {
+            return false;
+        }
+        attackGround = false;
+        Pick pick = mode.pick(x, y);
+        MatchJoin join = StrategosClient.match();
+        Minecraft mc = Minecraft.getInstance();
+        if (pick == null || join == null || mc.level == null) {
+            return true;
+        }
+        TemplateSet templates = StrategosClient.templates();
+        List<Integer> shooters = new ArrayList<>();
+        Set<Integer> chosen = new HashSet<>(mode.selection().handles());
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof UnitEntity body
+                    && body.spawnData() != null
+                    && body.spawnData().matchId() == join.matchId()
+                    && chosen.contains(body.spawnData().handle())
+                    && GroundFireCard.canFire(templates, body.spawnData().templateIndex())) {
+                shooters.add(body.spawnData().handle());
+            }
+        }
+        if (shooters.isEmpty()) {
+            return true;
+        }
+        double wx = pick.entityId() < 0 ? pick.x() + 0.5 : pick.x();
+        double wz = pick.entityId() < 0 ? pick.z() + 0.5 : pick.z();
+        double wy = pick.entityId() < 0 ? pick.y() + 1 : pick.y();
+        AttackGround command = new AttackGround(
+                UnitSet.of(shooters.stream().mapToInt(Integer::intValue).toArray()),
+                (int) Math.floor(wx) - join.originX(),
+                (int) Math.floor(pick.y()),
+                (int) Math.floor(wz) - join.originZ(),
+                shift ? QueueMode.QUEUE : QueueMode.REPLACE);
+        if (send(command)) {
+            markers.add(new double[] {wx, wy, wz, shift ? 200 : 40, 1});
+        }
+        return true;
+    }
+
     /** The next click on the ground marches the selection in a formation of {@code shape} (ORD-06). */
     void armFormation(FormationShape shape) {
         standing.disarm();
         formation = shape;
         attackMove = false;
+        attackGround = false;
         ability = NO_ABILITY;
     }
 
@@ -164,6 +243,7 @@ final class RtsOrders {
         standing.disarm();
         ability = index;
         attackMove = false;
+        attackGround = false;
         formation = null;
     }
 
@@ -232,7 +312,10 @@ final class RtsOrders {
 
     /** The click that fires an armed ability, formation march or patrol or guard; false when none is armed. */
     boolean fireArmed(double x, double y, boolean shift) {
-        return fireAbility(x, y, shift) || fireFormation(x, y) || standing.fire(x, y, shift);
+        return fireAbility(x, y, shift)
+                || fireFormation(x, y)
+                || fireAttackGround(x, y, shift)
+                || standing.fire(x, y, shift);
     }
 
     void preview(boolean on) {
@@ -286,7 +369,9 @@ final class RtsOrders {
         if (standing.rightClick()) { // a patrol being targeted is sent, or a targeting cancelled
             return;
         }
-        if (fireAbility(x, y, shift) || fireFormation(x, y)) { // an armed ability or formation takes the click
+        if (fireAbility(x, y, shift)
+                || fireFormation(x, y)
+                || fireAttackGround(x, y, shift)) { // an armed targeting takes the click
             return;
         }
         boolean armed = attackMove;

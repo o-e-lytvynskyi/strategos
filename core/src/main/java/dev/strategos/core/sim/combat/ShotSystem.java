@@ -227,7 +227,8 @@ public final class ShotSystem implements MatchSystem {
                             shot.landingY(),
                             shot.landingZ(),
                             from.tick(),
-                            shot.landTick()));
+                            shot.landTick(),
+                            splashRadius));
             if (!town && !request.ground()) state.outputs().add(new UnitStruck(request.shooter(), request.target()));
         }
         pending.clear(); // every intent belongs to this tick; FINAL sees none

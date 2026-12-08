@@ -34,6 +34,7 @@ import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.rank.Ranks;
 import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.core.sim.unitai.ActivityTier;
+import dev.strategos.core.sim.unitai.DeployPose;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -340,7 +341,8 @@ final class QueriesImpl implements MatchQueries {
                 motion.z(i),
                 motion.yaw(i),
                 state.ai().state(i),
-                orders.kind(i) != OrderKind.NONE ? new Vec2d(orders.targetX(i), orders.targetZ(i)) : null);
+                orders.kind(i) != OrderKind.NONE ? new Vec2d(orders.targetX(i), orders.targetZ(i)) : null,
+                DeployPose.of(state, i));
     }
 
     @Override

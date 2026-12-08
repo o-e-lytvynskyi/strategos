@@ -144,6 +144,21 @@ public final class RtsMode {
         orders.armFormation(shape);
     }
 
+    /** The command card's attack-ground button (CMB-15): the next click picks the cell the selection's engines bombard. */
+    public void armAttackGround() {
+        orders.armAttackGround();
+    }
+
+    /** Whether attack-ground targeting is armed (CMB-15), for the card's frame. */
+    public boolean attackGroundArmed() {
+        return orders.attackGroundArmed();
+    }
+
+    /** Escape: drops attack-ground targeting; true when it was armed (CMB-15). */
+    public boolean cancelAttackGround() {
+        return orders.cancelAttackGround();
+    }
+
     /** The armed formation march's shape code (ORD-06); -1 when none is armed. */
     public int formationArmed() {
         return orders.formationArmed();

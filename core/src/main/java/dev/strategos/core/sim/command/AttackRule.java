@@ -88,7 +88,7 @@ final class AttackRule implements CommandRule<Attack> {
             if (!slaughter && !state.stats().canMelee(i) && state.stats().canRanged(i)) {
                 double minRange = state.stats().deploy().minRange(i);
                 if (minRange > 0 && Engagement.gap(state, i, t) < minRange - 1e-9) {
-                    tally.reject(RejectReason.TOO_CLOSE);
+                    tally.reject(RejectReason.BELOW_MIN_RANGE);
                     continue;
                 }
             }
@@ -161,7 +161,7 @@ final class AttackRule implements CommandRule<Attack> {
             if (rangedSiege) {
                 double minRange = state.stats().deploy().minRange(i);
                 if (minRange > 0 && Engagement.buildingGap(state, i, target) < minRange - 1e-9) {
-                    tally.reject(RejectReason.TOO_CLOSE);
+                    tally.reject(RejectReason.BELOW_MIN_RANGE);
                     continue;
                 }
                 orderKind = OrderKind.ATTACK;

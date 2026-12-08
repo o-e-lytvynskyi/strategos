@@ -27,6 +27,7 @@ import dev.strategos.core.sim.TechResearched;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnderAttack;
 import dev.strategos.core.sim.UnitCreated;
+import dev.strategos.core.sim.UnitDeployChanged;
 import dev.strategos.core.sim.UnitDied;
 import dev.strategos.core.sim.UnitGear;
 import dev.strategos.core.sim.UnitHurt;
@@ -39,6 +40,7 @@ import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.world.WriteSite;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.entity.UnitEntity;
+import dev.strategos.mod.registry.ModEntityTypes;
 import dev.strategos.mod.server.body.GearItems;
 import dev.strategos.mod.server.body.KinematicDriver;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -83,7 +85,13 @@ public final class OutputAppliers {
                         body.swing(InteractionHand.MAIN_HAND);
                     }
                 }
-                case ShotFired fired -> {} // FxSender's, from T3c.2
+                case ShotFired fired -> {
+                    // the fx is FxSender's, from T3c.2; a siege arm's throw swings it for the trackers (CMB-15)
+                    UnitEntity body = rt.bodies().get(fired.shooter());
+                    if (body != null && body.getType().equals(ModEntityTypes.UNIT_LARGE.get())) {
+                        body.swing(InteractionHand.MAIN_HAND);
+                    }
+                }
                 case ShotLanded landed -> {} // as ShotFired
                 case UnitHurt hurt -> {
                     UnitEntity body = rt.bodies().get(hurt.handle());
@@ -254,6 +262,12 @@ public final class OutputAppliers {
                                                 gear.subtype()));
                     }
                 }
+                case UnitDeployChanged deploy -> {
+                    UnitEntity body = rt.bodies().get(deploy.handle()); // the arm's phase for the trackers (CMB-15)
+                    if (body != null) {
+                        body.setDeploy(deploy.deploy());
+                    }
+                }
                 case UnitRanked ranked -> rt.bodies().rank(ranked.handle(), ranked.rank());
                 case Notice notice ->
                     StrategosServer.get()
@@ -351,6 +365,7 @@ public final class OutputAppliers {
                 TechResearched.class,
                 UnitGear.class,
                 UnitRanked.class,
+                UnitDeployChanged.class,
                 WorldEffect.class,
                 Notice.class,
                 PageEvicted.class,

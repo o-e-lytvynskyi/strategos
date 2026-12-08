@@ -89,6 +89,8 @@ public record CommandCard(Page page, List<Button> buttons) {
         GUARD,
         /** A delegated controller may cancel the next item without seeing the private queue. */
         CANCEL_NEXT,
+        /** Bombard a cell (CMB-15): the selection's siege engines; the next click picks the cell. */
+        ATTACK_GROUND,
         AUTO_RESEED_ENABLE,
         AUTO_RESEED_DISABLE
     }
@@ -99,6 +101,12 @@ public record CommandCard(Page page, List<Button> buttons) {
     /** The cell of the {@code k}th ability button, {@code k} below {@link #ABILITY_SLOT_COUNT}. */
     public static int abilitySlot(int k) {
         return k < 4 ? 1 + k : 6 + k; // 1..4, then 10..13
+    }
+
+    /** How many ability buttons show: the standing buttons and the ground button each leave their cells free of them. */
+    static int abilityCap(boolean standing, boolean ground) {
+        int cap = standing ? StandingCard.ABILITIES_BESIDE : ABILITY_SLOT_COUNT;
+        return ground ? Math.min(cap, GroundFireCard.SLOT - 1) : cap;
     }
 
     /**
@@ -356,9 +364,13 @@ public record CommandCard(Page page, List<Button> buttons) {
             out.add(new Button(Kind.BUILD_PAGE, 0, -1, List.of(), true));
         }
         boolean standing = StandingCard.offered(in.templates(), in.unitTemplates());
-        abilityButtons(in, out, standing ? StandingCard.ABILITIES_BESIDE : ABILITY_SLOT_COUNT);
+        boolean ground = GroundFireCard.offered(in.templates(), in.unitTemplates());
+        abilityButtons(in, out, abilityCap(standing, ground));
         if (standing) {
             StandingCard.buttons(out);
+        }
+        if (ground) {
+            out.add(GroundFireCard.button());
         }
         if (FormationCard.offered(in.templates(), in.unitTemplates())) {
             FormationCard.buttons(out);

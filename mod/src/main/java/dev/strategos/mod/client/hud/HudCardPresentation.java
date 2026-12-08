@@ -53,6 +53,8 @@ final class HudCardPresentation {
             case RESEARCH -> research(templates, b.template());
             case ABILITY -> ability(templates, b.template());
             case PATROL -> Component.translatable("strategos.card.patrol").getString();
+            case ATTACK_GROUND ->
+                Component.translatable("strategos.card.attack_ground").getString();
             case GUARD -> Component.translatable("strategos.card.guard").getString();
             case FORMATION ->
                 Component.translatable("strategos.card.formation."

@@ -115,6 +115,12 @@ final class HudCommandCard {
                         g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
                     }
                 }
+                case ATTACK_GROUND -> {
+                    paint.item(g, "minecraft:cobblestone", cell);
+                    if (mode.attackGroundArmed()) { // waiting for its click: framed
+                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
+                    }
+                }
                 case RESEARCH -> {
                     TechDef tech = templates.techByIndex(b.template());
                     paint.item(g, tech == null || tech.icon().isBlank() ? "minecraft:book" : tech.icon(), cell);

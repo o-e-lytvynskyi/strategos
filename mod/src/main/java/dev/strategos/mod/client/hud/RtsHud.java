@@ -293,6 +293,7 @@ public final class RtsHud {
             case FORMATION ->
                 mode.armFormation(FormationShape.ofCode(c.template())); // the next ground click marches (ORD-06)
             case PATROL -> mode.standing().armPatrol(); // the next ground clicks are its points (ORD-07)
+            case GROUND -> mode.armAttackGround(); // the next click picks the cell (CMB-15)
             case GUARD -> mode.standing().armGuard(); // the next click on a friendly unit or building is the charge
             default -> {}
         }

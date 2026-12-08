@@ -36,5 +36,7 @@ public enum RejectReason {
     /** A building outside its faction's territory, or a civic centre on another's (TERR-02). */
     OUTSIDE_TERRITORY,
     /** An ability that has not yet rested the ticks of its cooldown (UNIT-10). */
-    ON_COOLDOWN
+    ON_COOLDOWN,
+    /** A ranged attack on a target nearer than the attacker's minimum range (CMB-15). */
+    BELOW_MIN_RANGE
 }

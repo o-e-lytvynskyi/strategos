@@ -6,7 +6,7 @@ import java.util.List;
  * The default bindings (UI-01, 04 §13.3), modelled on the classics where Minecraft leaves room. In the RTS screen the
  * camera pans on W, A, S and D, which vanilla binds only in game (they never conflict); it rotates on comma and period
  * ("<" and ">") and zooms on "=" and "-" and the wheel, because vanilla's Q and E bind drop and inventory in every
- * context. Attack-move is Z, beside A, where the classics put attack; stop is H (halt); formations are M (march in a box) and U (line; F, L, X and C are vanilla's), patrol O (P is vanilla's) and guard G; Enter sends a patrol; T is the all clear (back to work), semicolon garrisons, Backspace deletes (a second press confirms),
+ * context. Attack-move is Z, beside A, where the classics put attack; stop is H (halt); formations are M (march in a box) and U (line; F, L, X and C are vanilla's), patrol O (P is vanilla's), guard G and attack ground the apostrophe (the siege engines' bombardment; every free letter is vanilla's); Enter sends a patrol; T is the all clear (back to work), semicolon garrisons, Backspace deletes (a second press confirms),
  * Shift + I is the next idle soldier, Ctrl + A selects the army and Ctrl + W the workers, F4, F5, F7 and F8 jump to the camera's
  * bookmarks and Ctrl with them sets one (UI-17); Shift on any order queues it (a modifier, not a binding); first person is V (view);
  * Space centres on the selection; B arms placement and cycles its buildings, R turns the ghost. Outside the screen, F6
@@ -73,6 +73,7 @@ public final class DefaultBindings {
                 rts(Action.FORMATION_LINE, 'U'),
                 rts(Action.PATROL, 'O'),
                 rts(Action.GUARD, KeyCode.G),
+                rts(Action.ATTACK_GROUND, KeyCode.APOSTROPHE),
                 rts(Action.BACK_TO_WORK, KeyCode.T),
                 rts(Action.GARRISON, KeyCode.SEMICOLON),
                 rts(Action.DELETE_SELECTED, KeyCode.BACKSPACE),

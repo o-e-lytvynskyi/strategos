@@ -218,8 +218,9 @@ class TemplateSetTest {
     // holders (BLD-10); M9 T7: Capturable and Capture, Town's garrison regeneration (CMB-10); M9 T11: the sentry tower,
     // its blueprint, its place on the Village worker's list and its Upgrade (BLD-12); M9 T13: the palisade and its
     // gate, the worker's list (BLD-13). Rebaselined after merging M5 combat content into BuiltinTemplates.
+    // CMB-15 T5: the catapult's Body/model is "catapult" (its own renderer), not the ram's.
     // ECO-11 appends the iron cache; excluding that one template reproduces the previous 27-template SHA.
-    private static final String BUILTIN_VERSION = "dd2a798baba3e62735dd15fd86bf896c42b478d60bd76fdf8624e8dcdfebd067";
+    private static final String BUILTIN_VERSION = "9e592672e5b26f2fd70119b63b67a01be9a0dc13d1d0a44c1d9170cdee214e5f";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));
