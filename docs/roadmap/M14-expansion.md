@@ -221,6 +221,8 @@ MATCH-10 → MATCH-15 (23 card-days).
 - **Out of scope:** the generator's own terrain writes; open-world areas (they import nothing).
 - **Acceptance:**
   1. After the import reports done, no light work is pending and sampled light equals a vanilla relight (L3).
-  2. Light tasks queued per imported chunk stay within one per chunk plus its sections (L3).
+  2. Light requests queued per imported chunk stay within `2 × sections + 3`, `sections` being the sections written
+     (refined 2026-12-08, [roadmap-changes §8](../design/roadmap-changes.md#8-refinements)) (L3).
 - **Tests:** L3 · **Depends on:** MAP-05 · **Size:** S · **Tier:** T2
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-08 — criterion 1: `MapImportLightTests.importEndsLit` (L3, sampled sky and block light equal a vanilla relight of the box); criterion 2: `MapImportLightTests.writesPerChunk` (L3, one `lightChunk` per section-written chunk, at most `2 × sections + 3` requests); also `importOverBlockEntityAndPoi`, `importWithRunningMatchPacedBySharedBudget`, `importIntoUnloadedChunksViaMapImports`, `overlappingImportsKeepAndReleaseTickets`, `failedImportReportsFailureReleasesTicketsAndContinuesOtherImports`; green in `verify verifySlow`; spec M14 T3.

@@ -175,6 +175,11 @@ public final class StrategosGameTests {
         afterBatch(level, "map_import");
     }
 
+    @AfterBatch(batch = "import_light_writes")
+    public static void afterImportLightWrites(ServerLevel level) {
+        afterBatch(level, "import_light_writes");
+    }
+
     @AfterBatch(batch = "map_twice")
     public static void afterMapTwice(ServerLevel level) {
         afterBatch(level, "map_twice");

@@ -178,7 +178,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 15 | PATH-14 | A water mobility class | `MobilityClass.NAVAL` (code 2) with its own surface grid, built only in matches whose map has water units or docks (as `MobilityCache.hasLiveLarge`). A water cell is a surface whose water is at least 2 deep with 2 clear above; SHORE (kind 3) is a water cell next to standable land within a rise of 1 | Arenas without water keep their memory and hashes; budget G holds |
 | 16 | UNIT-08 | Ship bodies, whose body mode or entity type an ADR decides | ADR-0035: ships are a new entity type `strategos:unit_ship` with a kinematic body on the water grid; transports carry units as records in a `CarrierStore` (garrison generalised to unit holders), unloaded at a landing point | One body path as for every unit; carried units need no entities |
 | 17 | UNIT-08 | Fish deposits | Shoals are resource nodes (`MaterialKind.FISH`) on water cells, placed by the map; shown by sea pickles and kelp written through the block writer | No fish entities to tick; the block writer already owns cosmetics |
-| 18 | MAP-08 (new) | — | M12's map import writes chunk sections directly and lights each chunk once; `MapImporter` reports done only when its light work is done | The owner's answer to M13's "For the owner" 9 (2026-12-08) |
+| 18 | MAP-08 (new) | — | M12's map import writes chunk sections directly and lights each chunk once; `MapImporter` reports done only when its light work is done. Criterion 2's bound is `2 × sections + 3` requests a chunk (stale block and sky light reset per written section; disable, wait and one `lightChunk` per chunk), refinement in roadmap-changes §8 | The owner's answer to M13's "For the owner" 9 (2026-12-08); the bound from T3's tests |
 | 19 | Architecture, PERF-13 | A page's neighbours' edges are read live | An evicted page's LARGE summary keeps its own 60 edge columns as a halo strip (2 bytes a column, an exact run-length form for slabs, fences, hazards and overhangs), and its resident neighbours read the strip instead of walls, so an eviction rebuilds no neighbour. Infantry summaries carry none. Found building it (T2): storing the evicted page's own edge, not the neighbour's outer columns, works for restored matches too, where the resident neighbour has no summary | The owner's answer to M13's "For the owner" 7 (option a) |
 | 20 | STATE item 36 | Two meanings of "civilisation" | The multiplayer lobby picks M10's `CivId`, and the art follows the civilisation's record (`CivDef.art`); M7's art pick goes | The recommendation of item 36, needed before a second civilisation |
 
@@ -526,7 +526,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 
 - [ ] T1
 - [ ] T2
-- [ ] T3
+- [x] T3
 - [ ] T4
 - [ ] T5
 - [ ] T6

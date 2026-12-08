@@ -533,3 +533,9 @@ a criterion testable; none adds scope, and no status changed. The owner may veto
 |---|---|---|
 | AI-11 | Criterion 2 ("no base starves of workers") is measured as starvation by allocation. `BaseStarvationTest`'s clock pauses while an enemy unit the computer sees is within the base's reach, judged by the defence code's own predicate for a base under attack. It also pauses while the donor's only workers are garrisoned in an alarm. The test prints the paused base-seconds; its coverage floors and the idle bound are unchanged. | Normal seed 14 after T11: the home base's 13 workers sheltered in a garrison while about 9 enemy units stood near both centres, and the new base's workers were killed. Moving sheltering workers across would send them into the enemy army. The 60 s bound tests the base managers, not the outcome of a siege. |
 
+
+### 2026-12-08 — M14: the light-request bound of an imported chunk
+
+| Card | Change | Why |
+|---|---|---|
+| MAP-08 | Criterion 2's bound is `2 × sections + 3` light requests per imported chunk (`sections` = the sections written), not "one per chunk plus its sections": per written section, one reset of its stale block light and one of its stale sky light; per chunk, the light-disable, the wait for queued work and the single `lightChunk`. Chunks written only block by block (block-entity and POI cells) get no `lightChunk` and are lit by vanilla's per-block path. Section writes schedule no fluid or falling-block ticks; the generator's own content needs none. | A chunk re-imported over existing terrain carries stale light that must be cleared before the one relight. The criterion's aim — requests bounded per chunk, independent of the blocks written, instead of one per block — is unchanged. |

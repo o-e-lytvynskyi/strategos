@@ -632,7 +632,7 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 | CIV-03 | Civilisations 3 and 4 | L | CIV-02 | proposed |
 | ART-05 | Civilisations 3 and 4 art | L | CIV-03, ART-04 | proposed |
 | PERF-18 | Expansion perf gate | S | CMB-15, UNIT-08, ECO-13, PERF-17 | specified |
-| MAP-08 | Map import lit per chunk | S | MAP-05 | specified |
+| MAP-08 | Map import lit per chunk | S | MAP-05 | done |
 
 > 2026-12-08: M14 claimed by `o-e-lytvynskyi` on the owner's word («готовимся брать м14»). On the owner's word in the
 > developer session («все автономно, решения принимай сам рекомендуемые») the recommended option is taken: the
