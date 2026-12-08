@@ -9,6 +9,26 @@ Append-only session log, newest first. Each entry says:
 The owner reads it to see what happened since the last visit; [STATE.md](STATE.md) shows where
 things stand now. Commits are named `Mx Tn: …`, so `git log --grep "M0 T3"` finds a task's work.
 
+## 2026-12-08 — maintainer: M11, M12 and M13 merge records (#75, #77, #78)
+
+- **M13 Open world** merged by the owner 2026-12-08 ([PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78)):
+  open-world areas with abstract travel (ADR-0034), area terrain store, capture without loading, ten captured terrains,
+  the AI on area starts. MAP-06, CORE-09, PATH-13, MATCH-09, AI-16 `done`; PERF-13 `in_progress`
+  (`m_13_open_world_cap` A p99 10.41 of 10 ms). Gates at the hand-in: `verify verifySlow` green (13 min 29 s),
+  `verifySoak` green (3 h 9 min), `jmhCompare` green, `m_13_open_world` green (A p99 6.93 ms). The owner's answers of
+  2026-12-08 applied on the branch; the camera-clamp goldens approved (ba25042b). Log:
+  [branch file](branches/o-e-lytvynskyi-m13.md).
+- **M12 Maps and game setup** (`lev1pes`) merged by the owner 2026-12-07
+  ([PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77)): generated and authored maps, the setup screen,
+  MATCH-08 with M11's personalities and levels. UI-18 and PERF-12 `in_progress`. Branch file set `merged` on
+  2026-12-08 (PR #79). Log: [branch file](branches/lev1pes-m12.md).
+- **M11 Adaptive AI** merged 2026-12-06 ([PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75)); its records,
+  left as a follow-up then, folded now. Six of seven cards `done`; PERF-11 re-based on the owner's word of 2026-12-08
+  and closes on a fresh `m_11_ai` run. Log: [branch file](branches/o-e-lytvynskyi-m11.md).
+- STATE: the header, items 39–42, the Milestones rows, Decisions taken, Known follow-ups. README's status table brought
+  up to M13.
+- Next: M14 Expansion, claimed by `o-e-lytvynskyi` on the owner's word («готовимся брать м14»); the spec first.
+
 ## 2026-12-06 — T3 Code orchestration merged (dev/o-e-lytvynskyi/t3-orchestration)
 
 - In T3 Code the architect thread routes each worker by quota: Antigravity first (Gemini 4 Hydrogen, Claude models),

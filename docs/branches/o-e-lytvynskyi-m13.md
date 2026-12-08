@@ -1,8 +1,8 @@
 # M13 on dev/o-e-lytvynskyi/m13
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m13 · **Work:** M13 · **Base:** main @ 171e6114 · **Claimed:** 2026-12-04 · **Status:** ready for review
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m13 · **Work:** M13 · **Base:** main @ 171e6114 · **Claimed:** 2026-12-04 · **Status:** merged 2026-12-08
 
-**Note:** the owner's word in the developer session, 2026-12-04: «м15 на того, кто делает м12, м13 на того, кто делает м11». The claim covers the M13 spec and every M13 task (MAP-06, CORE-09, PATH-13, MATCH-09, AI-16, PERF-13). The six cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them. M11 stays this developer's first work; M13 goes on beside it where it does not wait for M11.
+**Note:** delivered by [PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78), merged by the owner 2026-12-08 (3b0afa71); records folded into worklog.md and STATE.md the same day. The owner's word in the developer session, 2026-12-04: «м15 на того, кто делает м12, м13 на того, кто делает м11». The claim covers the M13 spec and every M13 task (MAP-06, CORE-09, PATH-13, MATCH-09, AI-16, PERF-13). The six cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them. M11 stays this developer's first work; M13 goes on beside it where it does not wait for M11.
 
 ## Now
 
@@ -11,7 +11,7 @@
   page summaries, "For the owner" 7).
 - **Gates:** `verify verifySlow`, `verifySoak` (3 h 9 min), `jmhCompare` and `m_13_open_world` green;
   `m_13_open_world_cap` red by 0.41 ms on A p99.
-- **Next:** review findings, then the next claim.
+- **Next:** merged 2026-12-08 (PR #78); the follow-ups are in STATE "For the owner" 39–41 and "Known follow-ups".
 - **Merged from main last:** 15d6787e (2026-12-07, M12 maps and game setup, PR #77).
 
 ## Depends on unfinished work
