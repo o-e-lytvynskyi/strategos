@@ -151,7 +151,7 @@ class StoneWallTest {
         int fence = set.byId(PALISADE_GATE).netIndex();
         assertThat(set.value(
                         stone, set.valuePaths().byPath(WallGates.GATE_LAYERS).id()))
-                .isEqualTo(4);
+                .isEqualTo(3);
         assertThat(set.text(stone, set.tokenPaths().byPath(WallGates.GATE_BLOCK).id()))
                 .isEqualTo("minecraft:iron_bars");
         assertThat(set.value(
@@ -170,7 +170,7 @@ class StoneWallTest {
         var doors = h.queries().gateDoors();
         assertThat(doors).hasSize(2);
         var stone = doors.get(0);
-        assertThat(stone.layers()).isEqualTo(4);
+        assertThat(stone.layers()).isEqualTo(3);
         assertThat(stone.block()).isEqualTo("minecraft:iron_bars");
         assertThat(stone.columns()).containsExactly(41 << 16 | 100, 41 << 16 | 101, 42 << 16 | 100, 42 << 16 | 101);
         var fence = doors.get(1);

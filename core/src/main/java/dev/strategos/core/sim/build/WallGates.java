@@ -26,7 +26,7 @@ public final class WallGates {
 
     private WallGates() {}
 
-    private static double value(MatchState s, int handle, String path) {
+    static double value(MatchState s, int handle, String path) {
         int p = s.stats().path(path);
         double v = p < 0
                 ? Double.NaN

@@ -20,6 +20,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.build.WallGates;
+import dev.strategos.core.sim.build.WallTops;
 import dev.strategos.core.sim.nav.GateOverlay;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -141,6 +142,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             state.treasury().pay(faction, state.costs().of(state.stats(), template.netIndex(), faction));
             int baseY = Placing.baseY(state, b, at); // the highest floor under the footprint: nothing of it is dug
             int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
+            WallTops.checkFlat(state, handle, template.netIndex(), faction, b, at);
             state.buildings().setSlots(handle, Placing.slots(state, at));
             state.civs().rules(faction).construction().onPlaced(state, handle);
             if (builders.size() > 0) {

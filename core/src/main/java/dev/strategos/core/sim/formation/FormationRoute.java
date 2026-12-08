@@ -68,11 +68,7 @@ public final class FormationRoute {
         }
         SurfaceGrid grid = s.surfacesFor(confined);
         int from = PathService.startNode(
-                grid,
-                s.motion().x(guide),
-                s.motion().y(guide),
-                s.motion().z(guide),
-                s.config().bounds().minY());
+                s, grid, s.motion().x(guide), s.motion().y(guide), s.motion().z(guide));
         if (from < 0) {
             return null;
         }

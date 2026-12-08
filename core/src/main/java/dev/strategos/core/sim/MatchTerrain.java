@@ -616,6 +616,22 @@ final class MatchTerrain {
         }
     }
 
+    /** Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14); restored: no rebuild. */
+    public void raiseTop(int x, int z, int y, boolean restored) {
+        footprints.raiseTop(x, z, y);
+        if (!restored) rebuild.set(footprints.pageOf(x, z));
+    }
+
+    /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
+    public void lowerTop(int x, int z, int y) {
+        if (footprints.lowerTop(x, z, y)) rebuild.set(footprints.pageOf(x, z));
+    }
+
+    /** Whether footprint column (x, z) has a walkable top at floor {@code floor}, in 1/16 block above the match's floor. */
+    public boolean topAt(int x, int z, int floor) {
+        return footprints.topAt(x, z, floor);
+    }
+
     private void markSummaryFootprintEdge(int page, int lx, int lz) {
         if (summaryFootprintDirs == null || residency == null || !residency.isSummary(page)) {
             return;

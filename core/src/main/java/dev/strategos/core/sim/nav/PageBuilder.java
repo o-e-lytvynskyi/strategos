@@ -15,17 +15,41 @@ import java.util.Arrays;
  * makes it a hazard; a door in the clearance a door; a slow block a slow one. At most 4 surfaces a column, topmost
  * first; the rest are counted as overflow. Links join surfaces of neighbouring columns inside the page by {@link
  * #linkable}; diagonals need both orthogonal links. The cost code counts orthogonal neighbours inside the page with no
- * link. Footprint columns of the overlay have no surface.
+ * link. Footprint columns of the overlay have no terrain surface; infantry pages give them the walkable tops the
+ * overlay holds (BLD-14), which join the neighbouring columns by the same rule, so a tower's stair is a few columns
+ * whose floors rise a block each.
  */
 @CoreApi
 @HotPath
 public final class PageBuilder {
+    private static final int TOP_HEADROOM = 64; // four blocks, in sixteenths
+
     private final MobilityClass mobility;
+    private final boolean infantry;
     private final int[] counts = new int[SurfacePage.COLUMNS];
     private final int[] scratch = new int[SurfacePage.COLUMNS * SurfacePage.MAX_LAYERS];
 
     public PageBuilder(MobilityClass mobility) {
         this.mobility = mobility;
+        this.infantry = mobility == MobilityClass.INFANTRY;
+    }
+
+    /**
+     * The walkable tops of a footprint column (BLD-14): a surface at each height the overlay gives it, upper first,
+     * with {@value #TOP_HEADROOM} sixteenths of headroom, whatever the voxels hold. A footprint column has no
+     * terrain surface, so a top never takes the place of one; one outside the band is left out. Only infantry see
+     * tops: a large footprint would not fit on a wall's top.
+     */
+    private void raiseTops(NavOverlay overlay, PageCoord coord, int column, int base) {
+        for (int slot = 0; slot < NavOverlay.TOPS; slot++) {
+            int y = overlay.top(coord, column, slot);
+            int floor = (y - base) * 16;
+            if (y == 0 || floor <= 0 || floor > Surface.MAX_FLOOR || counts[column] == SurfacePage.MAX_LAYERS) {
+                continue;
+            }
+            scratch[column * SurfacePage.MAX_LAYERS + counts[column]++] =
+                    Surface.pack(floor, TOP_HEADROOM, Surface.GROUND, 0, 0);
+        }
     }
 
     public SurfacePage build(VoxelSlice slice, NavOverlay overlay, PageCoord coord) {
@@ -50,6 +74,9 @@ public final class PageBuilder {
             for (int z = 0; z < VoxelSlice.SIDE; z++) {
                 int column = SurfacePage.column(x, z);
                 if (overlay.blocked(coord, column)) {
+                    if (infantry && overlay.hasTops()) {
+                        raiseTops(overlay, coord, column, slice.base());
+                    }
                     continue;
                 }
                 for (int y = height - 1; y >= 0; y--) {

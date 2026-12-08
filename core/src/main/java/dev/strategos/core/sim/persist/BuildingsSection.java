@@ -122,6 +122,14 @@ final class BuildingsSection {
                     Codec.INT.optionalFieldOf("target", 0).forGetter(BuildingStore.Rally::target))
             .apply(i, BuildingStore.Rally::new));
 
+    private record BuildingTail(int field, int stage, boolean sloped) {}
+
+    private static final MapCodec<BuildingTail> BUILDING_TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
+                    Codec.INT.optionalFieldOf("field", 0).forGetter(BuildingTail::field),
+                    Codec.INT.optionalFieldOf("stage", 0).forGetter(BuildingTail::stage),
+                    Codec.BOOL.optionalFieldOf("sloped", false).forGetter(BuildingTail::sloped))
+            .apply(i, BuildingTail::new));
+
     static final Codec<BuildingStore.Saved> BUILDING = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("generation").forGetter(BuildingStore.Saved::generation),
                     Codec.BOOL.fieldOf("alive").forGetter(BuildingStore.Saved::alive),
@@ -139,9 +147,41 @@ final class BuildingsSection {
                             .optionalFieldOf("production", BuildingStore.Production.NONE)
                             .forGetter(BuildingStore.Saved::production),
                     RALLY.optionalFieldOf("rally", BuildingStore.Rally.NONE).forGetter(BuildingStore.Saved::rally),
-                    Codec.INT.optionalFieldOf("field", 0).forGetter(BuildingStore.Saved::field),
-                    Codec.INT.optionalFieldOf("stage", 0).forGetter(BuildingStore.Saved::stage))
-            .apply(i, BuildingStore.Saved::new));
+                    BUILDING_TAIL.forGetter(b -> new BuildingTail(b.field(), b.stage(), b.sloped())))
+            .apply(
+                    i,
+                    (generation,
+                            alive,
+                            template,
+                            faction,
+                            anchorX,
+                            anchorZ,
+                            rotation,
+                            baseY,
+                            state,
+                            progress,
+                            damage,
+                            site,
+                            production,
+                            rally,
+                            tail) -> new BuildingStore.Saved(
+                            generation,
+                            alive,
+                            template,
+                            faction,
+                            anchorX,
+                            anchorZ,
+                            rotation,
+                            baseY,
+                            state,
+                            progress,
+                            damage,
+                            site,
+                            production,
+                            rally,
+                            tail.field(),
+                            tail.stage(),
+                            tail.sloped())));
 
     private BuildingsSection() {}
 }

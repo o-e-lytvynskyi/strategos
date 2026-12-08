@@ -4,5 +4,6 @@
   "Building": { "blueprint": "strategos:stone_tower" },
   "Health": { "max": 3600 },
   "Loot": { "resources": { "stone": 24, "wood": 4 } },
-  "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 }
+  "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 },
+  "Wall": { "top": 4, "stair": 1 }
 }

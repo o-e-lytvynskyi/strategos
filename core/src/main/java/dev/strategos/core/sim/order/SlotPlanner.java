@@ -83,8 +83,7 @@ public final class SlotPlanner {
             if (s.mobility(indices[k]) != dev.strategos.core.sim.nav.MobilityClass.LARGE) continue;
             SurfaceGrid grid = s.surfacesFor(indices[k]);
             if (grid.version() == 0) continue;
-            int home =
-                    PathService.startNode(grid, tx, y, tz, s.config().bounds().minY());
+            int home = PathService.startNode(s, grid, tx, y, tz);
             int component = home < 0 ? -1 : grid.component(home);
             int ox = (int) Math.floor(xs[k]);
             int oz = (int) Math.floor(zs[k]);
@@ -136,8 +135,7 @@ public final class SlotPlanner {
         if (grid.version() == 0) {
             return; // no terrain: the places stand as laid out
         }
-        int minY = s.config().bounds().minY();
-        int home = PathService.startNode(grid, tx, y, tz, minY);
+        int home = PathService.startNode(s, grid, tx, y, tz);
         int component = home < 0 ? -1 : grid.component(home);
         for (int k = 0; k < px.length; k++) {
             int ox = (int) Math.floor(px[k]);

@@ -303,23 +303,26 @@ public final class PlaceholderBlueprints {
     }
 
     /**
-     * 4 x 4 x 2 (BLD-14): a stone wall segment with its middle two columns, across both rows, iron bars four high; the
-     * core opens and shuts them (the mod takes the bars away while the door is open).
+     * 4 x 4 x 2 (BLD-14): a stone wall segment with its middle two columns, across both rows, iron bars three high
+     * under the polished cap at layer y = 3; the core opens and shuts them (the mod takes the bars away while the door
+     * is open), leaving the cap as the wall walk's lintel over the gate.
      */
     public static Blueprint stoneWallGate() {
         Grid g = new Grid(4, 4, 2, stoneWallPalette());
         g.fill(0, 0, 0, 3, 0, 1, 1);
         g.fill(0, 1, 0, 3, 2, 1, 0);
         g.fill(0, 3, 0, 3, 3, 1, 2);
-        g.fill(1, 0, 0, 2, 3, 1, 3);
+        g.fill(1, 0, 0, 2, 2, 1, 3);
         return g.blueprint(STONE_WALL_GATE, 1, 0, 0);
     }
 
     /**
      * 4 x 8 x 4 (BLD-14): a tower of a stone wall, four blocks along the run and across it (so two wider than the wall,
-     * which stands centred on it), double the wall's height. A 2 x 2 shaft runs up inside, behind a doorway on the
-     * north side, to a hole in the polished platform: the stair link between the ground and the wall's top that a
-     * later task makes; the parapet is merlons on the platform's ring.
+     * which stands centred on it), double the wall's height. Behind a doorway on the north side (x 1..2, y 1..2, z 0),
+     * a 2 x 2 shaft holds the stair in its north row — steps at (1, 1, 1) and (2, 1..2, 1) with stairwell headroom up
+     * to the platform — and the wall walk's polished-andesite floor at (1..2, 3, 2) through the south row, with
+     * openings at y 4..5 in the west and east rings (x 0 and 3, z 1..2) above the walk's y 3 floor; a hatch at
+     * (1, 6, 1) opens onto the crenellated platform.
      */
     public static Blueprint stoneTower() {
         Grid g = new Grid(4, 8, 4, stoneWallPalette());
@@ -328,6 +331,12 @@ public final class PlaceholderBlueprints {
             g.ring(0, y, 0, 3, 3, y == 1 ? 1 : 0);
         }
         g.clear(1, 1, 0, 2, 2, 0); // the doorway
+        g.clear(0, 4, 1, 0, 5, 2); // west opening for the wall walk
+        g.clear(3, 4, 1, 3, 5, 2); // east opening for the wall walk
+        g.set(1, 1, 1, 2); // stair step 1 (stand at base+2)
+        g.set(2, 1, 1, 0);
+        g.set(2, 2, 1, 2); // stair step 2 (stand at base+3)
+        g.fill(1, 3, 2, 2, 3, 2, 2); // the walk's floor through the shaft (stand at base+4)
         g.fill(0, 6, 0, 3, 6, 3, 2);
         g.clear(1, 6, 1, 1, 6, 1); // the shaft's way out onto the platform
         for (int x = 0; x <= 3; x++) { // the merlons: every other block of the platform's ring

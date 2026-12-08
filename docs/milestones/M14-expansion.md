@@ -181,6 +181,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 18 | MAP-08 (new) | — | M12's map import writes chunk sections directly and lights each chunk once; `MapImporter` reports done only when its light work is done. Criterion 2's bound is `2 × sections + 3` requests a chunk (stale block and sky light reset per written section; disable, wait and one `lightChunk` per chunk), refinement in roadmap-changes §8 | The owner's answer to M13's "For the owner" 9 (2026-12-08); the bound from T3's tests |
 | 19 | Architecture, PERF-13 | A page's neighbours' edges are read live | An evicted page's LARGE summary keeps its own 60 edge columns as a halo strip (2 bytes a column, an exact run-length form for slabs, fences, hazards and overhangs), and its resident neighbours read the strip instead of walls, so an eviction rebuilds no neighbour. Infantry summaries carry none. Found building it (T2): storing the evicted page's own edge, not the neighbour's outer columns, works for restored matches too, where the resident neighbour has no summary | The owner's answer to M13's "For the owner" 7 (option a) |
 | 20 | STATE item 36 | Two meanings of "civilisation" | The multiplayer lobby picks M10's `CivId`, and the art follows the civilisation's record (`CivDef.art`); M7's art pick goes | The recommendation of item 36, needed before a second civilisation |
+| 21 | BLD-14 (T7) | Tops on any wall; the stair a link only | A piece's top is laid only when it stands on flat ground (± 0 rise over its footprint, taken at placement and saved as `sloped` only when set); the tower's stair is real blocks (doorway +1, steps +2 and +3 in the shaft, the walk through its far row and side openings), one surface a column so it works both ways; a stone gate's bars are 3 layers under the cap | Surfaces the core invents must stand on the blueprint's blocks: units are drawn where the core puts them, and the first cut had them float in the shaft and over open gates |
 
 ### 1.7 Consent plan
 
@@ -242,7 +243,7 @@ hashes hold. The test-side `LightBarrier` goes.
   spacing from data, so palisades keep theirs (none).
 - **Damage.** `DamageFormula` applies the `Fortification` rule after resistances; `Siege` units' CRUSH bypasses it.
 - **Gates.** `GateDoorBlocks` takes the gate's door block and layer count from the template (palisades: fence gates, 2
-  layers; stone: iron bars, 4 layers). `GateOverlay.MAX_GATES` 64 → 128 (a cap only: nothing is sized by it, and the overlay saves and
+  layers; stone: iron bars, 3 layers under the wall's cap, so the walk crosses an open gate on blocks — T7, §1.6 row 21). `GateOverlay.MAX_GATES` 64 → 128 (a cap only: nothing is sized by it, and the overlay saves and
   hashes only the gates that exist).
 - **Tops** (T7). `FootprintOverlay` marks a wall cell `blocked` for the ground layer and `walkable top at +4` for a
   second layer. `PageBuilder` emits the top as an extra surface (`MAX_LAYERS` 4 holds), and towers carry a stair link
@@ -405,7 +406,7 @@ To be filled as the tasks measure: T2's cap variant, T10's aura cost, T20's wate
 
 | Risk | Fallback |
 |---|---|
-| Wall tops on a second surface layer break `PageBuilder`'s layer budget or HPA\* portals on slopes | Tops only on flat runs (± 0 rise along 4 blocks); slopes keep walls without walkable tops, a §1.6 row |
+| Wall tops on a second surface layer break `PageBuilder`'s layer budget or HPA\* portals on slopes | Tops only on flat runs (± 0 rise along 4 blocks); slopes keep walls without walkable tops (§1.6 row 21) |
 | The water grid costs too much memory in open-world areas (budget G) | Build it only for pages within 2 of water cells; arenas keep the full grid |
 | Aura evaluation at full population misses budget A | Raise the period to 40 ticks (data), then cap the units per evaluation |
 | `:core:test` over CI's budget again | New whole-match tests in `verifySlow` from the start (§0.2) |

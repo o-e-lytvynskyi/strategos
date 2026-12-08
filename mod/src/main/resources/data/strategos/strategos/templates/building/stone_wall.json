@@ -5,5 +5,5 @@
   "Health": { "max": 2400 },
   "Loot": { "resources": { "stone": 8 } },
   "Cost": { "resources": { "stone": 40 }, "time": 20 },
-  "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower" }
+  "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower", "top": 4 }
 }

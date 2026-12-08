@@ -304,6 +304,21 @@ public final class MatchState {
         terrain.releaseColumn(x, z);
     }
 
+    /** Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14), infantry only. */
+    public void raiseTop(int x, int z, int y, boolean restored) {
+        terrain.raiseTop(x, z, y, restored);
+    }
+
+    /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
+    public void lowerTop(int x, int z, int y) {
+        terrain.lowerTop(x, z, y);
+    }
+
+    /** Whether footprint column (x, z) has a walkable top at floor {@code floor}, in 1/16 block above the match's floor. */
+    public boolean topAt(int x, int z, int floor) {
+        return terrain.topAt(x, z, floor);
+    }
+
     /**
      * WORLD: rebuilds every page the core edited this tick, from its last slice, and publishes them as changed. A page
      * not captured yet gets its edits when it is first published.

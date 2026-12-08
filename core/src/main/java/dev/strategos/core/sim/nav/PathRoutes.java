@@ -27,8 +27,7 @@ final class PathRoutes {
         SurfaceGrid grid = s.surfacesFor(i);
         double x = s.motion().x(i);
         double z = s.motion().z(i);
-        int node = PathService.startNode(
-                grid, x, s.motion().y(i), z, s.config().bounds().minY());
+        int node = PathService.startNode(s, grid, x, s.motion().y(i), z);
         if (node >= 0 && LineOfWalk.walk(grid, node, x, z, w.x(0), w.z(0), gates(s, i)) >= 0) {
             return w;
         }
@@ -56,8 +55,7 @@ final class PathRoutes {
         PathStore.Waypoints w = s.paths().path(i);
         double x = s.motion().x(i);
         double z = s.motion().z(i);
-        int node = PathService.startNode(
-                grid, x, s.motion().y(i), z, s.config().bounds().minY());
+        int node = PathService.startNode(s, grid, x, s.motion().y(i), z);
         GateLinks.Pass gates = gates(s, i);
         for (int k = 0; k < w.count() && node >= 0; k++) {
             node = LineOfWalk.walk(grid, node, x, z, w.x(k), w.z(k), gates);

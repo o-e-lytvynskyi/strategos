@@ -59,7 +59,8 @@ final class SavedTemplates {
                                     p.techs()),
                             saved.rally(),
                             saved.field(),
-                            saved.stage());
+                            saved.stage(),
+                            saved.sloped());
                 })
                 .toList();
     }

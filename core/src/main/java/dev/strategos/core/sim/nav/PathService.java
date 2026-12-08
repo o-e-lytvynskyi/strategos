@@ -473,6 +473,26 @@ public final class PathService {
     }
 
     /**
+     * As {@link #startNode(SurfaceGrid, double, double, double, int)}, except on a footprint column with a walkable top
+     * (BLD-14): returns -1 when that top is more than one block from {@code y}, so a ground-level unit inside an
+     * allied stone gate is never resolved onto the wall walk overhead.
+     */
+    public static int startNode(MatchState s, SurfaceGrid grid, double x, double y, double z) {
+        int minY = s.config().bounds().minY();
+        int node = startNode(grid, x, y, z, minY);
+        if (node < 0) {
+            return -1;
+        }
+        int cx = grid.nodeX(node);
+        int cz = grid.nodeZ(node);
+        int floor = grid.absFloor(node);
+        if (s.footprintAt(cx, cz) && s.topAt(cx, cz, floor) && Math.abs(minY + floor / 16.0 - y) > 1.0) {
+            return -1;
+        }
+        return node;
+    }
+
+    /**
      * Whether a goal on page ({@code px}, {@code pz}) cannot be searched for: the page is not resident and the grid has
      * no clusters. On a masked grid a goal on a summary page is searched, and its path ends in a coarse stretch (PATH-13,
      * CORE-09); anywhere else it is refused and the page wanted (M13 §1.6 row 11).

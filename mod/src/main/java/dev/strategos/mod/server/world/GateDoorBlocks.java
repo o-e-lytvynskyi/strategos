@@ -33,7 +33,7 @@ import org.jspecify.annotations.Nullable;
  * the doors) is forgotten. Server thread only.
  *
  * <p>The door block and its height come from the gate's template (BLD-14): palisade gates are fence gates two layers
- * high; a gate whose {@link GateDoor#block()} is a plain block (stone gates: iron bars, four layers) stands shut as that
+ * high; a gate whose {@link GateDoor#block()} is a plain block (stone gates: iron bars, three layers) stands shut as that
  * block and is air while open, and is put back by what the world holds: a shut door fills the air cells of its bars, an open one empties the cells that hold a bar, and no other block is touched, so a player's block in a cell stays and nothing is kept in memory.
  */
 public final class GateDoorBlocks {

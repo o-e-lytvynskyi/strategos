@@ -119,3 +119,23 @@ picks the tree nearest in a straight line, not along a path. `SimHarness`'s inva
 without progress toward … for 641 ticks") caught both in a headless match. A line that units must
 go round keeps its fellable trees on one side only, the side its users come from, and blocks the
 rest with leaves (an obstacle, never a floor).
+
+## A walkable surface the voxels do not hold: the column's blocks must match it
+
+M14 T7 (wall tops): a footprint column's terrain surfaces are removed and the core lays its own
+(`NavOverlay` tops, `PageBuilder` emits them with a fixed headroom whatever the voxels hold). Every
+test passed, L3 included, because the core moves units and never collides with blocks; yet the
+first version had units walk through a tower's side walls and stand on air in its shaft and over
+an open gate. A surface the core invents is checked against the blueprint's blocks by hand, cell by
+cell: a solid block under each floor, air for the headroom. Two surfaces in one column (a stair
+step under the walk) also made the stair one-way: a neighbour's link picks the surface nearest its
+own height, so a unit came down by dropping off the wall's edge instead.
+
+## A gate column with a walkable top above it
+
+A palisade gate's columns had no surface at all, so ground code could assume "in a gate column =
+passing through at ground level". A stone gate carries the wall walk at +4: `MotionMoves.ground`
+searched the column for any passable surface and lifted a passing unit onto the roof, and
+`PathRequests.submit` started its path from the roof's node. Both now check the unit's own height
+against the gate (`gates.gate(cx, cz)` and the floor near `motion.y`) before taking a surface over
+its head.

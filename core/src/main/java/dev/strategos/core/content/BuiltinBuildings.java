@@ -158,7 +158,7 @@ final class BuiltinBuildings {
               "Health": { "max": 2400 },
               "Loot": { "resources": { "stone": 8 } },
               "Cost": { "resources": { "stone": 40 }, "time": 20 },
-              "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower" }
+              "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower", "top": 4 }
             }
             """;
 
@@ -170,7 +170,7 @@ final class BuiltinBuildings {
               "Health": { "max": 3000 },
               "Loot": { "resources": { "stone": 10, "iron": 2 } },
               "Cost": { "resources": { "stone": 50, "iron": 10 }, "time": 21 },
-              "Wall": { "segment": 4, "gate": 1, "gateLayers": 4, "gateBlock": "minecraft:iron_bars" }
+              "Wall": { "segment": 4, "gate": 1, "gateLayers": 3, "gateBlock": "minecraft:iron_bars", "top": 4 }
             }
             """;
 
@@ -181,7 +181,8 @@ final class BuiltinBuildings {
               "Building": { "blueprint": "strategos:stone_tower" },
               "Health": { "max": 3600 },
               "Loot": { "resources": { "stone": 24, "wood": 4 } },
-              "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 }
+              "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 },
+              "Wall": { "top": 4, "stair": 1 }
             }
             """;
 

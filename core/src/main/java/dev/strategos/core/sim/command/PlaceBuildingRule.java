@@ -14,6 +14,7 @@ import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.build.WallTops;
 import dev.strategos.core.sim.econ.Deposits;
 
 /**
@@ -75,6 +76,7 @@ final class PlaceBuildingRule implements CommandRule<PlaceBuilding> {
         state.treasury().pay(faction, cost);
         int handle = state.buildings()
                 .create(template.netIndex(), faction, at, Placing.baseY(state, b, at), BuildingStore.FOUNDATION, 0);
+        WallTops.checkFlat(state, handle, template.netIndex(), faction, b, at);
         state.buildings().setSlots(handle, Placing.slots(state, at));
         state.civs().rules(faction).construction().onPlaced(state, handle);
         Tally tally = Builders.assign(envelope, state, builders, handle, at, place.mode());

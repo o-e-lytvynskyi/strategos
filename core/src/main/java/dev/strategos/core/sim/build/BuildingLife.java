@@ -44,6 +44,7 @@ public final class BuildingLife {
         int handle = s.buildings().create(template, faction, at, baseY, BuildingStore.COMPLETE, BuildingStore.FULL);
         s.matchStats().buildingBuilt(faction);
         Blueprint b = s.blueprintOf(handle);
+        WallTops.checkFlat(s, handle, template, faction, b, at);
         if (Placing.obstructs(s, template, faction)) { // a field does not (ECO-09)
             for (int cell : at.columns(b)) {
                 s.blockColumn(cell >>> 16, cell & 0xFFFF);
@@ -52,6 +53,7 @@ public final class BuildingLife {
         writeBlueprint(s, Handle.index(handle), handle, b, at, baseY);
         Production.finished(s, handle); // its housing counts (ECO-06)
         WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
+        WallTops.raise(s, handle, false); // a stone wall's top is walkable (BLD-14)
         return handle;
     }
 
@@ -89,6 +91,7 @@ public final class BuildingLife {
         }
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
+        WallTops.lower(s, handle); // so is its top (BLD-14)
         Blueprint b = s.blueprintOf(handle);
         Footprint at = s.footprintOf(handle);
         int baseY = s.buildings().baseY(handle);

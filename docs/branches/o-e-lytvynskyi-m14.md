@@ -8,9 +8,10 @@
 
 - **Milestone:** M14 Expansion, 3 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
-  Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac).
+  Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac); T7 since 2026-12-08
+  (committed; `jmhCompare` waits for the quiet Mac).
 - **Last finished task:** T6 · BLD-14 · Stone walls (2026-12-08).
-- **Next task:** T7 · BLD-14 · Wall tops.
+- **Next task:** T8 · ORD-08 · Staggered and flank.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -82,7 +83,19 @@ Newest first; one entry per session in the worklog's shape.
   found two majors (bars lost with a runtime or an unloaded chunk; no proof units pass a 2-thick gate) and five
   minors, all fixed. `FortificationTest`, `StoneWallTest`, `StoneGateMovementTest`, `WallLineTest` (lengths 1–120),
   GameTests `StoneWallTests` (terrain, bars, reload, walking through); `verify` 2 min 11 s.
-- **Next:** T7; the quiet-Mac batch on the owner's go.
+- **M14 T7 · BLD-14 · Wall tops** — a stone piece's `Wall/top` (4) gives infantry a walk over its blocked columns
+  (`NavOverlay` tops, `PageBuilder` emits them for infantry only, `MAX_LAYERS` 4 holds); a tower (`Wall/stair`) has a
+  real stair, doorway +1 and steps +2 and +3 in its shaft, joined both ways; a stone gate's bars are now 3 layers
+  under the cap, so the walk crosses it; pieces on a slope keep no top (`sloped`, saved and hashed only when set);
+  eviction spares units on a top; ground code in a gate column never takes the walk over its head (`startNode` with
+  the match, `MotionMoves.ground`). Three rounds (Antigravity Hydrogen, after a Claude worker cut off by its quota);
+  my own read found the blocks not matching the surfaces (units in the tower's walls, over open gates); the review
+  (Claude Sonnet) found one major (the other `startNode` callers resolved a unit in a gate onto the walk) and four
+  minors, fixed but the damage-stage gap (a recorded limit). `WallTopPageTest`, `WallTopMovementTest` (a voxel audit
+  of all three pieces, the stair both ways, group moves and the stuck ladder in a gate, a sloped round trip),
+  `StoneWallTests.unitsWalkOnTop`; `verify` 2 min 26 s, `verifySlow` 17 min, `verifySoak` 1 h 16 min. `jmhCompare`
+  waits for the quiet Mac.
+- **Next:** T8; the quiet-Mac batch on the owner's go.
 
 ### 2026-12-08 — M14 spec
 
@@ -157,6 +170,20 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-08 · T7: a stone wall's top is laid only when the piece stands on flat ground (± 0 rise over its
+  footprint, the spec's risk row); the `sloped` flag is taken at placement, before the footprint hides the ground, and
+  saved and hashed only when set. Undo: `WallTops.checkFlat` and `BuildingStore.sloped`.
+- 2026-12-08 · T7: the tower's stair is real blocks: doorway +1, two steps (+2, +3) in the shaft's doorway row, the walk
+  through the tower on its far row and through openings in its side walls; one surface a column, so the stair works
+  both ways. Units on a wall may still drop 3 blocks off its edge (`INFANTRY.drop()` 48). Undo: `stoneTower()` and
+  `WallTops.each`.
+- 2026-12-08 · T7: a stone gate's bars are 3 layers under the wall's cap (T6 had 4), so the walk crosses an open gate
+  on real blocks; a shut gate still leaves nothing to climb. Undo: `stoneWallGate()`, `Wall/gateLayers` 4.
+- 2026-12-08 · T7: a damaged stone piece keeps its walk while its damage stages take blocks away (85/65/35 %), so
+  units may stand over a missing cap block until the piece falls; the core is the authority and the gap is cosmetic.
+  Left as a known limit for the art pass (T32's window batch shows it). Undo: lower the fallen cells' tops per stage.
+- 2026-12-08 · T7: ground code in a gate column checks the unit's own height before taking a surface over its head
+  (`MotionMoves.ground`, `PathRequests.submit`), since a stone gate carries the walk. Undo: those two guards.
 - 2026-12-08 · T6: stone pieces — wall 2,400 hp for 40 stone, gate 3,000 for 50 stone + 10 iron, tower 3,600 for
   120 stone + 20 wood; all `+Wall +Decoration +Fortification`, opened in Town; starting values against QA-16. The tower
   is 4 × 4, centred on the 2-thick wall (its corner set back one block); a stone gate opens 4 columns (both rows).
@@ -194,6 +221,9 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · trial implementer (claude sonnet, native): pass — T6 rounds 1–3 (round 1 stopped short of `CommandCard`
   thinking it out of the brief; asked, not guessed).
 - 2026-12-08 · trial reviewer (claude sonnet, native): pass — T6, found the lost-bars and gate-passage gaps.
+- 2026-12-08 · trial implementer (antigravity gemini-4-hydrogen high): pass with rework — T7 rounds 1–3 (finished a
+  cut-off Claude worker's edits; the blocks-versus-surfaces gap was the brief's, not named in it); no fence breach.
+- 2026-12-08 · trial reviewer (claude sonnet, native): pass — T7, found the `startNode` gate major and a voxel audit gap.
 
 ## Pitfalls
 
@@ -201,6 +231,7 @@ New pitfalls go straight into `docs/kb/` on the branch; list here which entries 
 
 - `rts-sim-combat.md` — a self-transition restarts the wind-up (T4).
 - `minecraft-mod-build.md` — NullAway's incremental false positive (T1).
+- `rts-sim.md` — an invented surface must match the blocks; a gate column with a top above it (T7).
 
 ## Review
 

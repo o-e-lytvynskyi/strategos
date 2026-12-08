@@ -163,8 +163,8 @@ public final class StoneWallTests {
     }
 
     /**
-     * BLD-14.3: a finished stone gate stands as bars over its four columns and four layers; an ally coming near takes
-     * all sixteen away, and when it leaves they come back, but not into a cell where a block was placed meanwhile.
+     * BLD-14.3: a finished stone gate stands as bars over its four columns and three layers; an ally coming near takes
+     * all twelve away, and when it leaves they come back, but not into a cell where a block was placed meanwhile.
      */
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 1_200)
     public static void gate_bars_open_and_close(GameTestHelper h) {
@@ -178,7 +178,7 @@ public final class StoneWallTests {
                 .thenWaitUntil(() -> {
                     check(core(rt).queries().gateDoors().size() == 1, "the gate is not registered yet");
                     GateDoor door = core(rt).queries().gateDoors().get(0);
-                    check(door.layers() == 4 && door.columns().size() == 4, "the gate is not four by four");
+                    check(door.layers() == 3 && door.columns().size() == 4, "the gate is not three by four");
                     for (BlockPos pos : cells(rt, door)) {
                         check(h.getLevel().getBlockState(pos).is(Blocks.IRON_BARS), pos + " is not bars yet");
                     }
@@ -219,7 +219,7 @@ public final class StoneWallTests {
 
     /**
      * BLD-14.3, with nothing remembered: a stone gate that stands open when its match is saved, unloaded and restored
-     * (a new runtime, with none of the old one's state) still has its sixteen bars come back when its ally leaves. A
+     * (a new runtime, with none of the old one's state) still has its twelve bars come back when its ally leaves. A
      * block placed in a cell is gate_bars_open_and_close's: a resumed match's reconciler rewrites the building's blocks.
      */
     @StrategosTest(batch = "construction", arena = "arena_flat_48", timeoutTicks = 1_800)
@@ -304,6 +304,67 @@ public final class StoneWallTests {
                 .thenWaitUntil(() -> {
                     check(Units.unit(rt, Units.onlyUnit(rt)).x() > 23.5, "it has not crossed yet");
                     check(state.opened, "the bars were never all taken away while it passed");
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * BLD-14.3: a stone wall of two towers and two pieces between them, finished; three soldiers ordered to cells on its
+     * top climb by a tower's stair and stand there, their bodies four blocks above the wall's base layer, and another
+     * piece finished beside them does not put them out.
+     */
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 1_800)
+    public static void unitsWalkOnTop(GameTestHelper h) {
+        MatchRuntime rt = Units.match(h);
+        FactionSlot own = new FactionSlot(0);
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(TOWER, own, 12, 19, 0)); // rows 19..22, the doorway on row 19
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(WALL, own, 16, 20, 0));
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(WALL, own, 20, 20, 0));
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(TOWER, own, 24, 19, 0));
+        Units.spawn(rt, 13.5, 14.5, 3, 1);
+        double[][] cells = {{21.5, 20.5}, {22.5, 21.5}, {18.5, 20.5}};
+        var state = new Object() {
+            double top;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    check(core(rt).queries().buildings().size() == 4, "the wall is not up yet");
+                    check(Units.handles(rt).length == 3, "the soldiers are not here yet");
+                    check(core(rt).queries().footprintAt(21, 20), "the footprints are not blocked yet");
+                })
+                .thenExecute(() -> {
+                    state.top = line(rt).get(0).baseY() + 4;
+                    int[] handles = Units.handles(rt);
+                    for (int i = 0; i < 3; i++) {
+                        Units.move(rt, handles[i], cells[i][0], cells[i][1]);
+                    }
+                })
+                .thenWaitUntil(() -> {
+                    int[] handles = Units.handles(rt);
+                    for (int i = 0; i < 3; i++) {
+                        var u = Units.unit(rt, handles[i]);
+                        check(
+                                Math.abs(u.x() - cells[i][0]) < 0.3
+                                        && Math.abs(u.z() - cells[i][1]) < 0.3
+                                        && Math.abs(u.y() - state.top) < 0.1,
+                                "soldier " + i + " is at (" + u.x() + ", " + u.y() + ", " + u.z()
+                                        + "), not on the top");
+                        Units.assertOnCorePose(rt, Units.body(rt, handles[i]), handles[i], 0.3);
+                    }
+                })
+                .thenExecute(() ->
+                        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(WALL, own, 20, 23, 0))) // beside the wall's row
+                .thenExecuteAfter(60, () -> {
+                    check(core(rt).queries().buildings().size() == 5, "the fifth piece is not finished");
+                    int[] handles = Units.handles(rt);
+                    check(handles.length == 3, "a soldier is gone");
+                    for (int i = 0; i < 3; i++) {
+                        var u = Units.unit(rt, handles[i]);
+                        check(
+                                Math.abs(u.y() - state.top) < 0.1,
+                                "soldier " + i + " was put out of the top: y " + u.y());
+                        check(Math.abs(u.x() - cells[i][0]) < 0.3, "soldier " + i + " moved: x " + u.x());
+                    }
                 })
                 .thenSucceed();
     }

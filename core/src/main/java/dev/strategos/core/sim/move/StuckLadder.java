@@ -283,8 +283,7 @@ public final class StuckLadder {
     private static int component(MatchState s, int i) {
         MotionStore motion = s.motion();
         SurfaceGrid grid = s.surfacesFor(i);
-        int home = PathService.startNode(
-                grid, motion.x(i), motion.y(i), motion.z(i), s.config().bounds().minY());
+        int home = PathService.startNode(s, grid, motion.x(i), motion.y(i), motion.z(i));
         return home < 0 ? -1 : grid.component(home);
     }
 

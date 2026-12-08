@@ -5,5 +5,5 @@
   "Health": { "max": 3000 },
   "Loot": { "resources": { "stone": 10, "iron": 2 } },
   "Cost": { "resources": { "stone": 50, "iron": 10 }, "time": 21 },
-  "Wall": { "segment": 4, "gate": 1, "gateLayers": 4, "gateBlock": "minecraft:iron_bars" }
+  "Wall": { "segment": 4, "gate": 1, "gateLayers": 3, "gateBlock": "minecraft:iron_bars", "top": 4 }
 }

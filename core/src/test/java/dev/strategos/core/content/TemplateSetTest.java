@@ -222,7 +222,8 @@ class TemplateSetTest {
     // BLD-14 T6: the stone wall, its gate and its tower appended (Wall/tower, Wall/towerTemplate, Wall/gateLayers,
     // Wall/gateBlock), the three on Town's builder list.
     // ECO-11 appends the iron cache; excluding that one template reproduces the previous 27-template SHA.
-    private static final String BUILTIN_VERSION = "21732c5a128c134401777cff04b06e2a70b90bdbe18595ebc6ac4c71290e947d";
+    // BLD-14 T7 review fix: stone_wall_gate Wall/gateLayers 4 -> 3 (lintel over the gate).
+    private static final String BUILTIN_VERSION = "8b2ed07b7cf10214377df52c77de33d9f045c1279578777320b3fcad850b9ca2";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

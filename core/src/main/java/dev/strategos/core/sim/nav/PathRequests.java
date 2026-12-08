@@ -7,7 +7,6 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.Arrived;
 import dev.strategos.core.sim.EntityStore;
-import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
@@ -278,7 +277,6 @@ final class PathRequests {
     private void request(MatchState s, int i, boolean keepPath) {
         PathStore paths = s.paths();
         MotionStore motion = s.motion();
-        MatchBounds bounds = s.config().bounds();
         long tick = s.tick();
         double gx = s.orders().targetX(i);
         double gz = s.orders().targetZ(i);
@@ -297,8 +295,15 @@ final class PathRequests {
         counters.requests++;
         double x = motion.x(i);
         double z = motion.z(i);
-        int from = PathService.startNode(grid, x, motion.y(i), z, bounds.minY());
+        int from = PathService.startNode(s, grid, x, motion.y(i), z);
         if (from < 0) {
+            if (inAlliedGate(s, grid, i, x, z)) {
+                if (!keepPath) {
+                    paths.follow(i, PathStore.Waypoints.NONE, PathStatus.OK);
+                }
+                service.busy(s, i);
+                return;
+            }
             service.decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
             return;
         }
@@ -390,7 +395,6 @@ final class PathRequests {
         MotionStore motion = s.motion();
         OrderQueues orders = s.orders();
         SurfaceGrid grid = s.surfacesFor(members.getInt(0));
-        int minY = s.config().bounds().minY();
         List<GroupPaths.Member> standing = new ArrayList<>(members.size());
         double cx = 0;
         double cy = 0;
@@ -399,9 +403,13 @@ final class PathRequests {
         double pz = 0;
         for (int k = 0; k < members.size(); k++) {
             int i = members.getInt(k);
-            int from = PathService.startNode(grid, motion.x(i), motion.y(i), motion.z(i), minY);
+            int from = PathService.startNode(s, grid, motion.x(i), motion.y(i), motion.z(i));
             if (from < 0) {
-                service.decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+                if (inAlliedGate(s, grid, i, motion.x(i), motion.z(i))) {
+                    service.busy(s, i);
+                } else {
+                    service.decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH);
+                }
                 continue;
             }
             standing.add(new GroupPaths.Member(
@@ -421,7 +429,7 @@ final class PathRequests {
         cz /= n;
         px /= n;
         pz /= n;
-        int from = PathService.startNode(grid, cx, cy, cz, minY);
+        int from = PathService.startNode(s, grid, cx, cy, cz);
         double fromX = cx;
         double fromZ = cz;
         GroupPaths.Member goal = standing.get(0);
@@ -481,18 +489,19 @@ final class PathRequests {
         long tick = s.tick();
         double x = motion.x(i);
         double z = motion.z(i);
-        int from = PathService.startNode(
-                grid, x, motion.y(i), z, s.config().bounds().minY());
-        GateLinks.Pass gates =
-                s.play().gates().passFor(grid, s.identity().faction(i), s.allies()); // PATH-12; null: none
+        int from = PathService.startNode(s, grid, x, motion.y(i), z);
         if (from < 0) {
-            if (gates != null && gates.gate((int) Math.floor(x), (int) Math.floor(z))) {
-                service.busy(s, i); // in a gate's columns: it keeps its path across and asks again on the far side
+            if (inAlliedGate(s, grid, i, x, z)) {
+                service.busy(
+                        s,
+                        i); // in a gate's columns at ground level: keep the path across and ask again on the far side
                 return;
             }
             service.decide(s, i, PathStore.Waypoints.NONE, PathStatus.NO_PATH); // it stands on no surface now
             return;
         }
+        GateLinks.Pass gates =
+                s.play().gates().passFor(grid, s.identity().faction(i), s.allies()); // PATH-12; null: none
         double gx = s.orders().targetX(i);
         double gz = s.orders().targetZ(i);
         int gpx = PathService.clampColumn(gx, grid.sizeX()) >> 4;
@@ -504,5 +513,10 @@ final class PathRequests {
         }
         PathRequest r = new PathRequest(w.id(), w.handle(), tick, from, x, z, gx, gz, rules.searchCap(), 0, false);
         paths.put(new PathStore.Pending(r, tick + rules.pathK(), jobs.submit(new PathJob(grid, r, gates))));
+    }
+
+    private static boolean inAlliedGate(MatchState s, SurfaceGrid grid, int i, double x, double z) {
+        GateLinks.Pass gates = s.play().gates().passFor(grid, s.identity().faction(i), s.allies());
+        return gates != null && gates.gate((int) Math.floor(x), (int) Math.floor(z));
     }
 }
