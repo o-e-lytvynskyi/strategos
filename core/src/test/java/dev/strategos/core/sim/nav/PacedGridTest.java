@@ -273,6 +273,88 @@ class PacedGridTest {
         }
     }
 
+    /** M13 T16c: a tick's share is one stage (nodes or clusters) of one grid; the stages alternate. */
+    private static SurfaceGrid settleStaged(SurfaceGrid grid, long tick) {
+        return grid.settleStage((tick & 1) == 1);
+    }
+
+    @Test
+    void randomPublicationsAndStagedSettlesAlwaysEndEqualToAFullRebuild() {
+        for (MobilityClass mobility : new MobilityClass[] {MobilityClass.INFANTRY, MobilityClass.LARGE}) {
+            for (long seed = 1; seed <= 4; seed++) {
+                java.util.Random random = new java.util.Random(seed);
+                VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
+                SurfaceGrid paced = full(world, new SurfaceGrid.Pacing(3, 1, 64), mobility);
+                PageBuilder builder = new PageBuilder(mobility);
+                long tick = 0;
+                for (int step = 0; step < 100; step++) {
+                    List<SurfacePage> pages = new ArrayList<>();
+                    java.util.BitSet used = new java.util.BitSet();
+                    for (int k = 1 + random.nextInt(6); k > 0; k--) {
+                        int px = random.nextInt(PAGES);
+                        int pz = random.nextInt(PAGES);
+                        if (used.get(pz * PAGES + px)) {
+                            continue;
+                        }
+                        used.set(pz * PAGES + px);
+                        int x0 = px * VoxelSlice.SIDE + random.nextInt(14);
+                        int z0 = pz * VoxelSlice.SIDE + random.nextInt(8);
+                        short block = random.nextInt(3) == 0 ? BlockClass.AIR : VoxelFixtures.SOLID;
+                        world.fill(x0, 1, z0, x0, 4, z0 + 1 + random.nextInt(7), block);
+                        PageCoord coord = new PageCoord(px, pz);
+                        pages.add(builder.build(world.slice(coord), NavOverlay.EMPTY, coord));
+                    }
+                    for (int settles = random.nextInt(3); settles > 0; settles--) {
+                        paced = settleStaged(paced, tick++);
+                    }
+                    paced = paced.publishAll(pages);
+                }
+                int drain = 0;
+                while (paced.backlog() > 0) {
+                    paced = settleStaged(paced, tick++);
+                    assertThat(++drain)
+                            .as("%s seed %d: ticks to empty", mobility, seed)
+                            .isLessThan(2_000);
+                }
+                assertSameAsFullRebuild(paced);
+            }
+        }
+    }
+
+    @Test
+    void aSustainedInflowOnAlternatingStagesKeepsTheQueuesBounded() {
+        VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
+        SurfaceGrid grid = full(world, new SurfaceGrid.Pacing(8, 1, 64));
+        PageBuilder builder = new PageBuilder(MobilityClass.INFANTRY);
+        int inflow = 4;
+        int most = 0;
+        long tick = 0;
+        for (; tick < 200; tick++) {
+            grid = settleStaged(grid, tick);
+            List<SurfacePage> pages = new ArrayList<>();
+            for (int k = 0; k < inflow; k++) {
+                int p = (int) ((tick * inflow + k) % (PAGES * PAGES));
+                int visit = (int) ((tick * inflow + k) / (PAGES * PAGES));
+                int x0 = (p % PAGES) * VoxelSlice.SIDE;
+                int z0 = (p / PAGES) * VoxelSlice.SIDE;
+                world.fill(x0 + 1 + visit % 12, 1, z0 + 2, x0 + 1 + visit % 12, 2, z0 + 2, VoxelFixtures.SOLID);
+                PageCoord coord = new PageCoord(p % PAGES, p / PAGES);
+                pages.add(builder.build(world.slice(coord), NavOverlay.EMPTY, coord));
+            }
+            grid = grid.publishAll(pages);
+            most = Math.max(most, grid.backlog());
+        }
+        assertThat(most)
+                .as("the backlog under sustained inflow, in pages and clusters")
+                .isLessThanOrEqualTo(96);
+        int drain = 0;
+        while (grid.backlog() > 0) {
+            grid = settleStaged(grid, tick++);
+            assertThat(++drain).as("ticks to empty after the inflow stops").isLessThanOrEqualTo(48);
+        }
+        assertSameAsFullRebuild(grid);
+    }
+
     @Test
     void aClusterStepWithNothingRebuildableReturnsTheSameGraphAtOnce() {
         VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
@@ -385,12 +467,19 @@ class PacedGridTest {
     }
 
     private static SurfaceGrid full(VoxelWorld world, SurfaceGrid.Pacing pacing) {
-        return SurfaceGrid.empty(SIZE, SIZE, MobilityClass.INFANTRY, true, pacing)
-                .publishAll(all(world));
+        return full(world, pacing, MobilityClass.INFANTRY);
+    }
+
+    private static SurfaceGrid full(VoxelWorld world, SurfaceGrid.Pacing pacing, MobilityClass mobility) {
+        return SurfaceGrid.empty(SIZE, SIZE, mobility, true, pacing).publishAll(all(world, mobility));
     }
 
     private static List<SurfacePage> all(VoxelWorld world) {
-        PageBuilder builder = new PageBuilder(MobilityClass.INFANTRY);
+        return all(world, MobilityClass.INFANTRY);
+    }
+
+    private static List<SurfacePage> all(VoxelWorld world, MobilityClass mobility) {
+        PageBuilder builder = new PageBuilder(mobility);
         List<SurfacePage> pages = new ArrayList<>(PAGES * PAGES);
         for (int pz = 0; pz < PAGES; pz++) {
             for (int px = 0; px < PAGES; px++) {

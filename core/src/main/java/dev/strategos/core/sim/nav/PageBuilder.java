@@ -130,6 +130,40 @@ public final class PageBuilder {
                 coord, slice.base(), start, surfaces, labels, components, drops, layers, overflow, overflowColumns);
     }
 
+    /**
+     * Whether the neighbouring page lying in direction {@code (dx, dz)} of this one (not (0, 0)) changes this page's
+     * surfaces when its columns are read as {@code after} instead of {@code before}. A large footprint reads a
+     * neighbour's columns only one column past the page's edge, so only the cells along the shared border (the corner
+     * cell for a diagonal neighbour) can differ: each candidate floor there is tested both ways. Conservative: it
+     * answers true for a candidate the builder would drop for another reason, never false for one that would change.
+     */
+    public boolean haloChanges(
+            VoxelSlice slice, NavOverlay overlay, PageCoord coord, Columns before, Columns after, int dx, int dz) {
+        int x0 = dx < 0 ? 0 : dx > 0 ? VoxelSlice.SIDE - 1 : 0;
+        int x1 = dx == 0 ? VoxelSlice.SIDE - 1 : x0;
+        int z0 = dz < 0 ? 0 : dz > 0 ? VoxelSlice.SIDE - 1 : 0;
+        int z1 = dz == 0 ? VoxelSlice.SIDE - 1 : z0;
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                if (overlay.blocked(coord, SurfacePage.column(x, z))) {
+                    continue;
+                }
+                for (int y = slice.height() - 1; y >= 0; y--) {
+                    short c = slice.get(x, y, z);
+                    if (!BlockClass.is(c, BlockClass.STANDABLE) || BlockClass.top(c) == 0) {
+                        continue;
+                    }
+                    int floor = y * 16 + BlockClass.top(c);
+                    if (fits(slice, overlay, coord, x, z, floor, before)
+                            != fits(slice, overlay, coord, x, z, floor, after)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean fits(
             VoxelSlice slice, NavOverlay overlay, PageCoord coord, int x, int z, int floor, Columns columns) {
         int raised = floor;

@@ -125,3 +125,21 @@ printing the seed on failure.
 - An agent with GPL code in its context may reproduce it, so implementation sessions do not open
   such repositories — only behavioural notes. MIT/Apache (i113w Camera Lib, Freecam, PathWeaver,
   RVO2) are fine, with a NOTICE.
+
+## `LevelLightEngine.hasLightWork()` does not see queued light tasks (M13, 2026-12-08)
+
+- Every light-relevant `setBlockState` queues a `checkBlock` task through the chunk task sorter
+  (`ThreadedLevelLightEngine.addTask`, ThreadedLevelLightEngine.java:131). `hasLightWork()` (LevelLightEngine.java:38)
+  checks only the engines' pending changes, not those queued tasks, so it answers false while millions wait.
+- M12's map import trusted it. Twenty imports back to back (the seed smoke batches) left about 13 M tasks behind,
+  three such batches about 45 M (about 5 GB): the slow suite ran out of a 6 GB heap. `main` showed the same queue.
+- `getChunkSource().getLightEngine().waitForPendingTasks(cx, cz)` (ThreadedLevelLightEngine.java:219) returns a
+  future that completes after that chunk's earlier tasks ran. Making the import wait on it for every chunk was too
+  slow: a large map's real light takes tens of seconds (100 of 625 chunks in 6 s), past M12's import and lobby time
+  limits. So the import keeps M12's end, and tests that import many maps back to back wait on the barrier after each
+  (`LightBarrier`); the river batch then took 16 s longer and left 0.85 M tasks instead of 12.6 M. A barrier on a
+  chunk that unloaded was seen never to complete (5 chunks of a mainland seed, 40,000 ticks), so the barrier counts
+  a chunk no longer loaded (`getChunkNow` null) as settled.
+- Count the queue with `jcmd <pid> GC.class_histogram` (`ThreadedLevelLightEngine$$Lambda` instances).
+- Lighting an imported map per block is the cost itself; writing sections and lighting each chunk once would be the
+  production fix (listed for the owner).

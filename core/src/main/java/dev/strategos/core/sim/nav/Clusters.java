@@ -121,14 +121,28 @@ final class Clusters {
 
     /** How many clusters wait for {@link #settle}, or for the portals of their pages. */
     int dirtyCount() {
-        if (dirty == null) {
-            return held == null ? 0 : held.cardinality();
+        int count = held == null ? 0 : held.cardinality();
+        if (dirty != null) {
+            for (int c = dirty.nextSetBit(0); c >= 0; c = dirty.nextSetBit(c + 1)) {
+                if (held == null || !held.get(c)) {
+                    count++;
+                }
+            }
         }
-        BitSet all = (BitSet) dirty.clone();
-        if (held != null) {
-            all.or(held);
+        return count;
+    }
+
+    /** How many clusters a {@link #settle} could rebuild now: those waiting that no pending page holds back. */
+    int rebuildableCount() {
+        int count = 0;
+        if (dirty != null) {
+            for (int c = dirty.nextSetBit(0); c >= 0; c = dirty.nextSetBit(c + 1)) {
+                if (held == null || !held.get(c)) {
+                    count++;
+                }
+            }
         }
-        return all.cardinality();
+        return count;
     }
 
     /** The clusters holding a page of {@code waiting}, or null when none does. */

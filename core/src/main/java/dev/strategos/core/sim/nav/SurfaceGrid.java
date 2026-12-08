@@ -241,8 +241,11 @@ public final class SurfaceGrid {
                 pacing);
     }
 
-    /** This grid with the abstract nodes of {@code pageIndices} settled, or this grid when none waits. */
-    private SurfaceGrid settledFor(int[] pageIndices) {
+    /**
+     * This grid with the abstract nodes of {@code pageIndices} settled, or this grid when none waits: what a summary of
+     * those pages is taken from.
+     */
+    public SurfaceGrid settledFor(int[] pageIndices) {
         if (!portals.hasPending()) {
             return this;
         }
@@ -290,6 +293,40 @@ public final class SurfaceGrid {
         }
         return new SurfaceGrid(
                 sizeX, sizeZ, mobility, pages, summaries, version, components, settled, next, emptyWanted, pacing);
+    }
+
+    /**
+     * One stage of a tick's share (see {@link Pacing}): the waiting pages' abstract nodes, or, with {@code clusters},
+     * the dirty clusters alone. A tick that spends its share on one stage of one grid stays as light as that stage
+     * (M13 T16c). This grid when the stage has nothing to do or the grid is not paced.
+     */
+    public SurfaceGrid settleStage(boolean clusters) {
+        if (pacing == null || backlog() == 0) {
+            return this;
+        }
+        if (!clusters) {
+            return settle(false);
+        }
+        Clusters current = this.clusters;
+        if (current == null) {
+            return this;
+        }
+        Clusters next = current.settle(this, portals, pacing.clusters() + current.waitingCount() / Pacing.DRAIN, false);
+        if (next == current) {
+            return this;
+        }
+        return new SurfaceGrid(
+                sizeX, sizeZ, mobility, pages, summaries, version, components, portals, next, emptyWanted, pacing);
+    }
+
+    /** The pages whose abstract nodes wait for {@link #settle}. */
+    public int pendingPages() {
+        return portals.pendingCount();
+    }
+
+    /** The clusters a cluster stage of {@link #settleStage} could rebuild now: waiting, and no pending page holds them. */
+    public int rebuildableClusters() {
+        return clusters == null ? 0 : clusters.rebuildableCount();
     }
 
     /**

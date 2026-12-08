@@ -7,8 +7,8 @@
 ## Now
 
 - **Milestone:** M13 Open world, [spec](../milestones/M13-open-world.md); six cards `in_progress`.
-- **In progress:** T18 (close). T1–T17 are done. T16's perf fix is in, and its quiet-Mac measurement waits for the
-  owner's word (2026-12-07: «предупреди и не стартуй такие прогоны»). So does `:core:jmhCompare`.
+- **In progress:** T18 (close). T1–T17 are done. T16's second perf round (the large grid paced and saved, its
+  graph equal to a restore's) is in; the quiet-Mac batch and `:core:jmhCompare` run on the owner's go (2026-12-08).
 - **Last finished task:** T17 (2026-12-07).
 - **Next:** the perf batch and `jmhCompare` on the owner's go, `verifySoak`, spec §10, and the hand-in.
 - **Merged from main last:** 15d6787e (2026-12-07, M12 maps and game setup, PR #77).
@@ -29,6 +29,24 @@ or decided on `main`.
 Newest first; one entry per session in the worklog's shape.
 
 ### 2026-12-07 — M13 T6–T17
+
+- **T16, second round (2026-12-08): the limit variant's peaks.** On the quiet Mac (8b93a706) `m_13_open_world`
+  passed and `m_13_open_world_cap` failed: A p99 10.48 ms against 10. The JFR put INGEST in cluster settling, large
+  publications and halo rebuilds. The fix:
+  - The large-unit grid is paced like the infantry grid; both grids' queues are saved and hashed while non-empty.
+  - One stage of one grid settles a tick (`MatchTerrain.settleOne`); a stale large grid never holds a backlog.
+  - A large page reads one column past its edge, so a live graph next to an evicted page differed from a restore's
+    (12 nodes against 10 a page). Eviction now settles its victims first and rebuilds a resident large neighbour
+    when its edge cells change (`PageBuilder.haloChanges`); a randomized test compares live and restored graphs.
+  - Short runs: A p99 10.09 → 8.5 with no halo rebuild (non-deterministic, rejected), 10.4 with the exact edge
+    check. The quiet-Mac batch decides PERF-13.
+- **The slow suite ran out of heap (2026-12-08), an M12 bug.** Heap histograms put about 45 M queued light tasks
+  (about 5 GB of 6) in it, from the three 20-seed smoke batches. `MapImporter` ended an import once
+  `hasLightWork()` was false, which does not see the light tasks still queued; `main` builds the same queue (13.5 M
+  after the river batch, 12.6 M here). Waiting for the light inside the import broke 12 slow tests (a large map's
+  real light takes tens of seconds, past M12's import and lobby limits), so the import keeps M12's end and the
+  seed smoke batches wait on a `LightBarrier` after each seed: 16 s longer, under 1 M tasks, flat. KB entry in
+  minecraft-mod.md.
 
 - **Merge of `origin/main` (M12, PR #77)** — 20 files conflicted, every one resolved by keeping both sides' intent:
   - `MatchRecord` carries M12's `minimumSnapshotTick` and M13's `areaId`, both optional.
@@ -379,8 +397,29 @@ Newest first; one entry per session in the worklog's shape.
 8. **`main`'s record of M12**: `docs/branches/lev1pes-m12.md` still says `ready for review` after PR #77 merged it.
    `python3 tools/claims.py check --base origin/main` fails on that alone. A maintainer sets `Status: merged
    2026-12-07` on `main`.
+9. **M12's map import lights per block** (found 2026-12-08). Each light-relevant block write queues one light task:
+   a map queues hundreds of thousands, and its light settles tens of seconds after the import says it is done.
+   `main`'s slow suite builds the same 13 M-task queue per seed batch. This branch fixes the test side only (the
+   seed batches wait per map). The production fix: write chunk sections directly and light each chunk once.
+   Recommended as a follow-up card for M12's developer or the next milestone.
 
 ## Decisions taken
+
+- **The seed smoke batches wait for each map's light (`LightBarrier`)**; the import itself keeps M12's end, since
+  waiting there broke M12's time limits. A test-side fix for a test-made load: production imports one map at a
+  time. Undo: drop the two barrier steps in `MapSeedSmokeTests`.
+
+- **A large page is rebuilt when a neighbour's edge cells change residency, even at a perf cost** (A p99 about
+  +1.8 ms in short limit runs against skipping it), because a restored match must path like the live one.
+  Undo: persist each page's halo strips in its summary, so evicted neighbours keep their real edge.
+- **Pacing alternates one stage of one grid per tick**, the large grid's settled queue only drains when it is
+  current. Undo: `MatchTerrain.settleOne` back to settling both grids each tick.
+- **trial implementer (Claude, Sonnet, native agent, medium effort): pass with three rounds**: the T16 cap-variant
+  fix. Round 1 met the perf aim but broke live-against-restore equality of the large graph (found by my review of
+  its own test); round 2 made it exact but eager (A p99 10.9); round 3 the exact edge check (10.4).
+- **trial reviewer (Claude, Sonnet, native agent, default effort): pass**: on T16c round 1, no blockers and two
+  should-fix findings with scenarios: a stale large grid holding a backlog that a restore drains differently, and the
+  cause of the live-against-restore halo divergence. Both were fixed in rounds 2–3.
 
 - **A delivered route over a page evicted in flight answers `BUSY`**, not `NO_PATH` (row 11 amended), because
   eviction is no change of terrain. Undo: exclude in-flight route pages from eviction in `PageResidency` instead (a

@@ -657,6 +657,18 @@ public final class MatchSnapshotCodec {
                     Codec.INT.listOf().optionalFieldOf("pending", List.of()).forGetter(PageResidency.Nav::pending),
                     Codec.INT.listOf().optionalFieldOf("fresh", List.of()).forGetter(PageResidency.Nav::fresh),
                     Codec.INT.listOf().optionalFieldOf("dirty", List.of()).forGetter(PageResidency.Nav::dirty),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("largePending", List.of())
+                            .forGetter(PageResidency.Nav::largePending),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("largeFresh", List.of())
+                            .forGetter(PageResidency.Nav::largeFresh),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("largeDirty", List.of())
+                            .forGetter(PageResidency.Nav::largeDirty),
                     Codec.INT.optionalFieldOf("busy", 0).forGetter(PageResidency.Nav::busy))
             .apply(i, PageResidency.Nav::new));
 

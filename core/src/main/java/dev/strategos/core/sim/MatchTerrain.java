@@ -80,27 +80,30 @@ final class MatchTerrain {
         this.rebuild = new BitSet(pageSlices.length);
         this.materials = new TerrainMaterials(
                 state.config().bounds(), surfaces.pagesX(), surfaces.pagesZ(), sliceBytes, terrainEdits);
-        this.large = new LargeNavigation(state.config().bounds(), new LargeNavigation.Inputs() {
-            @Override
-            public SurfaceGrid infantry() {
-                return surfaces;
-            }
+        this.large = new LargeNavigation(
+                state.config().bounds(),
+                new LargeNavigation.Inputs() {
+                    @Override
+                    public SurfaceGrid infantry() {
+                        return surfaces;
+                    }
 
-            @Override
-            public byte[][] slices() {
-                return sliceBytes;
-            }
+                    @Override
+                    public byte[][] slices() {
+                        return sliceBytes;
+                    }
 
-            @Override
-            public TerrainEdits edits() {
-                return terrainEdits;
-            }
+                    @Override
+                    public TerrainEdits edits() {
+                        return terrainEdits;
+                    }
 
-            @Override
-            public FootprintOverlay footprints() {
-                return footprints;
-            }
-        });
+                    @Override
+                    public FootprintOverlay footprints() {
+                        return footprints;
+                    }
+                },
+                clustered ? NAVIGATION_PACING : null);
     }
 
     void beginTick() {
@@ -117,13 +120,18 @@ final class MatchTerrain {
         }
         PageResidency.Saved saved = residency.save();
         SurfaceGrid.PaceState pace = surfaces.pace();
-        if (pace == null && busyStreak == 0) {
+        SurfaceGrid.PaceState largePace = large.pace();
+        if (pace == null && largePace == null && busyStreak == 0) {
             return saved;
         }
-        SurfaceGrid.PaceState waiting =
-                pace == null ? new SurfaceGrid.PaceState(new IntArrayList(), new BitSet(), new IntArrayList()) : pace;
         return saved.with(new PageResidency.Nav(
-                indices(waiting.pending()), indices(waiting.fresh()), indices(waiting.dirty()), busyStreak));
+                pace == null ? List.of() : indices(pace.pending()),
+                pace == null ? List.of() : indices(pace.fresh()),
+                pace == null ? List.of() : indices(pace.dirty()),
+                largePace == null ? List.of() : indices(largePace.pending()),
+                largePace == null ? List.of() : indices(largePace.fresh()),
+                largePace == null ? List.of() : indices(largePace.dirty()),
+                busyStreak));
     }
 
     private static List<Integer> indices(IntList queue) {
@@ -166,29 +174,72 @@ final class MatchTerrain {
         }
         surfaces = surfaces.withPace(
                 new SurfaceGrid.PaceState(queue(nav.pending()), bits(nav.fresh()), queue(nav.dirty())));
+        if (!nav.largePending().isEmpty() || !nav.largeDirty().isEmpty()) {
+            large.restorePace(new SurfaceGrid.PaceState(
+                    queue(nav.largePending()), bits(nav.largeFresh()), queue(nav.largeDirty())));
+        }
         busyStreak = nav.busy();
+    }
+
+    /**
+     * A quiet tick's share of the rebuilding: one stage of one grid, so that the tick is as light as that stage. The
+     * stage alternates by the tick, portals on even ones and clusters on odd ones, and so does the grid within a stage
+     * (infantry first on ticks 0 and 1 of four, large first on 2 and 3); a stage nothing waits for gives its turn to
+     * the other grid, then to the other stage (M13 T16c). Both queues are served every other tick at least.
+     */
+    private void settleOne() {
+        long tick = state.tick();
+        boolean clusters = (tick & 1) == 1;
+        boolean largeFirst = (tick & 2) != 0;
+        for (int round = 0; round < 2; round++, clusters = !clusters) {
+            boolean infantryHas = waits(surfaces, clusters);
+            boolean largeHas = waits(large.current(), clusters);
+            if (!infantryHas && !largeHas) {
+                continue;
+            }
+            if ((infantryHas && largeHas) ? largeFirst : largeHas) {
+                large.settleStage(clusters);
+            } else {
+                surfaces = surfaces.settleStage(clusters);
+            }
+            return;
+        }
+    }
+
+    private static boolean waits(SurfaceGrid grid, boolean clusters) {
+        return clusters ? grid.rebuildableClusters() > 0 : grid.pendingPages() > 0;
     }
 
     /** Mixes the backlog into {@code h}: nothing while none waits, so such matches hash as before. */
     long mixPace(long h) {
         SurfaceGrid.PaceState pace = surfaces.pace();
-        if (pace == null && busyStreak == 0) {
+        SurfaceGrid.PaceState largePace = large.pace();
+        if (pace == null && largePace == null && busyStreak == 0) {
             return h;
         }
         h = Hasher.mix(h, 0x50414345424B4C47L);
         h = Hasher.mix(h, busyStreak);
         if (pace != null) {
-            for (int k = 0; k < pace.pending().size(); k++) {
-                h = Hasher.mix(h, pace.pending().getInt(k));
-            }
-            h = Hasher.mix(h, -1);
-            for (int p = pace.fresh().nextSetBit(0); p >= 0; p = pace.fresh().nextSetBit(p + 1)) {
-                h = Hasher.mix(h, p);
-            }
-            h = Hasher.mix(h, -2);
-            for (int k = 0; k < pace.dirty().size(); k++) {
-                h = Hasher.mix(h, pace.dirty().getInt(k));
-            }
+            h = mixQueues(h, pace);
+        }
+        if (largePace != null) {
+            h = Hasher.mix(h, -3);
+            h = mixQueues(h, largePace);
+        }
+        return h;
+    }
+
+    private static long mixQueues(long h, SurfaceGrid.PaceState pace) {
+        for (int k = 0; k < pace.pending().size(); k++) {
+            h = Hasher.mix(h, pace.pending().getInt(k));
+        }
+        h = Hasher.mix(h, -1);
+        for (int p = pace.fresh().nextSetBit(0); p >= 0; p = pace.fresh().nextSetBit(p + 1)) {
+            h = Hasher.mix(h, p);
+        }
+        h = Hasher.mix(h, -2);
+        for (int k = 0; k < pace.dirty().size(); k++) {
+            h = Hasher.mix(h, pace.dirty().getInt(k));
         }
         return h;
     }
@@ -239,7 +290,9 @@ final class MatchTerrain {
         if (victims.length == 0 || residency == null) {
             return;
         }
-        SurfaceGrid largeGrid = large.grid();
+        // A summary freezes what a page's nodes settle to, not the stale ones that still wait.
+        surfaces = surfaces.settledFor(victims);
+        SurfaceGrid largeGrid = large.settledFor(victims);
         large.drainWanted(wantedPages);
         PageSummary[] inf = new PageSummary[victims.length];
         PageSummary[] lrg = new PageSummary[victims.length];
@@ -251,6 +304,7 @@ final class MatchTerrain {
         surfaces = surfaces.evict(victims);
         large.evict(victims);
         residency.markEvicted(victims, inf, lrg);
+        large.rebuildHalos(victims); // while the evicted pages' slices still tell what their neighbours read
         for (int v : victims) {
             published.clear(v);
             clearSlice(v);
@@ -366,10 +420,12 @@ final class MatchTerrain {
     public void publishAll(List<TerrainPage> pages) {
         boolean restoring = restoringResidency;
         restoringResidency = false;
-        // A tick that publishes pages leaves the clusters' rebuilding to a quieter one, up to STREAK ticks running.
+        // A tick that publishes pages leaves the rebuilding to a quieter one, up to STREAK ticks running.
         boolean quiet = pages.isEmpty() || busyStreak >= STREAK;
         busyStreak = pages.isEmpty() ? 0 : Math.min(busyStreak + 1, STREAK);
-        surfaces = surfaces.settle(quiet);
+        if (quiet) {
+            settleOne();
+        }
         if (pages.isEmpty()) {
             return;
         }
@@ -450,8 +506,8 @@ final class MatchTerrain {
                 wantedPages.set(w);
             }
             // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
-            if (state.hasLiveLargeUnits() || !rebuild.isEmpty()) {
-                large.publish(built, decoded);
+            if (state.hasLiveLargeUnits() || !rebuild.isEmpty() || large.waits()) {
+                large.publish(built, decoded, restoring);
                 large.drainWanted(wantedPages);
             } else {
                 large.skip(built);
@@ -583,8 +639,8 @@ final class MatchTerrain {
             for (int w : surfaces.wanted()) {
                 wantedPages.set(w);
             }
-            if (state.hasLiveLargeUnits()) {
-                large.publish(built, decoded);
+            if (state.hasLiveLargeUnits() || large.waits()) {
+                large.publish(built, decoded, false);
                 large.drainWanted(wantedPages);
             } else {
                 large.skip(built);

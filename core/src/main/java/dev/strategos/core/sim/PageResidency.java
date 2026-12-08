@@ -239,16 +239,27 @@ public final class PageResidency {
     }
 
     /**
-     * What the infantry grid's paced rebuilding still has to do when the match is saved (M13 T16b): the pages whose
-     * portals wait, those among them that changed themselves, the dirty clusters, and the ticks running that published
-     * pages. Written only while something waits, so a match without a backlog saves and hashes as before.
+     * What the paced rebuilding of the navigation grids still has to do when the match is saved (M13 T16b, T16c): for
+     * the infantry grid, the pages whose portals wait, those among them that changed themselves and the dirty
+     * clusters; the same three for the large grid; and the ticks running that published pages. Written only while
+     * something waits, so a match without a backlog saves and hashes as before.
      */
     @CoreApi
-    public record Nav(List<Integer> pending, List<Integer> fresh, List<Integer> dirty, int busy) {
+    public record Nav(
+            List<Integer> pending,
+            List<Integer> fresh,
+            List<Integer> dirty,
+            List<Integer> largePending,
+            List<Integer> largeFresh,
+            List<Integer> largeDirty,
+            int busy) {
         public Nav {
             pending = List.copyOf(pending);
             fresh = List.copyOf(fresh);
             dirty = List.copyOf(dirty);
+            largePending = List.copyOf(largePending);
+            largeFresh = List.copyOf(largeFresh);
+            largeDirty = List.copyOf(largeDirty);
         }
     }
 
