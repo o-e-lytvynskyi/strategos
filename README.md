@@ -22,8 +22,16 @@ Pre-alpha, in active development; not yet a playable release.
 | M2 Command | RTS camera, selection, orders, health, first person and back | done |
 | M3 First loop | Workers, wood and food, buildings, resource bar, a first victory | done |
 | M4 Economy and construction | Mines, quarries, fields, builders, production, a computer opponent | done |
-| M5 Combat | Archers, horsemen, counters, garrisons, a battle demo | open for contributors |
-| M6 | The first playable version (MVP) | approved |
+| M5 Combat | Archers, horsemen, counters, garrisons, a battle demo | done |
+| M6 First skirmish | The first playable version (MVP): a full skirmish against the computer | done |
+| M7 Multiplayer | 2–4 players: lobby, teams, shared control, reconnects | done |
+| M8 Fog of war | Team vision, re-tracking, mirages, a scouting AI | done |
+| M9 Territory, capture and defence | Territory, capture, the full garrison, towers, palisades | done |
+| M10 Civilisations and depth | The default civilisation and its foundation, City, the tech tree, abilities, ranks | done |
+| M11 Adaptive AI | Managers with one budget, expansion, attack plans, five levels | done |
+| M12 Maps and game setup | Random maps, authoring tools, the full setup screen, a tutorial | done |
+| M13 Open world | Matches in an ordinary survival world | done |
+| M14 Expansion | Trade, heroes, catapults, walls, naval play, more victories, two more civilisations | next |
 
 The roadmap, features and decisions: [docs/ROADMAP.md](docs/ROADMAP.md); where things stand:
 [docs/STATE.md](docs/STATE.md).

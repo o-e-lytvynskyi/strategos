@@ -2,7 +2,7 @@
 
 **Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m11 · **Work:** M11 · **Base:** main @ 56840b46 · **Claimed:** 2026-12-04 · **Status:** merged 2026-12-06
 
-**Note:** delivered by [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75), merged by the owner 2026-12-06; its Log and Decisions are not yet folded into worklog.md and STATE.md (STATE "Known follow-ups"). the owner's word in the developer session, 2026-12-04: «берем в работу м11, сделай мр». The claim covers the M11 spec and every M11 task (AI-10 to AI-15, PERF-11). The seven cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them.
+**Note:** delivered by [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75), merged by the owner 2026-12-06; its Log and Decisions folded into worklog.md and STATE.md on 2026-12-08. the owner's word in the developer session, 2026-12-04: «берем в работу м11, сделай мр». The claim covers the M11 spec and every M11 task (AI-10 to AI-15, PERF-11). The seven cards are `proposed`; the spec is written first, and the cards become `specified` once the owner approves them.
 
 ## Now
 
