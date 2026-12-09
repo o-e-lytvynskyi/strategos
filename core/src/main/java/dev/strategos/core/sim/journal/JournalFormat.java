@@ -43,12 +43,14 @@ import org.jspecify.annotations.Nullable;
  *
  * A segment runs from its 'S' to the next 'S' or the 'E', and holds the slices of its start's terrain pages (which the
  * snapshot lists, schema 2) and of its inputs', so it replays on its own. Snapshots migrate when read, as saves do; a
- * file written by another command catalogue is refused, since its command numbers mean other things. Version 1, before
- * terrain, still reads.
+ * file with incompatible command numbers is refused. Version 3 identifies checkpoints under the current fog placement
+ * and observation rules. Versions 1 and 2 select the pre-M15 fog rules. Playback across earlier simulation changes
+ * still requires matching checkpoint hashes.
  */
 @CoreApi
 public final class JournalFormat {
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
+    static final int LEGACY_VERSION = 2;
 
     /** "STRJ" in ASCII. */
     private static final int MAGIC = 0x5354_524A;
@@ -64,7 +66,7 @@ public final class JournalFormat {
     public static byte[] encode(JournalExport export) {
         Journal journal = export.journal();
         WireWriter out = new WireWriter(4_096);
-        writeHeader(out, journal.checkpointEvery());
+        writeHeader(out, journal.checkpointEvery(), journal.formatVersion());
         for (Journal.Segment segment : journal.segments()) {
             writeSegment(out, segment, segment.lastTick());
         }
@@ -72,10 +74,10 @@ public final class JournalFormat {
         return out.toByteArray();
     }
 
-    /** The v2 file header, for sinks streaming complete segment records to disk. */
+    /** The current file header for sinks streaming complete segment records to disk. */
     public static byte[] header(int checkpointEvery) {
         WireWriter out = new WireWriter(128);
-        writeHeader(out, checkpointEvery);
+        writeHeader(out, checkpointEvery, VERSION);
         return out.toByteArray();
     }
 
@@ -100,9 +102,9 @@ public final class JournalFormat {
         return out.toByteArray();
     }
 
-    private static void writeHeader(WireWriter out, int checkpointEvery) {
+    private static void writeHeader(WireWriter out, int checkpointEvery, int version) {
         out.writeInt(MAGIC);
-        out.writeShort(VERSION);
+        out.writeShort(version);
         out.writeString(CommandKinds.DEFAULT.fingerprint(), FINGERPRINT_BYTES);
         out.writeVarInt(checkpointEvery);
     }
@@ -158,8 +160,8 @@ public final class JournalFormat {
             throw new WireException("not a Strategos journal (no STRJ header)");
         }
         int version = in.readUnsignedShort();
-        if (version != VERSION && version != 1) {
-            throw new WireException("journal format version " + version + "; this build reads 1 and " + VERSION);
+        if (version < 1 || version > VERSION) {
+            throw new WireException("journal format version " + version + "; this build reads 1 through " + VERSION);
         }
         String fingerprint = in.readString(FINGERPRINT_BYTES);
         if (!CommandKinds.DEFAULT.reads(fingerprint)) {
@@ -214,7 +216,7 @@ public final class JournalFormat {
                     in.expectEnd();
                     segments.add(segment.build(lastTick));
                     try {
-                        return new JournalExport(new Journal(checkpointEvery, segments), liveTick, liveHash);
+                        return new JournalExport(new Journal(checkpointEvery, segments, version), liveTick, liveHash);
                     } catch (IllegalArgumentException e) {
                         throw new WireException(String.valueOf(e.getMessage()));
                     }

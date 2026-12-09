@@ -6,10 +6,12 @@ import dev.strategos.core.content.ScenarioScript.Condition;
 import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.protocol.InstallScenario;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.Livestock;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,6 +37,9 @@ public final class ScenarioValidation {
             EconomyRules economy,
             @Nullable MatchBounds bounds) {
         List<TemplateProblem> problems = new ArrayList<>();
+        if (script.canonicalJson().getBytes(StandardCharsets.UTF_8).length > InstallScenario.SCRIPT_BYTES) {
+            problems.add(TemplateProblem.error(file, "", "scenario script exceeds the 256 KiB install limit"));
+        }
         Set<String> objectives = new LinkedHashSet<>();
         for (int i = 0; i < script.objectives().size(); i++) {
             var def = script.objectives().get(i);

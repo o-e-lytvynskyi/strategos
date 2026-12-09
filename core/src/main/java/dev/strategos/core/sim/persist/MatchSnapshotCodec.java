@@ -33,6 +33,7 @@ import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
+import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
@@ -52,6 +53,8 @@ import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -401,7 +404,12 @@ public final class MatchSnapshotCodec {
                     Codec.LONG.optionalFieldOf("work", 0L).forGetter(BuildingStore.Site::work),
                     Codec.INT.optionalFieldOf("placed", 0).forGetter(BuildingStore.Site::placed),
                     Codec.INT.listOf().optionalFieldOf("slots", List.of()).forGetter(BuildingStore.Site::slots),
-                    Codec.INT.listOf().optionalFieldOf("claims", List.of()).forGetter(BuildingStore.Site::claims))
+                    Codec.INT.listOf().optionalFieldOf("claims", List.of()).forGetter(BuildingStore.Site::claims),
+                    Codec.LONG
+                            .validate(Codec.checkRange(0L, Long.MAX_VALUE))
+                            .listOf(0, EconomyRules.MAX)
+                            .optionalFieldOf("paidCost")
+                            .forGetter(BuildingStore.Site::paidCost))
             .apply(i, BuildingStore.Site::new));
 
     /** Tech ids as strings, each checked as a {@link TechId} when read: a malformed one fails the decode. */
@@ -684,15 +692,29 @@ public final class MatchSnapshotCodec {
                     NAV.optionalFieldOf("nav").forGetter(r -> Optional.ofNullable(r.nav())))
             .apply(i, (bits, last, inf, lrg, nav) -> new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null))));
 
+    private static final Codec<MatchSnapshot.BaselinePage> BASELINE_PAGE = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("index").forGetter(MatchSnapshot.BaselinePage::index),
+                    INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
+                            .fieldOf("floors")
+                            .forGetter(MatchSnapshot.BaselinePage::floors))
+            .apply(i, MatchSnapshot.BaselinePage::new));
+
     private record Tail(
-            PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings, Optional<PageResidency.Saved> residency) {}
+            PlaySnapshot play,
+            List<MatchSnapshot.TemplateBinding> bindings,
+            Optional<PageResidency.Saved> residency,
+            List<MatchSnapshot.BaselinePage> baselinePages) {}
 
     private static final MapCodec<Tail> TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
                     PLAY.optionalFieldOf("play", PlaySnapshot.EMPTY).forGetter(Tail::play),
                     BINDING.listOf()
                             .optionalFieldOf("templateBindings", List.of())
                             .forGetter(Tail::bindings),
-                    RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency))
+                    RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency),
+                    BASELINE_PAGE
+                            .listOf()
+                            .optionalFieldOf("baselinePages", List.of())
+                            .forGetter(Tail::baselinePages))
             .apply(i, Tail::new));
 
     /** The fields, without {@code "v"}. */
@@ -717,7 +739,8 @@ public final class MatchSnapshotCodec {
                     BUILDING.listOf().optionalFieldOf("buildings", List.of()).forGetter(MatchSnapshot::buildings),
                     Codec.LONG.listOf().optionalFieldOf("ledger", List.of()).forGetter(MatchSnapshot::ledger),
                     CARRY.listOf().optionalFieldOf("carried", List.of()).forGetter(MatchSnapshot::carried),
-                    TAIL.forGetter(s -> new Tail(s.play(), s.templateBindings(), Optional.ofNullable(s.residency()))))
+                    TAIL.forGetter(s -> new Tail(
+                            s.play(), s.templateBindings(), Optional.ofNullable(s.residency()), s.baselinePages())))
             .apply(
                     i,
                     (config,
@@ -753,7 +776,8 @@ public final class MatchSnapshotCodec {
                             carried,
                             tail.play(),
                             tail.bindings(),
-                            tail.residency().orElse(null))));
+                            tail.residency().orElse(null),
+                            tail.baselinePages())));
 
     private MatchSnapshotCodec() {}
 

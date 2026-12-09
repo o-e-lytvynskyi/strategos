@@ -105,6 +105,7 @@ public final class MatchState {
     private TickInputs input;
     private int nextGroup = FIRST_GROUP;
     private final MatchTerrain terrain;
+    private final boolean legacyReplay;
     private final RuleCatalogue catalogue;
     private FactionCivs civs;
     private final MobilityCache mobilityCache = new MobilityCache(this);
@@ -119,7 +120,18 @@ public final class MatchState {
     }
 
     MatchState(MatchConfig config, TemplateSet templates, RuleCatalogue catalogue, EntityStore entities, MatchLog log) {
+        this(config, templates, catalogue, entities, log, false);
+    }
+
+    MatchState(
+            MatchConfig config,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            EntityStore entities,
+            MatchLog log,
+            boolean legacyReplay) {
         this.config = config;
+        this.legacyReplay = legacyReplay;
         this.buildingMemories = new BuildingMemories(config);
         this.catalogue = catalogue;
         this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
@@ -156,6 +168,11 @@ public final class MatchState {
         ensureCapacity(entities.highWater());
         CivBonuses.reapply(this); // the civilisations' bonuses, derived at the start as at every restore (CIV-01)
         NightFactor.reapply(this); // night's vision, derived like them (MATCH-16)
+    }
+
+    /** Whether recorded inputs are replaying under the pre-M15 fog and placement rules. */
+    public boolean legacyReplay() {
+        return legacyReplay;
     }
 
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */

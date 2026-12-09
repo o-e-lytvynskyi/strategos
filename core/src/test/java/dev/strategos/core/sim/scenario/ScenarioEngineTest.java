@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.Scenario;
+import dev.strategos.core.content.ScenarioScript;
 import dev.strategos.core.content.ScenarioScript.State;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.InstallScenario;
@@ -24,12 +25,80 @@ import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.testkit.SimHarness;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class ScenarioEngineTest {
     private static final TemplateSet TEMPLATES = TemplateSet.builtin();
+
+    @Test
+    void validationRejectsCanonicalScriptOverInstallLimit() {
+        var conditions = new ArrayList<ScenarioScript.Condition>();
+        for (int i = 0; i < 32; i++) {
+            conditions.add(new ScenarioScript.Condition.OwnCount(0, "x".repeat(192), 1));
+        }
+        var triggers = new ArrayList<ScenarioScript.TriggerDef>();
+        for (int i = 0; i < ScenarioScript.MAX_TRIGGERS; i++) {
+            triggers.add(new ScenarioScript.TriggerDef(
+                    "t" + i,
+                    false,
+                    0,
+                    ScenarioScript.Event.TICK,
+                    conditions,
+                    List.of(new ScenarioScript.Action.Grant(0, "food", 1))));
+        }
+        var script = new ScenarioScript(List.of(), triggers);
+        assertThat(script.canonicalJson().getBytes(StandardCharsets.UTF_8).length)
+                .isGreaterThan(InstallScenario.SCRIPT_BYTES);
+        var h = SimHarness.builder().build();
+        assertThat(ScenarioValidation.problems(
+                        script,
+                        "test",
+                        2,
+                        TEMPLATES,
+                        h.core().queries().config().rules().economy()))
+                .anySatisfy(problem -> assertThat(problem.message()).contains("256 KiB"));
+    }
+
+    @Test
+    void scriptCodecEnforcesListAndUtf8Caps() {
+        String objective = "{\"id\":\"a\",\"titleKey\":\"a\"}";
+        String tooMany =
+                "{\"objectives\":[" + (objective + ",").repeat(ScenarioScript.MAX_OBJECTIVES) + objective + "]}";
+        assertThat(ScenarioScript.CODEC
+                        .parse(JsonOps.INSTANCE, JsonParser.parseString(tooMany))
+                        .result())
+                .isEmpty();
+        String tooLong = "{\"objectives\":[{\"id\":\"" + "\u0410".repeat(49) + "\",\"titleKey\":\"a\"}]}";
+        assertThat(ScenarioScript.CODEC
+                        .parse(JsonOps.INSTANCE, JsonParser.parseString(tooLong))
+                        .result())
+                .isEmpty();
+    }
+
+    @Test
+    void installationRejectsUnauthorizedDuplicateOversizedAndMalformedScripts() {
+        String valid = "{\"objectives\":[{\"id\":\"a\",\"titleKey\":\"a\"}]}";
+        var h = SimHarness.builder().build();
+        h.submit(new PlayerSlot(0), new InstallScenario(valid));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_PERMITTED);
+        h.submit(PlayerSlot.ADMIN, new InstallScenario("x".repeat(InstallScenario.SCRIPT_BYTES + 1)));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+        h.submit(PlayerSlot.ADMIN, new InstallScenario("{"));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+        h.submit(PlayerSlot.ADMIN, new InstallScenario(valid));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isNull();
+        h.submit(PlayerSlot.ADMIN, new InstallScenario(valid));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+    }
 
     @Test
     void aRejectedWaveStopsTheOneShotAndItsFailureSurvivesRestore() {

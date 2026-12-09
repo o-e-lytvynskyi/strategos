@@ -560,9 +560,20 @@ public record CommandCard(Page page, List<Button> buttons) {
             if (rule == null || !"mercenaries@1".equals(rule.id())) {
                 return EMPTY;
             }
-            JsonObject params = rule.params();
+            try {
+                return parse(rule.params());
+            } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+                return EMPTY;
+            }
+        }
+
+        private static Mercenaries parse(JsonObject params) {
             JsonElement res = params.get("resource");
-            String resource = res != null && res.isJsonPrimitive() ? res.getAsString() : "";
+            String resource = res != null
+                            && res.isJsonPrimitive()
+                            && res.getAsJsonPrimitive().isString()
+                    ? res.getAsString()
+                    : "";
             JsonElement rawHires = params.get("hires");
             if (resource.isEmpty() || rawHires == null || !rawHires.isJsonArray()) {
                 return EMPTY;
@@ -576,7 +587,16 @@ public record CommandCard(Page page, List<Button> buttons) {
                 JsonElement b = entry.get("building");
                 JsonElement u = entry.get("unit");
                 JsonElement c = entry.get("cost");
-                if (b == null || u == null || c == null || !b.isJsonPrimitive() || !u.isJsonPrimitive()) {
+                if (b == null
+                        || u == null
+                        || c == null
+                        || !b.isJsonPrimitive()
+                        || !b.getAsJsonPrimitive().isString()
+                        || !u.isJsonPrimitive()
+                        || !u.getAsJsonPrimitive().isString()
+                        || !c.isJsonPrimitive()
+                        || !c.getAsJsonPrimitive().isNumber()
+                        || !Double.isFinite(c.getAsDouble())) {
                     continue;
                 }
                 long cost = Math.round(c.getAsDouble() * 1_000L);

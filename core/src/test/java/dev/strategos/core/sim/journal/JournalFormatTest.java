@@ -13,7 +13,10 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.testkit.ReplayRunner;
 import dev.strategos.core.testkit.SimHarness;
+import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /** CORE-11: the binary journal file round-trips, replays, and refuses what it cannot read. */
@@ -29,6 +32,7 @@ class JournalFormatTest {
         assertThat(copy.liveHash()).isEqualTo(export.liveHash());
         Journal original = export.journal();
         Journal read = copy.journal();
+        assertThat(read.legacyReplay()).isFalse();
         assertThat(read.checkpointEvery()).isEqualTo(original.checkpointEvery());
         assertThat(read.segments()).hasSameSizeAs(original.segments());
         assertThat(read.startTick()).isEqualTo(original.startTick());
@@ -39,6 +43,73 @@ class JournalFormatTest {
         assertThat(ReplayRunner.check(read, TemplateSet.builtin(), copy.liveHash())
                         .ok())
                 .isTrue();
+    }
+
+    @Test
+    void replaysAnOldMatchWithEnemyMemoriesThroughASeekAndAReexport() throws IOException {
+        // Recorded by 11376887: opposing civic centres, one scout, and a house order after the segment boundary.
+        byte[] bytes;
+        try (var input = JournalFormatTest.class.getResourceAsStream("/journals/main_fog_memory_v2.strj")) {
+            assertThat(input).isNotNull();
+            bytes = Objects.requireNonNull(input).readAllBytes();
+        }
+        var templates = TemplateSet.builtin();
+        JournalExport original = JournalFormat.decode(bytes);
+        Journal old = original.journal();
+        Journal wrongRules = new Journal(old.checkpointEvery(), old.segments());
+        assertThat(ReplayDriver.replay(wrongRules, templates).matches()).isFalse();
+        JournalExport reexport = JournalFormat.decode(JournalFormat.encode(original));
+        for (JournalExport export : List.of(original, reexport)) {
+            Journal journal = export.journal();
+            assertThat(journal.legacyReplay()).isTrue();
+            assertThat(journal.segments()).hasSize(2);
+            var replay = ReplayDriver.replay(journal, templates);
+            assertThat(replay.matches()).isTrue();
+            assertThat(replay.finalHash()).isEqualTo(export.liveHash());
+            var seek = ReplayDriver.seekToTick(journal, export.liveTick(), templates);
+            assertThat(seek.checkpointsMatched()).isTrue();
+            assertThat(seek.stateHash()).isEqualTo(export.liveHash());
+            assertThat(seek.core().buildingMemory(new FactionSlot(0)).buildings())
+                    .isNotEmpty()
+                    .allMatch(seen -> !seen.complete());
+            Journal last = journal.segment(1);
+            assertThat(last.legacyReplay()).isTrue();
+            assertThat(ReplayDriver.replay(last, templates).finalHash()).isEqualTo(export.liveHash());
+        }
+    }
+
+    @Test
+    void reexportRetainsAnAcceptedVersionOneHeader() {
+        byte[] old = JournalFormat.encode(walkingRun());
+        old[5] = 1;
+
+        JournalExport decoded = JournalFormat.decode(old);
+        assertThat(decoded.journal().legacyReplay()).isTrue();
+        assertThat(JournalFormat.encode(decoded)[5]).isEqualTo((byte) 1);
+        assertThat(decoded.journal().segment(0).formatVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void refusesRepeatedUnorderedAndOutOfRangeCheckpoints() {
+        Journal run = walkingRun().journal();
+        Journal.Segment segment = run.segments().getFirst();
+        for (long[] ticks :
+                List.of(new long[] {40, 20, 60}, new long[] {20, 20}, new long[] {segment.startTick()}, new long[] {
+                    segment.lastTick() + 1
+                })) {
+            var file = new WireWriter()
+                    .writeRaw(JournalFormat.header(run.checkpointEvery()))
+                    .writeRaw(JournalFormat.segmentRecords(segment, segment.startTick()));
+            for (long tick : ticks) {
+                file.writeByte('C').writeVarLong(tick).writeLong(0L);
+            }
+            byte[] malformed =
+                    file.writeRaw(JournalFormat.end(segment.lastTick(), 0L)).toByteArray();
+
+            assertThatThrownBy(() -> JournalFormat.decode(malformed))
+                    .isInstanceOf(WireException.class)
+                    .hasMessageContaining("checkpoint tick");
+        }
     }
 
     @Test

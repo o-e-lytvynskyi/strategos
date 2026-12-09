@@ -56,7 +56,9 @@ final class SpawnBuildingRule implements CommandRule<SpawnBuilding> {
             }
         }
         int faction = spawn.faction().value();
-        if (Placing.isGate(state, template.netIndex(), faction) && WallGates.remaining(state, faction) <= 0) {
+        if (!state.legacyReplay()
+                && Placing.isGate(state, template.netIndex(), faction)
+                && WallGates.remaining(state, faction) <= 0) {
             return Tally.rejectAll(envelope, kind(), 0, RejectReason.LIMIT);
         }
         state.placeComplete(template.netIndex(), faction, at, Placing.baseY(state, b, at));

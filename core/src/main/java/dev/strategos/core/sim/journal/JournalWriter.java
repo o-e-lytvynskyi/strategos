@@ -22,6 +22,7 @@ public final class JournalWriter {
     private final int checkpointEvery;
     private final int maxTicks;
     private final int segmentTicks;
+    private final boolean legacyReplay;
     private final ArrayDeque<Journal.Segment> closed = new ArrayDeque<>();
     private MatchSnapshot start;
     private long lastTick;
@@ -43,7 +44,12 @@ public final class JournalWriter {
 
     /** As above, the start snapshot's pages taking their slices from {@code startSlices}. */
     public JournalWriter(MatchSnapshot start, SliceSource startSlices, int checkpointEvery, int maxTicks) {
-        this(start, checkpointEvery, maxTicks, Math.min(Journal.SEGMENT_TICKS, maxTicks));
+        this(start, startSlices, checkpointEvery, maxTicks, false);
+    }
+
+    public JournalWriter(
+            MatchSnapshot start, SliceSource startSlices, int checkpointEvery, int maxTicks, boolean legacyReplay) {
+        this(start, checkpointEvery, maxTicks, Math.min(Journal.SEGMENT_TICKS, maxTicks), legacyReplay);
         for (PageRef ref : start.pages()) {
             pages.put(key(ref.x(), ref.z()), ref.slice());
             if (ref.pending()) continue;
@@ -57,6 +63,11 @@ public final class JournalWriter {
     }
 
     public JournalWriter(MatchSnapshot start, int checkpointEvery, int maxTicks, int segmentTicks) {
+        this(start, checkpointEvery, maxTicks, segmentTicks, false);
+    }
+
+    private JournalWriter(
+            MatchSnapshot start, int checkpointEvery, int maxTicks, int segmentTicks, boolean legacyReplay) {
         if (checkpointEvery < 1 || maxTicks < 1 || segmentTicks < 1 || segmentTicks > maxTicks) {
             throw new IllegalArgumentException("journal needs positive limits with segments no longer than the whole: "
                     + checkpointEvery + ", " + maxTicks + ", " + segmentTicks);
@@ -64,6 +75,7 @@ public final class JournalWriter {
         this.checkpointEvery = checkpointEvery;
         this.maxTicks = maxTicks;
         this.segmentTicks = segmentTicks;
+        this.legacyReplay = legacyReplay;
         this.start = start;
         this.lastTick = start.tick();
     }
@@ -142,7 +154,7 @@ public final class JournalWriter {
     public Journal view() {
         List<Journal.Segment> all = new ArrayList<>(closed);
         all.add(current());
-        return new Journal(checkpointEvery, all);
+        return new Journal(checkpointEvery, all, legacyReplay);
     }
 
     /** The open segment, including its latest tick. */

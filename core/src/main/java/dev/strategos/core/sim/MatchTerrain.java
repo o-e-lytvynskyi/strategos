@@ -8,6 +8,7 @@ import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.nav.PageSummary;
+import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
@@ -17,11 +18,15 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
+import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
-/** Derived navigation and voxel reconciliation, owned by the match, never saved as authoritative state. */
+/** Navigation, voxel reconciliation, and the terrain baseline used for fogged placement. */
 final class MatchTerrain {
     private final MatchState state;
     private final LargeNavigation large;
@@ -38,7 +43,9 @@ final class MatchTerrain {
     private final TerrainMaterials materials;
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
     private final @Nullable PageResidency residency;
-    private @Nullable SurfacePage @Nullable [] baselinePages;
+    private final NavigableMap<Integer, MatchSnapshot.BaselinePage> baselinePages = new TreeMap<>();
+    private long baselineHash;
+    private boolean baselineHashDirty;
     private final BitSet wantedPages = new BitSet();
     private final BitSet followPages = new BitSet();
     private boolean restoringResidency;
@@ -303,6 +310,7 @@ final class MatchTerrain {
             int v = victims[k];
             inf[k] = PageSummary.of(surfaces, v);
             lrg[k] = PageSummary.of(largeGrid, v);
+            captureBaseline(v, surfaces.page(v % surfaces.pagesX(), v / surfaces.pagesX()));
         }
         surfaces = surfaces.evict(victims);
         large.evict(victims);
@@ -312,41 +320,70 @@ final class MatchTerrain {
             published.clear(v);
             clearSlice(v);
             rebuild.clear(v);
-            clearBaseline(v);
-        }
-    }
-
-    private void clearBaseline(int page) {
-        var pages = baselinePages;
-        if (pages != null) {
-            pages[page] = null;
         }
     }
 
     private void captureBaseline(int index, SurfacePage page) {
-        var pages = baselinePages;
-        if (pages == null) {
-            pages = new SurfacePage[pageSlices.length];
-            baselinePages = pages;
+        if (state.legacyReplay() || state.config().rules().play().revealMap() || baselinePages.containsKey(index)) {
+            return;
         }
-        if (pages[index] == null) {
-            pages[index] = page;
+        IntList floors = new IntArrayList(SurfacePage.COLUMNS);
+        for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+            int layer = page.count(col) - 1;
+            int height = MatchSnapshot.BaselinePage.NO_LAND;
+            if (layer >= 0) {
+                int kind = Surface.kind(page.surface(col, layer));
+                if (kind != Surface.SHALLOW_WATER && kind != Surface.DEEP_WATER) {
+                    height = page.absFloor(col, layer);
+                }
+            }
+            floors.add(height);
         }
+        baselinePages.put(index, new MatchSnapshot.BaselinePage(index, floors));
+        baselineHashDirty = true;
+    }
+
+    List<MatchSnapshot.BaselinePage> saveBaselinePages() {
+        return List.copyOf(baselinePages.values());
+    }
+
+    void restoreBaselinePages(List<MatchSnapshot.BaselinePage> saved) {
+        for (var page : saved) {
+            baselinePages.put(page.index(), page);
+        }
+        baselineHashDirty = !baselinePages.isEmpty();
+    }
+
+    long mixBaseline(long h) {
+        if (baselinePages.isEmpty()) {
+            return h;
+        }
+        if (baselineHashDirty) {
+            long hash = Hasher.start(0xBA5E);
+            for (var page : baselinePages.values()) {
+                hash = Hasher.mix(hash, page.index());
+                for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+                    hash = Hasher.mix(hash, page.floors().getInt(col));
+                }
+            }
+            baselineHash = Hasher.finish(hash);
+            baselineHashDirty = false;
+        }
+        return Hasher.mix(h, baselineHash);
     }
 
     double baselineFloor(int x, int z) {
         MatchBounds bounds = state.config().bounds();
-        if (surfaces.version() == 0) {
-            return bounds.flatFloorY();
-        }
         if (!surfaces.inside(x, z)) {
             return PlacementRules.NO_LAND;
         }
-        var pages = baselinePages;
-        if (pages != null) {
-            SurfacePage base = pages[(z >> 4) * surfaces.pagesX() + (x >> 4)];
+        if (!baselinePages.isEmpty()) {
+            var base = baselinePages.get((z >> 4) * surfaces.pagesX() + (x >> 4));
             if (base != null) {
-                return Placing.floor(base, bounds, x, z);
+                int floor = base.floors().getInt(SurfacePage.column(x & 15, z & 15));
+                return floor == MatchSnapshot.BaselinePage.NO_LAND
+                        ? PlacementRules.NO_LAND
+                        : bounds.minY() + floor / 16.0;
             }
         }
         return Placing.floor(surfaces, bounds, x, z);
@@ -458,6 +495,10 @@ final class MatchTerrain {
 
     /** Publishes a tick's rebuilt pages at once, in their order, so the grid's components are joined once. */
     public void publishAll(List<TerrainPage> pages) {
+        publishAll(pages, false);
+    }
+
+    void publishAll(List<TerrainPage> pages, boolean restoringSnapshot) {
         boolean restoring = restoringResidency;
         restoringResidency = false;
         // A tick that publishes pages leaves the rebuilding to a quieter one, up to STREAK ticks running.
@@ -470,6 +511,7 @@ final class MatchTerrain {
             return;
         }
         List<SurfacePage> built = new ArrayList<>(pages.size());
+        Map<Integer, SurfacePage> previousInBatch = new LinkedHashMap<>();
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());
@@ -539,14 +581,20 @@ final class MatchTerrain {
                     && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
                 continue;
             }
-            if (wasPublished) {
-                if ((baselinePages == null || baselinePages[index] == null)
-                        && surfaces.resident(page.coord().x(), page.coord().z())) {
-                    captureBaseline(
-                            index, surfaces.page(page.coord().x(), page.coord().z()));
+            if (!restoringSnapshot
+                    && !state.legacyReplay()
+                    && !state.config().rules().play().revealMap()) {
+                SurfacePage previous = previousInBatch.put(index, next);
+                if (previous == null) {
+                    previous = wasPublished
+                                    && surfaces.resident(
+                                            page.coord().x(), page.coord().z())
+                            ? surfaces.page(page.coord().x(), page.coord().z())
+                            : page.page();
                 }
-            } else if (next.hash() != page.page().hash()) {
-                captureBaseline(index, page.page());
+                if (previous.hash() != next.hash()) {
+                    captureBaseline(index, previous);
+                }
             }
             built.add(next);
         }
@@ -669,10 +717,14 @@ final class MatchTerrain {
                 continue;
             }
             PageCoord coord = new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX());
-            if ((baselinePages == null || baselinePages[i] == null) && surfaces.resident(coord.x(), coord.z())) {
-                captureBaseline(i, surfaces.page(coord.x(), coord.z()));
+            SurfacePage next = rebuilt(i, coord, decoded);
+            if (surfaces.resident(coord.x(), coord.z())) {
+                SurfacePage previous = surfaces.page(coord.x(), coord.z());
+                if (previous.hash() != next.hash()) {
+                    captureBaseline(i, previous);
+                }
             }
-            built.add(rebuilt(i, coord, decoded));
+            built.add(next);
             if (changedCount == changed.length) {
                 changed = Arrays.copyOf(changed, changedCount * 2);
             }

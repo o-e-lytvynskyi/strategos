@@ -74,7 +74,8 @@ final class MatchCoreImpl implements MatchCore {
         territory.restore(savedTerritory);
         this.timers = new PhaseTimers(Phase.names(), ports.clock(), TIMER_WINDOW);
         this.metrics = ports.metrics();
-        this.journal = new JournalWriter(Snapshots.take(state), slices, checkpointEvery, maxJournalTicks);
+        this.journal = new JournalWriter(
+                Snapshots.take(state), slices, checkpointEvery, maxJournalTicks, state.legacyReplay());
         this.paths = new PathService(state, ports.jobs(), ports.clock());
         state.scratch().economyTimes().clock(ports.clock());
         state.scratch().combatTimes().clock(ports.clock());
@@ -143,6 +144,7 @@ final class MatchCoreImpl implements MatchCore {
             CorePorts ports,
             SliceSource slices,
             SummarySource summaries,
+            boolean legacyReplay,
             int checkpointEvery,
             int maxJournalTicks) {
         MatchState state = Snapshots.restore(
@@ -151,7 +153,8 @@ final class MatchCoreImpl implements MatchCore {
                 catalogue,
                 MatchLog.forSim(snapshot.config().id()),
                 slices,
-                summaries);
+                summaries,
+                legacyReplay);
         return new MatchCoreImpl(
                 state,
                 ports,

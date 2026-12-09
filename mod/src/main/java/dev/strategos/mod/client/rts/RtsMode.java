@@ -431,7 +431,8 @@ public final class RtsMode {
     public void openReplay(Path file) throws IOException {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null || replay != null) throw new IllegalStateException("A replay requires the local menu");
-        var journal = JournalFormat.decode(DiskJournal.readReplay(file)).journal();
+        var journal = JournalFormat.decode(DiskJournal.readReplay(StrategosClient.replayFiles(), file))
+                .journal();
         var source = JournalPlayback.open(journal, StrategosClient.templates(), TemplateSet.builtin());
         var playback = new ReplayPlaybackController(source);
         var camera = new CameraRig(

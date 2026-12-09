@@ -46,6 +46,18 @@ class ReplayPlaybackControllerTest {
     }
 
     @Test
+    void clampsAbsoluteSeeksToTheRecordedRange() {
+        var h = SimHarness.builder().build();
+        h.runTicks(42);
+        ReplayPlaybackController controller = controller(h);
+        controller.seekToTick(Long.MAX_VALUE);
+        assertThat(controller.bar().currentTick()).isEqualTo(42);
+        assertThat(controller.bar().paused()).isTrue();
+        controller.seekToTick(Long.MIN_VALUE);
+        assertThat(controller.bar().currentTick()).isZero();
+    }
+
+    @Test
     void seeksInBothDirectionsAndClearsTheOldOmniscientProjection() {
         var h = SimHarness.builder().size(64, 64).yBand(0, 31, 1).build();
         h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));

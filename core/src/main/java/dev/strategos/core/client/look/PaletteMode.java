@@ -55,17 +55,17 @@ public enum PaletteMode {
 
     /** ARGB colour for own-territory borders on terrain ({@code 0xD0} alpha). */
     public int ownBorder() {
-        return this == DEFAULT ? 0xD03B82F6 : (0xD0000000 | (faction(0) & 0xFFFFFF));
+        return this == DEFAULT ? 0xD03B82F6 : 0xD00072B2;
     }
 
     /** ARGB colour for allied-territory borders on terrain ({@code 0xD0} alpha). */
     public int allyBorder() {
-        return this == DEFAULT ? 0xD022C55E : (0xD0000000 | (faction(2) & 0xFFFFFF));
+        return this == DEFAULT ? 0xD022C55E : 0xD0FFFFFF;
     }
 
     /** ARGB colour for enemy-territory borders on terrain ({@code 0xD0} alpha). */
     public int enemyBorder() {
-        return this == DEFAULT ? 0xD0EF4444 : (0xD0000000 | (faction(1) & 0xFFFFFF));
+        return this == DEFAULT ? 0xD0EF4444 : 0xD01B1B22;
     }
 
     /** Look up a palette mode by its {@link #id()}, case-insensitively. */
@@ -95,7 +95,8 @@ public enum PaletteMode {
     private static String okabeItoDye(int faction) {
         return switch (faction) {
             case 0 -> "blue";
-            case 1, 2 -> "orange";
+            case 1 -> "red";
+            case 2 -> "orange";
             case 3 -> "yellow";
             case 4 -> "pink";
             case 5 -> "light_blue";
@@ -111,7 +112,7 @@ public enum PaletteMode {
             case 2 -> 0xE69F00;
             case 3 -> 0x56B4E9;
             case 4 -> 0xCC79A7;
-            case 5 -> 0x004D40;
+            case 5 -> 0x8441FF;
             case 6 -> 0x1B1B22;
             default -> 0xFFFFFF;
         };
@@ -119,11 +120,12 @@ public enum PaletteMode {
 
     private static String tritanopiaDye(int faction) {
         return switch (faction) {
-            case 0, 2 -> "orange";
+            case 0 -> "red";
+            case 2 -> "orange";
             case 1 -> "cyan";
             case 3 -> "light_blue";
             case 4 -> "pink";
-            case 5 -> "green";
+            case 5 -> "purple";
             case 6 -> "black";
             default -> "white";
         };

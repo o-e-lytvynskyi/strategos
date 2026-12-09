@@ -12,12 +12,13 @@ import dev.strategos.core.protocol.PlaceWall;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
-import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.build.WallGates;
 import java.util.List;
@@ -73,10 +74,12 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.REQUIREMENTS);
         }
         MatchBounds bounds = state.config().bounds();
+        boolean legacy = state.legacyReplay();
         PlacementRules.World world = Placing.world(state, faction); // segments never overlap
-        WallLine.Floor floor = (x, z) -> x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()
-                ? PlacementRules.NO_LAND
-                : world.floor(x, z);
+        WallLine.Floor floor = (x, z) -> {
+            if (!bounds.contains(x, z)) return PlacementRules.NO_LAND;
+            return legacy ? Placing.floor(state.surfaces(), bounds, x, z) : world.floor(x, z);
+        };
         List<WallLine.Segment> segments =
                 WallLine.of(place.x1(), place.z1(), place.x2(), place.z2(), length, place.gates(), floor);
         int gatesAvailable = place.gates().isEmpty() ? 0 : WallGates.remaining(state, faction);
@@ -87,13 +90,18 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
         for (WallLine.Segment segment : segments) {
             UnitTemplate template = segment.gate() ? gate : wall;
             Blueprint b = segment.gate() ? gateBlueprint : wallBlueprint;
+            if (legacy && segment.gate() && gatesAvailable <= 0) {
+                refused++;
+                if (first == null) first = RejectReason.LIMIT;
+                continue;
+            }
             Footprint at = Footprint.of(b, segment.x(), segment.z(), segment.rotation());
-            if (!Placing.inside(bounds, at, b)) {
+            if (!legacy && !Placing.inside(bounds, at, b)) {
                 refused++;
                 if (first == null) first = RejectReason.OUT_OF_BOUNDS;
                 continue;
             }
-            if (!Placing.allExplored(state, faction, at, b)) {
+            if (!legacy && !Placing.allExplored(state, faction, at, b)) {
                 refused++;
                 if (first == null) first = RejectReason.NOT_EXPLORED;
                 continue;
@@ -124,11 +132,17 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 }
                 continue;
             }
-            state.treasury().pay(faction, state.costs().of(state.stats(), template.netIndex(), faction));
-            int baseY = Placing.baseY(world, bounds, b, at); // the highest floor under the footprint: nothing is dug
-            int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
-            state.buildings().setSlots(handle, Placing.slots(state, at));
-            state.civs().rules(faction).construction().onPlaced(state, handle);
+            long[] cost = state.costs().of(state.stats(), template.netIndex(), faction);
+            int baseY = legacy ? Placing.baseY(state, b, at) : Placing.baseY(world, bounds, b, at);
+            int handle = BuildingLife.placeFoundation(state, template.netIndex(), faction, at, baseY, cost);
+            if (handle == Handle.NONE) {
+                refused++;
+                if (first == null) {
+                    first = RejectReason.NOT_ENOUGH_RESOURCES;
+                    missing = state.treasury().missing(faction, cost);
+                }
+                continue;
+            }
             if (!state.buildings().alive(handle)) {
                 // A self-building segment that cancelled itself on arrival: its cost is refunded, so it counts
                 // neither as laid nor as a builder's site.

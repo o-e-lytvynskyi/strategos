@@ -54,10 +54,11 @@ public final class ScenarioSystem implements MatchSystem {
             if ((events & ScenarioRuntime.mask(trigger.event())) == 0
                     || fired == ScenarioRuntime.FAILED
                     || (fired >= 0 && (!trigger.repeatable() || state.tick() - fired < trigger.cooldownTicks()))
-                    || !trigger.conditions().stream().allMatch(condition -> allows(state, condition))) {
+                    || !allowsAll(state, trigger.conditions())) {
                 continue;
             }
-            if (executeActions(state, trigger.actions(), i) || trigger.repeatable()) {
+            boolean warn = fired < 0 || state.tick() / 200 != fired / 200;
+            if (executeActions(state, trigger.actions(), i, warn) || trigger.repeatable()) {
                 runtime.fired(i, state.tick());
             } else {
                 // One-shots stop permanently on failure. Earlier actions may already have changed the
@@ -66,6 +67,13 @@ public final class ScenarioSystem implements MatchSystem {
             }
             if (state.outcome().ended()) return;
         }
+    }
+
+    private static boolean allowsAll(MatchState state, List<Condition> conditions) {
+        for (int i = 0; i < conditions.size(); i++) {
+            if (!allows(state, conditions.get(i))) return false;
+        }
+        return true;
     }
 
     private static boolean allows(MatchState state, Condition condition) {
@@ -117,15 +125,15 @@ public final class ScenarioSystem implements MatchSystem {
     }
 
     /** Actions run in order until rejected. Repeatable triggers may try again after their normal cooldown. */
-    private boolean executeActions(MatchState state, List<Action> actions, int trigger) {
+    private boolean executeActions(MatchState state, List<Action> actions, int trigger, boolean warn) {
         for (int i = 0; i < actions.size(); i++) {
-            if (!execute(state, actions.get(i), trigger * 32 + i)) return false;
+            if (!execute(state, actions.get(i), trigger * 32 + i, warn)) return false;
             if (state.outcome().ended()) break;
         }
         return true;
     }
 
-    private boolean execute(MatchState state, Action action, int sequence) {
+    private boolean execute(MatchState state, Action action, int sequence, boolean warn) {
         switch (action) {
             case Action.ShowObjective show -> state.scenario().change(show.objectiveId(), State.ACTIVE);
             case Action.CompleteObjective complete -> state.scenario().change(complete.objectiveId(), State.COMPLETED);
@@ -134,6 +142,7 @@ public final class ScenarioSystem implements MatchSystem {
                 return apply(
                         state,
                         sequence,
+                        warn,
                         new SpawnUnits(
                                 wave.template(),
                                 new FactionSlot(wave.faction()),
@@ -143,7 +152,10 @@ public final class ScenarioSystem implements MatchSystem {
             }
             case Action.Grant grant -> {
                 return apply(
-                        state, sequence, new Grant(new FactionSlot(grant.faction()), grant.resource(), grant.amount()));
+                        state,
+                        sequence,
+                        warn,
+                        new Grant(new FactionSlot(grant.faction()), grant.resource(), grant.amount()));
             }
             case Action.RevealArea reveal -> {
                 VisionSystem vision = state.visionSystem();
@@ -154,16 +166,21 @@ public final class ScenarioSystem implements MatchSystem {
         return true;
     }
 
-    private boolean apply(MatchState state, int sequence, Command command) {
+    private boolean apply(MatchState state, int sequence, boolean warn, Command command) {
         var result = commands.apply(new CommandEnvelope(PlayerSlot.ADMIN, sequence, state.tick(), command), state);
         if (result.outcome() == CommandOutcome.ACCEPTED) return true;
-        state.log()
-                .warn(
-                        state.tick(),
-                        "Scenario trigger {} stopped at action {}: {}",
-                        state.scenario().script().triggers().get(sequence / 32).id(),
-                        sequence % 32,
-                        String.valueOf(result.firstReason()));
+        if (warn)
+            state.log()
+                    .warn(
+                            state.tick(),
+                            "Scenario trigger {} stopped at action {}: {}",
+                            state.scenario()
+                                    .script()
+                                    .triggers()
+                                    .get(sequence / 32)
+                                    .id(),
+                            sequence % 32,
+                            String.valueOf(result.firstReason()));
         return false;
     }
 }

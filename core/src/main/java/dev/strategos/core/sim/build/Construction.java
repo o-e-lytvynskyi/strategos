@@ -9,7 +9,6 @@ import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
-import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.sim.EntityStore;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
@@ -20,9 +19,7 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.prod.Techs;
-import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.world.WritePriority;
-import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -73,11 +70,9 @@ public final class Construction {
     }
 
     /**
-     * The foundation becomes a site (the first builder arrived): if the site is no longer physically legal in the live
-     * world (a hidden enemy building, standing node, treasure, water, slope, enemy territory, or civic centre spacing),
-     * cancels the foundation cleanly and refunds its full cost, returning {@code false}. Otherwise its columns block
-     * units, the units standing on them are moved to the nearest free ground outside, and the writer clears its volume
-     * and fills its columns down to the ground.
+     * Attempts to commit a foundation. Returns whether the site survived, including while it waits for full sight.
+     * Once scouted, a physically blocked site cancels and refunds. A successful commit moves units out of
+     * the footprint and prepares the columns for construction.
      */
     public static boolean commit(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
@@ -89,9 +84,14 @@ public final class Construction {
         }
         Blueprint b = s.blueprintOf(handle);
         Footprint at = s.footprintOf(handle);
-        if (!canCommit(s, handle, b, at)) {
-            BuildingLife.cancelFoundation(s, handle);
-            return false;
+        if (!s.legacyReplay()) {
+            if (!Placing.hasPlacementSight(s, buildings.faction(handle), at, b)) {
+                return true;
+            }
+            if (!canCommit(s, handle, b, at)) {
+                BuildingLife.cancelFoundation(s, handle);
+                return false;
+            }
         }
         int baseY = buildings.baseY(handle);
         int site = Handle.index(handle);
@@ -143,23 +143,22 @@ public final class Construction {
     private static boolean canCommit(MatchState s, int handle, Blueprint b, Footprint at) {
         BuildingStore buildings = s.buildings();
         int faction = buildings.faction(handle);
-        int template = buildings.template(handle);
+        var template = s.templates().byIndex(buildings.template(handle));
         MatchBounds bounds = s.config().bounds();
         if (!Placing.inside(bounds, at, b)) {
             return false;
         }
         PlacementRules.World live = commitWorld(s, handle, at, bounds);
-        PlacementRules.Params base = Placing.params(s, template, faction);
-        PlacementRules.Params params =
-                new PlacementRules.Params(base.civicCentre(), base.spacing(), base.territory(), true, base.maxSpread());
-        return PlacementRules.check(s.civs().rules(faction).placement(), live, b, at, faction, params)
-                .ok();
+        boolean centre = template.classes().contains(s.civs().centreClass(faction));
+        var physical =
+                new PlacementRules.Params(false, 0, PlacementRules.ANYWHERE, true, Placing.maxSpread(template, centre));
+        return PlacementRules.standard(live, b, at, faction, physical).ok()
+                && Placing.baseY(live, bounds, b, at) == buildings.baseY(handle);
     }
 
     private static PlacementRules.World commitWorld(MatchState s, int handle, Footprint at, MatchBounds bounds) {
         BuildingStore buildings = s.buildings();
         BitSet taken = new BitSet(at.spanX() * at.spanZ());
-        List<PlacementRules.Centre> centres = new ArrayList<>();
         for (int i = 0; i < buildings.capacity(); i++) {
             int other = buildings.handleAt(i);
             if (other == 0 || other == handle || buildings.state(other) == BuildingStore.FOUNDATION) {
@@ -176,13 +175,6 @@ public final class Construction {
                     }
                 }
             }
-            int owner = buildings.faction(other);
-            if (s.templates()
-                    .byIndex(buildings.template(other))
-                    .classes()
-                    .contains(s.civs().centreClass(owner))) {
-                centres.add(new PlacementRules.Centre(otherAt, owner));
-            }
         }
         for (int id = 1; id <= s.nodes().count(); id++) {
             long[] blocks = s.nodes().blocks(id);
@@ -195,10 +187,6 @@ public final class Construction {
             }
         }
         SurfaceGrid grid = s.surfaces();
-        List<PlacementRules.Centre> civic = List.copyOf(centres);
-        TerritorySystem territorySystem = s.play().territorySystem();
-        TerritoryGrid land =
-                territorySystem == null || territorySystem.recomputes() == 0 ? null : territorySystem.grid();
         return new PlacementRules.World() {
             @Override
             public int sizeX() {
@@ -228,16 +216,7 @@ public final class Construction {
 
             @Override
             public List<PlacementRules.Centre> civicCentres() {
-                return civic;
-            }
-
-            @Override
-            public int territory(int x, int z) {
-                if (land == null) {
-                    return PlacementRules.NO_GRID;
-                }
-                int owner = land.ownerAt(x, z);
-                return owner < 0 ? PlacementRules.NO_GRID : owner;
+                return List.of();
             }
         };
     }
@@ -400,11 +379,17 @@ public final class Construction {
      */
     public static void step(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
+        var rule = s.civs().rules(buildings.faction(handle)).construction();
+        if (buildings.state(handle) == BuildingStore.FOUNDATION
+                && (rule.buildsUnattended() || buildings.tickBuilders(handle) > 0)
+                && !commit(s, handle)) {
+            return; // cancellation removed the handle
+        }
         if (buildings.state(handle) != BuildingStore.CONSTRUCTING) {
             buildings.clearTick(handle);
             return;
         }
-        long add = s.civs().rules(buildings.faction(handle)).construction().progress(s, handle);
+        long add = rule.progress(s, handle);
         buildings.clearTick(handle);
         if (add == 0) {
             return;

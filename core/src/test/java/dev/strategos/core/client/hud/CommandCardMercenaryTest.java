@@ -2,6 +2,7 @@ package dev.strategos.core.client.hud;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.JsonParser;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
@@ -12,6 +13,8 @@ import dev.strategos.core.testkit.ProbeCiv;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -69,6 +72,34 @@ class CommandCardMercenaryTest {
                 });
         assertThat(CommandCard.of(input, building, faction -> faction == 0, faction -> setup.civ()))
                 .isSameAs(CommandCard.EMPTY);
+    }
+
+    @Test
+    void malformedSyncedMercenaryParametersDoNotBreakTheCard() {
+        var setup = setup(false);
+        var source = setup.civ();
+        var rules = new TreeMap<>(source.rules());
+        var params = JsonParser.parseString(
+                        "{\"resource\":\"renown\",\"hires\":[{\"building\":\"bad id\",\"unit\":\"bad"
+                                + " id\",\"cost\":{}}]}")
+                .getAsJsonObject();
+        rules.put("mercenary", new CivDef.Rule("mercenaries@1", params));
+        var civ = new CivDef(
+                source.id(),
+                source.name(),
+                source.phases(),
+                source.roster(),
+                source.centreClass(),
+                source.roles(),
+                source.start(),
+                source.bonuses(),
+                rules,
+                source.aiProfile());
+        var selected = CommandCardResearchTest.building(7, setup.building(), List.of(), 0);
+        var input = new CommandCard.Input(
+                setup.templates(), List.of(), null, List.of(), false, List.of(selected), false, null, civ);
+        assertThat(CommandCard.of(input, selected).buttons())
+                .noneMatch(button -> button.kind() == CommandCard.Kind.TRAIN && button.template() == setup.horseman());
     }
 
     private record Setup(TemplateSet templates, CivDef civ, int building, int horseman) {}

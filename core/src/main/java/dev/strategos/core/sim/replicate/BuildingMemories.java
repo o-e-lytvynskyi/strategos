@@ -1,6 +1,7 @@
 package dev.strategos.core.sim.replicate;
 
 import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
@@ -144,6 +145,11 @@ public final class BuildingMemories implements MatchSystem {
             h = Hasher.mix(h, seen.spanZ());
             h = Hasher.mix(h, seen.health());
             h = Hasher.mix(h, seen.tick());
+            if (seen.complete()) {
+                h = Hasher.mix(h, 0xC04);
+                h = Hasher.mix(h, seen.influence().radius());
+                h = Hasher.mix(h, seen.influence().weight());
+            }
         }
         var cleared = memory.cleared();
         h = Hasher.mix(h, cleared.size());
@@ -213,17 +219,20 @@ public final class BuildingMemories implements MatchSystem {
                                 .id();
                         double maxHp = state.buildingMaxHp(handle);
                         int health = UnitHud.Entry.health(maxHp - store.damage(handle), maxHp);
-                        if (!sameObservation(seen, template, owner, ax, y, az, rot, health, spanX, spanZ)) {
+                        boolean complete = !state.legacyReplay() && store.state(handle) == BuildingStore.COMPLETE;
+                        var influence = influence(state, store.template(handle), owner, complete);
+                        if (!sameObservation(
+                                seen, template, owner, ax, y, az, rot, health, spanX, spanZ, complete, influence)) {
                             if (out == null) out = new ArrayList<>(prior.subList(0, i));
                             out.add(new BuildingMemory.Seen(
-                                    handle, template, owner, ax, y, az, rot, health, tick, spanX, spanZ));
+                                    handle, template, owner, ax, y, az, rot, health, tick, spanX, spanZ, complete,
+                                    influence));
                         } else if (out != null) {
                             out.add(seen);
                         }
                         continue;
                     }
-                    if ((ax != seen.x() || az != seen.z() || y != seen.y())
-                            && footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
+                    if ((ax != seen.x() || az != seen.z() || y != seen.y()) && fullyVisible(grid, seen)) {
                         if (out == null) out = new ArrayList<>(prior.subList(0, i));
                         if (cleared == null) {
                             cleared = new TreeSet<>(Integer::compareUnsigned);
@@ -237,7 +246,7 @@ public final class BuildingMemories implements MatchSystem {
                     continue;
                 }
             }
-            if (footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
+            if (fullyVisible(grid, seen)) {
                 if (out == null) out = new ArrayList<>(prior.subList(0, i));
                 if (cleared == null) {
                     cleared = new TreeSet<>(Integer::compareUnsigned);
@@ -269,8 +278,22 @@ public final class BuildingMemories implements MatchSystem {
                     state.templates().byIndex(store.template(handle)).id();
             double maxHp = state.buildingMaxHp(handle);
             int health = UnitHud.Entry.health(maxHp - store.damage(handle), maxHp);
+            boolean complete = !state.legacyReplay() && store.state(handle) == BuildingStore.COMPLETE;
+            var influence = influence(state, store.template(handle), owner, complete);
             out.add(new BuildingMemory.Seen(
-                    handle, template, owner, ax, store.baseY(handle), az, rot, health, tick, spanX, spanZ));
+                    handle,
+                    template,
+                    owner,
+                    ax,
+                    store.baseY(handle),
+                    az,
+                    rot,
+                    health,
+                    tick,
+                    spanX,
+                    spanZ,
+                    complete,
+                    influence));
             remaining--;
         }
 
@@ -295,6 +318,17 @@ public final class BuildingMemories implements MatchSystem {
         return diplomacy.teamsLocked() && diplomacy.alliedFactions(viewer, owner);
     }
 
+    private static BuildingMemory.Influence influence(MatchState state, int template, int owner, boolean complete) {
+        int radiusPath = state.stats().path(CorePaths.TERRITORY_RADIUS);
+        if (!complete || radiusPath < 0) return BuildingMemory.Influence.NONE;
+        double radius = state.stats().blockValue(template, owner, radiusPath);
+        if (Double.isNaN(radius) || radius < 1) return BuildingMemory.Influence.NONE;
+        int weightPath = state.stats().path(CorePaths.TERRITORY_WEIGHT);
+        double weight = weightPath < 0 ? Double.NaN : state.stats().blockValue(template, owner, weightPath);
+        return new BuildingMemory.Influence(
+                (int) Math.round(radius), Double.isNaN(weight) ? 1 : (int) Math.round(weight));
+    }
+
     private static boolean sameObservation(
             BuildingMemory.Seen seen,
             TemplateId template,
@@ -305,7 +339,9 @@ public final class BuildingMemories implements MatchSystem {
             int rotation,
             int health,
             int spanX,
-            int spanZ) {
+            int spanZ,
+            boolean complete,
+            BuildingMemory.Influence influence) {
         return seen.owner() == owner
                 && seen.x() == x
                 && seen.y() == y
@@ -314,6 +350,8 @@ public final class BuildingMemories implements MatchSystem {
                 && seen.health() == health
                 && seen.spanX() == spanX
                 && seen.spanZ() == spanZ
+                && seen.complete() == complete
+                && seen.influence().equals(influence)
                 && seen.template().equals(template);
     }
 
@@ -358,6 +396,11 @@ public final class BuildingMemories implements MatchSystem {
                 && spanZ <= bounds.sizeZ()
                 && x <= bounds.sizeX() - spanX
                 && z <= bounds.sizeZ() - spanZ;
+    }
+
+    /** Whether the entire remembered footprint is currently in sight. */
+    public static boolean fullyVisible(VisionGrid grid, BuildingMemory.Seen seen) {
+        return footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true);
     }
 
     private static boolean footprintSight(VisionGrid grid, int x, int z, int spanX, int spanZ, boolean all) {

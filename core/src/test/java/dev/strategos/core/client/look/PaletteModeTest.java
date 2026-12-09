@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.territory.BorderGeometry;
 import dev.strategos.core.protocol.FactionPresentation;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** UI-19: verifies colour-vision palette separation, default parity and explicit-colour overrides. */
@@ -70,6 +72,78 @@ class PaletteModeTest {
         for (int f = -1; f <= 10; f++) {
             assertThat(PaletteMode.DEFAULT.faction(f)).isEqualTo(HudTheme.DEFAULT.faction(f));
             assertThat(PaletteMode.DEFAULT.dyeName(f)).isEqualTo(UnitLook.dyeName(f));
+        }
+    }
+
+    private static double[] lab(double[] rgb) {
+        double r = toLinear((int) Math.round(rgb[0]));
+        double g = toLinear((int) Math.round(rgb[1]));
+        double b = toLinear((int) Math.round(rgb[2]));
+        double x = labComponent((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+        double y = labComponent(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
+        double z = labComponent((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
+        return new double[] {116 * y - 16, 500 * (x - y), 200 * (y - z)};
+    }
+
+    private static double labComponent(double value) {
+        return value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16.0 / 116;
+    }
+
+    private static void assertPerceptuallyDistinct(int[] colours, double[][] matrix) {
+        for (int i = 0; i < colours.length; i++) {
+            double[] a = lab(simulate(colours[i], matrix));
+            for (int j = i + 1; j < colours.length; j++) {
+                double[] b = lab(simulate(colours[j], matrix));
+                double delta = Math.hypot(a[0] - b[0], Math.hypot(a[1] - b[1], a[2] - b[2]));
+                assertThat(delta).as("colours %s and %s", i, j).isGreaterThan(15.0);
+            }
+        }
+    }
+
+    @Test
+    void factionsAndRelationsHavePerceptualSeparation() {
+        for (PaletteMode mode : PaletteMode.values()) {
+            int[] factions = new int[8];
+            for (int i = 0; i < factions.length; i++) factions[i] = mode.faction(i);
+            int[] relations = {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()};
+            assertPerceptuallyDistinct(factions, new double[0][]);
+            assertPerceptuallyDistinct(relations, new double[0][]);
+            double[][] simulation = switch (mode) {
+                case DEUTERANOPIA -> DEUT_MATRIX;
+                case PROTANOPIA -> PROT_MATRIX;
+                case TRITANOPIA -> TRIT_MATRIX;
+                default -> new double[0][];
+            };
+            assertPerceptuallyDistinct(factions, simulation);
+            assertPerceptuallyDistinct(relations, simulation);
+        }
+    }
+
+    @Test
+    void factionDyesAreDistinctVanillaNames() {
+        Set<String> valid = Set.of(
+                "white",
+                "orange",
+                "magenta",
+                "light_blue",
+                "yellow",
+                "lime",
+                "pink",
+                "gray",
+                "light_gray",
+                "cyan",
+                "purple",
+                "blue",
+                "brown",
+                "green",
+                "red",
+                "black");
+        for (PaletteMode mode : PaletteMode.values()) {
+            Set<String> dyes = new HashSet<>();
+            for (int faction = 0; faction < 8; faction++) {
+                assertThat(valid).contains(mode.dyeName(faction));
+                assertThat(dyes.add(mode.dyeName(faction))).isTrue();
+            }
         }
     }
 

@@ -8,6 +8,9 @@ import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.PathStore;
+import dev.strategos.core.sim.nav.SurfacePage;
+import it.unimi.dsi.fastutil.ints.IntImmutableList;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -36,7 +39,25 @@ public record MatchSnapshot(
         List<CarryStore.Saved> carried,
         PlaySnapshot play,
         List<TemplateBinding> templateBindings,
-        PageResidency.@Nullable Saved residency) {
+        PageResidency.@Nullable Saved residency,
+        List<BaselinePage> baselinePages) {
+    /** The original land heights in column order, in sixteenths above the match bottom. */
+    public record BaselinePage(int index, IntList floors) {
+        static final int NO_LAND = -1;
+
+        public BaselinePage {
+            if (index < 0 || floors.size() != SurfacePage.COLUMNS) {
+                throw new IllegalArgumentException("invalid baseline page");
+            }
+            floors = new IntImmutableList(floors.toIntArray());
+            for (int col = 0; col < floors.size(); col++) {
+                int floor = floors.getInt(col);
+                if (floor < NO_LAND || floor > MatchBounds.MAX_HEIGHT * 16 + 8) {
+                    throw new IllegalArgumentException("invalid baseline floor");
+                }
+            }
+        }
+    }
     /** Saved session indices, resolved by stable id on restore; absent in legacy snapshots. */
     @CoreApi
     public record TemplateBinding(int index, TemplateId id) {}
@@ -78,6 +99,58 @@ public record MatchSnapshot(
         nodes = List.copyOf(nodes);
         pendingCommands = List.copyOf(pendingCommands);
         pages = List.copyOf(pages);
+        baselinePages = List.copyOf(baselinePages);
+        int pageCount =
+                ((config.bounds().sizeX() + 15) / 16) * ((config.bounds().sizeZ() + 15) / 16);
+        int previous = -1;
+        for (BaselinePage page : baselinePages) {
+            if (page.index() <= previous || page.index() >= pageCount) {
+                throw new IllegalArgumentException("baseline pages must be in bounds and in page order");
+            }
+            previous = page.index();
+        }
+    }
+
+    /** Snapshot without saved placement baselines. */
+    public MatchSnapshot(
+            MatchConfig config,
+            long tick,
+            long templateSetHash,
+            EntitySlots slots,
+            List<UnitRecord> units,
+            List<CommandEnvelope> pendingCommands,
+            List<PageRef> pages,
+            PathStore.Queue paths,
+            int nextGroup,
+            List<Long> treasury,
+            List<Long> terrainEdits,
+            List<NodeStore.Saved> nodes,
+            List<BuildingStore.Saved> buildings,
+            List<Long> ledger,
+            List<CarryStore.Saved> carried,
+            PlaySnapshot play,
+            List<TemplateBinding> templateBindings,
+            PageResidency.@Nullable Saved residency) {
+        this(
+                config,
+                tick,
+                templateSetHash,
+                slots,
+                units,
+                pendingCommands,
+                pages,
+                paths,
+                nextGroup,
+                treasury,
+                terrainEdits,
+                nodes,
+                buildings,
+                ledger,
+                carried,
+                play,
+                templateBindings,
+                residency,
+                List.of());
     }
 
     /** Snapshot from before open-world page residency (M13 §2.3): no residency section. */

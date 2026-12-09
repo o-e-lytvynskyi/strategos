@@ -11,6 +11,7 @@ import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.world.WritePriority;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A building's life in the core that touches the rest of the match: its hit points, its instant placement and its
@@ -37,6 +38,20 @@ public final class BuildingLife {
         return full * Math.max(1, s.buildings().progress(handle)) / BuildingStore.FULL;
     }
 
+    /** Pays and places a foundation, or returns {@link Handle#NONE} if the faction cannot pay. */
+    public static int placeFoundation(MatchState s, int template, int faction, Footprint at, int baseY, long[] cost) {
+        boolean paid = s.treasury().pay(faction, cost);
+        if (!paid && !s.legacyReplay()) return Handle.NONE;
+        BuildingStore buildings = s.buildings();
+        int handle = buildings.create(template, faction, at, baseY, BuildingStore.FOUNDATION, 0);
+        if (!s.legacyReplay()) {
+            buildings.recordFoundationCost(handle, cost);
+        }
+        buildings.setSlots(handle, Placing.slots(s, at));
+        s.civs().rules(faction).construction().onPlaced(s, handle);
+        return handle;
+    }
+
     /**
      * A finished building at once (BLD-01's instant placement, for scenarios and tests): its footprint's columns are
      * blocked for units, and the writer is asked to clear its volume and place its blocks in build order. Its handle.
@@ -59,6 +74,7 @@ public final class BuildingLife {
 
     /** A transfer to another capacity pool must leave its existing foundations' slots reserved. */
     public static boolean canTransfer(MatchState s, int handle, int to) {
+        if (s.legacyReplay()) return true;
         if (!Placing.isGate(s, s.buildings().template(handle), to)) return true;
         if (s.config().rules().play().revealMap() && WallGates.isGate(s, handle)) {
             return WallGates.completionSlots(s, to) > 0;
@@ -96,11 +112,21 @@ public final class BuildingLife {
     public static void cancelFoundation(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
         int faction = buildings.faction(handle);
-        long[] cost = s.costs().of(s.stats(), buildings.template(handle), faction);
-        s.treasury().refund(faction, refund(cost, 0));
+        s.treasury().refund(faction, cancellationRefund(s, handle));
         Production.lost(s, handle);
         WallGates.lost(s, handle);
         buildings.remove(handle);
+    }
+
+    /** Calculates an uncommitted foundation's refund from its paid price. Older saves and active sites use today's price. */
+    public static long[] cancellationRefund(MatchState s, int handle) {
+        BuildingStore buildings = s.buildings();
+        long @Nullable [] paid = buildings.foundationCost(handle);
+        if (paid != null) {
+            return paid.clone();
+        }
+        long[] cost = s.costs().of(s.stats(), buildings.template(handle), buildings.faction(handle));
+        return refund(cost, buildings.progress(handle));
     }
 
     /**
@@ -113,7 +139,7 @@ public final class BuildingLife {
         }
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
-        if (s.buildings().state(handle) != BuildingStore.FOUNDATION) {
+        if (s.legacyReplay() || s.buildings().state(handle) != BuildingStore.FOUNDATION) {
             Blueprint b = s.blueprintOf(handle);
             Footprint at = s.footprintOf(handle);
             int baseY = s.buildings().baseY(handle);
@@ -147,7 +173,10 @@ public final class BuildingLife {
         long left = BuildingStore.FULL - Math.max(0, Math.min(BuildingStore.FULL, progress));
         long[] out = new long[cost.length];
         for (int r = 0; r < cost.length; r++) {
-            out[r] = Math.multiplyExact(cost[r], left) / BuildingStore.FULL;
+            // Scale the quotient and remainder separately so the intermediate product fits in a long.
+            long whole = cost[r] / BuildingStore.FULL;
+            long remainder = cost[r] % BuildingStore.FULL;
+            out[r] = whole * left + remainder * left / BuildingStore.FULL;
         }
         return out;
     }
