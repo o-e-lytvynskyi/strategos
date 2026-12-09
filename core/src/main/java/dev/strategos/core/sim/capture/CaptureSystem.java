@@ -73,7 +73,7 @@ public final class CaptureSystem implements MatchSystem {
             }
             double max = BuildingLife.maxHp(s, handle);
             double health = max - b.damage(handle);
-            long[] effect = new long[perTick.length];
+            long[] effect = new long[perTick.length]; // per player faction: nobody captures for Gaia
             boolean attacked = false;
             for (int f = 0; f < perTick.length; f++) {
                 effect[f] = CaptureMaths.effect(perTick[f] / SECOND, health, max);

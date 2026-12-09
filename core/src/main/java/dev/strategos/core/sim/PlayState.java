@@ -39,7 +39,7 @@ public final class PlayState {
 
     PlayState(MatchState owner, MatchConfig config) {
         this.owner = owner;
-        this.capture = new CaptureStore(config.factions());
+        this.capture = new CaptureStore(config.factions(), config.factions() + 1); // Gaia's slot after the players'
         this.gates = new GateOverlay(
                 config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
         this.heroes = new HeroRoster(config.factions());

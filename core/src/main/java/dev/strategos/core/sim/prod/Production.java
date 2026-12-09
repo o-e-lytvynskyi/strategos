@@ -269,12 +269,12 @@ public final class Production {
     public static void lost(MatchState s, int handle) {
         BuildingStore b = s.buildings();
         int faction = b.faction(handle);
-        if (b.state(handle) == BuildingStore.COMPLETE) {
+        if (b.state(handle) == BuildingStore.COMPLETE && faction < s.gaia()) { // Gaia houses nobody (TERR-04)
             s.population().unhouse(faction, housing(s, handle));
         }
         Fields.lost(s, handle);
         while (b.queues().queueSize(handle) > 0) {
-            cancel(s, handle, b.queues().queueSize(handle) - 1);
+            cancel(s, handle, b.queues().queueSize(handle) - 1); // a building turned Gaia has none (TERR-04)
         }
     }
 
@@ -319,15 +319,19 @@ public final class Production {
         }
         BuildingStore b = s.buildings();
         for (int handle : b.handles()) {
+            int faction = b.faction(handle);
+            if (faction >= s.gaia()) {
+                continue; // Gaia has no population and no queue (ECO-16, TERR-04), whatever it holds
+            }
             if (b.state(handle) == BuildingStore.COMPLETE) {
-                pop.house(b.faction(handle), housing(s, handle));
+                pop.house(faction, housing(s, handle));
             }
             if (b.queues().queueSize(handle) > 0
                     && b.queues().reserved(handle)
                     && !QueueEntry.isTech(b.queues().queue(handle)[0])) {
                 pop.add(
-                        b.faction(handle),
-                        s.templatePopulation(b.queues().queue(handle)[0], b.faction(handle))
+                        faction,
+                        s.templatePopulation(b.queues().queue(handle)[0], faction)
                                 * b.queues().batch(handle, 0));
             }
         }

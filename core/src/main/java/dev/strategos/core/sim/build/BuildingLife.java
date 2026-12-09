@@ -63,6 +63,12 @@ public final class BuildingLife {
      * the units inside come out; the old owner loses its housing and gets its queue refunded; the rally point is
      * cleared; then the new owner holds it and its housing. Vision, territory and stats follow the faction on their
      * own (they read it each tick). Limits are not checked: a captured second centre stays.
+     *
+     * <p>{@code to} is a player faction or Gaia (TERR-04, M14 spec §2.8): a building decaying away from its owner turns
+     * Gaia. Its queue is refunded to the old owner and its garrison comes out as for any new owner; from then on
+     * nobody trains in it and nobody gives it orders. It holds no player's population (the old owner loses its housing,
+     * Gaia has none) and no rally point; it is coloured as the ground it stands on, which the writer reads from the
+     * faction. Its blocks stay as they are, and stats answer for Gaia's slot, so it trains nothing for anyone.
      */
     public static void transfer(MatchState s, int handle, int to) {
         BuildingStore b = s.buildings();
@@ -76,7 +82,7 @@ public final class BuildingLife {
         WallGates.lost(s, handle);
         b.queues().setRally(handle, BuildingStore.RALLY_NONE, 0, 0, 0);
         b.setFaction(handle, to);
-        if (b.state(handle) == BuildingStore.COMPLETE) {
+        if (b.state(handle) == BuildingStore.COMPLETE && to < s.gaia()) { // Gaia houses nobody (TERR-04)
             s.population().house(to, Production.housing(s, handle));
             WallGates.finished(s, handle); // a gate is its new owner's
         }

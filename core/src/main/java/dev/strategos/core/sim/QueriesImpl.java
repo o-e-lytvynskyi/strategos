@@ -132,16 +132,20 @@ final class QueriesImpl implements MatchQueries {
         return out;
     }
 
-    /** Each faction's share of building {@code handle}'s capture points in 255ths; empty with no capture open. */
+    /**
+     * Each faction's share of building {@code handle}'s capture points in 255ths; empty with no capture open. Gaia's
+     * slot, when the entry carries one, is the share after the players' (TERR-04).
+     */
     private List<Integer> captureShares(int handle) {
         long[] points = state.play().capture().points(handle);
         long total = CaptureSystem.total(state, handle);
         if (points == null || total <= 0) {
             return List.of();
         }
-        int[] shares = new int[Math.min(points.length, BuildingState.MAX_CAPTURE_FACTIONS)];
+        int count = Math.min(points.length, BuildingState.MAX_CAPTURE_FACTIONS);
+        int[] shares = new int[count];
         int end = 0;
-        for (int f = 0; f < shares.length; f++) {
+        for (int f = 0; f < count; f++) {
             double share = points[f] * (double) BuildingState.WHOLE_SHARE / total;
             shares[f] = (int) Math.max(0, Math.min(BuildingState.WHOLE_SHARE, Math.round(share)));
             if (shares[f] > 0) {

@@ -141,7 +141,8 @@ Newest first; one entry per session in the worklog's shape.
   antigravity --hours 100`, until 2026-12-13); workers go to the Claude roster until then.
 - **Routing, a temporary rule for this session** (the owner, 2026-12-09): implementers go to DeepSeek V4.1 Flash on
   Packet.ai (T3 provider `pi_packet`, model `packet/deepseek-ai-deepseek-v4-1-flash-1017`), a demo trial over 5–10
-  real tasks starting with T13 round 3; if it passes it stays the implementer to the end of M14, else back to Claude
+  real tasks starting with T13 round 3 (`pi_packet` answered 502 three times; the same model runs through the
+  `opencode` provider, variant high, which the trial uses from T14 slice A on); if it passes it stays the implementer to the end of M14, else back to Claude
   Sonnet. DeepSeek gets small, short tasks only (a review round's fixes, one finding, missing tests, a slice of a few
   files); a whole task of 900–1,200 lines is split into such slices, or goes to Claude Sonnet when it cannot be
   split. Reviewers stay Claude Sonnet, for an independent read. The trial lines are in "Decisions taken".
@@ -399,6 +400,10 @@ Newest first; one entry per session in the worklog's shape.
   timed-out test without saying so up front (it did report it), later rounds ran one build at a time as briefed.
 - 2026-12-09 · trial reviewer (claude sonnet, native): pass — T13 twice; found the unclaimed air over a neutral
   beacon, `MatchRuntime` over 800 lines and the untested protection.
+- 2026-12-09 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): fail, round 1 — T14
+  slice A; gates green, fence kept, but every opened capture row grew a Gaia slot (all M9 capture saves and hashes
+  changed), the "legacy" test pinned the new bytes, two existing tests were edited on a wrong premise (reverted by
+  the orchestrator) and claims in its report were false. Given one round on the review's findings.
 - 2026-12-09 · T12: the pick-up key is Shift+P (`key.strategos.pick_up`); a plain letter collides with vanilla keys
   (kb). Undo: `DefaultBindings`.
 - 2026-12-09 · T12: relics are public, like territory: `relic_state` goes to every player of the match whatever the
