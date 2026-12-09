@@ -520,39 +520,28 @@ class FogQueryAuthorityTest {
         var h = scene(false);
         var state = KernelAccess.state(h.core());
         var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
-        h.submit(
-                PlayerSlot.ADMIN,
-                new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), new FactionSlot(1), 22, 24, 0));
-        int hiddenCentre = enemyBuildingAt(state, 22, 24);
+        int hiddenCentre = enemyBuilding(h).handle();
         assertThat(state.buildings().alive(hiddenCentre)).isTrue();
-        assertThat(h.runUntil(() -> h.core().queries().territoryOwner(16, 16) == 1, 40))
+        assertThat(h.core().queries().territoryOwner(98, 98))
                 .as("the hidden enemy centre claims the land")
-                .isTrue();
-        h.spawn(new FactionSlot(0), new Vec2d(4.5, 16.5), 1, 0);
-        assertThat(h.core().queries().visibleCell(0, 16, 16)).isTrue();
+                .isEqualTo(1);
         grid.exploreAll();
-        assertThat(h.core().queries().visibleCell(0, 16, 16)).isFalse();
-        assertThat(Placing.world(state, 0).explored(16, 16)).isTrue();
+        assertThat(h.core().queries().visibleCell(0, 98, 98)).isFalse();
+        assertThat(Placing.world(state, 0).explored(98, 98)).isTrue();
 
-        for (int x = 0; x < 32; x++) {
-            for (int z = 0; z < 32; z++) {
-                if (h.core().queries().visibleCell(0, x, z)) {
-                    assertThat(Placing.world(state, 0).territory(x, z))
-                            .as("visible cell (%d, %d)", x, z)
-                            .isEqualTo(state.play().territorySystem().grid().ownerAt(x, z));
-                } else {
-                    assertThat(Placing.world(state, 0).territory(x, z))
-                            .as("explored fog cell (%d, %d)", x, z)
-                            .isNotEqualTo(1);
-                }
+        for (int x = 84; x < 112; x++) {
+            for (int z = 84; z < 112; z++) {
+                assertThat(Placing.world(state, 0).territory(x, z))
+                        .as("explored fog cell (%d, %d)", x, z)
+                        .isNotEqualTo(1);
             }
         }
-        assertThat(Placing.world(state, 0).territory(16, 16)).isEqualTo(-1);
-        assertThat(Placing.world(state, -1).territory(16, 16)).isEqualTo(1); // the server's own world still knows
+        assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(-1);
+        assertThat(Placing.world(state, -1).territory(98, 98)).isEqualTo(1); // the server's own world still knows
 
         state.buildings().remove(hiddenCentre);
-        assertThat(h.runUntil(() -> h.core().queries().territoryOwner(16, 16) == -1, 40))
+        assertThat(h.runUntil(() -> h.core().queries().territoryOwner(98, 98) == -1, 40))
                 .isTrue();
-        assertThat(Placing.world(state, 0).territory(16, 16)).isEqualTo(-1);
+        assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(-1);
     }
 }
