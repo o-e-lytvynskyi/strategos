@@ -166,7 +166,8 @@ class FactionCivsTest {
 
     @Test
     void aSelfBuildingFoundationOnAHiddenEnemyBuildingCancelsRefundsAndLeavesItIntact() {
-        var selfBuilding = "{\"construction\":{\"id\":\"self\",\"params\":{\"rate\":0.01}}}";
+        var selfBuilding = "{\"placement\":{\"id\":\"anywhere\"},"
+                + "\"construction\":{\"id\":\"self\",\"params\":{\"rate\":0.01}}}";
         SimHarness h = SimHarness.builder()
                 .templates(CivScene.with(TestRules.civ(selfBuilding)))
                 .catalogue(TestRules.catalogue())
