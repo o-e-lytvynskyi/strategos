@@ -1,6 +1,7 @@
 package dev.strategos.core.sim;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import com.google.gson.JsonObject;
@@ -8,12 +9,17 @@ import dev.strategos.core.content.TemplateCompiler;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.Move;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.civ.RuleCatalogue;
+import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.sim.journal.JournalFormat;
+import dev.strategos.core.sim.journal.JournalPlayback;
 import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.sim.journal.ReplayResult;
 import dev.strategos.core.testkit.SimHarness;
@@ -95,6 +101,64 @@ class ContentSwapReplayTest {
         assertThat(h.queries().templates().version())
                 .isEqualTo(TemplateSet.builtin().version());
         assertThat(x(h, unit) - x).as("the old speed").isCloseTo(0.25, within(1e-9));
+    }
+
+    @Test
+    void seekingUsesTheContentActiveAtEachSegmentSnapshot() {
+        SimHarness h = harness();
+        TemplateSet builtin = TemplateSet.builtin();
+        var custom = new TemplateId("test:reload_walker");
+        List<TemplateCompiler.Flat> flats = new ArrayList<>();
+        for (UnitTemplate t : builtin.all()) {
+            flats.add(new TemplateCompiler.Flat(t.id(), t.netIndex(), builtin.flattened(t.id())));
+        }
+        int next = builtin.all().stream().mapToInt(UnitTemplate::netIndex).max().orElseThrow() + 1;
+        flats.add(new TemplateCompiler.Flat(custom, next, builtin.flattened(TemplateSet.DEBUG_WALKER)));
+        var compiled = TemplateCompiler.fromFlattened(
+                flats,
+                builtin.techs().stream().map(TemplateCompiler.TechFlat::of).toList());
+        assertThat(compiled.ok()).isTrue();
+
+        int boundary = Journal.SEGMENT_TICKS;
+        h.runTicks(boundary - 2);
+        long before = h.stateHash();
+        h.schedule(boundary - 1L, new ContentSwap(withWalkerSpeed(0.75)));
+        h.schedule(boundary - 1L, new ContentSwap(compiled.set()));
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(custom, F0, new Vec2d(8, 8), 1, 0));
+        h.step();
+        long after = h.stateHash();
+        // This swap is recorded but refused while the custom unit is alive.
+        h.schedule(boundary, new ContentSwap(builtin));
+        h.step();
+        long atBoundary = h.stateHash();
+        h.runTicks(3);
+        assertThat(h.queries().templates().byId(custom)).isNotNull();
+
+        Journal journal = JournalFormat.decode(
+                        JournalFormat.encode(new JournalExport(h.core().journal(), h.tick(), h.stateHash())))
+                .journal();
+        assertThat(journal.segments()).hasSize(2);
+        var withoutOpening = new Journal(
+                journal.checkpointEvery(), List.of(journal.segments().getLast()));
+        assertThatThrownBy(() -> ReplayDriver.seekToTick(withoutOpening, boundary, builtin))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires template set");
+        var linear = new JournalPlayback(journal, builtin, RuleCatalogue.DEFAULT);
+        var direct = new JournalPlayback(journal, builtin, RuleCatalogue.DEFAULT);
+        long[] ticks = {boundary - 2L, boundary - 1L, boundary, h.tick()};
+        long[] hashes = {before, after, atBoundary, h.stateHash()};
+        for (int i = 0; i < ticks.length; i++) {
+            long tick = ticks[i];
+            while (linear.tick() < tick) linear.step();
+            direct.seekToTick(tick);
+            var expected = linear.frame(1, true);
+            var actual = direct.frame(1, true);
+            assertThat(actual).usingRecursiveComparison().isEqualTo(expected);
+            var sought = ReplayDriver.seekToTick(journal, tick, builtin);
+            assertThat(sought.checkpointsMatched()).isTrue();
+            assertThat(sought.snapshot().units()).hasSize(tick < boundary - 1L ? 0 : 1);
+            assertThat(sought.stateHash()).isEqualTo(hashes[i]);
+        }
     }
 
     /** The builtin set with the debug walker at {@code speed}, at the same net indices. */

@@ -5,7 +5,7 @@ import java.util.Optional;
 
 /**
  * Where the HUD's parts go (UI-02, 04 §13.5), in GUI pixels for a window of {@code screenWidth} × {@code screenHeight}
- * framebuffer pixels at GUI scale {@code guiScale}, the GUI size rounded up as Minecraft's window rounds it. Everything
+ * framebuffer pixels at the window's GUI scale, the GUI size rounded up as Minecraft's window rounds it. Everything
  * lies inside the safe area, a margin in from the window's edges, and no two parts overlap. The bottom row holds the
  * minimap on the left, the command card on the right and the selection panel between them, centred and capped in width,
  * with the control-group bar above it; the top row holds the resource bar on the left (the safe width less 100, or 45 %

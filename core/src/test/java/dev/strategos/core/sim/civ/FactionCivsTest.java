@@ -4,18 +4,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.CommandOutcome;
+import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.QueueMode;
+import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.ContentSwap;
+import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.EconomyChecks;
 import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /** CIV-01's binding (M10 §2.2): each faction's civilisation and roster, and the refusals when the set lacks one. */
@@ -148,5 +162,66 @@ class FactionCivsTest {
         TemplateSet bad = CivScene.with(TestRules.civ("{\"upkeep\":{\"id\":\"income\"}}"));
 
         assertThat(s.templateSwapProblem(bad)).contains("unknown rule 'income'");
+    }
+
+    @Test
+    void aSelfBuildingFoundationOnAHiddenEnemyBuildingCancelsRefundsAndLeavesItIntact() {
+        var selfBuilding = "{\"placement\":{\"id\":\"anywhere\"},"
+                + "\"construction\":{\"id\":\"self\",\"params\":{\"rate\":0.01}}}";
+        SimHarness h = SimHarness.builder()
+                .templates(CivScene.with(TestRules.civ(selfBuilding)))
+                .catalogue(TestRules.catalogue())
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, true)))
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .factions(2)
+                .civs(List.of(CivScene.LEAN, CivId.DEFAULT))
+                .build();
+        h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
+        h.schedule(
+                1,
+                new DiplomacySetup(new DiplomacyState(2)
+                        .bind(new PlayerSlot(0), new FactionSlot(0))
+                        .bind(new PlayerSlot(1), new FactionSlot(1))
+                        .lockTeams()
+                        .snapshot()));
+        for (String resource : List.of("food", "wood", "stone")) {
+            h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), resource, 1_000));
+        }
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CivScene.HOUSE, new FactionSlot(1), 36, 36, 0));
+        h.runTicks(2);
+        MatchState s = KernelAccess.state(h.core());
+        assertThat(s.civs().rules(0).construction()).isNotSameAs(ConstructionRule.DEFAULT);
+        int enemyHouse = enemyBuildingAt(s, 36, 36);
+        int wood = s.config().rules().economy().indexOf("wood");
+        long stock = s.treasury().stock(0, wood);
+        Objects.requireNonNull(s.visionSystem()).grid(0).exploreAll();
+        assertThat(h.queries().visibleCell(0, 36, 36)).isFalse();
+
+        h.submit(new PlayerSlot(0), new PlaceBuilding(CivScene.HOUSE, 36, 36, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().outcome())
+                .as(() -> h.results().getLast().toString())
+                .isEqualTo(CommandOutcome.ACCEPTED);
+        assertThat(h.results().getLast().rejected()).isZero();
+        assertThat(s.treasury().stock(0, wood))
+                .as("the foundation cancelled itself and refunded its cost")
+                .isEqualTo(stock);
+        assertThat(s.buildings().alive(enemyHouse))
+                .as("the hidden enemy building is intact")
+                .isTrue();
+        assertThat(EconomyChecks.broken(s)).isNull();
+    }
+
+    /** The live handle of the building of faction 1 anchored at (x, z). */
+    private static int enemyBuildingAt(MatchState state, int x, int z) {
+        for (int handle : state.buildings().handles()) {
+            if (state.buildings().faction(handle) == 1
+                    && state.buildings().anchorX(handle) == x
+                    && state.buildings().anchorZ(handle) == z) {
+                return handle;
+            }
+        }
+        throw new AssertionError("no building of faction 1 at " + x + ", " + z);
     }
 }

@@ -1,6 +1,8 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.content.PlacementRules;
 import dev.strategos.core.shared.Hasher;
+import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
@@ -36,6 +38,7 @@ final class MatchTerrain {
     private final TerrainMaterials materials;
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
     private final @Nullable PageResidency residency;
+    private @Nullable SurfacePage @Nullable [] baselinePages;
     private final BitSet wantedPages = new BitSet();
     private final BitSet followPages = new BitSet();
     private boolean restoringResidency;
@@ -309,7 +312,44 @@ final class MatchTerrain {
             published.clear(v);
             clearSlice(v);
             rebuild.clear(v);
+            clearBaseline(v);
         }
+    }
+
+    private void clearBaseline(int page) {
+        var pages = baselinePages;
+        if (pages != null) {
+            pages[page] = null;
+        }
+    }
+
+    private void captureBaseline(int index, SurfacePage page) {
+        var pages = baselinePages;
+        if (pages == null) {
+            pages = new SurfacePage[pageSlices.length];
+            baselinePages = pages;
+        }
+        if (pages[index] == null) {
+            pages[index] = page;
+        }
+    }
+
+    double baselineFloor(int x, int z) {
+        MatchBounds bounds = state.config().bounds();
+        if (surfaces.version() == 0) {
+            return bounds.flatFloorY();
+        }
+        if (!surfaces.inside(x, z)) {
+            return PlacementRules.NO_LAND;
+        }
+        var pages = baselinePages;
+        if (pages != null) {
+            SurfacePage base = pages[(z >> 4) * surfaces.pagesX() + (x >> 4)];
+            if (base != null) {
+                return Placing.floor(base, bounds, x, z);
+            }
+        }
+        return Placing.floor(surfaces, bounds, x, z);
     }
 
     @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
@@ -441,6 +481,7 @@ final class MatchTerrain {
                     residency.makeResident(index, state.tick());
                 }
             }
+            boolean wasPublished = published.get(index);
             boolean changes = !known.get(index) || pageSlices[index] != page.sliceHash();
             publications++;
             if (changes) publicationsChanged++;
@@ -497,6 +538,15 @@ final class MatchTerrain {
                     && surfaces.resident(page.coord().x(), page.coord().z())
                     && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
                 continue;
+            }
+            if (wasPublished) {
+                if ((baselinePages == null || baselinePages[index] == null)
+                        && surfaces.resident(page.coord().x(), page.coord().z())) {
+                    captureBaseline(
+                            index, surfaces.page(page.coord().x(), page.coord().z()));
+                }
+            } else if (next.hash() != page.page().hash()) {
+                captureBaseline(index, page.page());
             }
             built.add(next);
         }
@@ -618,7 +668,11 @@ final class MatchTerrain {
             if (sliceBytes[i] == null || (residency != null && residency.isSummary(i))) {
                 continue;
             }
-            built.add(rebuilt(i, new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX()), decoded));
+            PageCoord coord = new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX());
+            if ((baselinePages == null || baselinePages[i] == null) && surfaces.resident(coord.x(), coord.z())) {
+                captureBaseline(i, surfaces.page(coord.x(), coord.z()));
+            }
+            built.add(rebuilt(i, coord, decoded));
             if (changedCount == changed.length) {
                 changed = Arrays.copyOf(changed, changedCount * 2);
             }

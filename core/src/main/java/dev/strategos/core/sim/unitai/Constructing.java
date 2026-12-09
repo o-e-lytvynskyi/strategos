@@ -85,7 +85,10 @@ final class Constructing {
         if (!workable(s, i, site)) {
             return; // its think ends the order
         }
-        Construction.commit(s, site);
+        if (!Construction.commit(s, site)) {
+            UnitAi.finishOrder(ctx, true);
+            return;
+        }
         Footprint at = s.footprintOf(site);
         MotionStore m = s.motion();
         double dx = at.anchorX() + at.spanX() / 2.0 - m.x(i);

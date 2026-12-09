@@ -41,7 +41,8 @@ final class InstallScenarioRule implements CommandRule<InstallScenario> {
                                     "scenario",
                                     state.config().factions(),
                                     state.templates(),
-                                    state.config().rules().economy())
+                                    state.config().rules().economy(),
+                                    state.config().bounds())
                             .isEmpty()) {
                 state.scenario().install(script.get());
                 return Tally.acceptAll(envelope, kind(), 0);

@@ -5,8 +5,10 @@ import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.MatchCore;
+import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.civ.RuleCatalogue;
 import java.util.List;
@@ -31,7 +33,7 @@ public final class ReplayDriver {
         Journal.Segment segment = journal.segments().get(index);
         MatchCore core = MatchCore.restore(
                 segment.start(),
-                templates,
+                templatesAtSegment(journal, index, templates),
                 catalogue,
                 new CorePorts(
                         MetricsSink.none(), () -> 0L, JobExecutor.inline(), JournalSink.ring(Journal.SEGMENT_TICKS)),
@@ -89,6 +91,31 @@ public final class ReplayDriver {
                 firstDivergent,
                 expected,
                 actual);
+    }
+
+    private static TemplateSet templatesAtSegment(Journal journal, int index, TemplateSet opening) {
+        MatchSnapshot snapshot = journal.segments().get(index).start();
+        if (matchesTemplates(snapshot, opening)) return opening;
+        // INGEST journals attempted swaps as well as accepted ones. The boundary snapshot identifies the set
+        // that actually survived validation, including when several swaps happened on the same tick.
+        for (int i = index - 1; i >= 0; i--) {
+            for (TickInputs tick : journal.segments().get(i).nonEmptyTicks().reversed()) {
+                for (var event : tick.events().reversed()) {
+                    if (event instanceof ContentSwap swap && matchesTemplates(snapshot, swap.set())) {
+                        return swap.set();
+                    }
+                }
+            }
+        }
+        throw new IllegalArgumentException("Replay segment at tick " + snapshot.tick() + " requires template set "
+                + Long.toUnsignedString(snapshot.templateSetHash(), 16));
+    }
+
+    static boolean matchesTemplates(MatchSnapshot snapshot, TemplateSet templates) {
+        return templates.hash() == snapshot.templateSetHash()
+                && snapshot.templateBindings().stream()
+                        .allMatch(binding -> templates.has(binding.index())
+                                && templates.byIndex(binding.index()).id().equals(binding.id()));
     }
 
     public static ReplayResult replay(Journal journal, TemplateSet templates) {

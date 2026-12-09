@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.testkit.ProbeCiv;
@@ -18,16 +19,71 @@ class CommandCardMercenaryTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void contractHiresAppearOnceAndUseOnlyThePremiumResource(boolean alsoTrained) {
+        var setup = setup(alsoTrained);
+        var lacking = hireButton(setup.templates(), setup.civ(), setup.building(), setup.horseman(), 4_999);
+        assertThat(lacking.cost()).containsExactly(0L, 0L, 0L, 0L, 5_000L);
+        assertThat(lacking.affordable()).isFalse();
+        assertThat(lacking.reason()).isEqualTo("Needs 1 renown");
+        var funded = hireButton(setup.templates(), setup.civ(), setup.building(), setup.horseman(), 5_000);
+        assertThat(funded.cost()).isEqualTo(lacking.cost());
+        assertThat(funded.affordable()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void delegatedCardsShowTheOwnersContractWithoutDisclosingItsCost(boolean alsoTrained) {
+        var setup = setup(alsoTrained);
+        var building = new BuildingState.Entry(
+                7,
+                setup.building(),
+                1,
+                4,
+                4,
+                0,
+                1,
+                CommandCard.COMPLETE,
+                1000,
+                255,
+                false,
+                List.of(),
+                false,
+                0,
+                0,
+                0,
+                -1,
+                0,
+                false);
+        var input = new CommandCard.Input(setup.templates(), List.of(), null, List.of(), false);
+        var card = CommandCard.of(input, building, faction -> faction == 1, faction -> {
+            assertThat(faction).isEqualTo(1);
+            return setup.civ();
+        });
+        assertThat(card.buttons().stream()
+                        .filter(b -> b.kind() == CommandCard.Kind.TRAIN && b.template() == setup.horseman())
+                        .toList())
+                .singleElement()
+                .satisfies(button -> {
+                    assertThat(button.cost()).isEmpty();
+                    assertThat(button.affordable()).isTrue();
+                    assertThat(button.reason()).isNull();
+                });
+        assertThat(CommandCard.of(input, building, faction -> faction == 0, faction -> setup.civ()))
+                .isSameAs(CommandCard.EMPTY);
+    }
+
+    private record Setup(TemplateSet templates, CivDef civ, int building, int horseman) {}
+
+    private static Setup setup(boolean alsoTrained) {
         TemplateSet templates = ProbeCiv.signatureSet();
         TemplateId host =
-                new TemplateId(alsoTrained ? "strategos:building/barracks" : "strategos:building/probe_barracks");
+                new TemplateId(alsoTrained ? "strategos:building/probe_barracks" : "strategos:building/civic_centre");
         int building = Objects.requireNonNull(templates.byId(host)).netIndex();
         int horseman = Objects.requireNonNull(templates.byId(new TemplateId("strategos:unit/horseman")))
                 .netIndex();
         assertThat(CommandCard.trains(templates, building).contains(horseman)).isEqualTo(alsoTrained);
 
         var civ = Objects.requireNonNull(templates.civ(ProbeCiv.SIGNATURE));
-        if (alsoTrained) {
+        if (!alsoTrained) {
             var json = civ.toJson();
             json.getAsJsonObject("rules")
                     .getAsJsonObject("mercenary")
@@ -41,13 +97,7 @@ class CommandCardMercenaryTest {
             assertThat(problems).isEmpty();
         }
 
-        var lacking = hireButton(templates, civ, building, horseman, 4_999);
-        assertThat(lacking.cost()).containsExactly(0L, 0L, 0L, 0L, 5_000L);
-        assertThat(lacking.affordable()).isFalse();
-        assertThat(lacking.reason()).isEqualTo("Needs 1 renown");
-        var funded = hireButton(templates, civ, building, horseman, 5_000);
-        assertThat(funded.cost()).isEqualTo(lacking.cost());
-        assertThat(funded.affordable()).isTrue();
+        return new Setup(templates, civ, building, horseman);
     }
 
     private static CommandCard.Button hireButton(

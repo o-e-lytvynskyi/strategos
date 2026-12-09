@@ -1,16 +1,16 @@
 # M15 on dev/lev1pes/m15
 
-**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** in progress
+**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** ready for review
 
 **Note:** Converts `lev1pes`'s merged reservation ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) into an active M15 claim per the owner's assignment recorded in `o-e-lytvynskyi-m13.md` ([PR #73](https://github.com/o-e-lytvynskyi/strategos/pull/73): «м15 на того, кто делает м12, м13 на того, кто делает м11»). On 2026-12-05 the user explicitly authorized autonomous M15 development, taking recommended design decisions, pushing verified green tasks to `dev/lev1pes/m15` without waiting for claim merge or card approvals, and imposed a cloud-only testing restriction («тесты в облаке»: all Gradle builds/tests run in cloud CI, not locally). All eight M15 cards remain `proposed` in `ROADMAP.md` and `docs/roadmap/M15-long-tail.md` pending formal owner approval. The frozen claim-only PR head is `dev/lev1pes/m15-claim` (`efead2a1`); this authorization does not include merging into `main` or waiving gates.
 
 ## Now
 
-- **Milestone:** M15 Long tail, 11 of 18 tasks done (T1–T11 done and pushed; T12 compat/perf checks dispatched on `b971306d`); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
-- **In progress:** M15 T12 (`FOW-06` compat/perf verification in cloud CI) and T13–T14 (`MATCH-12` scenarios & campaigns with merged M12 `UI-18`) since 2026-12-08.
-- **Last finished task:** T10–T11 (`FOW-06`, 2026-12-08).
-- **Next task:** Close T12 once compat/perf complete, complete T13–T14 (`MATCH-12`), then T15 (`CIV-04`), T16 (`AUD-03`), T17–T18 (demo/L4, full gates, review & PR).
-- **Merged from main last:** `15d6787e` (2026-12-08).
+- **Milestone:** M15 Long tail, **18 of 18 tasks done** (T1–T18); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
+- **In progress:** none — the work is complete and ready for maintainer review and the pull request to `main`.
+- **Last finished task:** T18 (cumulative gates, independent review and close records, 2026-12-08).
+- **Next task:** maintainer review; then the owner's decisions listed under "For the owner".
+- **Merged from main last:** `origin/main @ 11376887` (2026-12-08; M11 [#75](https://github.com/o-e-lytvynskyi/strategos/pull/75), `t3-orchestration` [#76](https://github.com/o-e-lytvynskyi/strategos/pull/76), M12 [#77](https://github.com/o-e-lytvynskyi/strategos/pull/77), M13 [#78](https://github.com/o-e-lytvynskyi/strategos/pull/78), M14 claim [#81](https://github.com/o-e-lytvynskyi/strategos/pull/81)).
 
 ## Depends on unfinished work
 
@@ -18,15 +18,32 @@ From the pre-claim dependency assessment (`strategos-dev` §2a step 0). Existing
 
 | Milestone | What this work needs from it | Plan: independent / against a contract / after | `AFTER-M<n>` markers |
 |---|---|---|---|
-| M12 (`lev1pes`, in progress) | `UI-18` tutorial/scenario integration for `MATCH-12` | Core trigger/condition/action engine, objective tracker, and campaign format are **independent**; tutorial/scenario hook is built **against a contract** | `AFTER-M12` at the `UI-18` integration seam |
-| M14 (unclaimed, proposed) | `CIV-02` / `CIV-03` four final civilisations for `CIV-04` mechanics and 4-civ `QA-16` balance matrix | Generic rule-seam variants (`PHASE` landmark advancement, premium-resource mercenary recruitment), `AiHint`s, AI support, and probe-civ L1/L3 tests are **independent** on M10's `CIV-05` foundation; binding to M14's four civs and running the 4-civ `QA-16` matrix is **after** M14 | `AFTER-M14` on `CIV-03` binding and 4-civ `QA-16` matrix |
-| M15 card approvals (owner) | All eight M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) are `proposed` | Spec is written first; code tasks start **after** owner approval of each card | Not applicable |
+| M12 (`lev1pes`, **merged**) | `UI-18` tutorial/scenario integration for `MATCH-12` | Core trigger/condition/action engine, objective tracker, and campaign format are **independent**; tutorial/scenario hook is built **against a contract** | `AFTER-M12` **retired** — M12 is merged on `main` and on `dev/lev1pes/m15` |
+| M14 (**claimed** by `o-e-lytvynskyi`, `dev/o-e-lytvynskyi/m14`, [PR #81](https://github.com/o-e-lytvynskyi/strategos/pull/81), not merged) | `CIV-02` / `CIV-03` four final civilisations for `CIV-04` mechanics and 4-civ `QA-16` balance matrix | Generic rule-seam variants (`PHASE` landmark advancement, premium-resource mercenary recruitment), `AiHint`s, AI support, and probe-civ L1/L3 tests are **independent** on M10's `CIV-05` foundation; binding to M14's four civs and running the 4-civ `QA-16` matrix is **after** M14 | **Exactly 2** `AFTER-M14` code markers remain: `core/src/main/java/dev/strategos/core/sim/civ/RuleCatalogue.java:76` and `core/src/test/java/dev/strategos/core/sim/civ/ProbeFixtureTest.java:41` (`after` audit) |
+| M15 card approvals (owner) | All eight M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) are `proposed` | Specification written first; implementation is complete and awaits approval only | Not applicable |
 
-`MATCH-13` (`CORE-11`, `MATCH-04`), `FOW-06` (`FOW-05`), `DATA-05` (`DATA-03`, `CIV-01`), `UI-19` (`UI-17`), `NET-07` (`NET-02`, `FOW-02`), and `AUD-03` (`UI-21`) have all roadmap dependencies `done` on `origin/main @ 484b3cba` and are ordered ahead of dependent slices.
+`MATCH-13` (`CORE-11`, `MATCH-04`), `FOW-06` (`FOW-05`), `DATA-05` (`DATA-03`, `CIV-01`), `UI-19` (`UI-17`),
+`NET-07` (`NET-02`, `FOW-02`), and `AUD-03` (`UI-21`) have all roadmap dependencies `done` on
+`origin/main @ 11376887`.
+
+**Open-world exclusion (`MAP-06`, M13).** `FOW-06` excludes open-world areas explicitly: `ChunkLoadArchTest`
+is extended to `mod.server.fog..`, `FogTerrainBaseline` reads terrain with `getChunkNow` (never loading an
+open-world chunk), and the open-world bypass is covered in `CoexistenceTests`.
 
 ## Log
 
 Newest first; one entry per session in the worklog's shape.
+
+### 2026-12-08 — M15 T12–T18: close, review and cloud verification
+
+- **M15 T18 · cumulative gates, three review rounds and close records** — Final task of M15 (18 of 18). Cloud `verify.yml` (`compatibility=none`, run [48305238789](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48305238789) on final code snapshot `eb0686aa`, superseding pre-spot-fix run [48185639490](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48185639490) on `e119bb74`) passed **5,115/5,115 tests** with 0 failures, 0 errors and 0 skipped (`:core:test` 3,741, `:core:soak` 200, `:core:replayJournals` 73, plus `:mod:test`, `:mod:archTest`, `:mod:gametest`, `:mod:smoke`), plus Spotless, ErrorProne `-Werror`, NullAway and ArchUnit. Cloud `nightly.yml` (`full-ci`, run [48183638541](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48183638541) on `a534a696`): `AiProbeTest`, `BattleAtTheFordTest` (seeds 1 and 2) and `ExpansionTimingTest` PASSED after moving FOW-06 placement to explored-fog placement with a commit-time collision refund (`Placing.allExplored`, `MatchTerrain.baselinePages`, `Construction.commit` / `BuildingLife.cancelFoundation`); the 4 non-fog `AttackJournalDiffTest` streams matched bit-for-bit and `skirmish-fog/2/24000` matched marks 1–2 (ticks 0–12,000) before diverging intentionally under FOW-06. Cloud `nightly.yml` (`opening_balance=true`, run [48181845703](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48181845703) on `4b2314fc`): **SUCCESS** (`BUILD SUCCESSFUL in 1h 4m 53s`, all 1,400 QA-12 conquest/opening matches and AI-07.3 pairings passed). Cloud `perf.yml` standard (run [48131266956](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48131266956) on `23060600`): `:core:jmh`, `:core:jmhSpeedRatio`, `:core:replaySeekPerf` (`< 5 s`) and 27 of 28 GameTests passed, with `perftests.prewarm_512_generated` timing out on the 2-vCPU runner (recorded honestly; `STATE.md` #40). Three independent review rounds plus follow-up spot review: round 1 (`gpt-6.2-sol` high) found 4 P1 and 6 P2, round 2 (`gpt-6.2-sol` high) 4 P1 and 4 P2 — all fixed; round 3 (`gemini-4-hydrogen` high, on `1e92c926`) **APPROVED** all 9 checklist items; follow-up spot review (`claude-sonnet-5-5` medium and `deepseek-v4-1-flash-1017`) caught the `selfBuilding` dead-handle guard and fog-safe `KnownTerritory`, both fixed with regression tests and re-checked **APPROVED** (`claude-sonnet-5-5` medium). `AFTER-M12` audit: retired (M12 merged); `AFTER-M14` audit: exactly 2 markers remain (`RuleCatalogue.java:76`, `ProbeFixtureTest.java:41`).
+- **M15 T17 · demo chapters, L4 consent batch and L7 protocol** — Added the M15 demo chapters (`scenario.yml demo=m15`, run [48173999259](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48173999259) on `1e92c926`, SUCCESS) and the L4 replay UI, deuteranopia and HUD-scale goldens (`scenario.yml m15_replay_ui`: default run [48171547595](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48171547595) and Sodium run [48175852426](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48175852426) on `1e92c926`, both SUCCESS including the altered-golden negative controls). The proposed PNGs are in `docs/media/m15/` and `mod/src/devtools/goldens-proposed/` (`linux-llvmpipe` and `linux-llvmpipe-sodium`). Wrote the L7 owner playtest protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md). Opening a client window was announced and bounded per the project's client-window rules.
+- **M15 T16 · AUD-03 original phase music and event cues** — `AUD-03` (`proposed` pending owner approval); added `ModSounds` (`DeferredRegister<SoundEvent>`) and `assets/strategos/sounds.json`, a client phase-music controller that watches the viewer's own `FactionState.phase()` and coordinates with vanilla `MusicManager` on `SoundSource.MUSIC`, and original clean-room synthesized `.ogg` tracks and cues with per-asset provenance in `docs/provenance.md`, verified by an L2 provenance and Vorbis check.
+- **M15 T15 · CIV-04 landmarks and mercenaries** — `CIV-04` (`proposed` pending owner approval); added the generic `PHASE` landmark-advancement and premium-resource `mercenaries@1` recruitment rule-seam variants in `core.sim.civ` (keeping `CivId` inside the package so `CivBoundaryArchTest` stays green), matching `AiHint`s and AI support (`TechManager`, `EconomyManager`, `MilitaryManager`), owner and shared-control command cards that keep the owner's treasury and affordability private, and probe-civ L1/L3 tests (`ProbeFixtureTest`, `CommandCardMercenaryTest`). Two `AFTER-M14` markers carry the M14 four-civilisation binding and the 4-civ `QA-16` balance matrix.
+- **M15 T13–T14 · MATCH-12 scenarios and campaigns** — `MATCH-12` (`proposed` pending owner approval); added a deterministic trigger/condition/action engine and objective tracker evaluated inside `MatchCore` before the hash, `SchemaVersion.CURRENT = 10` with v9→v10 legacy migration fixtures, scenario and campaign codecs (`CampaignDef`) with `TemplateProblem` cross-reference validation, irregular-area `(x, z)` coordinate-pair bounds validation before setup and on `InstallScenarioRule`, the objective HUD, and L1–L3 tests (`ScenarioEngineTest`, `CampaignValidationTest`, `ScenarioTests`). M12 `UI-18` was already merged here, so the tutorial seam landed directly instead of behind `AFTER-M12` (retired).
+- **M15 T12 · FOW-06 compatibility and 4×150 budget A** — Verified Lithium server compatibility (`verify.yml compatibility=server`, run [48175642557](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48175642557) on `1e92c926`, SUCCESS), Sodium client compatibility (`scenario.yml m15_replay_ui compatibility=true`, run [48175852426](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48175852426) on `1e92c926`, SUCCESS) and the PERF-15 4×150 fog-edge skirmish (`perf.yml m8=true`, run [48171568155](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48171568155) on `1e92c926`, SUCCESS): budgets A–E all pass (A p50 0.78 ms / 5 ms, A p99 3.10 ms / 10 ms; B p95 2.57 ms / 17 ms; C p95 4.84 ms / 23 ms; D p99 0.10 ms / 2 ms; E max 9.7 KB/s / 102.4 KB/s; 2× stress C p95 7.45 ms / 50 ms; JMH ratio 1.6113 across 31 benchmarks; `foreignLoad` peak 0.035). Moonrise is not pinned in `gradle/libs.versions.toml`; the transport-boundary packet filtering and the `ServerChunkCache#move(viewer)` fallback stay chunk-engine agnostic.
+- **M15 · Merge `origin/main` (`11376887`)** — Merged M13 open world ([PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78)) and the M14 claim ([PR #81](https://github.com/o-e-lytvynskyi/strategos/pull/81)) into `dev/lev1pes/m15`. Open-world areas (`MAP-06`) stay excluded from `FOW-06` terrain masking: `ChunkLoadArchTest` is extended to `mod.server.fog..`, `FogTerrainBaseline` reads terrain with `getChunkNow`, and `CoexistenceTests` covers the open-world bypass.
+- **Next:** Maintainer review of the hand-in pull request; then the owner's decisions in "For the owner".
 
 ### 2026-12-08 — M15 origin/main merge & T6–T7 (`NET-07`)
 
@@ -69,12 +86,17 @@ Newest first; one entry per session in the worklog's shape.
 
 ## For the owner
 
-1. Merge the `Claim: M15` pull request (`dev/lev1pes/m15-claim`, editing `docs/branches/lev1pes-m15.md` only).
-2. Approve or select which of the eight `proposed` M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`) should enter implementation (recommendation: approve the six dependency-ready cards plus `MATCH-12` core and `CIV-04` seam-level foundations; hold `CIV-04` 4-civ binding for M14).
-3. Confirm M15 scope/product choices recorded in the spec: including the `Placing.world` fog-leak fix in `FOW-06` (per `STATE.md` #37), whether Moonrise should be pinned in the compat catalog or verified via existing `-Pcompat` plus fallback, `CIV-04` chosen signature mechanics (landmarks and premium-resource mercenaries), and clean-room original audio sourcing for `AUD-03`.
+1. Approve the eight `proposed` M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`, `NET-07`, `AUD-03`); the implementation is complete and the cards stay `proposed` until you act.
+2. Sign off the L4 goldens: promote `m15_replay_ui` (`replay_bar_default.png`, `replay_bar_deuteranopia_scaled.png`) for `linux-llvmpipe` and `linux-llvmpipe-sodium` from `mod/src/devtools/goldens-proposed/` to the accepted set (mirrored in `docs/media/m15/`).
+3. Accept the L7 audio and playtest: run [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md) and record the outcome (`AUD-03` phase music and cues, `MATCH-12` scenario, `MATCH-13` seeking, `DATA-05` external pack).
+4. Decide the `AFTER-M14` binding once M14's four civilisations merge: bind the `CIV-04` variants and run the 4-civ `QA-16` balance matrix (2 markers: `RuleCatalogue.java:76`, `ProbeFixtureTest.java:41`).
+5. Decide `STATE.md` #40: `:core:slowTest` still hits its 20-minute timeout beside `:mod:runGameTestSlow` on 2-vCPU CI runners — sharding or a runner change.
+6. Merge the hand-in pull request into `main` (a maintainer's merge, on your word).
 
 ## Decisions taken
 
+- 2026-12-08 · Place `FOW-06` foundations under `Placing.allExplored` (`MatchTerrain.baselinePages`) and refund the full cost on a commit-time collision (`Construction.commit` / `BuildingLife.cancelFoundation`) — keeps zero-oracle secrecy (placement never reads live enemy building state, so a blind probe cannot distinguish hidden buildings) without breaking building or expanding on explored ground; it fixed the `nightly.yml` `BattleAtTheFordTest` (seeds 1 and 2) and `ExpansionTimingTest` failures. Undo by reverting the explored-fog placement and the commit refund.
+- 2026-12-08 · Re-record `skirmish-fog/2/24000` in `attack-commands-golden.txt` for `FOW-06`, keeping all 4 non-fog `AttackJournalDiffTest` streams unchanged and bit-for-bit identical — the fog stream matched marks 1–2 (ticks 0–12,000) and diverged only afterwards, which is the intended change from terrain secrecy; the non-fog streams prove the divergence is FOW-06's own cost. Undo by restoring the previous golden and the old placement behaviour.
 - 2026-12-05 · Continue M15 autonomously and push verified green tasks to `dev/lev1pes/m15` — explicitly authorized by the user in chat («делай дальше, решения сам принимай. ненужно ниче ждать»); keep `dev/lev1pes/m15-claim` frozen at `efead2a1` and keep cards `proposed` until formal owner approval — reversible by stopping branch work or declining at review.
 - 2026-12-05 · Convert the merged `reserved` file into a `claimed` branch file on frozen head `dev/lev1pes/m15-claim` and write `docs/milestones/M15-long-tail.md` first while keeping cards `proposed` until owner approval — follows `strategos-dev` §2a/§4 and the owner assignment in `o-e-lytvynskyi-m13.md` — undo by releasing the claim or editing the spec.
 - 2026-12-04 · Propose `reserved`, rather than starting a whole-milestone implementation claim — M15 is future work with proposed cards and unfinished dependencies — undo by declining the reservation or releasing it through the normal process.
@@ -85,4 +107,15 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Review
 
-Pending maintainer/owner review of the M15 claim and spec.
+Three independent review rounds, never the session that built the code:
+
+1. **Round 1** (`gpt-6.2-sol` high): 4 P1 and 6 P2 findings — all fixed.
+2. **Round 2** (`gpt-6.2-sol` high): 4 P1 and 4 P2 findings — all fixed.
+3. **Round 3** (`gemini-4-hydrogen` high, on `1e92c926`): **APPROVED** across all 9 checklist items.
+
+4. **Follow-up spot review** (`claude-sonnet-5-5` medium and `deepseek-v4-1-flash-1017`): caught the
+   `selfBuilding` dead-handle guard (`PlaceBuildingRule`, `PlaceWallRule`, `ConstructionRule`) and a fog-safe
+   `KnownTerritory` (`Placing.world`); both fixed with regression tests (`FogQueryAuthorityTest`,
+   `FactionCivsTest`). The follow-up spot re-check (`claude-sonnet-5-5` medium) returned **APPROVED**.
+
+Maintainer review of the hand-in pull request is pending.

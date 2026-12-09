@@ -73,11 +73,18 @@ public final class CaptureSystem implements MatchSystem {
             double health = max - b.damage(handle);
             long[] effect = new long[perTick.length];
             boolean attacked = false;
+            long[] points = store.points(handle);
             for (int f = 0; f < perTick.length; f++) {
-                effect[f] = CaptureMaths.effect(perTick[f] / SECOND, health, max);
+                if (f == owner || (perTick[f] <= 0 && (points == null || points[f] == 0))) continue;
+                if (BuildingLife.canTransfer(s, handle, f)) {
+                    effect[f] = CaptureMaths.effect(perTick[f] / SECOND, health, max);
+                } else if (points != null) {
+                    // A faction may have filled its gate pool since it earned these capture points.
+                    points[owner] += points[f];
+                    points[f] = 0;
+                }
                 attacked |= effect[f] > 0;
             }
-            long[] points = store.points(handle);
             if (points == null) {
                 if (!attacked) {
                     continue;

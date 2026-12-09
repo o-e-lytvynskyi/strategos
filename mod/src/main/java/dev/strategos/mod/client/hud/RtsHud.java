@@ -415,11 +415,8 @@ public final class RtsHud {
                                 StrategosClient.viewerCiv(),
                                 CommandCard.cooldowns(templates, unitTemplates, restingOf)),
                         own,
-                        faction -> {
-                            MatchJoin current = StrategosClient.match();
-                            return current != null && current.controlsFaction(faction);
-                        },
-                        viewerRules);
+                        faction -> join != null && join.controlsFaction(faction),
+                        StrategosClient::civ);
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(

@@ -1,6 +1,7 @@
 package dev.strategos.core.sim.build;
 
 import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.PlacementRules;
 import dev.strategos.core.content.UnitTemplate;
@@ -13,10 +14,14 @@ import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
+import dev.strategos.core.sim.nav.SurfacePage;
+import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.territory.TerritorySources;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -75,8 +80,9 @@ public final class Placing {
             for (var seen : s.buildingMemories().get(new FactionSlot(faction)).buildings()) {
                 if (knownOwner(s, faction, seen.owner())) continue;
                 UnitTemplate template = s.templates().byId(seen.template());
-                Blueprint blueprint = template == null ? null : s.templates().blueprint(template.netIndex());
-                if (template == null || blueprint == null) continue;
+                if (template == null) continue;
+                Blueprint blueprint = s.templates().blueprint(template.netIndex());
+                if (blueprint == null) continue;
                 Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
                 // Memory is cleared by positive scouting. A visible current footprint supersedes its old
                 // location.
@@ -101,6 +107,8 @@ public final class Placing {
         TerritorySystem territorySystem = s.play().territorySystem();
         TerritoryGrid land =
                 territorySystem == null || territorySystem.recomputes() == 0 ? null : territorySystem.grid();
+        KnownTerritory known =
+                visionGrid == null ? KnownTerritory.NONE : knownTerritory(s, faction, visionGrid, buildings);
         return new PlacementRules.World() {
             @Override
             public int sizeX() {
@@ -115,7 +123,7 @@ public final class Placing {
             @Override
             public double floor(int x, int z) {
                 if (visionGrid != null && !visible(visionGrid, x, z)) {
-                    return bounds.flatFloorY();
+                    return s.baselineFloor(x, z);
                 }
                 return Placing.floor(grid, bounds, x, z);
             }
@@ -141,11 +149,85 @@ public final class Placing {
 
             @Override
             public int territory(int x, int z) {
-                return land == null || (visionGrid != null && !visible(visionGrid, x, z))
-                        ? PlacementRules.NO_GRID
-                        : land.ownerAt(x, z);
+                if (land == null) {
+                    return PlacementRules.NO_GRID;
+                }
+                if (visionGrid == null || visible(visionGrid, x, z)) {
+                    return land.ownerAt(x, z);
+                }
+                // Explored but not visible: the live grid would tell of a hidden enemy centre that encroached on
+                // the viewer's land, so only the territory its own known sources claim is told here.
+                return known.ownerAt(x, z);
             }
         };
+    }
+
+    /**
+     * The territory sources of faction {@code viewer}'s match as it knows them: its own and its allies' complete
+     * buildings, the enemy buildings it can see, and the ones its {@link BuildingMemory} remembers (the pair the
+     * placement rules' {@link PlacementRules.World#civicCentres()} is made of), each at the values
+     * {@code TerritorySystem} recomputes the grid from. A hidden enemy building's source never enters it.
+     */
+    private static KnownTerritory knownTerritory(
+            MatchState s, int viewer, VisionGrid visionGrid, BuildingStore buildings) {
+        int radiusPath = s.stats().path(CorePaths.TERRITORY_RADIUS);
+        if (radiusPath < 0) {
+            return KnownTerritory.NONE;
+        }
+        int weightPath = s.stats().path(CorePaths.TERRITORY_WEIGHT);
+        List<KnownTerritory.Source> sources = new ArrayList<>();
+        for (int handle : buildings.handles()) {
+            int owner = buildings.faction(handle);
+            Footprint at = s.footprintOf(handle);
+            if (owner < 0 || owner >= s.gaia() || buildings.state(handle) != BuildingStore.COMPLETE) continue;
+            if (knownOwner(s, viewer, owner) || anyVisible(visionGrid, at)) {
+                addSource(s, sources, buildings.template(handle), owner, at, radiusPath, weightPath);
+            }
+        }
+        for (var seen : s.buildingMemories().get(new FactionSlot(viewer)).buildings()) {
+            if (knownOwner(s, viewer, seen.owner())) continue;
+            UnitTemplate template = s.templates().byId(seen.template());
+            if (template == null) continue;
+            Blueprint blueprint = s.templates().blueprint(template.netIndex());
+            if (blueprint == null) continue;
+            Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
+            int owner = seen.owner();
+            if (owner < 0 || owner >= s.gaia()) continue;
+            int handle = seen.handle();
+            // A remembered building claims land only while the memory stands: a dead handle is either the same
+            // building still standing out of view or one gone, and either way its state decides, never a guess.
+            if (!buildings.alive(handle) || buildings.state(handle) != BuildingStore.COMPLETE) continue;
+            if (anyVisible(visionGrid, s.footprintOf(handle))) continue;
+            addSource(s, sources, template.netIndex(), owner, at, radiusPath, weightPath);
+        }
+        return new KnownTerritory(sources); // a recorded memory is a fresh observation: it may tell an enemy's land
+    }
+
+    /**
+     * Adds the territory source of a complete building of {@code template} at {@code at}, if its template has a
+     * territory radius.
+     */
+    private static void addSource(
+            MatchState s,
+            List<KnownTerritory.Source> out,
+            int template,
+            int owner,
+            Footprint at,
+            int radiusPath,
+            int weightPath) {
+        // TerritorySystem gathers complete buildings of a playing faction only, at the values it recomputes the grid
+        // from, so a source added here claims exactly the land the same building claims on the live grid.
+        double radius = s.stats().blockValue(template, owner, radiusPath);
+        if (Double.isNaN(radius) || radius < 1) {
+            return;
+        }
+        double weight = weightPath < 0 ? Double.NaN : s.stats().blockValue(template, owner, weightPath);
+        out.add(new KnownTerritory.Source(
+                owner,
+                2 * at.anchorX() + at.spanX(),
+                2 * at.anchorZ() + at.spanZ(),
+                Double.isNaN(weight) ? 1 : (int) Math.round(weight),
+                (int) Math.round(radius)));
     }
 
     private static @Nullable VisionGrid placementVision(MatchState s, int faction) {
@@ -171,10 +253,10 @@ public final class Placing {
             int owner,
             Footprint at,
             Blueprint blueprint) {
-        for (int cell : at.columns(blueprint)) {
-            int x = cell >>> 16;
-            int z = cell & 0xFFFF;
-            if (x < bounds.sizeX() && z < bounds.sizeZ()) {
+        for (int i = 0; i < blueprint.count(); i++) {
+            int x = at.worldX(blueprint.x(i), blueprint.z(i));
+            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
+            if (bounds.contains(x, z)) {
                 taken.set(x * bounds.sizeZ() + z);
             }
         }
@@ -197,8 +279,12 @@ public final class Placing {
     }
 
     private static boolean allVisible(VisionGrid grid, Footprint at, Blueprint blueprint) {
-        for (int cell : at.columns(blueprint)) {
-            if (!visible(grid, cell >>> 16, cell & 0xFFFF)) return false;
+        for (int i = 0; i < blueprint.count(); i++) {
+            int x = at.worldX(blueprint.x(i), blueprint.z(i));
+            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
+            if (!visible(grid, x, z)) {
+                return false;
+            }
         }
         return true;
     }
@@ -218,12 +304,25 @@ public final class Placing {
     }
 
     /**
-     * A preview may use memory in fog. Committing requires sight of every column: probing a fogged site must yield
-     * the same result whether a hidden building would physically collide or not.
+     * Whether every column of {@code blueprint} at {@code at} has been explored by {@code faction} (zero allocation).
+     * Unexplored ground must refuse before inspecting live occupancy, terrain, or territory.
      */
-    public static boolean hasPlacementSight(MatchState s, int faction, Footprint at, Blueprint blueprint) {
+    public static boolean allExplored(MatchState s, int faction, Footprint at, Blueprint blueprint) {
+        if (s.config().rules().play().explored()) {
+            return true;
+        }
         VisionGrid vision = placementVision(s, faction);
-        return vision == null || allVisible(vision, at, blueprint);
+        if (vision == null) {
+            return true;
+        }
+        for (int i = 0; i < blueprint.count(); i++) {
+            int x = at.worldX(blueprint.x(i), blueprint.z(i));
+            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
+            if (!vision.isExplored(VisionGrid.cellOf(x), VisionGrid.cellOf(z))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether a building of {@code template} blocks units on its columns: {@code Footprint/obstructs}, yes unless 0. */
@@ -248,6 +347,21 @@ public final class Placing {
             return PlacementRules.NO_LAND;
         }
         return bounds.minY() + grid.absFloor(x, z, n - 1) / 16.0;
+    }
+
+    /** The height a unit stands at on {@code page}'s column (x, z), or no land under water or with no surface. */
+    public static double floor(SurfacePage page, MatchBounds bounds, int x, int z) {
+        int col = SurfacePage.column(x & 15, z & 15);
+        int n = page.count(col);
+        if (n == 0) {
+            return PlacementRules.NO_LAND;
+        }
+        int top = page.surface(col, n - 1);
+        int kind = Surface.kind(top);
+        if (kind == Surface.SHALLOW_WATER || kind == Surface.DEEP_WATER) {
+            return PlacementRules.NO_LAND;
+        }
+        return bounds.minY() + page.absFloor(col, n - 1) / 16.0;
     }
 
     /**
@@ -355,6 +469,23 @@ public final class Placing {
     }
 
     /**
+     * Viewer-safe variant of {@link #baseY(MatchState, Blueprint, Footprint)} reading floors from {@code world}.
+     */
+    public static int baseY(PlacementRules.World world, MatchBounds bounds, Blueprint b, Footprint at) {
+        double stand = Double.NEGATIVE_INFINITY;
+        for (int cell : at.columns(b)) {
+            double f = world.floor(cell >>> 16, cell & 0xFFFF);
+            if (!Double.isNaN(f)) {
+                stand = Math.max(stand, f);
+            }
+        }
+        if (stand == Double.NEGATIVE_INFINITY) {
+            stand = bounds.flatFloorY();
+        }
+        return (int) Math.round(stand) - 1;
+    }
+
+    /**
      * The builder slots of a footprint: the cells just outside it that touch it along an edge or at a corner, inside
      * the match, ascending; whether a unit can stand there is the builder's check.
      */
@@ -373,5 +504,77 @@ public final class Placing {
             }
         }
         return out.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * The territory the viewer's known sources claim (TERR-02), for the column (x, z) whose live grid owner the viewer
+     * cannot see: the sum of every source's influence on the tile under the column, by faction, at the integers
+     * {@code TerritoryKernel} recomputes the live grid with, so a cell both know is claimed by the same faction. A tie
+     * at the top, or no source at all, is nobody's. Which faction is told from it is the caller's.
+     */
+    private static final class KnownTerritory {
+        static final KnownTerritory NONE = new KnownTerritory(List.of());
+
+        /** The half-width of a tile's centre offset from its corner: {@code TerritoryGrid.TILE} half-blocks. */
+        private static final int TILE2 = 2 * TerritoryGrid.TILE;
+
+        /** One claiming building, as {@link TerritorySystem} gathers them: centre in half-blocks, radius in blocks. */
+        private record Source(int faction, int centreX2, int centreZ2, int weight, int radius) {}
+
+        private final int[] faction;
+        private final int[] centreX2;
+        private final int[] centreZ2;
+        private final int[] weight;
+        private final int[] radius;
+        private final long[] sums; // by faction, reused: the column is asked for many times
+
+        KnownTerritory(List<Source> sources) {
+            faction = new int[sources.size()];
+            centreX2 = new int[sources.size()];
+            centreZ2 = new int[sources.size()];
+            weight = new int[sources.size()];
+            radius = new int[sources.size()];
+            int factions = 0;
+            for (int i = 0; i < faction.length; i++) {
+                Source source = sources.get(i);
+                faction[i] = source.faction();
+                centreX2[i] = source.centreX2();
+                centreZ2[i] = source.centreZ2();
+                weight[i] = source.weight();
+                radius[i] = source.radius();
+                factions = Math.max(factions, faction[i] + 1);
+            }
+            sums = new long[factions];
+        }
+
+        /** The owner of the tile under column (x, z), or -1 for neutral. */
+        int ownerAt(int x, int z) {
+            if (faction.length == 0) {
+                return -1;
+            }
+            int tileX2 = TILE2 * Math.floorDiv(x, TerritoryGrid.TILE) + TerritoryGrid.TILE;
+            int tileZ2 = TILE2 * Math.floorDiv(z, TerritoryGrid.TILE) + TerritoryGrid.TILE;
+            Arrays.fill(sums, 0L);
+            for (int i = 0; i < faction.length; i++) {
+                long dx = (long) tileX2 - centreX2[i];
+                long dz = (long) tileZ2 - centreZ2[i];
+                long v = TerritorySources.influence(weight[i], radius[i], dx * dx + dz * dz);
+                if (v > 0) {
+                    sums[faction[i]] += v;
+                }
+            }
+            long best = 0;
+            int owner = -1;
+            for (int f = 0; f < sums.length; f++) {
+                long v = sums[f];
+                if (v > best) {
+                    best = v;
+                    owner = f;
+                } else if (v == best && v > 0) {
+                    owner = -1; // a tie at the top is nobody's
+                }
+            }
+            return owner;
+        }
     }
 }

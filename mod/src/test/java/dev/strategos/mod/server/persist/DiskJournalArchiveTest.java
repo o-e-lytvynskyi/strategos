@@ -1,11 +1,13 @@
 package dev.strategos.mod.server.persist;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.port.MetricsSink;
+import dev.strategos.core.protocol.WireException;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CorePorts;
@@ -17,8 +19,11 @@ import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.testkit.SimHarness;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,6 +81,64 @@ class DiskJournalArchiveTest {
         }
         assertThat(ReplayDriver.replay(archive, templates).finalHash()).isEqualTo(resumed.stateHash());
         assertThat(file.resolveSibling(file.getFileName() + ".tmp")).doesNotExist();
+    }
+
+    @Test
+    void recoversTheClosedSegmentsAfterAnInterruptedTailWrite() throws IOException {
+        Path file = directory.resolve("torn.strj");
+        int minute = Journal.SEGMENT_TICKS;
+        var h = SimHarness.builder()
+                .journal(new DiskJournal(file, minute, true))
+                .build();
+        h.runTicks(2 * minute);
+        long durableHash = h.stateHash();
+        var archive = read(file);
+        long prefix = JournalFormat.header(archive.checkpointEvery()).length;
+        for (int i = 0; i < 2; i++) {
+            prefix += JournalFormat.segmentRecords(archive.segments().get(i)).length;
+        }
+        h.runTicks(10);
+        h.core().flushJournal();
+
+        Path pending = Files.createFile(directory.resolve("torn.strj.pending"));
+        // Even a syntactically valid tail is uncommitted while the overwrite is in progress.
+        assertThat(JournalFormat.decode(DiskJournal.readReplay(file)).liveHash())
+                .isEqualTo(durableHash);
+        try (var channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
+            channel.position(prefix);
+            channel.write(ByteBuffer.wrap(new byte[] {'S', (byte) 0x80}));
+            channel.truncate(channel.position());
+            channel.force(true);
+        }
+        assertThatThrownBy(() -> JournalFormat.decode(Files.readAllBytes(file))).isInstanceOf(WireException.class);
+        var recovered = JournalFormat.decode(DiskJournal.readReplay(file));
+        assertThat(recovered.journal().segments()).hasSize(2);
+        assertThat(recovered.journal().lastTick()).isEqualTo(2L * minute);
+        assertThat(recovered.liveHash()).isEqualTo(durableHash);
+        var templates = TemplateSet.builtin();
+        assertThat(ReplayDriver.replay(recovered.journal(), templates).finalHash())
+                .isEqualTo(durableHash);
+        var saved = ReplayDriver.seekToTick(recovered.journal(), 2L * minute, templates);
+        var reopened = new DiskJournal(file, minute, true);
+        var resumed = MatchCore.restore(
+                saved.snapshot(),
+                templates,
+                new CorePorts(MetricsSink.none(), () -> 0L, JobExecutor.inline(), reopened));
+        resumed.step(TickInputs.empty(2L * minute + 1));
+        resumed.flushJournal();
+        assertThat(reopened.isIncomplete()).isFalse();
+        assertThat(pending).doesNotExist();
+        var continued = read(file);
+        assertThat(continued.startTick()).isZero();
+        assertThat(continued.lastTick()).isEqualTo(2L * minute + 1);
+        assertThat(ReplayDriver.replay(continued, templates).finalHash()).isEqualTo(resumed.stateHash());
+    }
+
+    @Test
+    void rejectsATornArchiveWithoutADurableBoundary() throws IOException {
+        Path file = directory.resolve("no-boundary.strj");
+        Files.write(file, JournalFormat.header(1));
+        assertThatThrownBy(() -> DiskJournal.readReplay(file)).isInstanceOf(WireException.class);
     }
 
     @Test

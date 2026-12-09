@@ -1,7 +1,9 @@
 package dev.strategos.core.sim;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackSpread;
 import dev.strategos.core.protocol.CancelBuilding;
@@ -27,16 +29,22 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.ScoutKnowledge;
+import dev.strategos.core.sim.build.BuildingLife;
+import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.build.WallGates;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.EconomyChecks;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.GateDoors;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -291,70 +299,157 @@ class FogQueryAuthorityTest {
 
     @Test
     void blindBuildingAndWallCommandsGiveTheSameResultWithOrWithoutAnEnemy() {
+        var faction = new FactionSlot(0);
+        var seat = new PlayerSlot(0);
+        var centre = new TemplateId("strategos:building/civic_centre");
+        var house = new TemplateId("strategos:building/house");
+        var palisade = new TemplateId("strategos:building/palisade");
         for (boolean present : new boolean[] {false, true}) {
             var h = scene(false);
             var state = KernelAccess.state(h.core());
-            Objects.requireNonNull(state.visionSystem()).grid(0).exploreAll();
-            if (!present) state.buildings().remove(enemyBuilding(h).handle());
-            var faction = new FactionSlot(0);
-            var seat = new PlayerSlot(0);
             h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1_000));
             h.submit(PlayerSlot.ADMIN, new Grant(faction, "stone", 1_000));
-            h.step();
+            h.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, faction, 8, 8, 0));
+            assertThat(h.runUntil(() -> h.core().queries().territoryOwner(42, 46) == 0, 40))
+                    .isTrue();
+            if (present) {
+                h.submit(PlayerSlot.ADMIN, new SpawnBuilding(house, new FactionSlot(1), 36, 36, 0));
+                h.submit(PlayerSlot.ADMIN, new SpawnBuilding(house, new FactionSlot(1), 36, 46, 0));
+                h.step();
+            }
+            h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(10.5, 10.5), 1, 0));
+            int worker = h.step().events().stream()
+                    .filter(UnitCreated.class::isInstance)
+                    .mapToInt(e -> ((UnitCreated) e).handle())
+                    .findFirst()
+                    .orElseThrow();
+            Objects.requireNonNull(state.visionSystem()).grid(0).exploreAll();
+            assertThat(h.core().queries().visibleCell(0, 36, 36)).isFalse();
+            assertThat(h.core().queries().visibleCell(0, 36, 46)).isFalse();
 
-            h.submit(
-                    seat,
-                    new PlaceBuilding(
-                            new TemplateId("strategos:building/house"), 96, 96, 0, UnitSet.of(), QueueMode.REPLACE));
+            int wood = state.config().rules().economy().indexOf("wood");
+            h.submit(seat, new PlaceWall(palisade, 36, 46, 42, 46, List.of(), UnitSet.of()));
             h.step();
-            assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
+            assertThat(h.results().getLast().outcome())
+                    .as("PlaceWall outcome (present=%s)", present)
+                    .isEqualTo(CommandOutcome.ACCEPTED);
 
-            h.submit(
-                    seat,
-                    new PlaceWall(
-                            new TemplateId("strategos:building/palisade"), 96, 96, 102, 96, List.of(), UnitSet.of()));
+            long stockBeforeHouse = state.treasury().stock(0, wood);
+            h.submit(seat, new PlaceBuilding(house, 36, 36, 0, UnitSet.of(worker), QueueMode.REPLACE));
             h.step();
-            assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
+            assertThat(h.results().getLast().outcome())
+                    .as("PlaceBuilding outcome (present=%s)", present)
+                    .isEqualTo(CommandOutcome.ACCEPTED);
+            assertThat(state.treasury().stock(0, wood)).isLessThan(stockBeforeHouse);
+
+            int placedHouse = Arrays.stream(state.buildings().handles())
+                    .filter(handle -> state.buildings().faction(handle) == 0
+                            && state.templates()
+                                    .byIndex(state.buildings().template(handle))
+                                    .id()
+                                    .equals(house))
+                    .findFirst()
+                    .orElseThrow();
+            if (present) {
+                assertThat(h.runUntil(() -> !state.buildings().alive(placedHouse), 1_200))
+                        .as("foundation overlapping hidden enemy building cancels on builder arrival")
+                        .isTrue();
+                assertThat(state.treasury().stock(0, wood))
+                        .as("full cost refunded on commit-time collision")
+                        .isEqualTo(stockBeforeHouse);
+                assertThat(EconomyChecks.broken(state)).isNull();
+                long enemyHouses = Arrays.stream(state.buildings().handles())
+                        .filter(handle -> state.buildings().faction(handle) == 1
+                                && state.templates()
+                                        .byIndex(state.buildings().template(handle))
+                                        .id()
+                                        .equals(house))
+                        .count();
+                assertThat(enemyHouses).isEqualTo(2);
+            } else {
+                assertThat(h.runUntil(() -> state.buildings().state(placedHouse) != BuildingStore.FOUNDATION, 1_200))
+                        .as("foundation without enemy commits on builder arrival")
+                        .isTrue();
+            }
         }
     }
 
     @Test
     void exploredFogHidesNodeDepletionFromBuildingAndWallPlacement() {
-        var h = scene(false);
-        var state = KernelAccess.state(h.core());
-        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
-        grid.exploreAll();
-        int x = 82;
-        int z = 82;
-        int wood = state.config().rules().economy().indexOf("wood");
-        int node = state.nodes()
-                .add(
-                        MaterialKind.LOG,
-                        wood,
-                        0,
-                        1_000,
-                        1_000,
-                        x + 0.5,
-                        z + 0.5,
-                        1,
-                        new long[] {NodeStore.pack(x, 1, z)},
-                        new int[0]);
-        var building =
-                new PlaceBuilding(new TemplateId("strategos:building/house"), x, z, 0, UnitSet.of(), QueueMode.REPLACE);
-        var wall =
-                new PlaceWall(new TemplateId("strategos:building/palisade"), x, z, x + 6, z, List.of(), UnitSet.of());
+        var faction = new FactionSlot(0);
         var seat = new PlayerSlot(0);
+        var centre = new TemplateId("strategos:building/civic_centre");
+        var house = new TemplateId("strategos:building/house");
+        var palisade = new TemplateId("strategos:building/palisade");
+        int x = 36;
+        int z = 36;
         for (boolean depleted : List.of(false, true)) {
+            var h = scene(false);
+            var state = KernelAccess.state(h.core());
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1_000));
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, "stone", 1_000));
+            h.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, faction, 8, 8, 0));
+            assertThat(h.runUntil(() -> h.core().queries().territoryOwner(42, 36) == 0, 40))
+                    .isTrue();
+            h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(10.5, 10.5), 1, 0));
+            int worker = h.step().events().stream()
+                    .filter(UnitCreated.class::isInstance)
+                    .mapToInt(e -> ((UnitCreated) e).handle())
+                    .findFirst()
+                    .orElseThrow();
+            Objects.requireNonNull(state.visionSystem()).grid(0).exploreAll();
+            int wood = state.config().rules().economy().indexOf("wood");
+            int node = state.nodes()
+                    .add(
+                            MaterialKind.LOG,
+                            wood,
+                            0,
+                            1_000,
+                            1_000,
+                            x + 0.5,
+                            z + 0.5,
+                            1,
+                            new long[] {NodeStore.pack(x, 1, z)},
+                            new int[0]);
             if (depleted) {
                 state.nodes().take(node, 1_000);
                 state.nodes().removeTop(node);
             }
             assertThat(Placing.world(state, -1).occupied(x, z)).isEqualTo(!depleted);
             assertThat(Placing.world(state, 0).occupied(x, z)).isFalse();
-            for (var order : List.of(building, wall)) {
-                h.submit(seat, order);
-                h.step();
-                assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.NOT_EXPLORED);
+
+            h.submit(seat, new PlaceWall(palisade, x, z, x + 6, z, List.of(), UnitSet.of()));
+            h.step();
+            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            for (int handle : state.buildings().handles()) {
+                if (state.buildings().faction(handle) == 0
+                        && state.buildings().state(handle) == BuildingStore.FOUNDATION) {
+                    BuildingLife.cancelFoundation(state, handle);
+                }
+            }
+
+            long stockBeforeHouse = state.treasury().stock(0, wood);
+            h.submit(seat, new PlaceBuilding(house, x, z, 0, UnitSet.of(worker), QueueMode.REPLACE));
+            h.step();
+            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            int placedHouse = Arrays.stream(state.buildings().handles())
+                    .filter(handle -> state.buildings().faction(handle) == 0
+                            && state.templates()
+                                    .byIndex(state.buildings().template(handle))
+                                    .id()
+                                    .equals(house))
+                    .findFirst()
+                    .orElseThrow();
+            if (!depleted) {
+                assertThat(h.runUntil(() -> !state.buildings().alive(placedHouse), 1_200))
+                        .as("foundation overlapping live fogged node cancels on builder arrival")
+                        .isTrue();
+                assertThat(state.treasury().stock(0, wood)).isEqualTo(stockBeforeHouse);
+                assertThat(EconomyChecks.broken(state)).isNull();
+            } else {
+                assertThat(h.runUntil(() -> state.buildings().state(placedHouse) != BuildingStore.FOUNDATION, 1_200))
+                        .as("foundation on depleted node commits on builder arrival")
+                        .isTrue();
             }
         }
     }
@@ -369,17 +464,43 @@ class FogQueryAuthorityTest {
         h.submit(
                 PlayerSlot.ADMIN,
                 new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), faction, 8, 8, 0));
-        h.step();
+        assertThat(h.runUntil(() -> h.core().queries().territoryOwner(20, 10) == 0, 40))
+                .isTrue();
 
-        for (int i = 0; i < GateOverlay.MAX_GATES; i++) {
+        int enemyQuota = GateOverlay.MAX_GATES;
+        for (int i = 0; i < enemyQuota; i++) {
             state.play().addGate(1, new int[] {NodeStore.cell(100, 64 + i)});
         }
-        var gate = new PlaceWall(new TemplateId("strategos:building/palisade"), 6, 15, 6, 15, List.of(0), UnitSet.of());
-        assertThat(h.core().queries().visibleCell(0, 6, 15)).isTrue();
+        assertThatThrownBy(() -> state.play().addGate(1, new int[] {NodeStore.cell(101, 64)}))
+                .isInstanceOf(IllegalArgumentException.class);
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(18, 12), 3, 1));
+        int[] workers = h.step().events().stream()
+                .filter(UnitCreated.class::isInstance)
+                .mapToInt(e -> ((UnitCreated) e).handle())
+                .toArray();
+        var palisade = new TemplateId("strategos:building/palisade");
+        var gate = new PlaceWall(palisade, 20, 10, 23, 10, List.of(0), UnitSet.of(workers));
+        assertThat(h.core().queries().visibleCell(0, 20, 10)).isTrue();
         assertThat(h.core().queries().visibleCell(0, 100, 64)).isFalse();
         h.submit(seat, gate);
         h.step();
-        assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+        assertThat(h.results().getLast().outcome())
+                .as(() -> h.results().getLast().toString())
+                .isEqualTo(CommandOutcome.ACCEPTED);
+        var twin = SimHarness.restore(h.core().snapshot(), TemplateSet.builtin());
+        var restored = KernelAccess.state(twin.core());
+        assertThat(WallGates.remaining(restored, 0)).isEqualTo(GateOverlay.MAX_GATES / 2 - 1);
+        assertThat(h.runUntil(() -> state.play().gates().count() == enemyQuota + 1, 1_200))
+                .isTrue();
+        int building = Arrays.stream(state.buildings().handles())
+                .filter(handle -> WallGates.isGate(state, handle))
+                .findFirst()
+                .orElseThrow();
+        int id = WallGates.find(state, WallGates.columns(state, building));
+        assertThat(id).isNotNegative();
+        assertThat(state.play().gates().owner(id)).isZero();
+        h.spawn(faction, new Vec2d(21, 12), 1, 0);
+        assertThat(GateDoors.open(state, id)).isTrue();
     }
 
     @Test
@@ -392,5 +513,35 @@ class FogQueryAuthorityTest {
                 h.core().queries(), 0, new AiBudget(AiBudget.CAP), (f, wave) -> 0, BuildingMemory.empty(), true);
         assertThat(fair.territoryOwner(98, 98)).isEqualTo(-1);
         assertThat(hardOmniscient.territoryOwner(98, 98)).isEqualTo(1);
+    }
+
+    @Test
+    void hiddenEnemyTerritoryDoesNotEncroachOnExploredFog() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
+        int hiddenCentre = enemyBuilding(h).handle();
+        assertThat(state.buildings().alive(hiddenCentre)).isTrue();
+        assertThat(h.core().queries().territoryOwner(98, 98))
+                .as("the hidden enemy centre claims the land")
+                .isEqualTo(1);
+        grid.exploreAll();
+        assertThat(h.core().queries().visibleCell(0, 98, 98)).isFalse();
+        assertThat(Placing.world(state, 0).explored(98, 98)).isTrue();
+
+        for (int x = 84; x < 112; x++) {
+            for (int z = 84; z < 112; z++) {
+                assertThat(Placing.world(state, 0).territory(x, z))
+                        .as("explored fog cell (%d, %d)", x, z)
+                        .isNotEqualTo(1);
+            }
+        }
+        assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(-1);
+        assertThat(Placing.world(state, -1).territory(98, 98)).isEqualTo(1); // the server's own world still knows
+
+        state.buildings().remove(hiddenCentre);
+        assertThat(h.runUntil(() -> h.core().queries().territoryOwner(98, 98) == -1, 40))
+                .isTrue();
+        assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(-1);
     }
 }
