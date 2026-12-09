@@ -10,8 +10,10 @@ import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Resign;
+import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SpawnDeposit;
+import dev.strategos.core.protocol.SpawnRelics;
 import dev.strategos.core.protocol.SpawnTreasure;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
@@ -434,7 +436,37 @@ public final class MatchRuntime {
         return initializingDiplomacy()
                 || !inbox.isEmpty()
                 || !population.nodes().isEmpty()
-                || !population.treasures().isEmpty();
+                || !population.treasures().isEmpty()
+                || !population.relics().isEmpty()
+                || relicsWanted();
+    }
+
+    /**
+     * Whether the match's victory rules, or the startup victory change a scenario queued, include relics, which its
+     * start places (MATCH-10).
+     */
+    private boolean relicsWanted() {
+        MatchCore c = core;
+        if (c == null) {
+            return false;
+        }
+        if (c.queries().config().rules().play().victory().hasRelics()) {
+            return true;
+        }
+        for (CommandEnvelope e : inbox) {
+            if (e.command() instanceof RuleChange change && change.key().equals("victory") && wantsRelics(change)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean wantsRelics(RuleChange change) {
+        try {
+            return Victory.of(change.value()).hasRelics();
+        } catch (IllegalArgumentException e) {
+            return false; // refused by the rule itself
+        }
     }
 
     boolean hasPendingStartup() {
@@ -490,6 +522,17 @@ public final class MatchRuntime {
                     nextClientSeq++,
                     0,
                     new SpawnTreasure(treasure.template(), treasure.x(), bounds.minY() + treasure.y(), treasure.z())));
+        }
+        if (relicsWanted()) { // the map's own relics, else as many as the rules say, where the seed puts them
+            List<SpawnRelics.Cell> cells = new ArrayList<>();
+            for (MapObject relic : population.relics()) {
+                cells.add(new SpawnRelics.Cell(relic.x(), relic.z()));
+            }
+            int seeded = cells.isEmpty()
+                    ? c.queries().config().rules().play().victoryRules().relicCount()
+                    : 0;
+            populationCommands.add(
+                    new CommandEnvelope(PlayerSlot.ADMIN, nextClientSeq++, 0, new SpawnRelics(cells, seeded)));
         }
         List<CommandEnvelope> setupCommands = List.copyOf(inbox);
         inbox.clear();

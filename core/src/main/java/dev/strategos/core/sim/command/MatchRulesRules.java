@@ -69,6 +69,15 @@ final class MatchRulesRules {
             if (next == null) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
+            if (envelope.receivedTick() > 0
+                    && next.play().victory().hasRelics()
+                    && !state.config().rules().play().victory().hasRelics()
+                    && state.play().relics().empty()) {
+                // a running match with no relics: nothing would place them, so the rule could never be won (MATCH-10);
+                // a startup command (received at tick 0) is followed by the start's own SpawnRelics, which may place
+                // none
+                return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
+            }
             state.setRules(next);
             if (next.play().victory().hasRegicide()) {
                 for (int f = 0; f < state.config().factions(); f++) {
@@ -108,9 +117,6 @@ final class MatchRulesRules {
             case "victory" -> {
                 try {
                     Victory parsed = Victory.of(value);
-                    if (parsed.hasRelics()) {
-                        yield null;
-                    }
                     yield rules.withPlay(new PlayRules(
                             parsed,
                             play.revealMap(),

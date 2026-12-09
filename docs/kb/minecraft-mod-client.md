@@ -155,3 +155,15 @@ Y (the scenario's `result.json`); the server one is exact. Reference: this repos
 
 Drawing: HUD, particles, camera, renderer layers are in
 [minecraft-mod-client-render.md](minecraft-mod-client-render.md).
+
+## No plain letter is left for a new RTS key
+
+**Symptom:** a new action's default key fires a vanilla action too (P opens the social screen, F swaps hands, L the
+advancements, X and C are hotbar save and load), or a review rejects it as a conflict.
+
+**Cause:** by M14 every letter the RTS keys do not hold is bound by vanilla, and vanilla's `KeyMapping`s with the
+universal context fire in the RTS view as well; `DefaultBindings`' header lists who holds what.
+
+**Fix:** give a new action a modifier on a letter its meaning suggests (M14: attack ground on the apostrophe,
+staggered and flank formations Shift+M and Shift+U, pick up a relic Shift+P), and add it to `DefaultBindings`'
+header so the next one sees what is taken. (M14 T12, 2026-12-09.)

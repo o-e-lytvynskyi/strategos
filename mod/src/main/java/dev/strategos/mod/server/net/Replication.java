@@ -7,6 +7,7 @@ import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.PlayerAuthority;
+import dev.strategos.core.protocol.RelicState;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -30,6 +31,7 @@ import dev.strategos.mod.server.net.payload.DepositStatePayload;
 import dev.strategos.mod.server.net.payload.FactionStatePayload;
 import dev.strategos.mod.server.net.payload.MatchPresentationPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
+import dev.strategos.mod.server.net.payload.RelicStatePayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
@@ -94,6 +96,7 @@ public final class Replication {
     private final Map<UUID, BuildingState> buildings = new HashMap<>();
     private final Map<UUID, BuildingMemoryState> buildingMemories = new HashMap<>();
     private final Map<UUID, DepositState> deposits = new HashMap<>();
+    private final Map<UUID, RelicState> relics = new HashMap<>();
 
     private record AuthorityMemory(DiplomacyView source, PlayerAuthority frame) {}
 
@@ -178,6 +181,7 @@ public final class Replication {
         buildings.remove(player);
         buildingMemories.remove(player);
         deposits.remove(player);
+        relics.remove(player);
         territoryFeed.forget(player);
     }
 
@@ -240,6 +244,7 @@ public final class Replication {
         if (now % SUMMARY_EVERY == 0) {
             sendBuildings();
             sendDeposits();
+            sendRelics();
         }
         if (now % SUMMARY_EVERY != 0) {
             return;
@@ -568,6 +573,33 @@ public final class Replication {
                 if (last == null || !last.sameAs(now)) {
                     deposits.put(player, now);
                     net.send(new Audience.Player(online), new DepositStatePayload(now));
+                }
+            }
+        }
+    }
+
+    /**
+     * Each seated player's relics (MATCH-10), when they differ from the last the player got, at the summaries' pace.
+     * Relics are public (every player gets every relic, whatever the fog); a match without relics sends nothing.
+     */
+    private void sendRelics() {
+        for (MatchRuntime rt : matches.get().all()) {
+            MatchCore core = rt.core();
+            if (core == null || !publishesSnapshots(rt)) {
+                continue;
+            }
+            RelicState now =
+                    ReplicationService.relicState(core.queries(), rt.id().value());
+            for (UUID player : rt.roster().members()) {
+                MatchRegistry.Seat seat = matches.get().seatOf(player);
+                ServerPlayer online = server.getPlayerList().getPlayer(player);
+                if (seat == null || seat.match() != rt || !seat.hasPerspective() || online == null) {
+                    continue;
+                }
+                RelicState last = relics.get(player);
+                if (last == null ? !now.relics().isEmpty() : !last.sameAs(now)) {
+                    relics.put(player, now);
+                    net.send(new Audience.Player(online), new RelicStatePayload(now));
                 }
             }
         }

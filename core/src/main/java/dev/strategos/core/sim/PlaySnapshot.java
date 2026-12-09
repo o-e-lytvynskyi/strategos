@@ -12,6 +12,7 @@ import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
+import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +56,19 @@ public record PlaySnapshot(
             TreasureStore.Saved treasures,
             AuraStore.Saved auras,
             HeroRoster.Saved heroes,
-            VictoryState.Saved victory) {
+            VictoryState.Saved victory,
+            RelicStore.Saved relics) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory) {
+            this(abilities, experience, formations, treasures, auras, heroes, victory, RelicStore.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
@@ -144,6 +157,10 @@ public record PlaySnapshot(
 
     public VictoryState.Saved victory() {
         return depth.victory();
+    }
+
+    public RelicStore.Saved relics() {
+        return depth.relics();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

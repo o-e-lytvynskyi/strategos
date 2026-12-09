@@ -118,7 +118,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Countdown timers reach every player (L3).
   3. Countdown golden (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** MATCH-03, CMB-14 · **Size:** L · **Tier:** T2
-- **Status:** in_progress (T11: wonder and regicide — criterion 1 for both in `VictoryModesTest` and `VictoryEdgesTest`, criterion 2 in `CountdownTests.everyPlayerSees`; relics come in T12, the golden in T32)
+- **Status:** in_progress (T11: wonder and regicide — criterion 1 for both in `VictoryModesTest` and `VictoryEdgesTest`, criterion 2 in `CountdownTests.everyPlayerSees`; T12: relics — criterion 1 in `RelicVictoryTest`, the real start and a lobby launch in `RelicTests` and `LobbyPreparationTests`, the countdown reaches every player through the same `CountdownTests` path; the golden in T32)
 
 #### MATCH-11 · Neutral diplomacy, tribute and shared vision
 - **Value:** Richer politics in team games.

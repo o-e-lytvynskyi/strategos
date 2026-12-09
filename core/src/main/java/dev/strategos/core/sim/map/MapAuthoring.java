@@ -56,7 +56,8 @@ public record MapAuthoring(Bounds bounds, List<StartSlot> starts, MapPopulation 
         int z = local(worldZ, bounds.minZ(), bounds.depth());
         List<MapObject> changed = new ArrayList<>(population.nodes());
         changed.add(new MapObject(template, x, y, z));
-        return new MapAuthoring(bounds, starts, new MapPopulation(changed, population.treasures()));
+        return new MapAuthoring(
+                bounds, starts, new MapPopulation(changed, population.treasures(), population.relics()));
     }
 
     public MapAuthoring markTreasure(TemplateId template, int worldX, int worldY, int worldZ) {
@@ -65,7 +66,7 @@ public record MapAuthoring(Bounds bounds, List<StartSlot> starts, MapPopulation 
         int z = local(worldZ, bounds.minZ(), bounds.depth());
         List<MapObject> changed = new ArrayList<>(population.treasures());
         changed.add(new MapObject(template, x, y, z));
-        return new MapAuthoring(bounds, starts, new MapPopulation(population.nodes(), changed));
+        return new MapAuthoring(bounds, starts, new MapPopulation(population.nodes(), changed, population.relics()));
     }
 
     private static void checkLocal(Bounds bounds, int x, int y, int z) {

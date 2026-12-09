@@ -53,7 +53,9 @@ public final class CardController {
         /** A guard: the next click on a friendly unit or building names the charge (ORD-07). */
         GUARD,
         /** An attack on the ground: the next click picks the cell the selection's siege engines bombard (CMB-15). */
-        GROUND
+        GROUND,
+        /** Take the nearest relic on the ground with the selected infantry (MATCH-10); the screen sends it. */
+        PICK_UP
     }
 
     /** A click's effect, and for {@link Effect#ARM} the building template to place. */
@@ -241,6 +243,7 @@ public final class CardController {
             case PATROL -> units.isEmpty() ? Click.NONE : new Click(Effect.PATROL, -1);
             case GUARD -> units.isEmpty() ? Click.NONE : new Click(Effect.GUARD, -1);
             case ATTACK_GROUND -> units.isEmpty() ? Click.NONE : new Click(Effect.GROUND, -1);
+            case PICK_UP -> units.isEmpty() ? Click.NONE : new Click(Effect.PICK_UP, -1);
             case BUILD_PAGE -> {
                 buildPage = true;
                 buildPageNo = 0;

@@ -91,6 +91,8 @@ public record CommandCard(Page page, List<Button> buttons) {
         CANCEL_NEXT,
         /** Bombard a cell (CMB-15): the selection's siege engines; the next click picks the cell. */
         ATTACK_GROUND,
+        /** Take the nearest relic on the ground with the selected infantry (MATCH-10). */
+        PICK_UP,
         AUTO_RESEED_ENABLE,
         AUTO_RESEED_DISABLE,
         /**
@@ -190,12 +192,41 @@ public record CommandCard(Page page, List<Button> buttons) {
             @Nullable Stance stance,
             @Nullable CivDef civ,
             Map<Integer, Integer> cooldowns,
-            int buildPageNo) {
+            int buildPageNo,
+            boolean relics) {
         public Input {
             resources = List.copyOf(resources);
             unitTemplates = List.copyOf(unitTemplates);
             buildings = List.copyOf(buildings);
             cooldowns = Map.copyOf(cooldowns);
+        }
+
+        /** An input of a match with no relics. */
+        public Input(
+                TemplateSet templates,
+                List<String> resources,
+                @Nullable FactionState faction,
+                List<Integer> unitTemplates,
+                boolean buildPage,
+                List<BuildingState.Entry> buildings,
+                boolean demolishAsked,
+                @Nullable Stance stance,
+                @Nullable CivDef civ,
+                Map<Integer, Integer> cooldowns,
+                int buildPageNo) {
+            this(
+                    templates,
+                    resources,
+                    faction,
+                    unitTemplates,
+                    buildPage,
+                    buildings,
+                    demolishAsked,
+                    stance,
+                    civ,
+                    cooldowns,
+                    buildPageNo,
+                    false);
         }
 
         /** An input on the build page's first page. */
@@ -415,6 +446,9 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         if (FormationCard.offered(in.templates(), in.unitTemplates())) {
             FormationCard.buttons(out);
+        }
+        if (PickUpCard.offered(in.templates(), in.unitTemplates(), in.relics())) {
+            PickUpCard.button(out);
         }
         List<Stance> stances = stances();
         for (int k = 0; k < stances.size(); k++) {

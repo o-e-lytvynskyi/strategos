@@ -54,6 +54,7 @@ public final class DefaultBindings {
         out.add(with(Action.SELECT_ALL_SOLDIERS, KeyCode.A, Modifiers.CTRL));
         out.add(with(Action.SELECT_ALL_WORKERS, KeyCode.W, Modifiers.CTRL));
         out.add(with(Action.FORMATION_STAGGERED, 'M', Modifiers.SHIFT));
+        out.add(with(Action.PICK_UP, 'P', Modifiers.SHIFT));
         out.add(with(Action.FORMATION_FLANK, 'U', Modifiers.SHIFT));
         return out;
     }

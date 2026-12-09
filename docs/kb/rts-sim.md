@@ -160,3 +160,21 @@ Each victory check called `VictoryResolution.finish` with only its own defeats, 
 on, the one that ran first named a winner even when the other rule defeated that winner in the
 same tick (conquest on one side, a hero's death on the other: a draw, not a win). Collect the
 tick's defeats from every rule, then resolve once (M14 T11).
+
+## A dropped object keeps the height of what carried it
+
+A relic dropped where its carrier died took the carrier's raw height. A carrier killed on a wall
+top left it there, and when the wall fell the relic floated: out of reach (`REACH_Y`) and blocking
+building placement on its column, so the relic victory could never be won. Put a dropped object on
+the floor of its column nearest the carrier, and lower what lies on a building's footprint when the
+building falls (the surface grid is rebuilt later in the WORLD phase, so the fall uses the
+building's base floor) (M14 T12).
+
+## Startup commands apply in canonical order, not inbox order
+
+`MatchRuntime.beginStartup` gathers the population commands and the setup commands in one inbox,
+but the tick applies them sorted by `CommandEnvelope.CANONICAL` (tick, issuer, sequence). Putting a
+command first in the list changes nothing; when one must apply before another, give it the lower
+sequence number. Do not renumber envelopes already submitted: `CommandReplies` keys a reply by
+the envelope's identity, so a new envelope loses it and a lobby launch waiting for every reply
+fails (M14 T12, round 3; the fix let the rule accept the change during the start instead).

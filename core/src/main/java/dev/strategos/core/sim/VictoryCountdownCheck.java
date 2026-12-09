@@ -5,6 +5,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 
@@ -38,10 +39,11 @@ final class VictoryCountdownCheck {
         Outcome o = s.outcome();
         BuildingStore buildings = s.buildings();
         TemplateSet templates = s.templates();
+        RelicStore relics = s.play().relics();
         int i = 0;
         while (i < state.count()) {
             VictoryState.Countdown c = state.at(i);
-            if (!holdsCondition(victory, o, buildings, templates, c)) {
+            if (!holdsCondition(victory, o, buildings, templates, relics, c)) {
                 state.cancelAt(i);
                 s.outputs().add(new CountdownCancelled(c.condition(), new FactionSlot(c.holder())));
             } else {
@@ -100,6 +102,7 @@ final class VictoryCountdownCheck {
 
         PlayRules play = s.config().rules().play();
         Victory victory = play.victory();
+        startRelicCountdown(s, state, play);
         TemplateSet templates = s.templates();
         if (!victory.hasWonder() || !templates.hasWonders()) {
             return;
@@ -132,10 +135,37 @@ final class VictoryCountdownCheck {
         state.markWonderScanned(buildings.changes(), victory.mask(), templates);
     }
 
+    /**
+     * Starts the relics countdown for the faction whose finished buildings hold every relic, unless it already runs or
+     * the faction is defeated (MATCH-10, T12). The relics are checked every tick (there are at most
+     * {@value RelicStore#MAX}); nothing runs in a match without relics or with the rule off.
+     */
+    private static void startRelicCountdown(MatchState s, VictoryState state, PlayRules play) {
+        if (!play.victory().hasRelics() || s.play().relics().empty()) {
+            return;
+        }
+        int holder = s.play().relics().holder(s.buildings());
+        int code = Victory.Flag.RELICS.code();
+        if (holder < 0 || holder >= s.config().factions() || s.outcome().defeated(holder) || state.has(code, holder)) {
+            return;
+        }
+        long endTick = s.tick() + play.victoryRules().relicHoldTicks();
+        state.start(code, holder, endTick);
+        s.outputs().add(new CountdownStarted(code, new FactionSlot(holder), endTick));
+    }
+
     private static boolean holdsCondition(
-            Victory victory, Outcome o, BuildingStore buildings, TemplateSet templates, VictoryState.Countdown c) {
+            Victory victory,
+            Outcome o,
+            BuildingStore buildings,
+            TemplateSet templates,
+            RelicStore relics,
+            VictoryState.Countdown c) {
         if (o.defeated(c.holder())) {
             return false;
+        }
+        if (c.condition() == Victory.Flag.RELICS.code()) {
+            return victory.hasRelics() && relics.holder(buildings) == c.holder();
         }
         if (c.condition() == Victory.Flag.WONDER.code()) {
             int target = c.target();

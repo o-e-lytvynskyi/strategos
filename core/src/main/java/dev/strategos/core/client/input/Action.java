@@ -35,6 +35,8 @@ public enum Action {
     GUARD(false),
     /** The selection's siege engines bombard the cell of the next click (CMB-15). */
     ATTACK_GROUND(false),
+    /** The selection's infantry take the nearest relic lying on the ground (MATCH-10). */
+    PICK_UP(false),
     /** Enter: ends a patrol's points and sends it (ORD-07). */
     CONFIRM(false),
     /** Held while right-clicking an enemy building: the selection captures it instead of attacking it (CMB-10). */

@@ -31,6 +31,7 @@ import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.core.sim.unitai.ActivityTier;
+import dev.strategos.core.sim.victory.Relics;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -454,6 +455,11 @@ public interface MatchQueries {
      */
     default boolean visibleCell(int faction, double x, double z) {
         return true;
+    }
+
+    /** Every relic and where it is (MATCH-10, T12), in id order; empty in a match without relics. */
+    default List<Relics.View> relics() {
+        return List.of();
     }
 
     /** Active victory countdowns (MATCH-10), in deterministic {@code (condition, holder)} order. */

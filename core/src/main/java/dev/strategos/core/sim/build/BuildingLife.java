@@ -9,6 +9,7 @@ import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.prod.Production;
+import dev.strategos.core.sim.victory.Relics;
 import dev.strategos.core.sim.world.WritePriority;
 
 /**
@@ -86,6 +87,9 @@ public final class BuildingLife {
      * foundation; its columns are released, and the core's terrain gets the air the writer will leave.
      */
     public static void destroy(MatchState s, int handle) {
+        if (!s.play().relics().empty()) {
+            Relics.onBuildingDestroyed(s, handle); // what it held lies on its floor (MATCH-10)
+        }
         if (!s.garrison().empty()) {
             Garrisons.ejectAll(s, handle); // the units inside come out alive at the door (BLD-16)
         }
@@ -105,6 +109,9 @@ public final class BuildingLife {
             s.outputs()
                     .add(new WorldEffect(site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
             s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
+        }
+        if (!s.play().relics().empty()) {
+            Relics.onBuildingFallen(s, at, b, baseY + 1); // a relic lying on its wall top comes down (MATCH-10)
         }
         if (Placing.obstructs(s, s.buildings().template(handle), s.buildings().faction(handle))) {
             for (int cell : at.columns(b)) {

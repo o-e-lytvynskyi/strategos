@@ -97,6 +97,31 @@ final class MapPopulationTest {
         }
     }
 
+    @Test
+    void aRelicOutsideTheMapIsAManifestErrorAtLoad() {
+        for (MapObject bad : List.of(
+                new MapObject(MapPopulation.DEFAULT_RELIC, 256, 5, 16),
+                new MapObject(MapPopulation.DEFAULT_RELIC, 16, 5, 256),
+                new MapObject(MapPopulation.DEFAULT_RELIC, 16, 32, 16))) {
+            assertThatIllegalArgumentException()
+                    .as("%s", bad)
+                    .isThrownBy(() -> manifest(new MapPopulation(List.of(), List.of(), List.of(bad)), 1))
+                    .withMessageContaining("outside the map");
+        }
+        MapManifest fine = manifest(
+                new MapPopulation(List.of(), List.of(), List.of(new MapObject(MapPopulation.DEFAULT_RELIC, 255, 5, 0))),
+                1);
+        JsonObject json = encode(fine);
+        json.getAsJsonObject("population")
+                .add(
+                        "relics",
+                        JsonParser.parseString(
+                                "[ { \"template\": \"strategos:relic\", \"x\": 256, \"y\": 5, \"z\": 0 } ]"));
+        assertThat(MapManifest.CODEC.parse(JsonOps.INSTANCE, json).error())
+                .as("the same, from a file")
+                .isPresent();
+    }
+
     private static MapManifest manifest(MapPopulation population, long seed) {
         return new MapManifest(
                 "strategos:test",

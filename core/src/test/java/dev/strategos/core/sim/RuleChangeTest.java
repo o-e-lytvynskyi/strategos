@@ -67,9 +67,11 @@ class RuleChangeTest {
                         RejectReason.INVALID_ARGUMENT,
                         RejectReason.INVALID_ARGUMENT,
                         null,
-                        RejectReason.INVALID_ARGUMENT,
-                        RejectReason.INVALID_ARGUMENT);
+                        RejectReason.UNSUPPORTED,
+                        RejectReason.UNSUPPORTED);
         assertThat(s.config().rules().economy().populationMax()).isEqualTo(40);
-        assertThat(s.config().rules().play().victory()).isEqualTo(Victory.CONQUEST);
+        assertThat(s.config().rules().play().victory())
+                .as("conquest was taken; relics, with none in the match to win by, were refused (MATCH-10)")
+                .isEqualTo(Victory.CONQUEST);
     }
 }

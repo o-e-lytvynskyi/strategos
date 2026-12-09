@@ -99,7 +99,8 @@ public record MapManifest(
                 throw new IllegalArgumentException(id + ": duplicate start position " + s);
             }
         }
-        for (MapObject object : Stream.concat(population.nodes().stream(), population.treasures().stream())
+        for (MapObject object : Stream.of(population.nodes(), population.treasures(), population.relics())
+                .flatMap(List::stream)
                 .toList()) {
             if (!inside(object.x(), object.y(), object.z(), sizeX, height, sizeZ)) {
                 throw new IllegalArgumentException(id + ": map object lies outside the map: " + object);

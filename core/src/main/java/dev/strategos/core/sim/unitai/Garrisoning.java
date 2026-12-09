@@ -9,6 +9,7 @@ import dev.strategos.core.sim.PlaceMoved;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.unitai.Hfsm.Context;
+import dev.strategos.core.sim.victory.Relics;
 
 /**
  * What the GARRISON states do (BLD-16): walk to the order's building's door; once within reach of it and with room,
@@ -72,6 +73,9 @@ final class Garrisoning {
             return;
         }
         s.garrison().add(i, ctx.handle(), building, s.orders().slot(i) == Garrisons.BELL_SLOT);
+        if (!s.play().relics().empty()) {
+            Relics.onGarrisoned(s, ctx.handle(), building); // a carried relic stays in a building of its own
+        }
         s.releaseClaim(i, ctx.handle());
         s.paths().clear(i);
         s.motion().setVelocity(i, 0, 0);

@@ -594,6 +594,46 @@ public final class StrategosGameTests {
         afterBatch(level, "map_deposit_height");
     }
 
+    @AfterBatch(batch = "relic_map_seeded")
+    public static void afterRelicMapSeeded(ServerLevel level) {
+        afterBatch(level, "relic_map_seeded");
+    }
+
+    @AfterBatch(batch = "relic_map_authored")
+    public static void afterRelicMapAuthored(ServerLevel level) {
+        afterBatch(level, "relic_map_authored");
+    }
+
+    @AfterBatch(batch = "relic_map_tiny")
+    public static void afterRelicMapTiny(ServerLevel level) {
+        afterBatch(level, "relic_map_tiny");
+    }
+
+    @AfterBatch(batch = "relic_map_blocked")
+    public static void afterRelicMapBlocked(ServerLevel level) {
+        afterBatch(level, "relic_map_blocked");
+    }
+
+    @AfterBatch(batch = "relic_scenario_victory")
+    public static void afterRelicScenarioVictory(ServerLevel level) {
+        afterBatch(level, "relic_scenario_victory");
+    }
+
+    @AfterBatch(batch = "relic_scenario_none_fit")
+    public static void afterRelicScenarioNoneFit(ServerLevel level) {
+        afterBatch(level, "relic_scenario_none_fit");
+    }
+
+    @AfterBatch(batch = "relic_scenario_building")
+    public static void afterRelicScenarioBuilding(ServerLevel level) {
+        afterBatch(level, "relic_scenario_building");
+    }
+
+    @AfterBatch(batch = "map_lobby_relics")
+    public static void afterMapLobbyRelics(ServerLevel level) {
+        afterBatch(level, "map_lobby_relics");
+    }
+
     @AfterBatch(batch = "map_full_population")
     public static void afterMapFullPopulation(ServerLevel level) {
         afterBatch(level, "map_full_population");

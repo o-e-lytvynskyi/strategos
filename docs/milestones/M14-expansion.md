@@ -316,6 +316,26 @@ keeps any shorter rank under a wider rank's wings a slot away.
   map) as `relic` map objects. The mod shows a relic as a floating item entity-free display (a block display of a
   gilded blackstone) over its holder.
 
+  As built (T12): the order is `OrderKind.PICK_UP` (17), sent as the `PickUp` command (wire 43); the start places the
+  relics with an admin `SpawnRelics` (wire 44) in `MatchRuntime.beginStartup`, from the map's `relic` objects
+  (`MapPopulation.relics`, checked against the bounds at load) or, without them, `rules/victory.json`'s count by
+  `RelicPlacement`: SplitMix64 draws over the match seed, on land a start slot reaches, not under a building, a
+  deposit or a treasure, 8 columns from the edge (dropped on a map too narrow for it), 24 from every start slot and 20
+  from the relics before it, the two distances halved up to three times and then dropped. `SpawnRelics` never refuses:
+  it places as many as fit and logs a shortfall once, so no map faults the start. A scenario whose victory has relics
+  turns them on with its start `RuleChange` (accepted during the start even with no relic yet), and `SpawnRelics`, the
+  last startup command, places them after the scenario's buildings and deposits. A relic is taken within 2.5 columns
+  and 1.5 blocks up or down (a unit stuck in a crowd within reach still takes it when it gives up); death drops it on
+  the carrier's cell, on the floor of that column nearest the carrier, and a fallen building lowers the relics on its
+  footprint to the ground; a carrier garrisoning its own faction's building leaves it there, and nothing takes it out;
+  the building keeps it through capture and drops it on its footprint's middle cell when it falls. No building is
+  placed over a relic on the ground. One faction holding every relic in its completed buildings (carried ones do not
+  count) starts the relic countdown (`relicHoldTicks`, 12,000); turning relics on mid-match is refused (`UNSUPPORTED`)
+  while the match holds none. `RelicStore` is saved and hashed only once a relic exists. Relics are public:
+  `relic_state` goes to every player of the match at the summaries' pace with positions to a quarter block, and the
+  mod draws each as a gilded blackstone block in an `AFTER_ENTITIES` pass (`RelicRenderer`), not a block display. The
+  relic tests are `RelicVictoryTest` (L1) and `RelicTests` (game tests, the real start).
+
 ### 2.7 Sacred sites (MATCH-15; T13)
 
 `sacred_site` map objects (§1.6 row 9) are built at match start by `MatchRuntime.beginStartup`: a 3 × 3 iron base and a
@@ -567,7 +587,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T9
 - [x] T10
 - [x] T11
-- [ ] T12
+- [x] T12
 - [ ] T13
 - [ ] T14
 - [ ] T15

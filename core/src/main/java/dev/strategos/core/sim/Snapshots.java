@@ -108,7 +108,8 @@ final class Snapshots {
                                 s.play().treasures().save(),
                                 s.play().auras().save(s),
                                 s.play().heroes().save(s.templates()),
-                                s.play().victory().save()),
+                                s.play().victory().save(),
+                                s.play().relics().save()),
                         s.diplomacy(),
                         s.presentation(),
                         new FogSnapshot(
@@ -297,6 +298,13 @@ final class Snapshots {
                 .restore(snapshot.play().auras(), templates, state.stats(), state.entities(), state.identity());
         state.play().heroes().restore(snapshot.play().heroes(), templates, state.entities(), state.identity());
         state.play().victory().restore(snapshot.play().victory(), state.config().factions(), state.buildings());
+        state.play()
+                .relics()
+                .restore(
+                        snapshot.play().relics(),
+                        state.entities(),
+                        state.buildings(),
+                        state.config().bounds());
         Ranks.restore(state, snapshot.play().experience());
         state.play().formations().restore(snapshot.play().formations());
         state.play()

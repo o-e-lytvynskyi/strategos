@@ -644,7 +644,7 @@ class FullSetupPlanTest {
     }
 
     @Test
-    void rejectsRelicsVictoryUntilImplemented() {
+    void acceptsRelicsVictoryAloneOrCombined() {
         for (Victory relics : List.of(Victory.RELICS, Victory.of(Victory.Flag.CONQUEST, Victory.Flag.RELICS))) {
             FullSetup selected = new FullSetup(
                     base(Level.EASY, Visibility.FOG, false, List.of()),
@@ -656,9 +656,9 @@ class FullSetupPlanTest {
                     relics,
                     List.of(0, 1),
                     List.of(choice(Level.EASY)));
-            assertThatThrownBy(() -> FullSetupPlan.create(selected, MatchRules.DEFAULTS, TEMPLATES))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("relics");
+            FullSetupPlan plan = FullSetupPlan.create(selected, MatchRules.DEFAULTS, TEMPLATES);
+            assertThat(plan.rules().play().victory()).isEqualTo(relics);
+            assertThat(plan.rules().play().victory().hasRelics()).isTrue();
         }
     }
 

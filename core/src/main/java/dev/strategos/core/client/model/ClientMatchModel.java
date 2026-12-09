@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.protocol.RelicState;
 import dev.strategos.core.protocol.TerritoryUpdate;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -36,6 +37,8 @@ public final class ClientMatchModel {
     private @Nullable BuildingState buildings;
     private @Nullable BuildingMemoryState buildingMemory;
     private @Nullable DepositState deposits;
+    private @Nullable RelicState relics;
+    private boolean groundRelic;
     private @Nullable MatchNews end;
     private @Nullable MatchNews alert;
     private @Nullable MatchNews wave;
@@ -157,6 +160,27 @@ public final class ClientMatchModel {
                 && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
             deposits = state;
         }
+    }
+
+    /** Takes the match's relics: the joined match's, newer ticks only (MATCH-10). */
+    public void accept(RelicState state, int joinedMatch) {
+        RelicState last = relics;
+        if (state.matchId() == joinedMatch
+                && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
+            relics = state;
+            groundRelic = state.relics().stream().anyMatch(r -> r.kind() == RelicState.GROUND);
+        }
+    }
+
+    /** Whether a relic lies on the ground, as of the last relic state: kept as it comes, so a card build asks for free. */
+    public boolean relicOnGround() {
+        return groundRelic;
+    }
+
+    /** The match's relics and where each is, as the server last sent them; empty before the first state or without relics. */
+    public List<RelicState.Entry> relics() {
+        RelicState r = relics;
+        return r == null ? List.of() : r.relics();
     }
 
     /** A late join or reload receives the same terminal result through match_state, without replaying old news. */
@@ -443,6 +467,8 @@ public final class ClientMatchModel {
         buildings = null;
         buildingMemory = null;
         deposits = null;
+        relics = null;
+        groundRelic = false;
         end = null;
         alert = null;
         alerts = 0;

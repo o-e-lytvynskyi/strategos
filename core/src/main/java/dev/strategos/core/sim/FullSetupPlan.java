@@ -72,9 +72,6 @@ public final class FullSetupPlan {
         if (!setup.ai().isEmpty() && setup.ai().getFirst().level() != base.level()) {
             throw new IllegalArgumentException("base level " + base.level() + " differs from first computer slot");
         }
-        if (setup.victory().hasRelics()) {
-            throw new IllegalArgumentException("relics victory is not supported yet");
-        }
         PlayRules play = new PlayRules(
                 setup.victory(),
                 base.visibility() == Visibility.REVEALED,

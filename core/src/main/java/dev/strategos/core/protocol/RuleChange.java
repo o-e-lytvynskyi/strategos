@@ -8,8 +8,8 @@ import dev.strategos.core.shared.Hasher;
 /**
  * Admin only (MATCH-01): match rule {@code key} takes {@code value} from the next step on, journaled like every command
  * (`/strategos match config`). The keys: {@code populationMax} (1 to 1,000), {@code victory} ({@code none}, a single
- * flag id from {@code conquest}, {@code civic_centre}, {@code wonder}, {@code regicide}, or {@code '+'}-joined flag ids
- * — {@code relics} is refused until implemented), {@code revealMap}, {@code explored}, {@code aiVision},
+ * flag id from {@code conquest}, {@code civic_centre}, {@code wonder}, {@code regicide}, {@code relics}, or
+ * {@code '+'}-joined flag ids), {@code revealMap}, {@code explored}, {@code aiVision},
  * {@code dayNight} (MATCH-16) and {@code commanderHero} (CMB-14) ({@code true} or {@code false}).
  */
 public record RuleChange(String key, String value) implements Command {

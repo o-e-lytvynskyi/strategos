@@ -149,6 +149,11 @@ public final class RtsMode {
         orders.armAttackGround();
     }
 
+    /** The command card's pick-up button (MATCH-10): the selected infantry take the nearest relic on the ground. */
+    public void pickUp() {
+        orders.pickUp();
+    }
+
     /** Whether attack-ground targeting is armed (CMB-15), for the card's frame. */
     public boolean attackGroundArmed() {
         return orders.attackGroundArmed();

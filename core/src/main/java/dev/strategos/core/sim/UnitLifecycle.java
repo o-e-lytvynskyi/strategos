@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.unitai.UnitAi;
+import dev.strategos.core.sim.victory.Relics;
 
 /** A unit's coming and going (ECO-06): every store reset on spawn, population and claims given back on removal. */
 final class UnitLifecycle {
@@ -18,6 +19,9 @@ final class UnitLifecycle {
                         && !m.outcome().ended();
                 m.play().heroes().onDeath(faction, handle, regicideActive);
             }
+        }
+        if (!m.play().relics().empty()) {
+            Relics.onUnitRemoved(m, handle); // a carried relic lies where its carrier fell (MATCH-10)
         }
         m.health().reset(i);
         m.play().experience().reset(i);

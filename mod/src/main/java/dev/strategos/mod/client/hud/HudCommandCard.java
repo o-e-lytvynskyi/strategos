@@ -125,6 +125,7 @@ final class HudCommandCard {
                         g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
                     }
                 }
+                case PICK_UP -> paint.item(g, "minecraft:gilded_blackstone", cell);
                 case RESEARCH -> {
                     TechDef tech = templates.techByIndex(b.template());
                     paint.item(g, tech == null || tech.icon().isBlank() ? "minecraft:book" : tech.icon(), cell);

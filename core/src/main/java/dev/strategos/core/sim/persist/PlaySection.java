@@ -28,6 +28,7 @@ import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import java.util.Objects;
@@ -229,6 +230,16 @@ final class PlaySection {
     private static final Codec<VictoryState.Saved> VICTORY =
             VICTORY_ROW.listOf().xmap(VictoryState.Saved::new, VictoryState.Saved::rows);
 
+    private static final Codec<RelicStore.Row> RELIC_ROW = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("kind").forGetter(RelicStore.Row::kind),
+                    Codec.INT.fieldOf("a").forGetter(RelicStore.Row::a),
+                    Codec.INT.optionalFieldOf("b", 0).forGetter(RelicStore.Row::b),
+                    Codec.INT.optionalFieldOf("c", 0).forGetter(RelicStore.Row::c))
+            .apply(i, RelicStore.Row::new));
+
+    private static final Codec<RelicStore.Saved> RELICS =
+            RELIC_ROW.listOf().xmap(RelicStore.Saved::new, RelicStore.Saved::rows);
+
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
@@ -245,7 +256,8 @@ final class PlaySection {
                             .forGetter(PlaySnapshot.Depth::treasures),
                     AURAS.optionalFieldOf("auras", AuraStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::auras),
                     HEROES.optionalFieldOf("heroes", HeroRoster.Saved.EMPTY).forGetter(PlaySnapshot.Depth::heroes),
-                    VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory))
+                    VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory),
+                    RELICS.optionalFieldOf("relics", RelicStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::relics))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

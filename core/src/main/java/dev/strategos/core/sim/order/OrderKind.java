@@ -58,6 +58,12 @@ public final class OrderKind {
      * queue advances.
      */
     public static final int ATTACK_GROUND = 16;
+    /**
+     * Taking a relic off the ground (MATCH-10): the order's place is the relic's cell centre, its slot the relic's id.
+     * It is walked as a move is, and when the unit arrives it takes the relic if it still lies there, then the order is
+     * done (failed when it could not).
+     */
+    public static final int PICK_UP = 17;
 
     private OrderKind() {}
 
@@ -80,6 +86,7 @@ public final class OrderKind {
             case PATROL -> "patrol";
             case GUARD -> "guard";
             case ATTACK_GROUND -> "attack_ground";
+            case PICK_UP -> "pick_up";
             default -> throw new IllegalArgumentException("no order kind " + kind);
         };
     }
@@ -103,6 +110,7 @@ public final class OrderKind {
             case "patrol" -> PATROL;
             case "guard" -> GUARD;
             case "attack_ground" -> ATTACK_GROUND;
+            case "pick_up" -> PICK_UP;
             default -> null;
         };
     }

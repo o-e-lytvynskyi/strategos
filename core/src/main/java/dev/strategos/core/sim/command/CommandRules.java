@@ -27,6 +27,8 @@ public final class CommandRules {
                 .register(new SpawnUnitsRule())
                 .register(new AttackRule())
                 .register(new AttackGroundRule())
+                .register(new PickUpRule())
+                .register(new SpawnRelicsRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

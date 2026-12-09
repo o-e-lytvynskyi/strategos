@@ -455,12 +455,12 @@ public final class MapTests {
         h.succeed();
     }
 
-    private static MatchSpace startupSpace(GameTestHelper h, int lane, int size) {
+    static MatchSpace startupSpace(GameTestHelper h, int lane, int size) {
         BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(lane * FAR, 0, 0);
         return new MatchSpace(h.getLevel().dimension(), origin, size, size, origin.getY(), origin.getY() + 7);
     }
 
-    private static MapPackage flatStartupMap(int size, MapPopulation population) {
+    static MapPackage flatStartupMap(int size, MapPopulation population) {
         int height = 8;
         var stone = Blocks.STONE.defaultBlockState();
         var air = Blocks.AIR.defaultBlockState();

@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 11 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 12 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T11 · MATCH-10 · Victory modes, wonder and regicide (2026-12-09).
-- **Next task:** T12 · MATCH-10 · Relics.
+- **Last finished task:** T12 · MATCH-10 · Relics (2026-12-09).
+- **Next task:** T13 · MATCH-15 · Sacred sites.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -137,7 +137,19 @@ Newest first; one entry per session in the worklog's shape.
   branches in the new `VictoryEdgesTest`). `QueriesImpl` 817 → 781 lines (`PlacementQueries`, a pure move).
   `VictoryModesTest` (12), `VictoryEdgesTest` (4), `CountdownTests.everyPlayerSees`; `verify` 2 min 5 s, `verifySlow`
   16 min 51 s.
-- **Next:** T12.
+- **Routing:** Antigravity's quota ran out on 2026-12-09 (reset in about 100 hours, `t3_limits.py exhausted
+  antigravity --hours 100`, until 2026-12-13); workers go to the Claude roster until then.
+- **M14 T12 · MATCH-10 · Relics** — `RelicStore` (ground, carried, held; saved and hashed only once a relic exists),
+  `Relics` (pick-up within 2.5 columns and 1.5 blocks, drop on the column's floor, deposit into an own building, kept
+  through capture, dropped and lowered when a building falls), `RelicPlacement` (authored `relic` objects or seeded
+  draws on reachable land, never faulting the start), the `PICK_UP` order (kind 17, wire 43, Shift+P, the nearest
+  infantry), `SpawnRelics` (wire 44, the last start command), the relic countdown, `relic_state` to every player and
+  `RelicRenderer`. Four rounds by Claude Sonnet (Antigravity's quota out until 2026-12-13), three reviews: round 1's
+  ten findings (a mid-walk restore left unasserted, a start fault on small maps, the real start untested, records),
+  round 2's five (a relic left floating when its wall fell, a client import of `sim`, a scan per placement cell, a
+  scenario's relics silently off, treasure columns), round 3's re-sequencing that broke lobby replies (undone: the
+  refusal lets a start `RuleChange` through). Gates: `verify` green 1 min 24 s, `verifySlow` green 16 min 57 s.
+- **Next:** T13.
 
 ### 2026-12-08 — M14 spec
 
@@ -359,6 +371,45 @@ Newest first; one entry per session in the worklog's shape.
   devtools and testFixtures outside its paths to keep the build compiling, and said so).
 - 2026-12-09 · trial reviewer (claude sonnet, native): pass — T11 twice; found the stale regicide handle and the
   per-rule resolution, then six real edge cases.
+- 2026-12-09 · trial implementer (claude sonnet, native): pass with rework — T12 in four rounds; round 1 left a
+  restore unasserted on a wrong claim, round 3 renumbered submitted envelopes and broke lobby replies; each round
+  closed its brief and stayed in its paths (one hook file outside them, said so). No fence breach.
+- 2026-12-09 · trial reviewer (claude sonnet, native): pass — T12 three times; found the floating relic, the scenario
+  relics silently off and the lost lobby replies, each with a concrete failure.
+- 2026-12-09 · T12: the pick-up key is Shift+P (`key.strategos.pick_up`); a plain letter collides with vanilla keys
+  (kb). Undo: `DefaultBindings`.
+- 2026-12-09 · T12: relics are public, like territory: `relic_state` goes to every player of the match whatever the
+  fog, at the summaries' pace (every 10 ticks), positions rounded to a quarter block and sent only when changed. Undo:
+  fog-filter it in `ReplicationService.relics`.
+- 2026-12-09 · T12: a relic goes into a building only with a carrier garrisoning a building of its own faction, and
+  nothing takes it out: a building keeps its relics through capture (they become the new owner's) and drops them on its
+  footprint's middle cell when it falls. Undo: `Relics.onGarrisoned`, an unload path.
+- 2026-12-09 · T12: the mod draws a relic as a gilded blackstone block over its holder in an `AFTER_ENTITIES` pass
+  (`RelicRenderer`), not as a block-display entity as the spec said: no server entity to keep in step with the store.
+  Undo: a display entity per relic.
+- 2026-12-09 · T12: `SpawnRelics` never refuses: placement drops the edge margin on a map too narrow for it, skips an
+  authored cell that is not land, places as many as fit (even none) and logs the shortfall once, so no map faults the
+  start; seeded relics go only on land a start slot reaches (`SurfaceGrid.reachableFrom`). Undo: `SpawnRelicsRule`,
+  `RelicPlacement`.
+- 2026-12-09 · T12: a relic is taken within 2.5 columns and 1.5 blocks up or down (`Relics.REACH_Y`), so one on a wall
+  top is not taken from below; a `PICK_UP` that gives up within reach still tries. Undo: `Relics`, `UnitAi.giveUp`.
+- 2026-12-09 · T12: a ground relic makes its column occupied for building placement (`PlaceBuilding` refused
+  `BLOCKED`); turning relics on mid-match is refused `UNSUPPORTED` while the match holds none (a scenario's start
+  `RuleChange` still passes: the match is made with its rules). Undo: `Placing`, `MatchRulesRules`.
+- 2026-12-09 · T12: the pick-up key sends the order to the nearest selected infantry only (a tie to the lowest id),
+  the rest keep theirs; the skirmish tooltip reads the relic count and minutes from the shipped `VictoryRules.DEFAULTS`
+  (no match yet when the screen opens; a data pack's override shows the defaults). Undo: `RtsOrders.pickUp`,
+  `SkirmishScreen`.
+- 2026-12-09 · T12: a scenario whose victory has relics (its match built as CONQUEST) turns them on with its start
+  `RuleChange`, which the empty-store refusal lets through during the start; `SpawnRelics` stays the last startup
+  command, after the scenario's buildings and deposits, and the startup's sequence numbers are unchanged (round 3's
+  renumbering broke the lobby's replies, keyed by envelope). Undo: `MatchRulesRules`, `MatchRuntime.relicsWanted`.
+- 2026-12-09 · T12: the sim has no start phase, so the refusal tells a start command by `receivedTick == 0` (no new
+  saved state); a mid-match change sent before the first tick is let through, and the refusal's test steps once
+  before sending. Undo: a start flag in the state.
+- 2026-12-09 · T12: a dropped relic lies on its column's floor nearest the carrier, and a fallen building lowers the
+  relics on its footprint to its base floor; seeded and authored relics skip treasure columns; the carrier class token
+  lives in `content.RelicRules` so the client never reads `sim`. Undo: `Relics`, `RelicPlacement`, `RelicRules`.
 
 ## Pitfalls
 

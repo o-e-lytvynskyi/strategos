@@ -24,6 +24,7 @@ import dev.strategos.mod.client.audio.FxPlayer;
 import dev.strategos.mod.client.debug.ClientDebugState;
 import dev.strategos.mod.client.debug.DebugOverlayHost;
 import dev.strategos.mod.client.fog.ShroudRenderer;
+import dev.strategos.mod.client.fx.RelicRenderer;
 import dev.strategos.mod.client.fx.ShotArcRenderer;
 import dev.strategos.mod.client.fx.ShotArcs;
 import dev.strategos.mod.client.hud.RtsHud;
@@ -119,6 +120,7 @@ public final class StrategosClient {
         });
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, new ShotArcRenderer(ARCS)::render);
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, TeamPingRenderer::render);
+        NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, RelicRenderer::render);
         new DebugOverlayHost(modBus, DEBUG);
         RTS.register(modBus);
         HUD.register(modBus); // after RTS mode: its tick builds from the tick RTS mode just ran

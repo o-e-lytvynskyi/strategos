@@ -153,6 +153,14 @@ final class FullSetupEditor {
         victory = victory.with(Victory.Flag.REGICIDE, enabled);
     }
 
+    boolean relics() {
+        return victory.hasRelics();
+    }
+
+    void setRelics(boolean enabled) {
+        victory = victory.with(Victory.Flag.RELICS, enabled);
+    }
+
     boolean validSeed() {
         try {
             Long.parseLong(seed);

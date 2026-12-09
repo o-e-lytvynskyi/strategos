@@ -49,6 +49,7 @@ import dev.strategos.core.sim.rank.Ranks;
 import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.core.sim.unitai.ActivityTier;
 import dev.strategos.core.sim.unitai.DeployPose;
+import dev.strategos.core.sim.victory.Relics;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -772,6 +773,11 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public boolean visibleCell(int faction, double x, double z) {
         return visibility.visibleCell(faction, x, z);
+    }
+
+    @Override
+    public List<Relics.View> relics() {
+        return state.play().relics().empty() ? List.of() : Relics.views(state);
     }
 
     @Override

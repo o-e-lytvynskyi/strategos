@@ -16,6 +16,7 @@ import dev.strategos.core.sim.UnitStateChanged;
 import dev.strategos.core.sim.combat.Engagement;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.unitai.Hfsm.Context;
+import dev.strategos.core.sim.victory.Relics;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -145,7 +146,7 @@ public final class UnitAi {
                                 .build(),
                         StateDef.<MatchState>child(WALKING, INDIVIDUAL)
                                 .thinkEvery(5)
-                                .on(Arrived.class, (ctx, m) -> finishOrder(ctx, false))
+                                .on(Arrived.class, (ctx, m) -> walked(ctx))
                                 .on(Stuck.class, UnitAi::giveUp)
                                 .on(PathInvalidated.class, UnitAi::repath)
                                 .transitions(next())
@@ -445,8 +446,24 @@ public final class UnitAi {
         }
     }
 
+    /** A walk's end: a move is done; a pick-up takes the relic first, and fails when it could not (MATCH-10). */
+    private static void walked(Context<MatchState> ctx) {
+        MatchState s = ctx.host();
+        int i = ctx.unit();
+        if (s.orders().kind(i) == OrderKind.PICK_UP) {
+            finishOrder(ctx, !Relics.pickUp(s, ctx.handle(), s.orders().slot(i)));
+        } else {
+            finishOrder(ctx, false);
+        }
+    }
+
     private static void giveUp(Context<MatchState> ctx, Stuck m) {
-        if (m.rung() == Stuck.GIVE_UP) {
+        if (m.rung() != Stuck.GIVE_UP) {
+            return;
+        }
+        if (ctx.host().orders().kind(ctx.unit()) == OrderKind.PICK_UP) {
+            walked(ctx); // stuck in a crowd within reach of the relic, it takes it; it fails only when it cannot
+        } else {
             finishOrder(ctx, true);
         }
     }
@@ -544,7 +561,7 @@ public final class UnitAi {
     /** The state that carries out an order of {@code kind} ({@link OrderKind}). */
     static StateId stateFor(int kind) {
         return switch (kind) {
-            case OrderKind.MOVE -> WALKING;
+            case OrderKind.MOVE, OrderKind.PICK_UP -> WALKING;
             case OrderKind.FLEE -> FLEEING;
             case OrderKind.ATTACK, OrderKind.ENGAGE, OrderKind.ATTACK_GROUND -> COMBAT;
             case OrderKind.ATTACK_MOVE, OrderKind.PATROL -> WALKING_AND_FIGHTING;

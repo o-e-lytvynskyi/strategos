@@ -69,6 +69,7 @@ import dev.strategos.gametest.suites.RecipientRejoinTests;
 import dev.strategos.gametest.suites.RecipientTransferTests;
 import dev.strategos.gametest.suites.ReconnectLifecycleTests;
 import dev.strategos.gametest.suites.ReconnectRestoreTests;
+import dev.strategos.gametest.suites.RelicTests;
 import dev.strategos.gametest.suites.ReplicationTests;
 import dev.strategos.gametest.suites.RetryNoReasonSelfTest;
 import dev.strategos.gametest.suites.SelfTests;
@@ -132,6 +133,7 @@ public final class Suites {
                         ContentTests.class,
                         ConstructionTests.class,
                         CountdownTests.class,
+                        RelicTests.class,
                         TerritoryTests.class,
                         TowerTests.class,
                         ProdTests.class,

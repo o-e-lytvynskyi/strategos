@@ -2,6 +2,7 @@ package dev.strategos.mod.client.rts;
 
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.GroundFireCard;
+import dev.strategos.core.client.hud.PickUpCard;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.order.AbilityIntents;
 import dev.strategos.core.client.order.OrderIntents;
@@ -19,6 +20,7 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandBatch;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
+import dev.strategos.core.protocol.PickUp;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.SetRally;
 import dev.strategos.core.protocol.Stop;
@@ -112,6 +114,10 @@ final class RtsOrders {
             armAttackGround(); // the next click picks the cell (CMB-15)
             return;
         }
+        if (action == Action.PICK_UP) {
+            pickUp(); // no targeting: the nearest relic on the ground (MATCH-10)
+            return;
+        }
         if (action == Action.ATTACK_MOVE) {
             attackMove = true; // for the next right click
             attackGround = false;
@@ -140,6 +146,37 @@ final class RtsOrders {
             if (action != Action.SELECT) {
                 ability = NO_ABILITY;
             }
+        }
+    }
+
+    /**
+     * The pick-up key or card button (MATCH-10): of the selected infantry, the one nearest a relic lying on the ground
+     * takes it, and the others keep their orders; nothing happens without a relic on the ground or a free infantry
+     * unit selected.
+     */
+    void pickUp() {
+        MatchJoin join = StrategosClient.match();
+        Minecraft mc = Minecraft.getInstance();
+        if (join == null || mc.level == null) {
+            return;
+        }
+        TemplateSet templates = StrategosClient.templates();
+        Set<Integer> chosen = new HashSet<>(mode.selection().handles());
+        List<PickUpCard.Carrier> carriers = new ArrayList<>();
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof UnitEntity body
+                    && body.spawnData() != null
+                    && body.spawnData().matchId() == join.matchId()
+                    && chosen.contains(body.spawnData().handle())
+                    && PickUpCard.canCarry(templates, body.spawnData().templateIndex())) {
+                carriers.add(new PickUpCard.Carrier(
+                        body.spawnData().handle(), body.getX() - join.originX(), body.getZ() - join.originZ()));
+            }
+        }
+        PickUpCard.Choice choice =
+                PickUpCard.nearest(carriers, StrategosClient.model().relics());
+        if (choice != null) {
+            send(PickUp.replace(UnitSet.of(choice.unit()), choice.relic()));
         }
     }
 

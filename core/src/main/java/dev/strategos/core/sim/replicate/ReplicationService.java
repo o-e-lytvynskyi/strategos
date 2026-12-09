@@ -9,6 +9,7 @@ import dev.strategos.core.content.TechDef;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
+import dev.strategos.core.protocol.RelicState;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -30,6 +31,7 @@ import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.stats.StatBreakdown;
+import dev.strategos.core.sim.victory.Relics;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -162,6 +164,22 @@ public final class ReplicationService {
                     most));
         }
         return new DepositState(matchId, q.tick(), out);
+    }
+
+    /**
+     * The match's relics (MATCH-10, T12): every one, whatever the fog, at its position rounded to a quarter block so a
+     * carrier's steady walk is a change every few ticks, not every one.
+     */
+    public static RelicState relicState(MatchQueries q, int matchId) {
+        List<RelicState.Entry> out = new ArrayList<>();
+        for (Relics.View v : q.relics()) {
+            out.add(new RelicState.Entry(v.id(), v.kind(), v.holder(), quarter(v.x()), quarter(v.y()), quarter(v.z())));
+        }
+        return new RelicState(matchId, q.tick(), out);
+    }
+
+    private static float quarter(double v) {
+        return Math.round(v * 4) / 4f;
     }
 
     /**

@@ -652,4 +652,60 @@ public final class LobbyPreparationTests {
         check(rt.roster().isEmpty(), "partial roster retained");
         h.succeed();
     }
+
+    /**
+     * MATCH-10: a lobby launch whose scenario wins by relics reaches RUNNING with every setup reply received (the
+     * launch fails unless each plan command is answered) and the relics placed after the start buildings.
+     */
+    @StrategosTest(batch = "map_lobby_relics", solo = true, timeoutTicks = 40000)
+    public static void aLobbyLaunchWithRelicsRunsWithEveryReplyReceived(GameTestHelper h) {
+        BlockPos corner = h.absolutePos(BlockPos.ZERO);
+        MockViewer host =
+                MockViewer.join(h.getLevel(), "stg-lobby-rh", corner.getX(), corner.getY() + 16, corner.getZ(), 2);
+        MockViewer peer =
+                MockViewer.join(h.getLevel(), "stg-lobby-rp", corner.getX(), corner.getY() + 16, corner.getZ(), 2);
+        host.operator(2);
+        StrategosServer server = StrategosServer.get();
+        LobbyFourMap.install(server, LobbyFourMap.RELIC_ID);
+        MatchRuntime[] allocated = new MatchRuntime[1];
+        Skirmishes.Placer actual = placer(h, 26);
+        ServerLobby facade = new ServerLobby(server, (map, options) -> allocated[0] = actual.place(map, options));
+        LobbyService service = facade.service();
+        UUID hostId = host.player().getUUID();
+        UUID peerId = peer.player().getUUID();
+        var setup = new SkirmishSetup(
+                LobbyFourMap.RELIC_ID.toString(),
+                SkirmishSetup.Level.NORMAL,
+                SkirmishSetup.StartResources.MAP,
+                SkirmishSetup.DEFAULT_POPULATION,
+                SkirmishSetup.Visibility.FOG);
+        service.open(
+                hostId, 2, configured(hostId, null, "strategos:placeholder").seats(), setup);
+        service.join(peerId, new PlayerSlot(1));
+        long revision = service.snapshot().lobby().configurationRevision();
+        service.ready(hostId, true, revision);
+        service.ready(peerId, true, revision);
+        service.start(hostId);
+        MatchRuntime rt = java.util.Objects.requireNonNull(allocated[0]);
+        h.onEachTick(() -> {
+            facade.tick();
+            host.poll();
+            peer.poll();
+        });
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    check(
+                            service.snapshot().state() != LobbyService.State.PREPARING
+                                    || rt.lifecycle() == MatchLifecycle.PREPARING,
+                            "launch");
+                    check(service.snapshot().state() == LobbyService.State.STARTED, "relic lobby not started yet");
+                })
+                .thenExecute(() -> {
+                    check(rt.lifecycle() == MatchLifecycle.RUNNING, "launch fault: " + rt.faultMessage());
+                    var queries = core(rt).queries();
+                    check(queries.config().rules().play().victory().hasRelics(), "the scenario's rule was refused");
+                    check(!queries.relics().isEmpty(), "no relic was placed");
+                })
+                .thenSucceed();
+    }
 }

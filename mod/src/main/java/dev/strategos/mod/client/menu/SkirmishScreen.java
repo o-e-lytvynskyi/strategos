@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.AiDisclosure;
+import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.server.content.AiDisclosures;
 import java.io.IOException;
@@ -131,14 +132,14 @@ public final class SkirmishScreen extends Screen {
                 rebuildWidgets();
             });
         } else {
-            int toggleW = Math.min(72, (w - 8) / 4);
-            int playersW = w - 2 * toggleW - 8;
+            int toggleW = Math.min(72, (w - 12) / 5);
+            int playersW = w - 3 * toggleW - 12;
             cycle(x, row(3), playersW, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
                 edit.setPlayers(value);
                 slot = Math.min(slot, value - 1);
                 rebuildWidgets();
             });
-            addWonderRegicideToggles(x + playersW + 4, row(3), toggleW, toggleW);
+            addVictoryToggles(x + playersW + 4, row(3), toggleW, toggleW, toggleW);
         }
         cycle(
                 x,
@@ -150,12 +151,12 @@ public final class SkirmishScreen extends Screen {
                 value -> label("victory." + value.id()),
                 edit::setBaseVictory);
         if (sixthRowFits) {
-            int half = (w - 4) / 2;
-            addWonderRegicideToggles(x, row(5), half, half);
+            int third = (w - 8) / 3;
+            addVictoryToggles(x, row(5), third, third, third);
         }
     }
 
-    private void addWonderRegicideToggles(int x, int y, int firstW, int secondW) {
+    private void addVictoryToggles(int x, int y, int firstW, int secondW, int thirdW) {
         addRenderableWidget(CycleButton.onOffBuilder(edit.wonder())
                 .withTooltip(value -> Tooltip.create(label("victory.wonder.tooltip")))
                 .create(x, y, firstW, 20, label("victory.wonder"), (button, value) -> {
@@ -166,6 +167,12 @@ public final class SkirmishScreen extends Screen {
                 .withTooltip(value -> Tooltip.create(label("victory.regicide.tooltip")))
                 .create(x + firstW + 4, y, secondW, 20, label("victory.regicide"), (button, value) -> {
                     edit.setRegicide(value);
+                    validateDraft();
+                }));
+        addRenderableWidget(CycleButton.onOffBuilder(edit.relics())
+                .withTooltip(value -> Tooltip.create(relicsTooltip()))
+                .create(x + firstW + secondW + 8, y, thirdW, 20, label("victory.relics"), (button, value) -> {
+                    edit.setRelics(value);
                     validateDraft();
                 }));
     }
@@ -496,6 +503,13 @@ public final class SkirmishScreen extends Screen {
     @Override
     public void onClose() {
         Minecraft.getInstance().setScreen(parent);
+    }
+
+    /** The relics tooltip with the count and the hold the rules file gives (the shipped defaults: the screen has no match yet). */
+    private static Component relicsTooltip() {
+        VictoryRules rules = VictoryRules.DEFAULTS;
+        long minutes = Math.max(1, Math.round(rules.relicHoldTicks() / (20.0 * 60)));
+        return Component.translatable(PREFIX + "victory.relics.tooltip", rules.relicCount(), minutes);
     }
 
     private static Component label(String name) {

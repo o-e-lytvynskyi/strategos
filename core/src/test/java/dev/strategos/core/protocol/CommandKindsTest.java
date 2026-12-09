@@ -58,7 +58,9 @@ class CommandKindsTest {
                         "strategos:formation_move",
                         "strategos:delete_units",
                         "strategos:spawn_treasure",
-                        "strategos:attack_ground");
+                        "strategos:attack_ground",
+                        "strategos:pick_up",
+                        "strategos:spawn_relics");
     }
 
     @Test
@@ -93,7 +95,8 @@ class CommandKindsTest {
                         CommandKinds.RULE_CHANGE,
                         CommandKinds.SET_AI,
                         CommandKinds.SPAWN_DEPOSIT,
-                        CommandKinds.SPAWN_TREASURE);
+                        CommandKinds.SPAWN_TREASURE,
+                        CommandKinds.SPAWN_RELICS);
     }
 
     @Test

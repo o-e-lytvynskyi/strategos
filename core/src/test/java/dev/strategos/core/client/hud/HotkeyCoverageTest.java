@@ -55,6 +55,7 @@ class HotkeyCoverageTest {
         OWN_KEYS.put(CommandCard.Kind.PATROL, List.of(Action.PATROL));
         OWN_KEYS.put(CommandCard.Kind.GUARD, List.of(Action.GUARD));
         OWN_KEYS.put(CommandCard.Kind.ATTACK_GROUND, List.of(Action.ATTACK_GROUND));
+        OWN_KEYS.put(CommandCard.Kind.PICK_UP, List.of(Action.PICK_UP));
     }
 
     /** Every button on the cards a player can meet. */
@@ -67,6 +68,22 @@ class HotkeyCoverageTest {
                 out.addAll(CommandCardTest.card(holder.model, units, null, page).buttons());
             }
         }
+        out.addAll(CommandCard.of(
+                        new CommandCard.Input(
+                                CommandCardTest.T,
+                                CommandCardTest.RESOURCES,
+                                holder.model.faction(),
+                                List.of(INFANTRY, INFANTRY),
+                                false,
+                                holder.model.buildings(),
+                                false,
+                                null,
+                                null,
+                                java.util.Map.of(),
+                                0,
+                                true),
+                        null)
+                .buttons()); // a match with relics
         for (String id : List.of("civic_centre", "house", "field", "barracks", "tower")) {
             int template = CommandCardTest.index("strategos:building/" + id);
             BuildingState.Entry own = new BuildingState.Entry(
@@ -142,6 +159,7 @@ class HotkeyCoverageTest {
                         CommandCard.Kind.PATROL,
                         CommandCard.Kind.GUARD,
                         CommandCard.Kind.ATTACK_GROUND,
+                        CommandCard.Kind.PICK_UP,
                         CommandCard.Kind.FORMATION);
         Set<Integer> cells = new java.util.TreeSet<>();
         for (CommandCard.Button b : all) {

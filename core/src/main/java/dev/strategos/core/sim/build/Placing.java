@@ -148,7 +148,8 @@ public final class Placing {
             @Override
             public boolean occupied(int x, int z) {
                 return taken.get(x * bounds.sizeZ() + z)
-                        || (s.play().treasures().occupied(x, z) && explored(x, z));
+                        || (s.play().treasures().occupied(x, z) && explored(x, z))
+                        || s.play().relics().groundAt(x, z); // a relic on the ground is no one's to build over
             }
 
             @Override
