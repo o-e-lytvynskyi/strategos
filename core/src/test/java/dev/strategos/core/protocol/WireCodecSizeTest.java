@@ -184,6 +184,9 @@ class WireCodecSizeTest {
         FormationMove box = FormationMove.replace(UnitSet.of(5), new Vec2d(1, 2), FormationShape.BOX);
         FormationMove line =
                 new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.LINE, QueueMode.QUEUE);
+        FormationMove staggered = FormationMove.replace(UnitSet.of(5), new Vec2d(1, 2), FormationShape.STAGGERED);
+        FormationMove flank =
+                new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.FLANK, QueueMode.QUEUE);
         assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(39);
         assertThat(CommandKinds.DEFAULT.of(box).adminOnly()).isFalse();
         assertThat(CommandKinds.DEFAULT.byWireId(43)).isNull();
@@ -191,7 +194,19 @@ class WireCodecSizeTest {
                 .as("count and handle 2, point 16, shape 1, mode 1")
                 .isEqualTo(20);
         assertThat(size(FormationMove.WIRE, line)).as("one more handle, 1 byte").isEqualTo(21);
-        for (FormationMove move : List.of(box, line)) {
+        byte[] boxBytes = WireCodec.encode(FormationMove.WIRE, box);
+        byte[] lineBytes = WireCodec.encode(FormationMove.WIRE, line);
+        assertThat(boxBytes[boxBytes.length - 2]).isEqualTo((byte) 0);
+        assertThat(lineBytes[lineBytes.length - 2]).isEqualTo((byte) 1);
+        assertThat(FormationShape.BOX.code()).isEqualTo(0);
+        assertThat(FormationShape.LINE.code()).isEqualTo(1);
+        assertThat(FormationShape.STAGGERED.code()).isEqualTo(2);
+        assertThat(FormationShape.FLANK.code()).isEqualTo(3);
+        for (FormationShape shape : FormationShape.values()) {
+            assertThat(FormationShape.ofCode(shape.code())).isSameAs(shape);
+            assertThat(roundTrip(FormationShape.WIRE, shape)).isSameAs(shape);
+        }
+        for (FormationMove move : List.of(box, line, staggered, flank)) {
             assertThat(roundTrip(COMMANDS, move)).isEqualTo(move);
             assertThat(size(COMMANDS, move)).isLessThanOrEqualTo(COMMANDS.maxSize());
         }
@@ -204,6 +219,10 @@ class WireCodecSizeTest {
         assertThat(FormationMove.WIRE.maxSize())
                 .as("a command in a batch of 32 stays inside the batch's bytes")
                 .isLessThan(Limits.BATCH_BYTES);
+        assertThatThrownBy(() -> FormationShape.ofCode(4)).isInstanceOf(IllegalArgumentException.class);
+        byte[] nextShape = WireCodec.encode(COMMANDS, box);
+        nextShape[nextShape.length - 2] = 4; // the first code no shape has
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, nextShape)).isInstanceOf(WireException.class);
         byte[] badShape = WireCodec.encode(COMMANDS, box);
         badShape[badShape.length - 2] = 7; // the shape byte, before the mode's
         assertThatThrownBy(() -> WireCodec.decode(COMMANDS, badShape))

@@ -95,4 +95,52 @@ public final class FormationTests {
             h.succeed();
         });
     }
+
+    /** A group of twelve infantry marches east across flat ground in staggered formation and ends in it. */
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 2_400)
+    public static void staggered(GameTestHelper h) {
+        flatShape(h, FormationShape.STAGGERED);
+    }
+
+    /** A group of twelve infantry marches east across flat ground in flank formation and ends in it. */
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 2_400)
+    public static void flank(GameTestHelper h) {
+        flatShape(h, FormationShape.FLANK);
+    }
+
+    private static void flatShape(GameTestHelper h, FormationShape shape) {
+        MatchRuntime rt = Units.match(h);
+        int count = 12;
+        rt.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, Units.FACTION, new Vec2d(10, 24), count, 1.5));
+        var state = new Object() {
+            boolean ordered;
+        };
+        h.onEachTick(() -> {
+            MatchQueries q = core(rt).queries();
+            int[] all = q.unitHandles();
+            if (all.length != count) {
+                return;
+            }
+            if (!state.ordered) {
+                state.ordered = true;
+                rt.submit(PlayerSlot.ADMIN, FormationMove.replace(UnitSet.of(all), new Vec2d(36, 24), shape));
+                return;
+            }
+            int formation = q.formationOf(all[0]);
+            if (formation == 0) {
+                return;
+            }
+            boolean arrived = true;
+            for (int handle : all) {
+                var unit = q.unit(handle);
+                check(unit != null, "a member of the formation died");
+                check(q.formationOf(handle) == formation, "unit " + handle + " left the formation");
+                arrived &= unit.x() > 30 && q.formationSlotError(handle) < 1.0 && unit.state() == UnitState.IDLE;
+            }
+            if (!arrived) {
+                return;
+            }
+            h.succeed();
+        });
+    }
 }

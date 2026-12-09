@@ -6,12 +6,12 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 3 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 4 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
   Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac); T7 since 2026-12-08
   (committed; `jmhCompare` waits for the quiet Mac).
-- **Last finished task:** T6 · BLD-14 · Stone walls (2026-12-08).
-- **Next task:** T8 · ORD-08 · Staggered and flank.
+- **Last finished task:** T8 · ORD-08 · Staggered and flank (2026-12-09).
+- **Next task:** T9 · CMB-14 · Auras.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -95,7 +95,14 @@ Newest first; one entry per session in the worklog's shape.
   of all three pieces, the stair both ways, group moves and the stuck ladder in a gate, a sloped round trip),
   `StoneWallTests.unitsWalkOnTop`; `verify` 2 min 26 s, `verifySlow` 17 min, `verifySoak` 1 h 16 min. `jmhCompare`
   waits for the quiet Mac.
-- **Next:** T8; the quiet-Mac batch on the owner's go.
+- **M14 T8 · ORD-08 · Staggered and flank** — `FormationShape` STAGGERED (2) and FLANK (3), codes explicit, BOX and
+  LINE byte-identical; STAGGERED two ranks offset half a slot and re-centred; FLANK LINE's three ranks with the outer
+  quarter refused at 45°, its crossing margin a slot wider; the two buttons in the card's top row where free, keys
+  Shift+M and Shift+U. One round (Antigravity Hydrogen); my read moved the buttons off ability cells (abilities first);
+  the review (Claude Sonnet) found no blocker, four minors (an O(n²) gap on every member loss, an off-centre stagger,
+  the √2 rank depth unrecorded, the redundant margin), the first two fixed, the rest recorded. `FormationSlotTest`
+  (three-class mixes, the centring), `FormationTests.staggered`, `.flank`; `verify` 2 min 21 s, `verifySlow` 18 min. ORD-08 done.
+- **Next:** T9; the quiet-Mac batch on the owner's go.
 
 ### 2026-12-08 — M14 spec
 
@@ -170,6 +177,16 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-09 · T8: staggered and flank take the card's top-row cells 2 and 3 (above box and line) only when no ability
+  button took them, since the spec's row (patrol, guard, box, line, stop) is full; both always have keys (Shift+M,
+  Shift+U). Abilities keep precedence so a mixed selection never loses one. Undo: `FormationCard.addIfFree`.
+- 2026-12-09 · T8: STAGGERED is two ranks (half the members a rank) re-centred across the facing; FLANK keeps LINE's
+  three ranks, wings of `size / 4` on ranks of four or more, ranks `spacing · √2` apart next to a winged rank, plus a
+  clearance push. Undo: `FormationLayout.assignRows` / `assignFlank`.
+- 2026-12-09 · T8: the GameTests `staggered` and `flank` sit in the existing `FormationTests` suite (the spec named a
+  `FormationMarchTests`). No `ModPayloads.VERSION` bump: T5's 11 covers the new shape codes.
+- 2026-12-09 · T8: `key.strategos.attack_ground` (T5's omission), `formation_staggered` and `formation_flank` are added
+  to the engine-surface list and architecture §2.5.
 - 2026-12-08 · T7: a stone wall's top is laid only when the piece stands on flat ground (± 0 rise over its
   footprint, the spec's risk row); the `sloped` flag is taken at placement, before the footprint hides the ground, and
   saved and hashed only when set. Undo: `WallTops.checkFlat` and `BuildingStore.sloped`.
@@ -224,6 +241,9 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · trial implementer (antigravity gemini-4-hydrogen high): pass with rework — T7 rounds 1–3 (finished a
   cut-off Claude worker's edits; the blocks-versus-surfaces gap was the brief's, not named in it); no fence breach.
 - 2026-12-08 · trial reviewer (claude sonnet, native): pass — T7, found the `startNode` gate major and a voxel audit gap.
+- 2026-12-09 · trial implementer (antigravity gemini-4-hydrogen high): pass — T8 in one round; it flagged the card
+  conflict itself as an open question. No fence breach.
+- 2026-12-09 · trial reviewer (claude sonnet, native): pass — T8, four real minors and the test gaps.
 
 ## Pitfalls
 
@@ -231,7 +251,8 @@ New pitfalls go straight into `docs/kb/` on the branch; list here which entries 
 
 - `rts-sim-combat.md` — a self-transition restarts the wind-up (T4).
 - `minecraft-mod-build.md` — NullAway's incremental false positive (T1).
-- `rts-sim.md` — an invented surface must match the blocks; a gate column with a top above it (T7).
+- `rts-sim.md` — an invented surface must match the blocks; a gate column with a top above it (T7); angled ranks
+  need √2 depth or a clearance check (T8).
 
 ## Review
 

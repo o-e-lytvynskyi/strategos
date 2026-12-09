@@ -101,10 +101,13 @@ final class HudCommandCard {
                     }
                 }
                 case FORMATION -> {
-                    paint.item(
-                            g,
-                            b.template() == FormationShape.BOX.code() ? "minecraft:white_banner" : "minecraft:lead",
-                            cell);
+                    String icon = switch (FormationShape.ofCode(b.template())) {
+                        case BOX -> "minecraft:white_banner";
+                        case LINE -> "minecraft:lead";
+                        case STAGGERED -> "minecraft:ladder";
+                        case FLANK -> "minecraft:crossbow";
+                    };
+                    paint.item(g, icon, cell);
                     if (b.template() == mode.formationArmed()) { // waiting for its ground click: framed
                         g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
                     }

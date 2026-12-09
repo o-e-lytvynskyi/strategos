@@ -254,7 +254,11 @@ hashes hold. The test-side `LightBarrier` goes.
 
 `FormationShape` gains STAGGERED (2) and FLANK (3). `FormationLayout.assign` gains their slot geometry; the controller,
 reach and crossing margins are reused (FLANK's refused wings widen the margin by one slot). The formation card gains
-two buttons in slots 12–13's row, moved one column right of the existing pair.
+two buttons in slots 12–13's row, moved one column right of the existing pair. As built (T8): that row is full (patrol, guard, box, line, stop), so staggered and flank take the top row's cells 2
+and 3 above box and line, only where no ability button took them (abilities keep their cells), and always have keys
+(Shift+M, Shift+U). STAGGERED is two ranks re-centred across the facing; FLANK's ranks step back `spacing · √2` where a
+rank has wings (the 45° arms of two ranks one slot apart would come within `0.77 · spacing`), and a clearance push
+keeps any shorter rank under a wider rank's wings a slot away.
 
 ### 2.5 Heroes and auras (CMB-14; T9, T10)
 
@@ -532,7 +536,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T5
 - [x] T6
 - [ ] T7
-- [ ] T8
+- [x] T8
 - [ ] T9
 - [ ] T10
 - [ ] T11

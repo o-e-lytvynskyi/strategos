@@ -154,4 +154,17 @@ class CommandCodecTest {
         assertThat(result.error()).isPresent();
         assertThat(result.error().get().message()).contains("later");
     }
+
+    @Test
+    void everyFormationShapeRoundTripsThroughStringCodec() {
+        for (FormationShape shape : FormationShape.values()) {
+            Command move = new FormationMove(UnitSet.of(2, 6), new Vec2d(40.5, -2), shape, QueueMode.REPLACE);
+            JsonElement json = CODEC.encodeStart(JsonOps.INSTANCE, move).getOrThrow();
+            assertThat(json.getAsJsonObject().get("shape").getAsString()).isEqualTo(shape.id());
+            assertThat(CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()).isEqualTo(move);
+        }
+        JsonElement bad = JsonParser.parseString(
+                "{\"kind\":\"strategos:formation_move\",\"units\":[1],\"target\":{\"x\":0,\"z\":0},\"shape\":\"wedge\",\"mode\":\"replace\"}");
+        assertThat(CODEC.parse(JsonOps.INSTANCE, bad).error()).isPresent();
+    }
 }

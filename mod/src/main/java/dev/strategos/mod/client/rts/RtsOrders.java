@@ -117,8 +117,18 @@ final class RtsOrders {
             attackGround = false;
             ability = NO_ABILITY;
             formation = null;
-        } else if (action == Action.FORMATION_BOX || action == Action.FORMATION_LINE) {
-            armFormation(action == Action.FORMATION_BOX ? FormationShape.BOX : FormationShape.LINE);
+        } else if (action == Action.FORMATION_BOX
+                || action == Action.FORMATION_LINE
+                || action == Action.FORMATION_STAGGERED
+                || action == Action.FORMATION_FLANK) {
+            armFormation(
+                    switch (action) {
+                        case FORMATION_BOX -> FormationShape.BOX;
+                        case FORMATION_LINE -> FormationShape.LINE;
+                        case FORMATION_STAGGERED -> FormationShape.STAGGERED;
+                        case FORMATION_FLANK -> FormationShape.FLANK;
+                        default -> throw new AssertionError(action);
+                    });
         } else if (action == Action.CANCEL || action == Action.SELECT || action == Action.BOX_SELECT) {
             attackMove = false;
             if (action != Action.SELECT) {

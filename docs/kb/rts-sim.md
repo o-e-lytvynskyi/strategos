@@ -72,6 +72,11 @@ allocations) is in [rts-sim-perf.md](rts-sim-perf.md). The mod toolchain is in
   seeds, on the current code and on HEAD (`git worktree add --detach ../strategos-wt/base-<commit>`, removed after). The same seeds with the
   same coordinates mean the flake is old.
 
+- Angled ranks (M14 T8, FLANK's 45° wings): two ranks one slot apart in depth put their parallel 45° arms only
+  `spacing / √2` (0.77 slot) apart, and a rank one member shorter moves where its wings start by half a slot. Rank
+  depth one slot is safe only for straight ranks; angled ones need `√2 · spacing` or a clearance check against every
+  earlier place. A half-slot stagger also shifts the block's centre: re-centre across the facing after laying it.
+
 ## A large formation (200): swapping places and passing points in a crowd
 
 - 200 units into a 15×14 formation at once: the crowd pushes a unit past its place and it cannot

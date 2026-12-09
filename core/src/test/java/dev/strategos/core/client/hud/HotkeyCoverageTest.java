@@ -45,7 +45,13 @@ class HotkeyCoverageTest {
         OWN_KEYS.put(CommandCard.Kind.DEMOLISH, List.of(Action.DELETE_SELECTED));
         OWN_KEYS.put(CommandCard.Kind.CANCEL_BUILDING, List.of(Action.DELETE_SELECTED));
         OWN_KEYS.put(CommandCard.Kind.ALL_CLEAR, List.of(Action.BACK_TO_WORK));
-        OWN_KEYS.put(CommandCard.Kind.FORMATION, List.of(Action.FORMATION_BOX, Action.FORMATION_LINE));
+        OWN_KEYS.put(
+                CommandCard.Kind.FORMATION,
+                List.of(
+                        Action.FORMATION_BOX,
+                        Action.FORMATION_LINE,
+                        Action.FORMATION_STAGGERED,
+                        Action.FORMATION_FLANK));
         OWN_KEYS.put(CommandCard.Kind.PATROL, List.of(Action.PATROL));
         OWN_KEYS.put(CommandCard.Kind.GUARD, List.of(Action.GUARD));
         OWN_KEYS.put(CommandCard.Kind.ATTACK_GROUND, List.of(Action.ATTACK_GROUND));

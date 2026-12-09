@@ -154,7 +154,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Each formation keeps its slot error under 1 block on flat ground (L1).
   2. Each formation marches in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ORD-06 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-09 — STAGGERED and FLANK; criterion 1: `FormationSlotTest.staggeredAndFlankArriveWithinOneBlockOfTheirSlotsOnFlatGround` (L1, 12 and 25 units, slot error < 1 block), with the geometry pinned by `staggeredAndFlankKeepMinimumSlotSpacingAcrossCounts` (counts 1–25, two and three classes), `staggeredHasTwoRanksAndHalfSlotLateralOffset`, `flankRefusesOuterQuarterAtFortyFiveDegrees`; criterion 2: `FormationTests.staggered`, `FormationTests.flank` (L3); wire and save codes in `WireCodecSizeTest`, `CommandCodecTest`, `FormationSnapshotTest`; green in `verify verifySlow`; spec M14 T8.
 
 #### PATH-14 · Water navigation
 - **Value:** Ships sail, and land troops where the shore allows.

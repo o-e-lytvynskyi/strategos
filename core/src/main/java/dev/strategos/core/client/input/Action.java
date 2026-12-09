@@ -25,6 +25,10 @@ public enum Action {
     FORMATION_BOX(false),
     /** The selection's next ground click marches it in a line formation (ORD-06). */
     FORMATION_LINE(false),
+    /** The selection's next ground click marches it in a staggered formation (ORD-08). */
+    FORMATION_STAGGERED(false),
+    /** The selection's next ground click marches it in a flank formation (ORD-08). */
+    FORMATION_FLANK(false),
     /** The selection's next ground clicks, Shift-click for each point but the last, patrol between the points (ORD-07). */
     PATROL(false),
     /** The selection's next click on a friendly unit or building guards it (ORD-07). */
