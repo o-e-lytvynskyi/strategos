@@ -12,12 +12,13 @@ import dev.strategos.core.protocol.PlaceWall;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
-import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.build.WallGates;
 import java.util.List;
@@ -131,11 +132,17 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 }
                 continue;
             }
-            state.treasury().pay(faction, state.costs().of(state.stats(), template.netIndex(), faction));
+            long[] cost = state.costs().of(state.stats(), template.netIndex(), faction);
             int baseY = legacy ? Placing.baseY(state, b, at) : Placing.baseY(world, bounds, b, at);
-            int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
-            state.buildings().setSlots(handle, Placing.slots(state, at));
-            state.civs().rules(faction).construction().onPlaced(state, handle);
+            int handle = BuildingLife.placeFoundation(state, template.netIndex(), faction, at, baseY, cost);
+            if (handle == Handle.NONE) {
+                refused++;
+                if (first == null) {
+                    first = RejectReason.NOT_ENOUGH_RESOURCES;
+                    missing = state.treasury().missing(faction, cost);
+                }
+                continue;
+            }
             if (!state.buildings().alive(handle)) {
                 // A self-building segment that cancelled itself on arrival: its cost is refunded, so it counts
                 // neither as laid nor as a builder's site.

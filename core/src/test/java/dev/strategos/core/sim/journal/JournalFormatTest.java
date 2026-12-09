@@ -79,6 +79,40 @@ class JournalFormatTest {
     }
 
     @Test
+    void reexportRetainsAnAcceptedVersionOneHeader() {
+        byte[] old = JournalFormat.encode(walkingRun());
+        old[5] = 1;
+
+        JournalExport decoded = JournalFormat.decode(old);
+        assertThat(decoded.journal().legacyReplay()).isTrue();
+        assertThat(JournalFormat.encode(decoded)[5]).isEqualTo((byte) 1);
+        assertThat(decoded.journal().segment(0).formatVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void refusesRepeatedUnorderedAndOutOfRangeCheckpoints() {
+        Journal run = walkingRun().journal();
+        Journal.Segment segment = run.segments().getFirst();
+        for (long[] ticks :
+                List.of(new long[] {40, 20, 60}, new long[] {20, 20}, new long[] {segment.startTick()}, new long[] {
+                    segment.lastTick() + 1
+                })) {
+            var file = new WireWriter()
+                    .writeRaw(JournalFormat.header(run.checkpointEvery()))
+                    .writeRaw(JournalFormat.segmentRecords(segment, segment.startTick()));
+            for (long tick : ticks) {
+                file.writeByte('C').writeVarLong(tick).writeLong(0L);
+            }
+            byte[] malformed =
+                    file.writeRaw(JournalFormat.end(segment.lastTick(), 0L)).toByteArray();
+
+            assertThatThrownBy(() -> JournalFormat.decode(malformed))
+                    .isInstanceOf(WireException.class)
+                    .hasMessageContaining("checkpoint tick");
+        }
+    }
+
+    @Test
     void encodingIsStable() {
         JournalExport export = walkingRun();
         assertThat(JournalFormat.encode(JournalFormat.decode(JournalFormat.encode(export))))

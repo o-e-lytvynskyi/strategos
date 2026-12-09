@@ -44,12 +44,13 @@ import org.jspecify.annotations.Nullable;
  * A segment runs from its 'S' to the next 'S' or the 'E', and holds the slices of its start's terrain pages (which the
  * snapshot lists, schema 2) and of its inputs', so it replays on its own. Snapshots migrate when read, as saves do; a
  * file with incompatible command numbers is refused. Version 3 identifies checkpoints under the current fog placement
- * and observation rules. Versions 1 (before terrain) and 2 replay with the legacy rules.
+ * and observation rules. Versions 1 and 2 select the pre-M15 fog rules. Playback across earlier simulation changes
+ * still requires matching checkpoint hashes.
  */
 @CoreApi
 public final class JournalFormat {
     public static final int VERSION = 3;
-    private static final int LEGACY_VERSION = 2;
+    static final int LEGACY_VERSION = 2;
 
     /** "STRJ" in ASCII. */
     private static final int MAGIC = 0x5354_524A;
@@ -65,7 +66,7 @@ public final class JournalFormat {
     public static byte[] encode(JournalExport export) {
         Journal journal = export.journal();
         WireWriter out = new WireWriter(4_096);
-        writeHeader(out, journal.checkpointEvery(), journal.legacyReplay() ? LEGACY_VERSION : VERSION);
+        writeHeader(out, journal.checkpointEvery(), journal.formatVersion());
         for (Journal.Segment segment : journal.segments()) {
             writeSegment(out, segment, segment.lastTick());
         }
@@ -73,7 +74,7 @@ public final class JournalFormat {
         return out.toByteArray();
     }
 
-    /** The v2 file header, for sinks streaming complete segment records to disk. */
+    /** The current file header for sinks streaming complete segment records to disk. */
     public static byte[] header(int checkpointEvery) {
         WireWriter out = new WireWriter(128);
         writeHeader(out, checkpointEvery, VERSION);
@@ -215,8 +216,7 @@ public final class JournalFormat {
                     in.expectEnd();
                     segments.add(segment.build(lastTick));
                     try {
-                        return new JournalExport(
-                                new Journal(checkpointEvery, segments, version <= LEGACY_VERSION), liveTick, liveHash);
+                        return new JournalExport(new Journal(checkpointEvery, segments, version), liveTick, liveHash);
                     } catch (IllegalArgumentException e) {
                         throw new WireException(String.valueOf(e.getMessage()));
                     }

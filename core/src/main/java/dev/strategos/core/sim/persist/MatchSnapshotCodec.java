@@ -33,6 +33,7 @@ import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.CarryStore;
+import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
@@ -403,7 +404,12 @@ public final class MatchSnapshotCodec {
                     Codec.LONG.optionalFieldOf("work", 0L).forGetter(BuildingStore.Site::work),
                     Codec.INT.optionalFieldOf("placed", 0).forGetter(BuildingStore.Site::placed),
                     Codec.INT.listOf().optionalFieldOf("slots", List.of()).forGetter(BuildingStore.Site::slots),
-                    Codec.INT.listOf().optionalFieldOf("claims", List.of()).forGetter(BuildingStore.Site::claims))
+                    Codec.INT.listOf().optionalFieldOf("claims", List.of()).forGetter(BuildingStore.Site::claims),
+                    Codec.LONG
+                            .validate(Codec.checkRange(0L, Long.MAX_VALUE))
+                            .listOf(0, EconomyRules.MAX)
+                            .optionalFieldOf("paidCost")
+                            .forGetter(BuildingStore.Site::paidCost))
             .apply(i, BuildingStore.Site::new));
 
     /** Tech ids as strings, each checked as a {@link TechId} when read: a malformed one fails the decode. */

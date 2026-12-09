@@ -11,6 +11,7 @@ import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.world.WritePriority;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A building's life in the core that touches the rest of the match: its hit points, its instant placement and its
@@ -35,6 +36,20 @@ public final class BuildingLife {
             return full;
         }
         return full * Math.max(1, s.buildings().progress(handle)) / BuildingStore.FULL;
+    }
+
+    /** Pays and places a foundation, or returns {@link Handle#NONE} if the faction cannot pay. */
+    public static int placeFoundation(MatchState s, int template, int faction, Footprint at, int baseY, long[] cost) {
+        boolean paid = s.treasury().pay(faction, cost);
+        if (!paid && !s.legacyReplay()) return Handle.NONE;
+        BuildingStore buildings = s.buildings();
+        int handle = buildings.create(template, faction, at, baseY, BuildingStore.FOUNDATION, 0);
+        if (!s.legacyReplay()) {
+            buildings.recordFoundationCost(handle, cost);
+        }
+        buildings.setSlots(handle, Placing.slots(s, at));
+        s.civs().rules(faction).construction().onPlaced(s, handle);
+        return handle;
     }
 
     /**
@@ -97,11 +112,19 @@ public final class BuildingLife {
     public static void cancelFoundation(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
         int faction = buildings.faction(handle);
-        long[] cost = s.costs().of(s.stats(), buildings.template(handle), faction);
-        s.treasury().refund(faction, refund(cost, 0));
+        s.treasury().refund(faction, cancellationRefund(s, handle));
         Production.lost(s, handle);
         WallGates.lost(s, handle);
         buildings.remove(handle);
+    }
+
+    /** Calculates an uncommitted foundation's refund from its paid price. Older saves and active sites use today's price. */
+    public static long[] cancellationRefund(MatchState s, int handle) {
+        BuildingStore buildings = s.buildings();
+        long @Nullable [] paid = buildings.foundationCost(handle);
+        long[] cost =
+                paid == null ? s.costs().of(s.stats(), buildings.template(handle), buildings.faction(handle)) : paid;
+        return refund(cost, buildings.progress(handle));
     }
 
     /**

@@ -53,9 +53,10 @@ floor with the foundation's saved base height. A uniform terrain rise can satisf
 the slope limit while making that old height unusable. Treat a failed physical
 check or a changed base height as a cancellation and refund after scouting.
 
-STRJ v3 identifies these simulation rules. Released v1/v2 journals replay their
-original observations and placement rules with strict checkpoint checks. A save
-loaded into a live match uses current rules.
+STRJ v3 identifies these simulation rules. For v1/v2 journals with the same
+command numbers, playback selects the pre-M15 fog profile and verifies every
+checkpoint. Earlier simulation changes can still produce a divergence. A live
+save uses current rules.
 
 ## Visibility does not expose enemy intentions
 

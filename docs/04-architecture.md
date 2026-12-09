@@ -2046,8 +2046,8 @@ or add nodes.
   block entities last. It is computed once per blueprint, in core.
 - **Commit.** An arriving builder can commit a foundation once the faction sees the entire
   footprint. A self-building foundation waits for the same sight without a builder. Commit checks
-  the visible footprint's physical blockers and floor height. It cancels and refunds a site whose
-  physical conditions or base height prevent construction. A committed footprint can obstruct
+  the visible footprint's physical blockers and floor height. It cancels and refunds the recorded
+  payment if the physical conditions or base height prevent construction. A committed footprint can obstruct
   movement. Units inside move to the nearest free surface and the writer clears the footprint and
   fills columns down to the ground.
 - **Progress.** Builders add `rate × n^0.7` in total (2 builders 1.62×, 5 builders 3.09×,

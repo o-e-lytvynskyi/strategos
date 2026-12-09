@@ -30,13 +30,17 @@ public final class Journal {
 
     private final int checkpointEvery;
     private final List<Segment> segments;
-    private final boolean legacyReplay;
+    private final int formatVersion;
 
     public Journal(int checkpointEvery, List<Segment> segments) {
-        this(checkpointEvery, segments, false);
+        this(checkpointEvery, segments, JournalFormat.VERSION);
     }
 
     Journal(int checkpointEvery, List<Segment> segments, boolean legacyReplay) {
+        this(checkpointEvery, segments, legacyReplay ? JournalFormat.LEGACY_VERSION : JournalFormat.VERSION);
+    }
+
+    Journal(int checkpointEvery, List<Segment> segments, int formatVersion) {
         if (segments.isEmpty()) {
             throw new IllegalArgumentException("a journal has at least one segment");
         }
@@ -49,7 +53,7 @@ public final class Journal {
         }
         this.checkpointEvery = checkpointEvery;
         this.segments = List.copyOf(segments);
-        this.legacyReplay = legacyReplay;
+        this.formatVersion = formatVersion;
     }
 
     /** Oldest first. */
@@ -59,12 +63,16 @@ public final class Journal {
 
     /** A journal of segment {@code index} alone, which replays from that segment's snapshot. */
     public Journal segment(int index) {
-        return new Journal(checkpointEvery, List.of(segments.get(index)), legacyReplay);
+        return new Journal(checkpointEvery, List.of(segments.get(index)), formatVersion);
     }
 
     /** Whether the file was recorded before the current fog-placement and memory rules. */
     public boolean legacyReplay() {
-        return legacyReplay;
+        return formatVersion <= JournalFormat.LEGACY_VERSION;
+    }
+
+    int formatVersion() {
+        return formatVersion;
     }
 
     /** Index of the latest snapshot at or before a tick in this journal. */
@@ -176,10 +184,18 @@ public final class Journal {
                 }
                 previous = t.tick();
             }
+            this.checkpointTicks = checkpointTicks.clone();
+            previous = start.tick();
+            for (long tick : this.checkpointTicks) {
+                if (tick <= previous || tick > lastTick) {
+                    throw new IllegalArgumentException("checkpoint tick " + tick + " out of order or outside ("
+                            + start.tick() + ", " + lastTick + "]");
+                }
+                previous = tick;
+            }
             this.start = start;
             this.lastTick = lastTick;
             this.nonEmptyTicks = List.copyOf(nonEmptyTicks);
-            this.checkpointTicks = checkpointTicks.clone();
             this.checkpointHashes = checkpointHashes.clone();
             this.slices = Collections.unmodifiableMap(new TreeMap<>(slices));
             for (PageRef ref : start.pages()) {

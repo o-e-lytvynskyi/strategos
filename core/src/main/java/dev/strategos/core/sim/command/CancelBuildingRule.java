@@ -36,8 +36,7 @@ final class CancelBuildingRule implements CommandRule<CancelBuilding> {
         if (buildings.state(handle) == BuildingStore.COMPLETE) {
             return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNSUPPORTED);
         }
-        long[] cost = state.costs().of(state.stats(), buildings.template(handle), faction);
-        state.treasury().refund(faction, BuildingLife.refund(cost, buildings.progress(handle)));
+        state.treasury().refund(faction, BuildingLife.cancellationRefund(state, handle));
         BuildingLife.destroy(state, handle);
         return Tally.acceptAll(envelope, kind(), 1);
     }

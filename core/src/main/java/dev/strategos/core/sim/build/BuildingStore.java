@@ -7,6 +7,7 @@ import dev.strategos.core.shared.Hasher;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
@@ -51,6 +52,7 @@ public final class BuildingStore {
     private double[] damage = new double[8];
     private long[] work = new long[8];
     private int[] placed = new int[8];
+    private long[] @Nullable [] foundationCost = new long[8][];
     private int[][] slots = new int[8][];
     private int[][] claims = new int[8][];
     private final BuildingQueues queues = new BuildingQueues(this);
@@ -115,6 +117,7 @@ public final class BuildingStore {
         damage = Arrays.copyOf(damage, n);
         work = Arrays.copyOf(work, n);
         placed = Arrays.copyOf(placed, n);
+        foundationCost = Arrays.copyOf(foundationCost, n);
         slots = Arrays.copyOf(slots, n);
         claims = Arrays.copyOf(claims, n);
         tickBuilders = Arrays.copyOf(tickBuilders, n);
@@ -303,7 +306,9 @@ public final class BuildingStore {
 
     /** Takes the building out; its handle never names it again. */
     public void remove(int handle) {
-        alive[at(handle)] = false;
+        int k = at(handle);
+        alive[k] = false;
+        foundationCost[k] = null;
         changes++;
     }
 
@@ -394,7 +399,19 @@ public final class BuildingStore {
             changes++;
         }
         state[k] = value;
+        if (value != FOUNDATION) {
+            foundationCost[k] = null;
+        }
         this.progress[k] = progress;
+    }
+
+    /** The exact amounts debited on placement, before the foundation may try to commit. */
+    void recordFoundationCost(int handle, long[] paid) {
+        foundationCost[at(handle)] = paid.clone();
+    }
+
+    long @Nullable [] foundationCost(int handle) {
+        return foundationCost[at(handle)];
     }
 
     /** Where it stands, given its blueprint's size. */
@@ -442,6 +459,14 @@ public final class BuildingStore {
                     for (int c : claims[k]) {
                         x = Hasher.mix(x, c);
                     }
+                    long @Nullable [] paid = foundationCost[k];
+                    if (paid != null) {
+                        x = Hasher.mix(x, 0x50414944); // PAID
+                        x = Hasher.mix(x, paid.length);
+                        for (long amount : paid) {
+                            x = Hasher.mix(x, amount);
+                        }
+                    }
                 }
                 x = queues.mix(x, k);
             }
@@ -450,12 +475,18 @@ public final class BuildingStore {
     }
 
     /** A site's construction as a snapshot keeps it (BLD-03). */
-    public record Site(long work, int placed, List<Integer> slots, List<Integer> claims) {
+    public record Site(
+            long work, int placed, List<Integer> slots, List<Integer> claims, Optional<List<Long>> paidCost) {
         public static final Site NONE = new Site(0, 0, List.of(), List.of());
+
+        public Site(long work, int placed, List<Integer> slots, List<Integer> claims) {
+            this(work, placed, slots, claims, Optional.empty());
+        }
 
         public Site {
             slots = List.copyOf(slots);
             claims = List.copyOf(claims);
+            paidCost = paidCost.map(List::copyOf);
         }
     }
 
@@ -528,6 +559,7 @@ public final class BuildingStore {
     public List<Saved> save(IntFunction<@Nullable String> techId) {
         List<Saved> out = new ArrayList<>(high);
         for (int k = 0; k < high; k++) {
+            long @Nullable [] paid = foundationCost[k];
             Site site = new Site(
                     work[k],
                     placed[k],
@@ -536,7 +568,10 @@ public final class BuildingStore {
                             .toList(),
                     Arrays.stream(claims[k] == null ? new int[0] : claims[k])
                             .boxed()
-                            .toList());
+                            .toList(),
+                    paid == null
+                            ? Optional.empty()
+                            : Optional.of(Arrays.stream(paid).boxed().toList()));
             Production production = queues.production(k, techId, autoReseed[k]);
             out.add(new Saved(
                     generation[k],
@@ -584,6 +619,10 @@ public final class BuildingStore {
             damage[k] = s.damage();
             work[k] = s.site().work();
             placed[k] = s.site().placed();
+            foundationCost[k] = s.site()
+                    .paidCost()
+                    .map(paid -> paid.stream().mapToLong(Long::longValue).toArray())
+                    .orElse(null);
             slots[k] = s.site().slots().stream().mapToInt(Integer::intValue).toArray();
             claims[k] = new int[slots[k].length];
             for (int i = 0; i < claims[k].length && i < s.site().claims().size(); i++) {
