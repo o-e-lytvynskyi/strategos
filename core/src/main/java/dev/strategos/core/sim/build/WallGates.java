@@ -61,6 +61,9 @@ public final class WallGates {
     /** Admission counts foundations and completed gates using the current match rules. */
     public static int remaining(MatchState s, int faction) {
         var gates = s.play().gates();
+        if (s.legacyReplay()) {
+            return GateOverlay.MAX_GATES - gates.count() - foundations(s, -1);
+        }
         if (s.config().rules().play().revealMap()) {
             return Math.min(GateOverlay.MAX_GATES - gates.count() - foundations(s, -1), completionSlots(s, faction));
         }
@@ -92,7 +95,7 @@ public final class WallGates {
         }
         int[] columns = columns(s, handle);
         int faction = s.buildings().faction(handle);
-        if (find(s, columns) < 0) {
+        if (find(s, columns) < 0 && (!s.legacyReplay() || s.play().gates().count() < GateOverlay.MAX_GATES)) {
             s.play().addGate(faction, columns);
         }
     }

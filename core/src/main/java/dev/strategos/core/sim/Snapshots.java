@@ -195,12 +195,23 @@ final class Snapshots {
             MatchLog log,
             SliceSource slices,
             SummarySource summaries) {
+        return restore(snapshot, templates, catalogue, log, slices, summaries, false);
+    }
+
+    static MatchState restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            MatchLog log,
+            SliceSource slices,
+            SummarySource summaries,
+            boolean legacyReplay) {
         int[] alive = new int[snapshot.units().size()];
         for (int i = 0; i < alive.length; i++) {
             alive[i] = snapshot.units().get(i).handle();
         }
         EntityStore entities = EntityStore.restore(snapshot.slots(), alive);
-        MatchState state = new MatchState(snapshot.config(), templates, catalogue, entities, log);
+        MatchState state = new MatchState(snapshot.config(), templates, catalogue, entities, log, legacyReplay);
         state.setTick(snapshot.tick());
         state.restoreDiplomacy(snapshot.diplomacy());
         state.restorePresentation(snapshot.presentation());
@@ -350,7 +361,7 @@ final class Snapshots {
             }
             pages.add(page);
         }
-        state.terrain().restoreBaselinePages(snapshot.baselinePages());
+        if (!legacyReplay) state.terrain().restoreBaselinePages(snapshot.baselinePages());
         state.terrain().publishAll(pages, true);
         if (snapshot.residency() != null) {
             state.restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt

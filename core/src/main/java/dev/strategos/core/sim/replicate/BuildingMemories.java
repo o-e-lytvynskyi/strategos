@@ -219,7 +219,7 @@ public final class BuildingMemories implements MatchSystem {
                                 .id();
                         double maxHp = state.buildingMaxHp(handle);
                         int health = UnitHud.Entry.health(maxHp - store.damage(handle), maxHp);
-                        boolean complete = store.state(handle) == BuildingStore.COMPLETE;
+                        boolean complete = !state.legacyReplay() && store.state(handle) == BuildingStore.COMPLETE;
                         var influence = influence(state, store.template(handle), owner, complete);
                         if (!sameObservation(
                                 seen, template, owner, ax, y, az, rot, health, spanX, spanZ, complete, influence)) {
@@ -278,7 +278,7 @@ public final class BuildingMemories implements MatchSystem {
                     state.templates().byIndex(store.template(handle)).id();
             double maxHp = state.buildingMaxHp(handle);
             int health = UnitHud.Entry.health(maxHp - store.damage(handle), maxHp);
-            boolean complete = store.state(handle) == BuildingStore.COMPLETE;
+            boolean complete = !state.legacyReplay() && store.state(handle) == BuildingStore.COMPLETE;
             var influence = influence(state, store.template(handle), owner, complete);
             out.add(new BuildingMemory.Seen(
                     handle,

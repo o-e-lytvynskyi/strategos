@@ -31,7 +31,7 @@ public final class PlayState {
         this.owner = owner;
         this.capture = new CaptureStore(config.factions());
         this.gates = new GateOverlay(
-                config.factions(), config.bounds().sizeX(), config.bounds().sizeZ(), false);
+                config.factions(), config.bounds().sizeX(), config.bounds().sizeZ(), owner.legacyReplay());
     }
 
     public TreasureStore treasures() {

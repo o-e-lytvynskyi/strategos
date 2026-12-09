@@ -226,7 +226,7 @@ class DiskJournalArchiveTest {
     }
 
     @Test
-    void publishesOffTheCallingThreadAndFlushesTheLatestV2Archive() throws IOException {
+    void publishesOffTheCallingThreadAndFlushesTheLatestArchive() throws IOException {
         Path file = directory.resolve("async.strj");
         var worker = Executors.newSingleThreadExecutor();
         var release = new CompletableFuture<Void>();
@@ -346,6 +346,28 @@ class DiskJournalArchiveTest {
         var restored = read(directory.resolve("match-1-2.strj"));
         assertThat(restored.startTick()).isEqualTo(3);
         assertThat(restored.lastTick()).isEqualTo(4);
+    }
+
+    @Test
+    void preservesTheLegacyArchiveWhenAskedToAppendCurrentRecords() throws IOException {
+        Path file = directory.resolve("legacy.strj");
+        var h = SimHarness.builder().build();
+        h.runTicks(3);
+        byte[] legacy = JournalFormat.encode(new JournalExport(h.core().journal(), h.tick(), h.stateHash()));
+        ByteBuffer.wrap(legacy).putShort(Integer.BYTES, (short) 2);
+        Files.write(file, legacy);
+
+        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, true));
+        var resumed = MatchCore.restore(
+                h.core().snapshot(),
+                TemplateSet.builtin(),
+                new CorePorts(MetricsSink.none(), () -> 0L, JobExecutor.inline(), sink));
+        resumed.step(TickInputs.empty(4));
+        resumed.flushJournal();
+        sink.close();
+
+        assertThat(sink.isIncomplete()).isTrue();
+        assertThat(Files.readAllBytes(file)).isEqualTo(legacy);
     }
 
     @Test

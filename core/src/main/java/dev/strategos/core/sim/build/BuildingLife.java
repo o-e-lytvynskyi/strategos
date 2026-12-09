@@ -59,6 +59,7 @@ public final class BuildingLife {
 
     /** A transfer to another capacity pool must leave its existing foundations' slots reserved. */
     public static boolean canTransfer(MatchState s, int handle, int to) {
+        if (s.legacyReplay()) return true;
         if (!Placing.isGate(s, s.buildings().template(handle), to)) return true;
         if (s.config().rules().play().revealMap() && WallGates.isGate(s, handle)) {
             return WallGates.completionSlots(s, to) > 0;
@@ -113,7 +114,7 @@ public final class BuildingLife {
         }
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
-        if (s.buildings().state(handle) != BuildingStore.FOUNDATION) {
+        if (s.legacyReplay() || s.buildings().state(handle) != BuildingStore.FOUNDATION) {
             Blueprint b = s.blueprintOf(handle);
             Footprint at = s.footprintOf(handle);
             int baseY = s.buildings().baseY(handle);

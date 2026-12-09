@@ -31,13 +31,14 @@ public final class ReplayDriver {
             Journal journal, long targetTick, TemplateSet templates, RuleCatalogue catalogue) {
         int index = journal.segmentIndexForTick(targetTick);
         Journal.Segment segment = journal.segments().get(index);
-        MatchCore core = MatchCore.restore(
+        MatchCore core = MatchCore.restoreReplay(
                 segment.start(),
                 templatesAtSegment(journal, index, templates),
                 catalogue,
                 new CorePorts(
                         MetricsSink.none(), () -> 0L, JobExecutor.inline(), JournalSink.ring(Journal.SEGMENT_TICKS)),
-                segment::slice);
+                segment::slice,
+                journal.legacyReplay());
         List<TickInputs> inputs = segment.nonEmptyTicks();
         long[] checkpointTicks = segment.checkpointTicks();
         long[] checkpointHashes = segment.checkpointHashes();
@@ -130,12 +131,13 @@ public final class ReplayDriver {
     /** As above, the civilisations' rules drawn from {@code catalogue}: the one the journal's match was played with. */
     public static ReplayResult replay(
             Journal journal, TemplateSet templates, RuleCatalogue catalogue, JobExecutor jobs) {
-        MatchCore core = MatchCore.restore(
+        MatchCore core = MatchCore.restoreReplay(
                 journal.start(),
                 templates,
                 catalogue,
                 new CorePorts(MetricsSink.none(), () -> 0L, jobs, JournalSink.MEMORY),
-                journal.segments().get(0)::slice);
+                journal.segments().get(0)::slice,
+                journal.legacyReplay());
         List<TickInputs> recorded = journal.nonEmptyTicks();
         long[] checkpointTicks = journal.checkpointTicks();
         long[] checkpointHashes = journal.checkpointHashes();

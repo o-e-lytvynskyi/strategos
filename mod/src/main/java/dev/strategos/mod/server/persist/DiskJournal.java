@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -112,7 +113,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         this.io = io;
         this.predecessor = predecessor;
         this.file = path.toAbsolutePath().normalize();
-        this.directory = matchId == null ? file.getParent() : file;
+        this.directory = matchId == null ? Objects.requireNonNull(file.getParent()) : file;
         this.matchId = matchId;
         this.persistent = persistent;
         this.restoring = restoring;
@@ -265,13 +266,23 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         return true;
     }
 
-    private record Write(
-            long start,
-            long tick,
-            int checkpointEvery,
-            boolean closed,
-            byte[] bytes,
-            @Nullable Tail tail) {}
+    private static final class Write {
+        final long start;
+        final long tick;
+        final int checkpointEvery;
+        final boolean closed;
+        final byte[] bytes;
+        final @Nullable Tail tail;
+
+        Write(long start, long tick, int checkpointEvery, boolean closed, byte[] bytes, @Nullable Tail tail) {
+            this.start = start;
+            this.tick = tick;
+            this.checkpointEvery = checkpointEvery;
+            this.closed = closed;
+            this.bytes = bytes;
+            this.tail = tail;
+        }
+    }
 
     @Override
     public synchronized void publish(Publication publication) {
@@ -308,10 +319,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     // An open segment can be replaced by its newer version. Completed segments must stay in order.
     private void enqueue(Write write) {
         Write last = pending.peekLast();
-        if (last != null
-                && !last.closed()
-                && last.start() == write.start()
-                && (last.tail() == null) == (write.tail() == null)) {
+        if (last != null && !last.closed && last.start == write.start && (last.tail == null) == (write.tail == null)) {
             pending.removeLast();
         }
         if (pending.size() == MAX_PENDING) {
@@ -352,9 +360,9 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                     if (write == null) {
                         markIncomplete(failure);
                     } else {
-                        Tail tail = write.tail();
+                        Tail tail = write.tail;
                         if (tail == null) {
-                            writeRing(write.tick(), write.bytes());
+                            writeRing(write.tick, write.bytes);
                         } else {
                             publishFull(write, tail);
                         }
@@ -404,8 +412,8 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     }
 
     private void publishFull(Write write, Tail tail) {
-        long start = write.start();
-        long tick = write.tick();
+        long start = write.start;
+        long tick = write.tick;
         if (initialized && start < nextStart) return;
         Path marker = pendingFile(file);
         try {
@@ -423,7 +431,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                 repairInterruptedWrite(marker);
                 prefix = initialize(write, tail);
             }
-            if (write.closed()) {
+            if (write.closed) {
                 // The last complete segment can be terminated without its successor's snapshot.
                 var recovery = new Tail(new byte[0], new byte[0], tail.end());
                 long closedPrefix = prefix + tail.records().length;
@@ -469,7 +477,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
             try (var channel = FileChannel.open(
                     temp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
                 OutputStream out = Channels.newOutputStream(channel);
-                prefix = startPrefix(out, write.start(), write.checkpointEvery());
+                prefix = startPrefix(out, write.start, write.checkpointEvery);
                 checkSize(prefix + tail.size(), maxReplayBytes);
                 tail.write(out);
                 channel.force(true);
@@ -507,6 +515,9 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         if (from == 0 || Files.notExists(file)) return size;
 
         Journal previous = JournalFormat.decode(readReplay(file)).journal();
+        if (previous.legacyReplay()) {
+            throw new IOException("a legacy replay requires a new archive for continued recording");
+        }
         if (previous.lastTick() < from) {
             throw new IOException("existing replay ends at " + previous.lastTick() + " before saved tick " + from);
         }

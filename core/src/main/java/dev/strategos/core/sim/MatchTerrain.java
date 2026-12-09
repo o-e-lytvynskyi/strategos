@@ -254,8 +254,7 @@ final class MatchTerrain {
         return h;
     }
 
-    @Nullable
-    PageResidency residency() {
+    @Nullable PageResidency residency() {
         return residency;
     }
 
@@ -325,7 +324,7 @@ final class MatchTerrain {
     }
 
     private void captureBaseline(int index, SurfacePage page) {
-        if (state.config().rules().play().revealMap() || baselinePages.containsKey(index)) {
+        if (state.legacyReplay() || state.config().rules().play().revealMap() || baselinePages.containsKey(index)) {
             return;
         }
         IntList floors = new IntArrayList(SurfacePage.COLUMNS);
@@ -448,8 +447,7 @@ final class MatchTerrain {
         return bytes == null ? null : bytes.clone();
     }
 
-    @Nullable
-    PageSummary pageSummary(int page, MobilityClass mobility) {
+    @Nullable PageSummary pageSummary(int page, MobilityClass mobility) {
         if (residency == null || page < 0 || page >= pageSlices.length || !residency.isSummary(page)) {
             return null;
         }
@@ -583,7 +581,9 @@ final class MatchTerrain {
                     && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
                 continue;
             }
-            if (!restoringSnapshot && !state.config().rules().play().revealMap()) {
+            if (!restoringSnapshot
+                    && !state.legacyReplay()
+                    && !state.config().rules().play().revealMap()) {
                 SurfacePage previous = previousInBatch.put(index, next);
                 if (previous == null) {
                     previous = wasPublished

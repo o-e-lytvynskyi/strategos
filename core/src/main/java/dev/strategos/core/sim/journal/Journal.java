@@ -30,8 +30,13 @@ public final class Journal {
 
     private final int checkpointEvery;
     private final List<Segment> segments;
+    private final boolean legacyReplay;
 
     public Journal(int checkpointEvery, List<Segment> segments) {
+        this(checkpointEvery, segments, false);
+    }
+
+    Journal(int checkpointEvery, List<Segment> segments, boolean legacyReplay) {
         if (segments.isEmpty()) {
             throw new IllegalArgumentException("a journal has at least one segment");
         }
@@ -44,6 +49,7 @@ public final class Journal {
         }
         this.checkpointEvery = checkpointEvery;
         this.segments = List.copyOf(segments);
+        this.legacyReplay = legacyReplay;
     }
 
     /** Oldest first. */
@@ -53,7 +59,12 @@ public final class Journal {
 
     /** A journal of segment {@code index} alone, which replays from that segment's snapshot. */
     public Journal segment(int index) {
-        return new Journal(checkpointEvery, List.of(segments.get(index)));
+        return new Journal(checkpointEvery, List.of(segments.get(index)), legacyReplay);
+    }
+
+    /** Whether the file was recorded before the current fog-placement and memory rules. */
+    public boolean legacyReplay() {
+        return legacyReplay;
     }
 
     /** Index of the latest snapshot at or before a tick in this journal. */

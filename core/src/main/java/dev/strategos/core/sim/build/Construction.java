@@ -84,12 +84,14 @@ public final class Construction {
         }
         Blueprint b = s.blueprintOf(handle);
         Footprint at = s.footprintOf(handle);
-        if (!Placing.hasPlacementSight(s, buildings.faction(handle), at, b)) {
-            return true;
-        }
-        if (!canCommit(s, handle, b, at)) {
-            BuildingLife.cancelFoundation(s, handle);
-            return false;
+        if (!s.legacyReplay()) {
+            if (!Placing.hasPlacementSight(s, buildings.faction(handle), at, b)) {
+                return true;
+            }
+            if (!canCommit(s, handle, b, at)) {
+                BuildingLife.cancelFoundation(s, handle);
+                return false;
+            }
         }
         int baseY = buildings.baseY(handle);
         int site = Handle.index(handle);
@@ -150,7 +152,8 @@ public final class Construction {
         boolean centre = template.classes().contains(s.civs().centreClass(faction));
         var physical =
                 new PlacementRules.Params(false, 0, PlacementRules.ANYWHERE, true, Placing.maxSpread(template, centre));
-        return PlacementRules.standard(live, b, at, faction, physical).ok();
+        return PlacementRules.standard(live, b, at, faction, physical).ok()
+                && Placing.baseY(live, bounds, b, at) == buildings.baseY(handle);
     }
 
     private static PlacementRules.World commitWorld(MatchState s, int handle, Footprint at, MatchBounds bounds) {

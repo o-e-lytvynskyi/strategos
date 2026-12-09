@@ -8,11 +8,14 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.JournalSink;
+import dev.strategos.core.protocol.Build;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
@@ -27,6 +30,7 @@ import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickInputs;
+import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
@@ -111,6 +115,7 @@ class ReplaySeekTest {
         var restored = SimHarness.restore(decoded, templates, checkpoint::slice);
         assertThat(restored.core().snapshot().baselinePages()).isEqualTo(beforePlacement.baselinePages());
         assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+        var openingStock = h.queries().treasury(faction).stock();
 
         encoded.getAsJsonObject().remove("baselinePages");
         var legacy = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), migrations)
@@ -145,6 +150,39 @@ class ReplaySeekTest {
         assertThat(sought.checkpointsMatched()).isTrue();
         assertThat(sought.stateHash()).isEqualTo(h.stateHash());
         assertThat(sought.snapshot().buildings()).isEqualTo(h.core().snapshot().buildings());
+
+        for (SimHarness run : List.of(h, restored)) {
+            int site = run.queries().buildings().stream()
+                    .filter(building -> building.template().equals(house))
+                    .findFirst()
+                    .orElseThrow()
+                    .handle();
+            run.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(35.5, 37.5), 1, 0));
+            int builder = run.step().events().stream()
+                    .filter(UnitCreated.class::isInstance)
+                    .map(UnitCreated.class::cast)
+                    .findFirst()
+                    .orElseThrow()
+                    .handle();
+            run.submit(new PlayerSlot(0), new Build(UnitSet.of(builder), site, QueueMode.REPLACE));
+            run.step();
+            assertThat(run.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            assertThat(run.runUntil(() -> run.queries().buildings().stream().noneMatch(b -> b.handle() == site), 40))
+                    .as("the scouted uniform rise invalidates the stored foundation height")
+                    .isTrue();
+            assertThat(run.queries().treasury(faction).stock()).isEqualTo(openingStock);
+            assertThat(Placing.world(KernelAccess.state(run.core()), -1).floor(36, 36))
+                    .isEqualTo(3);
+        }
+        assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+        var saved = JournalFormat.decode(
+                JournalFormat.encode(new JournalExport(h.core().journal(), h.tick(), h.stateHash())));
+        assertThat(saved.journal().legacyReplay()).isFalse();
+        var afterScouting = ReplayDriver.seekToTick(saved.journal(), h.tick(), templates);
+        assertThat(afterScouting.checkpointsMatched()).isTrue();
+        assertThat(afterScouting.stateHash()).isEqualTo(h.stateHash());
+        assertThat(afterScouting.snapshot().buildings())
+                .isEqualTo(h.core().snapshot().buildings());
     }
 
     @Test
@@ -197,11 +235,20 @@ class ReplaySeekTest {
     @Tag("replaySeekPerf")
     void seeksNearTheEndOfARecordedFiveMinuteMatchInUnderFiveSeconds() {
         var h = SimHarness.builder().size(64, 64).build();
-        h.spawn(new FactionSlot(0), new Vec2d(8, 8), 8, 2);
-        h.spawn(new FactionSlot(1), new Vec2d(50, 50), 8, 2);
-        h.runTicks(6 * Journal.SEGMENT_TICKS - 3);
+        var west = UnitSet.of(h.spawn(new FactionSlot(0), new Vec2d(8, 8), 8, 2));
+        var east = UnitSet.of(h.spawn(new FactionSlot(1), new Vec2d(50, 50), 8, 2));
+        long lastTick = 6L * Journal.SEGMENT_TICKS - 1;
+        for (int i = 0; i < 6; i++) {
+            boolean advance = i % 2 == 0;
+            h.submit(PlayerSlot.ADMIN, Move.replace(west, advance ? new Vec2d(24, 20) : new Vec2d(8, 8)));
+            h.submit(PlayerSlot.ADMIN, Move.replace(east, advance ? new Vec2d(39, 40) : new Vec2d(50, 50)));
+            long end = Math.min(lastTick, (i + 1L) * Journal.SEGMENT_TICKS);
+            h.runTicks(Math.toIntExact(end - h.tick()));
+        }
         Journal journal = h.core().journal();
         assertThat(journal.segments()).hasSize(6);
+        assertThat(journal.segments())
+                .allMatch(segment -> !segment.nonEmptyTicks().isEmpty());
         var templates = TemplateSet.builtin();
         SeekResult seek = assertTimeout(
                 Duration.ofSeconds(5), () -> ReplayDriver.seekToTick(journal, journal.lastTick(), templates));
