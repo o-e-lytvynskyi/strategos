@@ -266,7 +266,7 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 
 ## 8. Results
 
-All 18 tasks are complete on `dev/lev1pes/m15`, last rebased onto `origin/main @ 11376887` (2026-12-08).
+All 18 tasks are complete on `dev/lev1pes/m15`, last merged from `origin/main @ 11376887` (2026-12-08).
 
 **Tasks T1–T11** are recorded in §4.1 and the branch file's log: the M15 spec, `DATA-05` schema versioning and
 external packs, `UI-19` localisation and palettes, `NET-07` observers, `MATCH-13` replays and seeking, and
@@ -324,8 +324,14 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
   on the 2-vCPU CI runner (recorded honestly, see `STATE.md` #40).
 - Independent reviews: round 1 (`gpt-6.2-sol` high; 4 P1 and 6 P2, all fixed), round 2 (`gpt-6.2-sol` high;
   4 P1 and 4 P2, all fixed), and round 3 (`gemini-4-hydrogen` high on `1e92c926`) — **APPROVED** across all 9
-  checklist items, with a follow-up spot review of the final explored-fog commit pending before the pull
-  request.
+  checklist items. Cloud `nightly.yml` (`opening_balance=true`, run [48181845703](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48181845703)
+  on `4b2314fc`): **SUCCESS** (`BUILD SUCCESSFUL in 1h 4m 53s`; all 1,400 QA-12 conquest/opening matches and
+  AI-07.3 pairings passed). A follow-up independent spot review (`claude-sonnet-5-5` medium and
+  `deepseek-v4-1-flash-1017`) caught the `selfBuilding` dead-handle guard (`PlaceBuildingRule`,
+  `PlaceWallRule`, `ConstructionRule`) and a fog-safe `KnownTerritory` (`Placing.world`); both were fixed with
+  regression tests (`FogQueryAuthorityTest`, `FactionCivsTest`), and the follow-up spot re-check
+  (`claude-sonnet-5-5` medium) returned **APPROVED**. The final `verify.yml` run on the hand-in head is
+  recorded when it is green (run ID and SHA pending).
 
 **Open owner items** are listed in §7: card approvals, the `goldens-proposed` promotion, the L7 audio and
 playtest acceptance, the `AFTER-M14` four-civilisation binding, and `STATE.md` #40 `:core:slowTest` sharding.

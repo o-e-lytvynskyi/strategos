@@ -80,8 +80,9 @@ public final class Placing {
             for (var seen : s.buildingMemories().get(new FactionSlot(faction)).buildings()) {
                 if (knownOwner(s, faction, seen.owner())) continue;
                 UnitTemplate template = s.templates().byId(seen.template());
-                Blueprint blueprint = template == null ? null : s.templates().blueprint(template.netIndex());
-                if (template == null || blueprint == null) continue;
+                if (template == null) continue;
+                Blueprint blueprint = s.templates().blueprint(template.netIndex());
+                if (blueprint == null) continue;
                 Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
                 // Memory is cleared by positive scouting. A visible current footprint supersedes its old
                 // location.
@@ -186,7 +187,8 @@ public final class Placing {
         for (var seen : s.buildingMemories().get(new FactionSlot(viewer)).buildings()) {
             if (knownOwner(s, viewer, seen.owner())) continue;
             UnitTemplate template = s.templates().byId(seen.template());
-            Blueprint blueprint = template == null ? null : s.templates().blueprint(template.netIndex());
+            if (template == null) continue;
+            Blueprint blueprint = s.templates().blueprint(template.netIndex());
             if (blueprint == null) continue;
             Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
             int owner = seen.owner();
@@ -554,8 +556,8 @@ public final class Placing {
             int tileZ2 = TILE2 * Math.floorDiv(z, TerritoryGrid.TILE) + TerritoryGrid.TILE;
             Arrays.fill(sums, 0L);
             for (int i = 0; i < faction.length; i++) {
-                long dx = tileX2 - centreX2[i];
-                long dz = tileZ2 - centreZ2[i];
+                long dx = (long) tileX2 - centreX2[i];
+                long dz = (long) tileZ2 - centreZ2[i];
                 long v = TerritorySources.influence(weight[i], radius[i], dx * dx + dz * dz);
                 if (v > 0) {
                     sums[faction[i]] += v;
