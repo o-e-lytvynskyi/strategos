@@ -726,6 +726,7 @@ public final class RtsHud {
             banners.notices(g, List.of(), clientTicks - news.alertAt() < 100);
             banners.feed(g, news.feed().visible(clientTicks), clientTicks);
             banners.raidBar(g);
+            banners.countdowns(g);
             Step step = tutorial.step();
             if (step != null && step != Step.COMPLETE) tutorial.draw(g);
             overlays.draw(g, step == null);

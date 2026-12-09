@@ -22,6 +22,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -56,7 +57,7 @@ class CoopCommandAuthorityTest {
                 .size(size, size)
                 .yBand(0, 31, 1)
                 .factions(3)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, reveal, reveal, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, reveal, reveal, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(size, size, 32, 1));
         DiplomacyState authority = DiplomacyState.identity(3)

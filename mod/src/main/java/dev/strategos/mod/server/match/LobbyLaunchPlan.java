@@ -7,8 +7,10 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.PresentationSetup;
@@ -126,9 +128,9 @@ public final class LobbyLaunchPlan {
                 profile -> profile.equals(Levels.PROFILE) ? script : null,
                 effectiveCivs,
                 r -> r));
-        if (setup.commanderHero()) {
+        if (setup.commanderHero() || Victory.of(source.victory()).hasRegicide()) {
             for (Command cmd : ScenarioSetup.commanderHeroes(capacity, starts, templates, effectiveCivs)) {
-                if (cmd instanceof dev.strategos.core.protocol.SpawnUnits spawn
+                if (cmd instanceof SpawnUnits spawn
                         && !slots.get(spawn.faction().value()).entities().isEmpty()) {
                     commands.add(cmd);
                 }

@@ -14,6 +14,7 @@ import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.map.MapGenerationRequest;
+import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.area.AreaRecord;
 import dev.strategos.mod.server.area.AreaRegistry;
@@ -70,6 +71,7 @@ public final class MatchRegistry {
     private final JobExecutor jobs;
     private final Supplier<TemplateSet> templates; // the server's current set, for new and restored matches
     private final Supplier<EconomyRules> economy; // the data packs' resources, for new matches (ECO-01)
+    private final Supplier<VictoryRules> victoryRules; // the data packs' victory rules, for new matches (MATCH-10)
     private final MatchPersistence persistence;
     private final TreeMap<Integer, MatchRuntime> matches = new TreeMap<>();
     private final Map<UUID, MatchId> seated = new HashMap<>(); // who sits where, across the matches' rosters
@@ -93,7 +95,8 @@ public final class MatchRegistry {
             Supplier<MaterialTable> materials,
             JobExecutor jobs,
             Supplier<TemplateSet> templates,
-            Supplier<EconomyRules> economy) {
+            Supplier<EconomyRules> economy,
+            Supplier<VictoryRules> victoryRules) {
         this.server = server;
         this.settings = settings;
         this.spawnBudget = spawnBudget;
@@ -103,6 +106,7 @@ public final class MatchRegistry {
         this.jobs = jobs;
         this.templates = templates;
         this.economy = economy;
+        this.victoryRules = victoryRules;
         this.persistence = new MatchPersistence(server, settings, spawnBudget, writer, templates);
     }
 
@@ -476,6 +480,10 @@ public final class MatchRegistry {
 
     Supplier<EconomyRules> economy() {
         return economy;
+    }
+
+    Supplier<VictoryRules> victoryRules() {
+        return victoryRules;
     }
 
     MatchPersistence persistence() {

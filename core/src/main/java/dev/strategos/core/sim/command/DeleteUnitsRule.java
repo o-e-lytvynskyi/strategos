@@ -37,6 +37,11 @@ final class DeleteUnitsRule implements CommandRule<DeleteUnits> {
                 tally.reject(reason);
                 continue;
             }
+            if (state.config().rules().play().victory().hasRegicide()
+                    && state.play().heroes().isRegicide(handle)) {
+                tally.reject(RejectReason.UNSUPPORTED);
+                continue;
+            }
             FactionSlot faction = new FactionSlot(state.identity().faction(Handle.index(handle)));
             state.outputs().add(new UnitDied(handle, faction, Handle.NONE));
             state.removeUnit(handle);

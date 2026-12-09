@@ -9,6 +9,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.content.AiProfiles;
 import dev.strategos.mod.server.content.GeneratedMapPackage;
@@ -98,8 +99,12 @@ public final class FullSkirmishes {
     private void queue(StrategosServer server, FullSetup setup, UUID sender, Placer placer) {
         try {
             TemplateSet templates = server.templates().set();
-            FullSetupPlan plan =
-                    FullSetupPlan.create(setup, MatchRules.DEFAULTS.withEconomy(server.economy()), templates);
+            FullSetupPlan plan = FullSetupPlan.create(
+                    setup,
+                    MatchRules.DEFAULTS
+                            .withEconomy(server.economy())
+                            .withPlay(PlayRules.DEFAULTS.withVictoryRules(server.victoryRules())),
+                    templates);
             ResourceLocation base = ResourceLocation.parse(setup.base().map());
             ResourceLocation scenarioId = Skirmishes.scenarioFor(server, base);
             Scenario scenario = scenarioId == null ? null : Scenarios.load(server.server(), scenarioId);

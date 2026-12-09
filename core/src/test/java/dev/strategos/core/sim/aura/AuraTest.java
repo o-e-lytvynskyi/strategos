@@ -28,6 +28,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
@@ -149,7 +150,7 @@ class AuraTest {
         return SimHarness.builder()
                 .factions(factions)
                 .templates(set)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
     }
 
@@ -159,7 +160,7 @@ class AuraTest {
                 .yBand(0, 31, 1)
                 .factions(factions)
                 .templates(set)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
         h.step();

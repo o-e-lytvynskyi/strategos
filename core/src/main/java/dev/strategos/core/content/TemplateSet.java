@@ -56,6 +56,8 @@ public final class TemplateSet {
     private final boolean hasAuras; // whether any template has auras
     private final List<UnitTemplate> heroes; // non-building templates carrying the Hero class (CMB-14)
     private final int[] heroSlot; // by net index: index in heroes(), -1 for non-heroes
+    private final boolean[] wonderSlot; // by net index: true for building templates carrying Wonder (MATCH-10)
+    private final boolean hasWonders; // whether any template carries Wonder
     private final @Nullable PromotionDef[] promotionByIndex; // by net index: a unit's ranks, null for most (CMB-11)
     private final long[][] promotionMilli; // by net index: the thresholds as primitives, null where no ranks
     private final boolean hasRanks; // whether any template has ranks
@@ -208,6 +210,8 @@ public final class TemplateSet {
         this.hasAuras = !this.auras.isEmpty();
         int[] heroIndices = new int[indices];
         Arrays.fill(heroIndices, -1);
+        boolean[] wonderIndices = new boolean[indices];
+        boolean anyWonder = false;
         List<UnitTemplate> heroList = new ArrayList<>();
         for (UnitTemplate t : templates) {
             if (!t.isBuilding() && t.classes().contains("Hero")) {
@@ -216,10 +220,15 @@ public final class TemplateSet {
                 }
                 heroIndices[t.netIndex()] = heroList.size();
                 heroList.add(t);
+            } else if (t.isBuilding() && t.classes().contains("Wonder")) {
+                wonderIndices[t.netIndex()] = true;
+                anyWonder = true;
             }
         }
         this.heroes = List.copyOf(heroList);
         this.heroSlot = heroIndices;
+        this.wonderSlot = wonderIndices;
+        this.hasWonders = anyWonder;
         List<@Nullable PromotionDef> ranked = new ArrayList<>();
         for (int k = 0; k < indices; k++) {
             ranked.add(null);
@@ -445,6 +454,16 @@ public final class TemplateSet {
     /** Every hero template of this set, in net-index order. */
     public List<UnitTemplate> heroes() {
         return heroes;
+    }
+
+    /** Whether template {@code netIndex} is a building carrying the {@code Wonder} class token. */
+    public boolean isWonder(int netIndex) {
+        return has(netIndex) && wonderSlot[netIndex];
+    }
+
+    /** Whether any template of this set carries the {@code Wonder} class token. */
+    public boolean hasWonders() {
+        return hasWonders;
     }
 
     /** Template {@code netIndex}'s abilities, ascending by id; none for a building or a retired index. */

@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.protocol.FullSetup.AiChoice;
 import dev.strategos.core.protocol.FullSetup.MapKind;
-import dev.strategos.core.protocol.FullSetup.Victory;
 import dev.strategos.core.protocol.SkirmishSetup.Level;
 import dev.strategos.core.protocol.SkirmishSetup.StartResources;
 import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.MapGeneratorVersion;
+import dev.strategos.core.shared.Victory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -30,7 +30,17 @@ class FullSetupTest {
         SkirmishSetup base = base(List.of(new CivId("test:human"), CivId.DEFAULT, new CivId("test:ai"), CivId.DEFAULT));
         for (MapKind kind : MapKind.values()) {
             for (int size : new int[] {256, 384, 512}) {
-                for (Victory victory : Victory.values()) {
+                List<Victory> victories = List.of(
+                        Victory.NONE,
+                        Victory.CONQUEST,
+                        Victory.CIVIC_CENTRE,
+                        Victory.WONDER,
+                        Victory.REGICIDE,
+                        Victory.RELICS,
+                        Victory.of(Victory.Flag.CONQUEST, Victory.Flag.WONDER),
+                        Victory.of(Victory.Flag.CONQUEST, Victory.Flag.REGICIDE),
+                        Victory.of(Victory.Flag.CONQUEST, Victory.Flag.WONDER, Victory.Flag.REGICIDE));
+                for (Victory victory : victories) {
                     for (long seed : new long[] {0, -1, 1L << 45, Long.MIN_VALUE, Long.MAX_VALUE}) {
                         assertRoundTrips(new FullSetup(base, kind, size, seed, 4, victory, TEAMS, AI));
                     }
@@ -218,6 +228,19 @@ class FullSetupTest {
         assertThat(WireCodec.decode(FullSetup.WIRE, withHero).base().commanderHero())
                 .isTrue();
         assertThat(WireCodec.decode(FullSetup.WIRE, withHero).base().dayNight()).isFalse();
+        byte[] combined = valid.clone();
+        combined[13] = (byte) 0x85; // CONQUEST | WONDER
+        assertThat(WireCodec.decode(FullSetup.WIRE, combined).victory())
+                .isEqualTo(Victory.of(Victory.Flag.CONQUEST, Victory.Flag.WONDER));
+        byte[] legacyWonder = valid.clone();
+        legacyWonder[13] = 3;
+        assertThat(WireCodec.decode(FullSetup.WIRE, legacyWonder).victory()).isEqualTo(Victory.WONDER);
+        byte[] legacyRegicide = valid.clone();
+        legacyRegicide[13] = 4;
+        assertThat(WireCodec.decode(FullSetup.WIRE, legacyRegicide).victory()).isEqualTo(Victory.REGICIDE);
+        byte[] legacyRelics = valid.clone();
+        legacyRelics[13] = 5;
+        assertThat(WireCodec.decode(FullSetup.WIRE, legacyRelics).victory()).isEqualTo(Victory.RELICS);
         byte[][] changes = {
             {0, 2}, // version
             {1, 5}, // map kind
@@ -225,7 +248,9 @@ class FullSetupTest {
             {11, 0}, // generator version
             {11, 1}, // legacy generator version
             {12, 3}, // player count
-            {13, 3}, // victory
+            {13, 6}, // victory
+            {13, (byte) 0x80}, // empty victory flag mask must use NONE (2)
+            {13, (byte) 0x81}, // single-flag victory must use legacy code (0..5)
             {14, (byte) 0x81, 1}, // 129-byte map (varint)
             {15, (byte) 0xFF}, // malformed UTF-8 in map
             {15, 'X'}, // invalid resource id

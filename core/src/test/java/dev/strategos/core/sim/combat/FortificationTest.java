@@ -16,6 +16,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.BuildingHurt;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
@@ -62,7 +63,7 @@ class FortificationTest {
                 .yBand(0, 31, 1)
                 .templates(set)
                 .factions(2)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(96, 96, 32, 1));
         h.step();

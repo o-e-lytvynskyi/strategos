@@ -12,6 +12,7 @@ import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
+import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -53,14 +54,25 @@ public record PlaySnapshot(
             FormationStore.Saved formations,
             TreasureStore.Saved treasures,
             AuraStore.Saved auras,
-            HeroRoster.Saved heroes) {
+            HeroRoster.Saved heroes,
+            VictoryState.Saved victory) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes) {
+            this(abilities, experience, formations, treasures, auras, heroes, VictoryState.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
                 FormationStore.Saved formations,
                 TreasureStore.Saved treasures,
                 AuraStore.Saved auras) {
-            this(abilities, experience, formations, treasures, auras, HeroRoster.Saved.EMPTY);
+            this(abilities, experience, formations, treasures, auras, HeroRoster.Saved.EMPTY, VictoryState.Saved.EMPTY);
         }
 
         public Depth(
@@ -68,7 +80,14 @@ public record PlaySnapshot(
                 ExperienceStore.Saved experience,
                 FormationStore.Saved formations,
                 TreasureStore.Saved treasures) {
-            this(abilities, experience, formations, treasures, AuraStore.Saved.EMPTY, HeroRoster.Saved.EMPTY);
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    AuraStore.Saved.EMPTY,
+                    HeroRoster.Saved.EMPTY,
+                    VictoryState.Saved.EMPTY);
         }
 
         public Depth(AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
@@ -78,7 +97,8 @@ public record PlaySnapshot(
                     formations,
                     TreasureStore.Saved.EMPTY,
                     AuraStore.Saved.EMPTY,
-                    HeroRoster.Saved.EMPTY);
+                    HeroRoster.Saved.EMPTY,
+                    VictoryState.Saved.EMPTY);
         }
 
         public static final Depth EMPTY =
@@ -120,6 +140,10 @@ public record PlaySnapshot(
 
     public HeroRoster.Saved heroes() {
         return depth.heroes();
+    }
+
+    public VictoryState.Saved victory() {
+        return depth.victory();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

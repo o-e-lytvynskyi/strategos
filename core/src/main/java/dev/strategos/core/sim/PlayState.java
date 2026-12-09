@@ -9,6 +9,7 @@ import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.territory.TerritorySystem;
+import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +30,7 @@ public final class PlayState {
             new ExperienceStore(); // saved and hashed while it holds anything (CMB-11)
     private final FormationStore formations = new FormationStore(); // saved and hashed while one exists (ORD-06)
     private final HeroRoster heroes; // saved and hashed once a hero was trained or spawned (CMB-14)
+    private final VictoryState victory = new VictoryState(); // saved and hashed while a countdown runs (MATCH-10)
     private @Nullable TerritorySystem territorySystem;
 
     PlayState(MatchState owner, MatchConfig config) {
@@ -66,6 +68,11 @@ public final class PlayState {
     /** Per-faction living hero handles and used-hero bitsets (CMB-14). */
     public HeroRoster heroes() {
         return heroes;
+    }
+
+    /** Active hold-to-win countdowns (MATCH-10). */
+    public VictoryState victory() {
+        return victory;
     }
 
     /** What the units have breached lately (BLD-13). */

@@ -70,7 +70,8 @@ class ArcherTemplateTest {
                         "strategos:building/stone_tower",
                         "strategos:unit/hero_strategos",
                         "strategos:unit/hero_quartermaster",
-                        "strategos:unit/hero_shieldbearer");
+                        "strategos:unit/hero_shieldbearer",
+                        "strategos:building/wonder");
     }
 
     private static void assertValue(TemplateSet set, UnitTemplate template, String path, double expected) {

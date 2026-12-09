@@ -11,6 +11,7 @@ import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchEnded;
@@ -235,13 +236,13 @@ public final class HeadlessMatch {
     }
 
     /** The rules of QA-11's matches: explored, the AI seeing through everything, no victory rule of its own. */
-    public static final PlayRules EXPLORED = new PlayRules(PlayRules.Victory.NONE, true, true, false);
+    public static final PlayRules EXPLORED = new PlayRules(Victory.NONE, true, true, false);
 
     /**
      * The rules of QA-12's matches (MAP-02 with fog on, AI-18's fair AI): conquest decides, no cell starts explored,
      * the AI sees what its faction sees. The scenario's own victory rule is applied by its setup.
      */
-    public static final PlayRules FOGGED = new PlayRules(PlayRules.Victory.CONQUEST, false, false, false);
+    public static final PlayRules FOGGED = new PlayRules(Victory.CONQUEST, false, false, false);
 
     /** As above, under {@code ai}'s play rules: {@link #EXPLORED} or {@link #FOGGED}. */
     public static Result run(
@@ -329,8 +330,7 @@ public final class HeadlessMatch {
             StrategyScript.parse(scripts.get(1)).build().size()
         };
         int winner = -2;
-        boolean watchState =
-                ai.victory() == PlayRules.Victory.CONQUEST; // QA-12's watchdog: the state, not the commands
+        boolean watchState = ai.victory().equals(Victory.CONQUEST); // QA-12's watchdog: the state, not the commands
         long lastDigest = 0;
         long changedAt = 0;
         String failure = "";

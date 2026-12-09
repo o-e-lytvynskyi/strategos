@@ -11,6 +11,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.formation.FormationController;
 import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -44,7 +45,7 @@ final class FormationCrossingTest {
     private static SimHarness scene(int cap) {
         MatchBounds bounds = new MatchBounds(SIZE_X, SIZE_Z, 0, 16, 1.0, ChunkMask.full(PAGES_X, PAGES_Z));
         MatchRules rules = MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(cap);
         SimHarness h = SimHarness.builder().bounds(bounds).rules(rules).build();
         h.publishAll(world());

@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.Resign;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.FactionDefeated;
@@ -38,7 +39,7 @@ final class MatchRulesRules {
             if (faction >= state.config().factions()) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
-            if (state.config().rules().play().victory() == PlayRules.Victory.NONE
+            if (state.config().rules().play().victory().isNone()
                     || state.outcome().ended()
                     || state.outcome().defeated(faction)) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
@@ -69,6 +70,22 @@ final class MatchRulesRules {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
             state.setRules(next);
+            if (next.play().victory().hasRegicide()) {
+                for (int f = 0; f < state.config().factions(); f++) {
+                    if (!state.outcome().defeated(f)
+                            && state.play().heroes().hasAlive(f)
+                            && !state.play().heroes().hasRegicide(f)) {
+                        state.play()
+                                .heroes()
+                                .markRegicide(f, state.play().heroes().alive(f));
+                    }
+                }
+            } else {
+                for (int f = 0; f < state.config().factions(); f++) {
+                    state.play().heroes().clearRegicide(f);
+                    state.play().heroes().clearRegicideLost(f);
+                }
+            }
             return Tally.acceptAll(envelope, kind(), 0);
         }
     }
@@ -90,13 +107,18 @@ final class MatchRulesRules {
             }
             case "victory" -> {
                 try {
+                    Victory parsed = Victory.of(value);
+                    if (parsed.hasRelics()) {
+                        yield null;
+                    }
                     yield rules.withPlay(new PlayRules(
-                            PlayRules.Victory.of(value),
+                            parsed,
                             play.revealMap(),
                             play.explored(),
                             play.aiVision(),
                             play.dayNight(),
-                            play.commanderHero()));
+                            play.commanderHero(),
+                            play.victoryRules()));
                 } catch (IllegalArgumentException e) {
                     yield null;
                 }
@@ -115,7 +137,8 @@ final class MatchRulesRules {
                                         play.explored(),
                                         play.aiVision(),
                                         play.dayNight(),
-                                        play.commanderHero());
+                                        play.commanderHero(),
+                                        play.victoryRules());
                             case "explored" ->
                                 new PlayRules(
                                         play.victory(),
@@ -123,7 +146,8 @@ final class MatchRulesRules {
                                         on,
                                         play.aiVision(),
                                         play.dayNight(),
-                                        play.commanderHero());
+                                        play.commanderHero(),
+                                        play.victoryRules());
                             case "dayNight" -> play.withDayNight(on);
                             case "commanderHero" -> play.withCommanderHero(on);
                             default ->
@@ -133,7 +157,8 @@ final class MatchRulesRules {
                                         play.explored(),
                                         on,
                                         play.dayNight(),
-                                        play.commanderHero());
+                                        play.commanderHero(),
+                                        play.victoryRules());
                         });
             }
             case "residentPages" -> {

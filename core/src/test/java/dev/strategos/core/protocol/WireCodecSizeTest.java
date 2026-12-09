@@ -9,6 +9,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -92,7 +93,7 @@ class WireCodecSizeTest {
                 512,
                 Long.MIN_VALUE,
                 4,
-                FullSetup.Victory.CONQUEST,
+                Victory.CONQUEST,
                 List.of(0, 1, 2, 3),
                 List.of(
                         new FullSetup.AiChoice(SkirmishSetup.Level.VERY_HARD, Optional.of("economic")),

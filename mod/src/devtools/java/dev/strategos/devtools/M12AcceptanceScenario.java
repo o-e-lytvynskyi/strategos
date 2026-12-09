@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
@@ -163,7 +164,7 @@ final class M12AcceptanceScenario implements Scenario {
                 click(setup, cycle(setup, "size"));
                 expectChoice(setup, "size", SIZE);
                 click(setup, cycle(setup, "victory"));
-                expectChoice(setup, "victory", FullSetup.Victory.CIVIC_CENTRE);
+                expectChoice(setup, "victory", Victory.CIVIC_CENTRE);
                 var victory = cycle(setup, "victory");
                 require(
                         Minecraft.getInstance().font.width(victory.getMessage()) <= victory.getWidth() - 8,
@@ -400,7 +401,7 @@ final class M12AcceptanceScenario implements Scenario {
                     "the server seed, faction count or dimensions are wrong");
             PlayRules rules = cfg.rules().play();
             require(
-                    rules.victory() == PlayRules.Victory.CIVIC_CENTRE
+                    rules.victory().equals(Victory.CIVIC_CENTRE)
                             && rules.explored()
                             && !rules.revealMap()
                             && rules.dayNight(),
@@ -659,7 +660,7 @@ final class M12AcceptanceScenario implements Scenario {
     private static void expectMap(SkirmishScreen screen) {
         expectChoice(screen, "map", FullSetup.MapKind.MAINLAND);
         expectChoice(screen, "size", SIZE);
-        expectChoice(screen, "victory", FullSetup.Victory.CIVIC_CENTRE);
+        expectChoice(screen, "victory", Victory.CIVIC_CENTRE);
         require(field(screen, "seed").getValue().equals(Long.toString(SEED)), "the seed was not retained");
     }
 

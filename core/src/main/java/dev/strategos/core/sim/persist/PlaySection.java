@@ -28,6 +28,7 @@ import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -198,11 +199,35 @@ final class PlaySection {
     private static final Codec<HeroRoster.Row> HERO_ROW = RecordCodecBuilder.create(i -> i.group(
                     Codec.INT.fieldOf("faction").forGetter(HeroRoster.Row::faction),
                     Codec.INT.fieldOf("alive").forGetter(HeroRoster.Row::alive),
-                    Codec.STRING.listOf().optionalFieldOf("used", List.of()).forGetter(HeroRoster.Row::used))
-            .apply(i, HeroRoster.Row::new));
+                    Codec.STRING.listOf().optionalFieldOf("used", List.of()).forGetter(HeroRoster.Row::used),
+                    Codec.INT
+                            .optionalFieldOf("regicide")
+                            .forGetter(r -> r.regicide() == Handle.NONE ? Optional.empty() : Optional.of(r.regicide())),
+                    Codec.BOOL
+                            .optionalFieldOf("regicideLost")
+                            .forGetter(r -> r.regicideLost() ? Optional.of(true) : Optional.empty()))
+            .apply(
+                    i,
+                    (faction, alive, used, regicide, regicideLost) -> new HeroRoster.Row(
+                            faction, alive, used, regicide.orElse(Handle.NONE), regicideLost.orElse(false))));
 
     private static final Codec<HeroRoster.Saved> HEROES =
             HERO_ROW.listOf().xmap(HeroRoster.Saved::new, HeroRoster.Saved::rows);
+
+    private static final Codec<VictoryState.Row> VICTORY_ROW = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("condition").forGetter(VictoryState.Row::condition),
+                    Codec.INT.fieldOf("holder").forGetter(VictoryState.Row::holder),
+                    Codec.LONG.fieldOf("endTick").forGetter(VictoryState.Row::endTick),
+                    Codec.INT
+                            .optionalFieldOf("target")
+                            .forGetter(r -> r.target() == Handle.NONE ? Optional.empty() : Optional.of(r.target())))
+            .apply(
+                    i,
+                    (condition, holder, endTick, target) ->
+                            new VictoryState.Row(condition, holder, endTick, target.orElse(Handle.NONE))));
+
+    private static final Codec<VictoryState.Saved> VICTORY =
+            VICTORY_ROW.listOf().xmap(VictoryState.Saved::new, VictoryState.Saved::rows);
 
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -219,7 +244,8 @@ final class PlaySection {
                             .optionalFieldOf("treasures", TreasureStore.Saved.EMPTY)
                             .forGetter(PlaySnapshot.Depth::treasures),
                     AURAS.optionalFieldOf("auras", AuraStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::auras),
-                    HEROES.optionalFieldOf("heroes", HeroRoster.Saved.EMPTY).forGetter(PlaySnapshot.Depth::heroes))
+                    HEROES.optionalFieldOf("heroes", HeroRoster.Saved.EMPTY).forGetter(PlaySnapshot.Depth::heroes),
+                    VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

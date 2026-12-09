@@ -20,6 +20,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DayClock;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchQueries;
@@ -176,7 +177,7 @@ final class M10GoldensScenario implements Scenario {
         ScenarioWorld.run(server, "weather clear");
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0);
         // revealed, so no shroud, until the night scene turns it back on; the day and night rule starts off
-        PlayRules play = new PlayRules(PlayRules.Victory.NONE, true, false, false);
+        PlayRules play = new PlayRules(Victory.NONE, true, false, false);
         MatchRuntime rt = StrategosServer.get()
                 .matches()
                 .create(

@@ -54,7 +54,8 @@ final class BuiltinTemplates {
             new TemplateId("strategos:building/stone_tower"),
             new TemplateId("strategos:unit/hero_strategos"), // M14 T10
             new TemplateId("strategos:unit/hero_quartermaster"),
-            new TemplateId("strategos:unit/hero_shieldbearer")));
+            new TemplateId("strategos:unit/hero_shieldbearer"),
+            new TemplateId("strategos:building/wonder"))); // M14 T11
 
     /** The indices the built-in techs were given, kept as {@link #PINNED} keeps the templates' (row 20). */
     private static final TechIdTable PINNED_TECHS = new TechIdTable(List.of(
@@ -219,6 +220,7 @@ final class BuiltinTemplates {
             templates.add(raw("strategos:unit/hero_strategos", BuiltinUnits.HERO_STRATEGOS)); // CMB-14
             templates.add(raw("strategos:unit/hero_quartermaster", BuiltinUnits.HERO_QUARTERMASTER));
             templates.add(raw("strategos:unit/hero_shieldbearer", BuiltinUnits.HERO_SHIELDBEARER));
+            templates.add(raw("strategos:building/wonder", BuiltinBuildings.WONDER)); // MATCH-10
         }
         TemplateCompiler.Result result = TemplateCompiler.compile(
                 templates,

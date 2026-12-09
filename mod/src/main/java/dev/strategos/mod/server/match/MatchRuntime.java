@@ -16,6 +16,7 @@ import dev.strategos.core.protocol.SpawnTreasure;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.AgentUpdate;
 import dev.strategos.core.sim.BuildingDestroyed;
 import dev.strategos.core.sim.CommandEnvelope;
@@ -674,7 +675,7 @@ public final class MatchRuntime {
                     if (result.outcome() != CommandOutcome.ACCEPTED)
                         throw new IllegalStateException("reconnect takeover refused for faction " + faction.value());
                 });
-            } else if (c.queries().config().rules().play().victory() == dev.strategos.core.sim.PlayRules.Victory.NONE) {
+            } else if (c.queries().config().rules().play().victory().equals(Victory.NONE)) {
                 expiryInputs.add(new FactionExpiry(faction));
             } else {
                 submit(PlayerSlot.ADMIN, new Resign(faction));

@@ -5,6 +5,7 @@ import dev.strategos.core.content.CanonicalJson;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.core.protocol.Fx;
 import dev.strategos.core.protocol.MatchJoin;
+import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.shared.CivId;
@@ -22,6 +23,7 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
 import dev.strategos.mod.server.net.payload.FxPayload;
 import dev.strategos.mod.server.net.payload.GroupRestorePayload;
+import dev.strategos.mod.server.net.payload.MatchEventPayload;
 import dev.strategos.mod.server.net.payload.MatchJoinPayload;
 import dev.strategos.mod.server.net.payload.MatchPresentationPayload;
 import dev.strategos.mod.server.net.payload.MatchStatePayload;
@@ -164,6 +166,17 @@ final class NetViews {
                                 authority.orElseThrow(),
                                 civs(core.queries().config()))));
         net.send(new Audience.Player(player), new MatchPresentationPayload(presentation(rt)));
+        long matchTick = core.queries().tick();
+        for (var countdown : core.queries().countdowns()) {
+            net.send(
+                    new Audience.Player(player),
+                    new MatchEventPayload(MatchNews.countdownStart(
+                            rt.id().value(),
+                            matchTick,
+                            countdown.condition(),
+                            countdown.holder(),
+                            countdown.endTick())));
+        }
         lastState.remove(rt.id().value());
         lastLooks.remove(rt.id().value());
     }

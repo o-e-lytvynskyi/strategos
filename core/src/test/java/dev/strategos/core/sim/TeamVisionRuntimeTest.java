@@ -7,6 +7,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -23,7 +24,7 @@ class TeamVisionRuntimeTest {
     private final SimHarness h = SimHarness.builder()
             .size(384, 384)
             .factions(3)
-            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, false)))
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, false)))
             .build();
     private final MatchState state = KernelAccess.state(h.core());
     private final VisionSystem vision = Objects.requireNonNull(state.visionSystem());

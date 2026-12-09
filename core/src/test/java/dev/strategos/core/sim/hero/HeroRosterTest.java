@@ -38,6 +38,7 @@ import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.FullSetupPlan;
@@ -91,7 +92,7 @@ class HeroRosterTest {
                 .size(96, 96)
                 .yBand(0, 31, 1)
                 .factions(2)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(96, 96, 32, 1));
         h.step();
@@ -349,7 +350,7 @@ class HeroRosterTest {
                 384,
                 0L,
                 2,
-                FullSetup.Victory.CONQUEST,
+                Victory.CONQUEST,
                 List.of(0, 1),
                 List.of(new FullSetup.AiChoice(SkirmishSetup.Level.NORMAL, java.util.Optional.empty())));
         TemplateSet templates = TemplateSet.builtin();
@@ -461,6 +462,19 @@ class HeroRosterTest {
         assertThatThrownBy(() -> restoreJson(missingUsed, TemplateSet.builtin()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("missing from used");
+
+        // Dead/stale regicide handle throws.
+        JsonObject deadRegicide = encoded.deepCopy();
+        deadRegicide
+                .getAsJsonObject("play")
+                .getAsJsonArray("heroes")
+                .get(0)
+                .getAsJsonObject()
+                .addProperty("regicide", 0x7FFFF);
+        assertThatThrownBy(() -> restoreJson(deadRegicide, TemplateSet.builtin()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("regicide")
+                .hasMessageContaining("no live unit");
 
         // Unknown / retired hero id in used is dropped without error on both restore and content swap (remap).
         h.submit(P0, new DeleteUnits(UnitSet.of(f0Hero)));

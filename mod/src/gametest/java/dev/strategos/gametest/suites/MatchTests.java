@@ -10,6 +10,7 @@ import static dev.strategos.gametest.suites.Units.onlyUnit;
 import static dev.strategos.gametest.suites.Units.spawn;
 import static dev.strategos.gametest.suites.Units.unit;
 
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.testkit.SimHarness;
@@ -258,8 +259,7 @@ public final class MatchTests {
                         check(food == 300_000, "faction " + f + " starts with " + food + " food");
                     }
                     check(
-                            q.config().rules().play().victory()
-                                    == dev.strategos.core.sim.PlayRules.Victory.CIVIC_CENTRE,
+                            q.config().rules().play().victory().equals(Victory.CIVIC_CENTRE),
                             "the victory rule is " + q.config().rules().play().victory());
                 })
                 .thenSucceed();

@@ -2,11 +2,16 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.StartSlot;
+import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.diag.AiTimers;
+import dev.strategos.core.diag.SystemTimes;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.MatchResults;
+import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Stance;
@@ -16,11 +21,18 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.ai.ComputerPlayer;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.build.GateDoor;
+import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.build.WallGates;
 import dev.strategos.core.sim.capture.CaptureSystem;
 import dev.strategos.core.sim.civ.CivBonuses;
+import dev.strategos.core.sim.combat.CombatTimes;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
+import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.econ.FactionTreasury;
+import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.NodeView;
+import dev.strategos.core.sim.econ.ResourceDef;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationController;
 import dev.strategos.core.sim.garrison.Garrisons;
@@ -31,26 +43,25 @@ import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
+import dev.strategos.core.sim.prod.Production;
+import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.sim.rank.Ranks;
 import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.core.sim.unitai.ActivityTier;
 import dev.strategos.core.sim.unitai.DeployPose;
+import dev.strategos.core.sim.victory.VictoryState;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /** {@link MatchQueries} over a match's state. */
 final class QueriesImpl implements MatchQueries {
     private final MatchState state;
-    private dev.strategos.core.content.PlacementRules.@Nullable World placementWorld;
     private final NodeViews nodeViews;
-    private int placementFaction;
-    private java.util.function.@Nullable IntConsumer placementProbe;
-    private long placementTick;
-    private long placementBuildings;
-    private long placementNodes;
-    private dev.strategos.core.sim.nav.@Nullable SurfaceGrid placementSurfaces;
+    private final PlacementQueries placement;
     private final FactionLooks looks;
     private final VisibilityQueries visibility;
     private final PathService paths;
@@ -61,6 +72,7 @@ final class QueriesImpl implements MatchQueries {
         this.looks = new FactionLooks(state);
         this.visibility = new VisibilityQueries(state);
         this.nodeViews = new NodeViews(state);
+        this.placement = new PlacementQueries(state);
     }
 
     @Override
@@ -103,7 +115,7 @@ final class QueriesImpl implements MatchQueries {
                             ? List.of()
                             : List.of(drops.trim().split("\\s+")),
                     Double.isFinite(house) ? house : 0,
-                    java.util.Arrays.stream(b.queues().queue(handle)).boxed().toList(),
+                    Arrays.stream(b.queues().queue(handle)).boxed().toList(),
                     trainedThousandths(handle),
                     b.queues().rallyKind(handle),
                     b.queues().rallyX(handle),
@@ -111,7 +123,7 @@ final class QueriesImpl implements MatchQueries {
                     b.field(handle) == 0 ? -1 : state.nodes().amount(b.field(handle)),
                     b.field(handle) == 0 ? 0 : state.nodes().ripening(b.field(handle)),
                     b.autoReseed(handle),
-                    java.util.stream.IntStream.range(0, b.queues().queueSize(handle))
+                    IntStream.range(0, b.queues().queueSize(handle))
                             .mapToObj(k -> b.queues().batch(handle, k))
                             .toList(),
                     captureShares(handle)));
@@ -151,12 +163,12 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public boolean trains(FactionSlot faction, TemplateId building, TemplateId unit) {
-        dev.strategos.core.content.UnitTemplate b = state.templates().byId(building);
-        dev.strategos.core.content.UnitTemplate u = state.templates().byId(unit);
+        UnitTemplate b = state.templates().byId(building);
+        UnitTemplate u = state.templates().byId(unit);
         if (b == null || u == null || !state.civs().hasTemplate(faction.value(), u.netIndex())) {
             return false;
         }
-        int path = state.stats().tokenPath(dev.strategos.core.sim.prod.Production.TRAINER);
+        int path = state.stats().tokenPath(Production.TRAINER);
         List<String> units = path < 0 ? null : state.stats().blockTokens(b.netIndex(), faction.value(), path);
         return units != null && units.contains(unit.value());
     }
@@ -168,8 +180,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public boolean usesResource(FactionSlot faction, String resource) {
-        List<dev.strategos.core.sim.econ.ResourceDef> all =
-                state.config().rules().economy().resources();
+        List<ResourceDef> all = state.config().rules().economy().resources();
         for (int r = 0; r < all.size(); r++) {
             if (all.get(r).id().equals(resource)) {
                 return state.civs().rules(faction.value()).resource().uses(faction.value(), r);
@@ -180,7 +191,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public int phase(FactionSlot faction) {
-        return dev.strategos.core.sim.prod.Techs.phase(state, faction.value());
+        return Techs.phase(state, faction.value());
     }
 
     @Override
@@ -209,7 +220,7 @@ final class QueriesImpl implements MatchQueries {
         if (b.queues().queueSize(handle) == 0) {
             return 0;
         }
-        long ticks = dev.strategos.core.sim.prod.Production.ticks(
+        long ticks = Production.ticks(
                 state, handle, b.queues().queue(handle)[0], b.queues().batch(handle, 0));
         return Math.min(BuildingStore.FULL, b.queues().trained(handle) * BuildingStore.FULL / ticks);
     }
@@ -234,9 +245,8 @@ final class QueriesImpl implements MatchQueries {
                     || !state.stats().canGather(i)) {
                 continue;
             }
-            int node = state.orders().kind(i) == dev.strategos.core.sim.order.OrderKind.GATHER
-                    ? state.orders().target(i)
-                    : 0;
+            int node =
+                    state.orders().kind(i) == OrderKind.GATHER ? state.orders().target(i) : 0;
             if (node >= 1 && node <= state.nodes().count()) {
                 out[state.nodes().resource(node)]++;
             } else if (state.ai().state(i) == UnitState.IDLE) {
@@ -576,7 +586,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public List<DefenceLog.Blow> blows(int faction) {
-        List<DefenceLog.Blow> out = new java.util.ArrayList<>();
+        List<DefenceLog.Blow> out = new ArrayList<>();
         for (Alerts.Blow b : state.matchPlay().alerts().blows) {
             if (b.faction() == faction) {
                 out.add(new DefenceLog.Blow(b.handle(), b.tick()));
@@ -587,7 +597,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public List<DefenceLog.Loss> losses(int faction) {
-        List<DefenceLog.Loss> out = new java.util.ArrayList<>();
+        List<DefenceLog.Loss> out = new ArrayList<>();
         for (Alerts.Loss l : state.matchPlay().alerts().losses) {
             if (l.faction() == faction) {
                 out.add(new DefenceLog.Loss(l.template(), l.x(), l.z(), l.rotation(), l.tick()));
@@ -597,8 +607,8 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
-    public List<dev.strategos.core.sim.build.GateDoor> gateDoors() {
-        return dev.strategos.core.sim.build.WallGates.doors(state);
+    public List<GateDoor> gateDoors() {
+        return WallGates.doors(state);
     }
 
     @Override
@@ -622,58 +632,16 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
-    public @org.jspecify.annotations.Nullable String placementRefusal(int template, int x, int z, int faction) {
-        var b = state.templates().blueprint(template);
-        if (b == null) {
-            return "UNSUPPORTED";
-        }
-        var at = dev.strategos.core.content.Footprint.of(b, x, z, 0);
-        var failed = dev.strategos.core.content.PlacementRules.check(
-                        state.civs().rules(faction).placement(),
-                        placementWorld(faction),
-                        b,
-                        at,
-                        faction,
-                        dev.strategos.core.sim.build.Placing.params(state, template, faction))
-                .failed();
-        java.util.function.IntConsumer watcher = placementProbe;
-        if (watcher != null) {
-            watcher.accept(template << 8 | faction << 4 | (failed == null ? 15 : failed.rank()));
-        }
-        return failed == null || failed == dev.strategos.core.content.PlacementRules.Rule.AFFORDABLE
-                ? null
-                : failed.name();
+    public @Nullable String placementRefusal(int template, int x, int z, int faction) {
+        return placement.refusal(template, x, z, faction);
     }
 
     /**
      * A measurement's seam, set through {@code KernelAccess} and never state: told each placement probe's verdict
      * as {@code template << 8 | faction << 4 | rule rank}, 15 for none.
      */
-    void watchPlacementProbes(java.util.function.@Nullable IntConsumer watcher) {
-        placementProbe = watcher;
-    }
-
-    /**
-     * The match as the placement rules read it, kept while nothing it is made of moves: a search asks the rules of
-     * thousands of corners in one tick, and the read (every footprint, every standing node block) is the same for all.
-     */
-    private dev.strategos.core.content.PlacementRules.World placementWorld(int faction) {
-        var cached = placementWorld;
-        if (cached == null
-                || placementFaction != faction
-                || placementTick != state.tick()
-                || placementBuildings != state.buildings().changes()
-                || placementNodes != state.nodes().blockChanges()
-                || placementSurfaces != state.surfaces()) {
-            cached = dev.strategos.core.sim.build.Placing.world(state, faction);
-            placementWorld = cached;
-            placementFaction = faction;
-            placementTick = state.tick();
-            placementBuildings = state.buildings().changes();
-            placementNodes = state.nodes().blockChanges();
-            placementSurfaces = state.surfaces();
-        }
-        return cached;
+    void watchPlacementProbes(@Nullable IntConsumer watcher) {
+        placement.watchProbes(watcher);
     }
 
     @Override
@@ -705,21 +673,18 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
-    public boolean researchable(int building, dev.strategos.core.content.TechDef tech) {
-        return state.buildings().alive(building)
-                && dev.strategos.core.sim.prod.Techs.refusal(state, building, tech) == null;
+    public boolean researchable(int building, TechDef tech) {
+        return state.buildings().alive(building) && Techs.refusal(state, building, tech) == null;
     }
 
     @Override
-    public boolean researchBlockedByRequirements(int building, dev.strategos.core.content.TechDef tech) {
-        return state.buildings().alive(building)
-                && dev.strategos.core.sim.prod.Techs.refusal(state, building, tech)
-                        == dev.strategos.core.protocol.RejectReason.REQUIREMENTS;
+    public boolean researchBlockedByRequirements(int building, TechDef tech) {
+        return state.buildings().alive(building) && Techs.refusal(state, building, tech) == RejectReason.REQUIREMENTS;
     }
 
     @Override
     public int[] nodeSlotCells(int node) {
-        dev.strategos.core.sim.econ.NodeStore n = state.nodes();
+        NodeStore n = state.nodes();
         if (node < 1 || node > n.count()) {
             return new int[0];
         }
@@ -737,7 +702,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public int buildingLimit(int template, int faction) {
-        return dev.strategos.core.sim.build.Placing.limit(state, template, faction);
+        return Placing.limit(state, template, faction);
     }
 
     @Override
@@ -750,8 +715,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public double floorAt(int x, int z) {
-        return dev.strategos.core.sim.build.Placing.floor(
-                state.surfaces(), state.config().bounds(), x, z);
+        return Placing.floor(state.surfaces(), state.config().bounds(), x, z);
     }
 
     @Override
@@ -760,17 +724,17 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
-    public dev.strategos.core.sim.combat.CombatTimes.Stats combatTimes() {
+    public CombatTimes.Stats combatTimes() {
         return state.scratch().combatTimes().stats();
     }
 
     @Override
-    public dev.strategos.core.diag.AiTimers.Stats aiTimes() {
+    public AiTimers.Stats aiTimes() {
         return state.scratch().aiTimers().stats();
     }
 
     @Override
-    public dev.strategos.core.diag.SystemTimes.Stats systemTimes() {
+    public SystemTimes.Stats systemTimes() {
         return state.scratch().systemTimes().stats();
     }
 
@@ -781,7 +745,7 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
-    public dev.strategos.core.sim.econ.EconomyTimes.Stats economyTimes() {
+    public EconomyTimes.Stats economyTimes() {
         return state.scratch().economyTimes().stats();
     }
 
@@ -808,5 +772,10 @@ final class QueriesImpl implements MatchQueries {
     @Override
     public boolean visibleCell(int faction, double x, double z) {
         return visibility.visibleCell(faction, x, z);
+    }
+
+    @Override
+    public List<VictoryState.Countdown> countdowns() {
+        return state.play().victory().countdowns();
     }
 }

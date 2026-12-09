@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchQueries;
@@ -136,7 +137,7 @@ final class MvpSceneTest {
     void theMatchRunsUnderFogAndCannotEndEarly() {
         Run run = run(MvpScene.Config.SOAK, SHORT);
         PlayRules play = run.h().core().queries().config().rules().play();
-        assertThat(play.victory()).isEqualTo(PlayRules.Victory.NONE);
+        assertThat(play.victory()).isEqualTo(Victory.NONE);
         assertThat(play.explored()).as("fog: no cell starts explored").isFalse();
         assertThat(play.revealMap()).isFalse();
         assertThat(KernelAccess.state(run.h().core()).aiSlots().get(0).profile())

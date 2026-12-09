@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.mod.registry.ModPayloads;
 import dev.strategos.mod.server.net.payload.FullSetupPayload;
 import dev.strategos.mod.server.net.payload.SkirmishPayload;
@@ -72,7 +73,7 @@ class FullSetupPayloadTest {
                 512,
                 Long.MIN_VALUE,
                 4,
-                FullSetup.Victory.CIVIC_CENTRE,
+                Victory.CIVIC_CENTRE,
                 List.of(1, 0, 1, 0),
                 List.of(
                         new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.of("aggressive")),

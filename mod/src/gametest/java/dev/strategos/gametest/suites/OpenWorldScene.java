@@ -6,6 +6,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.command.ScenarioSetup;
@@ -45,7 +46,7 @@ final class OpenWorldScene implements SoakScene {
     private static final int UNITS_ESTIMATE = 100;
 
     /** The AI plays on the explored map, as T15's foundation test does: its fog is not what this scene measures. */
-    private static final PlayRules PLAY = new PlayRules(PlayRules.Victory.NONE, true, true, false);
+    private static final PlayRules PLAY = new PlayRules(Victory.NONE, true, true, false);
 
     /**
      * {@code scenario} with both slots on {@code ai:skirmish}, {@code script} the strategy at {@code normal}, the slots'

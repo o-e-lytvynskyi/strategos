@@ -27,7 +27,8 @@ public final class CivilisationArt {
                     PlaceholderBlueprints.STONE_WALL,
                     PlaceholderBlueprints.STONE_WALL_GATE,
                     PlaceholderBlueprints.STONE_TOWER,
-                    PlaceholderBlueprints.ARSENAL -> romanMasonry(state);
+                    PlaceholderBlueprints.ARSENAL,
+                    PlaceholderBlueprints.WONDER -> romanMasonry(state);
             default -> state;
         };
     }

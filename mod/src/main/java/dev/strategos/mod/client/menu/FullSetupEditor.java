@@ -5,6 +5,7 @@ import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.MapGeneratorVersion;
+import dev.strategos.core.shared.Victory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ final class FullSetupEditor {
     String authoredMap = "";
     String seed = "";
     FullSetup.MapKind mapKind = FullSetup.DEFAULTS.mapKind();
-    FullSetup.Victory victory = FullSetup.DEFAULTS.victory();
+    Victory victory = FullSetup.DEFAULTS.victory();
     SkirmishSetup.StartResources resources = SkirmishSetup.DEFAULTS.resources();
     SkirmishSetup.Visibility visibility = SkirmishSetup.DEFAULTS.visibility();
     int size;
@@ -119,6 +120,37 @@ final class FullSetupEditor {
 
     void setAi(int slot, FullSetup.AiChoice choice) {
         computers.set(slot - 1, choice);
+    }
+
+    Victory baseVictory() {
+        if (victory.hasConquest()) {
+            return Victory.CONQUEST;
+        }
+        if (victory.hasCivicCentre()) {
+            return Victory.CIVIC_CENTRE;
+        }
+        return Victory.NONE;
+    }
+
+    void setBaseVictory(Victory base) {
+        victory = victory.with(Victory.Flag.CONQUEST, base.hasConquest())
+                .with(Victory.Flag.CIVIC_CENTRE, base.hasCivicCentre());
+    }
+
+    boolean wonder() {
+        return victory.hasWonder();
+    }
+
+    void setWonder(boolean enabled) {
+        victory = victory.with(Victory.Flag.WONDER, enabled);
+    }
+
+    boolean regicide() {
+        return victory.hasRegicide();
+    }
+
+    void setRegicide(boolean enabled) {
+        victory = victory.with(Victory.Flag.REGICIDE, enabled);
     }
 
     boolean validSeed() {

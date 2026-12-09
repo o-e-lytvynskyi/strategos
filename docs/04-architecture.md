@@ -2158,7 +2158,7 @@ placing; the events are the second line of defence.
 | `strategos:building_memory` | Immutable last-seen building ghosts (stable template, owner, placement, spans, HP fraction, observation tick) for hidden buildings | Per player (own faction's observed memory, excluding currently visible live buildings) | On change, coalesced | M8 |
 | `strategos:deposit_state` | Each mine and quarry: node, template, corner, resource, amount left of its most | Everyone (nobody owns a deposit) | On change | M4 |
 | `strategos:fx` | Swings, projectile launches and impacts, gather, build and death sounds, particles | Spatial audiences (§10.5) | Per tick, batched | M2 |
-| `strategos:match_event` | Alerts (faction), a defeat and the end of the match, a wave's notice (M3), a phase reached (`PHASE`, its ordinal in `ticks`, M6) | Match or faction | Event | M3 |
+| `strategos:match_event` | Alerts (faction), a defeat and the end of the match, a wave's notice (M3), a phase reached (`PHASE`, its ordinal in `ticks`, M6), a victory countdown started or cancelled (its condition, holder and end tick, M14) | Match or faction; a joining player gets the running countdowns | Event | M3 |
 | `strategos:vision_delta` | Visible and explored cells, run-length encoded | Own faction and vision-sharing allies | 2 Hz | M6; allies from M8 |
 | `strategos:territory` | Owner and connected bit per 8×8 tile; full runs at join, deltas after; parts ≤ 8 KB | Every player of the match (public, §1.6 row 9) | On change, one part a tick | M9 |
 | `strategos:motion` | Reserve tier 4: quantised motion deltas for streamed types | Per player | 10 Hz near the focus, 5 Hz beyond 64 blocks | Reserve |

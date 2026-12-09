@@ -493,6 +493,23 @@
     "GarrisonHolder/capacity": "Ten inside, workers, foot soldiers and healers: a temple rests a company, where the civic centre's twenty shelters a town (BLD-10, CMB-12)",
     "GarrisonHolder/heal": "Three hit points a second for each unit inside, three times the civic centre's one: 0 A.D.'s temple heals garrisoned units 3 HP/s against the centre's 1 (research mechanics, garrisons), so a wounded squad is whole again in about half a minute, but only by leaving the field (BLD-10, CMB-12)"
   },
+  "strategos:building/wonder": {
+    "Vision/light": "Sixteen blocks: a brighter beacon than the civic centre's twelve, so a monument keeps its perimeter lit through the night (MATCH-10, MATCH-16); our own starting value, to be tuned against QA-16",
+    "Loot/resources/wood": "160 wood: a fifth of its 800-wood cost, matching the standard building salvage fraction (CMB-13, MATCH-10); our own starting value, to be tuned against QA-16",
+    "Loot/resources/stone": "200 stone: a fifth of its 1,000-stone cost, matching the standard building salvage fraction (CMB-13, MATCH-10); our own starting value, to be tuned against QA-16",
+    "Loot/resources/iron": "120 iron: a fifth of its 600-iron cost, matching the standard building salvage fraction (CMB-13, MATCH-10); our own starting value, to be tuned against QA-16",
+    "Health/max": "Five thousand: two and a half times a civic centre's two thousand, so a single raid cannot snipe a wonder before defenders respond, while sustained siege still brings it down within its ten-minute countdown (MATCH-10); our own starting value, to be tuned against QA-16",
+    "Cost/resources/wood": "Eight hundred wood: City-tier endgame investment well above a civic centre's three hundred, forcing a booming economy to commit scaffolding and timber before starting the countdown (MATCH-10); our own starting value, to be tuned against QA-16",
+    "Cost/resources/stone": "One thousand stone: five times a civic centre's stone, matching AoE's monument scale so stone reserves and quarries decide whether a player can afford a wonder (MATCH-10); our own starting value, to be tuned against QA-16",
+    "Cost/resources/iron": "Six hundred iron: six times a civic centre's iron, competing directly with City-tier army upgrades and siege engines (MATCH-10); our own starting value, to be tuned against QA-16",
+    "Cost/time": "Two hundred and forty seconds (four minutes) for one builder: 629 blocks rise at 2.62 blocks a second within the style guide's rate while giving opponents time to scout and contest construction (ART-01, MATCH-10); our own starting value, to be tuned against QA-16",
+    "TerritoryInfluence/weight": "Eight hundred: twice a Town building's four hundred to reflect the monument's civic weight while remaining far below a civic centre root (TERR-01, MATCH-10); our own starting value, to be tuned against QA-16",
+    "TerritoryInfluence/radius": "Thirty-two blocks: wider than a temple's twenty-four to claim a plaza around the 13x13 footprint (TERR-01, MATCH-10); our own starting value, to be tuned against QA-16",
+    "TerritoryInfluence/root": "Not a root: a wonder must stand inside connected town territory rather than founding a detached outpost (TERR-01, MATCH-10); our own starting value, to be tuned against QA-16",
+    "Capturable/points": "Two thousand: matches the civic centre's capture resistance so a wonder is captured only by decisive infantry control (CMB-10, MATCH-10); our own starting value, to be tuned against QA-16",
+    "Capturable/regen": "Twenty a second: slightly below a civic centre's thirty so unguarded wonders can still be contested and captured (CMB-10, MATCH-10); our own starting value, to be tuned against QA-16",
+    "Capturable/garrisonRegen": "Each unit inside adds its own capture strength to regeneration, matching the standard rate of 1 (BLD-10, CMB-10); our own starting value, to be tuned against QA-16"
+  },
   "strategos:unit/healer": {
     "Loot/resources/food": "Fifteen food: five food plus a tenth of its hundred (research mechanics 1.21, CMB-13)",
     "Loot/resources/iron": "Three iron: a tenth of its thirty (research mechanics 1.21, CMB-13)",

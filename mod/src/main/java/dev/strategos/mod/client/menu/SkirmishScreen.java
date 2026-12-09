@@ -4,6 +4,7 @@ import dev.strategos.core.content.CivDef;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.AiDisclosure;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.server.content.AiDisclosures;
@@ -122,20 +123,51 @@ public final class SkirmishScreen extends Screen {
                     value -> edit.size = value);
         }
         field(x, row(2), w, "seed", 20, edit.seed, value -> edit.seed = value);
-        cycle(x, row(3), w, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
-            edit.setPlayers(value);
-            slot = Math.min(slot, value - 1);
-            rebuildWidgets();
-        });
+        boolean sixthRowFits = row(5) + 20 <= height - 41;
+        if (sixthRowFits) {
+            cycle(x, row(3), w, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
+                edit.setPlayers(value);
+                slot = Math.min(slot, value - 1);
+                rebuildWidgets();
+            });
+        } else {
+            int toggleW = Math.min(72, (w - 8) / 4);
+            int playersW = w - 2 * toggleW - 8;
+            cycle(x, row(3), playersW, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
+                edit.setPlayers(value);
+                slot = Math.min(slot, value - 1);
+                rebuildWidgets();
+            });
+            addWonderRegicideToggles(x + playersW + 4, row(3), toggleW, toggleW);
+        }
         cycle(
                 x,
                 row(4),
                 w,
                 "victory",
-                List.of(FullSetup.Victory.values()),
-                edit.victory,
+                List.of(Victory.CONQUEST, Victory.CIVIC_CENTRE, Victory.NONE),
+                edit.baseVictory(),
                 value -> label("victory." + value.id()),
-                value -> edit.victory = value);
+                edit::setBaseVictory);
+        if (sixthRowFits) {
+            int half = (w - 4) / 2;
+            addWonderRegicideToggles(x, row(5), half, half);
+        }
+    }
+
+    private void addWonderRegicideToggles(int x, int y, int firstW, int secondW) {
+        addRenderableWidget(CycleButton.onOffBuilder(edit.wonder())
+                .withTooltip(value -> Tooltip.create(label("victory.wonder.tooltip")))
+                .create(x, y, firstW, 20, label("victory.wonder"), (button, value) -> {
+                    edit.setWonder(value);
+                    validateDraft();
+                }));
+        addRenderableWidget(CycleButton.onOffBuilder(edit.regicide())
+                .withTooltip(value -> Tooltip.create(label("victory.regicide.tooltip")))
+                .create(x + firstW + 4, y, secondW, 20, label("victory.regicide"), (button, value) -> {
+                    edit.setRegicide(value);
+                    validateDraft();
+                }));
     }
 
     private void rulesPage(int x, int w) {
@@ -309,7 +341,7 @@ public final class SkirmishScreen extends Screen {
         } catch (IllegalArgumentException ex) {
             validation = label(edit.validSeed() ? "invalid_map" : "invalid_seed");
         }
-        boolean missingOpponent = edit.victory != FullSetup.Victory.NONE && !hasDistinctTeams();
+        boolean missingOpponent = !edit.victory.equals(Victory.NONE) && !hasDistinctTeams();
         if (valid && missingOpponent) {
             validation = label("invalid_teams");
         }

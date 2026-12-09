@@ -18,6 +18,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchCore;
@@ -44,7 +45,7 @@ class CatapultInterruptTest {
     private static final FactionSlot F1 = new FactionSlot(1);
 
     private static SimHarness harness() {
-        MatchRules rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false));
+        MatchRules rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));
         return SimHarness.builder().size(128, 128).factions(2).rules(rules).build();
     }
 

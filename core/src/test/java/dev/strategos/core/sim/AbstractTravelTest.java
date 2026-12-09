@@ -14,6 +14,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.CoarseStretch;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -55,7 +56,7 @@ final class AbstractTravelTest {
 
     private static MatchRules rules(int cap) {
         return MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(cap);
     }
 

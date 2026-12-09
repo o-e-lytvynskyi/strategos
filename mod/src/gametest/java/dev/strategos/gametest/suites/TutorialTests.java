@@ -22,6 +22,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchQueries;
@@ -61,7 +62,7 @@ public final class TutorialTests {
     private static final FactionSlot FACTION_0 = new FactionSlot(0);
     private static final FactionSlot FACTION_1 = new FactionSlot(1);
     private static final PlayerSlot PLAYER_0 = new PlayerSlot(0);
-    private static final PlayRules TUTORIAL_PLAY = new PlayRules(PlayRules.Victory.NONE, true, false, false);
+    private static final PlayRules TUTORIAL_PLAY = new PlayRules(Victory.NONE, true, false, false);
 
     private TutorialTests() {}
 
@@ -97,8 +98,8 @@ public final class TutorialTests {
         h.startSequence()
                 .thenWaitUntil(() -> {
                     MatchQueries q = core(rt).queries();
-                    PlayRules.Victory victory = q.config().rules().play().victory();
-                    check(victory == PlayRules.Victory.CONQUEST, "victory rule is " + victory);
+                    Victory victory = q.config().rules().play().victory();
+                    check(victory.equals(Victory.CONQUEST), "victory rule is " + victory);
                     check(!q.computerControlled(FACTION_1), "tutorial opponent must stay passive");
                     check(hasCompletedBuilding(q, 0, CIVIC_CENTRE), "civic centre not spawned yet");
                     check(q.unitHandlesOf(FACTION_0).length == 5, "faction 0 starting units not spawned yet");

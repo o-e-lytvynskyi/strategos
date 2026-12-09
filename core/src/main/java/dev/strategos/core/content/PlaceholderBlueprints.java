@@ -23,6 +23,7 @@ public final class PlaceholderBlueprints {
     public static final String SENTRY_TOWER = "strategos:sentry_tower";
     public static final String ARSENAL = "strategos:arsenal";
     public static final String TEMPLE = "strategos:temple";
+    public static final String WONDER = "strategos:wonder";
     public static final String PALISADE = "strategos:palisade";
     public static final String PALISADE_GATE = "strategos:palisade_gate";
     public static final String STONE_WALL = "strategos:stone_wall";
@@ -53,6 +54,7 @@ public final class PlaceholderBlueprints {
                 stoneTower(),
                 arsenal(),
                 temple(),
+                wonder(),
                 deposit(QUARRY, 3, "minecraft:stone", "minecraft:andesite"),
                 deposit(QUARRY_LARGE, 5, "minecraft:stone", "minecraft:andesite"),
                 deposit(IRON_MINE, 3, "minecraft:iron_ore", "minecraft:deepslate_iron_ore"),
@@ -102,6 +104,53 @@ public final class PlaceholderBlueprints {
         g.fill(2, 6, 2, 8, 6, 8, 2);
         g.set(CENTRE_BELL_X, CENTRE_BELL_Y, CENTRE_BELL_Z, 4);
         return g.blueprint(CIVIC_CENTRE, 5, 1, 0);
+    }
+
+    /**
+     * 13 x 12 x 13 (MATCH-10): a stepped monument rising above every other building, with a three-wide doorway on the
+     * north side and a central spire; non-flammable blocks only.
+     */
+    public static Blueprint wonder() {
+        Grid g = new Grid(
+                13,
+                12,
+                13,
+                List.of(
+                        "minecraft:stone_bricks",
+                        "minecraft:cobblestone",
+                        "minecraft:polished_andesite",
+                        "minecraft:chiseled_stone_bricks",
+                        "minecraft:smooth_stone",
+                        "minecraft:terracotta"));
+        g.fill(0, 0, 0, 12, 0, 12, 1);
+        for (int y = 1; y <= 3; y++) {
+            g.ring(0, y, 0, 12, 12, y == 3 ? 3 : 0);
+            g.set(0, y, 0, 3);
+            g.set(12, y, 0, 3);
+            g.set(0, y, 12, 3);
+            g.set(12, y, 12, 3);
+        }
+        g.clear(5, 1, 0, 7, 3, 0); // wide north doorway
+        g.fill(1, 4, 1, 11, 4, 11, 4);
+        for (int y = 4; y <= 5; y++) {
+            g.set(1, y, 1, 2);
+            g.set(11, y, 1, 2);
+            g.set(1, y, 11, 2);
+            g.set(11, y, 11, 2);
+        }
+        for (int y = 4; y <= 7; y++) {
+            g.ring(2, y, 2, 10, 10, y == 7 ? 3 : 0);
+        }
+        g.fill(2, 7, 2, 10, 7, 10, 4);
+        g.ring(4, 8, 4, 8, 8, 5);
+        g.set(4, 8, 4, 3);
+        g.set(8, 8, 4, 3);
+        g.set(4, 8, 8, 3);
+        g.set(8, 8, 8, 3);
+        g.fill(4, 9, 4, 8, 9, 8, 4);
+        g.fill(5, 10, 5, 7, 10, 7, 3);
+        g.set(6, 11, 6, 5);
+        return g.blueprint(WONDER, 6, 1, 0);
     }
 
     /** 5 x 2 x 5: farmland, moist, under young wheat (ECO-09); its door the south edge's middle, for the lint. */

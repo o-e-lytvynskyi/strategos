@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 10 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 11 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T10 · CMB-14 · Heroes (2026-12-09, closed by the quiet-Mac batch with T1, T2, T4, T7, T9).
-- **Next task:** T11 · MATCH-10 · Victory modes, wonder and regicide.
+- **Last finished task:** T11 · MATCH-10 · Victory modes, wonder and regicide (2026-12-09).
+- **Next task:** T12 · MATCH-10 · Relics.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -125,7 +125,19 @@ Newest first; one entry per session in the worklog's shape.
   foreign load 18 %), the second valid (2.1 %) and passing — AI phase p95 1.94 ms of 2.5, A p50 1.65 / p99 8.97 ms,
   C p95 9.11 ms. The JMH baseline re-taken ("Decisions taken"). T1, T2, T4, T7, T9, T10 done; CMB-14, CMB-15, BLD-14,
   PERF-13 `done`.
-- **Next:** T11.
+- **M14 T11 · MATCH-10 · Victory modes, wonder and regicide** — `shared.Victory`, one value over a 5-bit mask for
+  `PlayRules` and `FullSetup` (legacy single values byte-identical; combinations `+`-joined in saves and journals,
+  `0x80 | mask` on the setup wire); `rules/victory.json` (wonder and relic hold 12,000 ticks, 5 relics);
+  `sim.victory.VictoryState` countdowns, saved and hashed only when present, `match_event` start and cancel, a join
+  replay, `HudBanners` with mm:ss; the City wonder (13 × 12 × 13, 629 blocks); regicide on the T10 hero spawn, the
+  hero undeletable. Three rounds (Antigravity Hydrogen: a cut-off first worker, then two); two reviews (Claude Sonnet):
+  a major (a dead regicide hero's handle broke the next restore) and eleven minors, then nine minors, of which the
+  orchestrator fixed six itself (a CIVIC_CENTRE+REGICIDE early defeat, a wonder-only scan never stopping after a
+  resignation, a scenario's unknown victory id now refused at load, a duplicated GameTest set-up, four untested
+  branches in the new `VictoryEdgesTest`). `QueriesImpl` 817 → 781 lines (`PlacementQueries`, a pure move).
+  `VictoryModesTest` (12), `VictoryEdgesTest` (4), `CountdownTests.everyPlayerSees`; `verify` 2 min 5 s, `verifySlow`
+  16 min 51 s.
+- **Next:** T12.
 
 ### 2026-12-08 — M14 spec
 
@@ -204,6 +216,35 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-09 · T11: one victory type, `shared.Victory` (a record over the mask), replaces the two nested `Victory`
+  classes the spec named (`PlayRules.Victory`, `FullSetup.Victory`); ids and wire codes unchanged for single values,
+  combinations `+`-joined (saves, journals, `RuleChange`) and `0x80 | mask` (`FullSetup`). Undo: nested aliases.
+- 2026-12-09 · T11: `RuleChange` strings may be 64 bytes (32 before), for the longest joined victory id (44); length-
+  prefixed, so every earlier command encodes the same; no `ModPayloads.VERSION` bump (11 covers M14). Undo: encode
+  victory codes instead of ids.
+- 2026-12-09 · T11: RELICS (code 5) is defined but refused by `FullSetupPlan` and `RuleChange` and absent from the setup
+  screen until T12 implements it. Undo: T12 lifts it.
+- 2026-12-09 · T11: a faction's wonder countdown follows its first completed wonder still standing; losing that one
+  cancels it and, if another completed wonder stands, starts a fresh full countdown the same tick (no carry-over: AoE's
+  rule that the timer belongs to the building). Undo: `VictoryCountdownCheck.holdsCondition`.
+- 2026-12-09 · T11: the tick's defeats of every rule resolve once; countdowns of non-allied holders ending on the same
+  tick draw (locked allies win together), as a mutual elimination does. Undo: lowest slot wins.
+- 2026-12-09 · T11: under regicide every faction gets a hero: its civilisation's, or the roster's first when the
+  civilisation has none; a civilisation with no hero in any roster is immune to regicide (none exists in the built-in
+  content; a data pack that does that is judged by its other rules). Without the centre rule every undefeated faction
+  stays in play once another is defeated, so the last one wins; with it, who is in play stays the centre rule's.
+  Undo: `ScenarioSetup.commanderHeroes`, `VictoryResolution`.
+- 2026-12-09 · T11: `match_event` may go to one player (`Audience.Kind.PLAYER`), to replay running countdowns on join.
+  Undo: a dedicated replay packet.
+- 2026-12-09 · T11: wonder values — 800 wood, 1,000 stone, 600 iron, 240 s, 5,000 hp, capture 2,000 points, territory
+  weight 800 radius 32, light 16, loot a fifth of its cost; our own starting values against QA-16 (provenance); the
+  style guide gains a Wonder row (11–15 wide, 9–14 high, 500–1,000 blocks). Undo: `wonder.json`, the provenance, the row.
+- 2026-12-09 · T11: a scenario's `victory` id must name a known rule set; a data pack's typo fails at load (before:
+  refused by `RuleChange` at match start, after this change it threw on the regicide check). Undo: `Scenario.CODEC`.
+- 2026-12-09 · T11: `VictoryModesTest` (802 lines) and `FullSetupPlanTest` (810) stay over 800 lines, as other test
+  classes do; the 800-line rule is held for main code, the new branches went to `VictoryEdgesTest`. Undo: split them.
+- 2026-12-09 · T11: the setup editor can still load a saved preset with `relics` and send it; the server refuses it with
+  "setup invalid". Left for T12, which makes relics valid. Undo: refuse in `FullSetupEditor.build`.
 - 2026-12-09 · `perf/baseline-m4pro.json` re-taken on the quiet Mac from `main` 11376887 (34 rows, the full suite of
   `main`) plus T10's two `AuraBench` rows from this branch: the owner's (a) of 2026-12-08 (M13 "For the owner"),
   the drift is the machine's (`MatchBusBench.publish1000` +12 %, `IdleBench.step300` +16 % with their code unchanged;
@@ -313,6 +354,11 @@ Newest first; one entry per session in the worklog's shape.
   commander view as AFTER-M14 as briefed and named the files it could not reach. No fence breach.
 - 2026-12-09 · trial reviewer (claude sonnet, native): pass — T10, traced the flaky allocation to noise and checked
   the stat paths against the armour techs.
+- 2026-12-09 · trial implementer (antigravity gemini-4-hydrogen high): pass with rework — T11; the first worker was cut
+  off, the second finished from its edits, the third fixed eleven of twelve review items in one round (it had to touch
+  devtools and testFixtures outside its paths to keep the build compiling, and said so).
+- 2026-12-09 · trial reviewer (claude sonnet, native): pass — T11 twice; found the stale regicide handle and the
+  per-rule resolution, then six real edge cases.
 
 ## Pitfalls
 
@@ -324,6 +370,7 @@ New pitfalls go straight into `docs/kb/` on the branch; list here which entries 
   need √2 depth or a clearance check (T8).
 - `minecraft-mod-data.md` — `MergeOps` rewrites every `.../classes` key as a token list (T9).
 - `rts-sim-perf.md` — an L1 allocation window flakes; allocation gates belong to JMH (T10).
+- `rts-sim.md` — a handle kept for a later check outlives its unit; one victory resolution per tick (T11).
 
 ## Review
 

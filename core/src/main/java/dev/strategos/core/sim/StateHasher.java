@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.shared.HotPath;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.econ.EconomyRules;
@@ -147,7 +148,8 @@ public final class StateHasher {
         h = s.outcome().mix(h); // only once a centre stood or someone lost (MATCH-01)
         h = s.aiSlots().mix(h); // only once the computer plays a faction (AI-01)
         h = s.progress().mix(h); // only once a faction researched a tech (TECH-01)
-        if (config.rules().play().victory() == PlayRules.Victory.CONQUEST) {
+        Victory victory = config.rules().play().victory();
+        if (!victory.isNone() && !victory.equals(Victory.CIVIC_CENTRE)) {
             h = s.matchStats().mix(h);
         }
         if (s.visionSystem() != null) { // explored cells and hysteresis, once any exist (FOW-01)
@@ -175,6 +177,9 @@ public final class StateHasher {
         }
         if (!s.play().heroes().empty()) { // only once a hero was trained or spawned (CMB-14)
             h = s.play().heroes().mix(h);
+        }
+        if (!s.play().victory().empty()) { // only while a victory countdown is active (MATCH-10)
+            h = s.play().victory().mix(h);
         }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
@@ -241,13 +246,17 @@ public final class StateHasher {
         MatchRules rules = config.rules();
         if (!rules.play().equals(PlayRules.DEFAULTS)
                 || rules.economy().populationMax() != EconomyRules.POPULATION_MAX) { // rules a scenario or a change set
-            h = Hasher.mix(
-                    h,
-                    switch (rules.play().victory()) {
-                        case NONE -> 1;
-                        case CIVIC_CENTRE -> 2;
-                        case CONQUEST -> 3;
-                    });
+            Victory v = rules.play().victory();
+            if (v.equals(Victory.NONE)) {
+                h = Hasher.mix(h, 1);
+            } else if (v.equals(Victory.CIVIC_CENTRE)) {
+                h = Hasher.mix(h, 2);
+            } else if (v.equals(Victory.CONQUEST)) {
+                h = Hasher.mix(h, 3);
+            } else {
+                h = Hasher.mix(h, 0x56494354L);
+                h = Hasher.mix(h, v.mask());
+            }
             h = Hasher.mix(h, rules.play().revealMap() ? 1 : 0);
             h = Hasher.mix(h, rules.play().explored() ? 1 : 0);
             h = Hasher.mix(h, rules.play().aiVision() ? 1 : 0);
@@ -257,6 +266,7 @@ public final class StateHasher {
             if (rules.play().commanderHero()) { // appended only when true (CMB-14)
                 h = Hasher.mix(h, 0x4845524F4D4F4445L);
             }
+            h = rules.play().victoryRules().mix(h);
             h = Hasher.mix(h, rules.economy().populationMax());
         }
         if (rules.residentPages() != MatchRules.DEFAULT_RESIDENT_PAGES) { // M13 §2.3: hashed only off its default

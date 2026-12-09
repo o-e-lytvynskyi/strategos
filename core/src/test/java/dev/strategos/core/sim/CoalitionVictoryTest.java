@@ -8,12 +8,14 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** T7.2: all defeats are evaluated before choosing an ordered surviving coalition, once. */
 class CoalitionVictoryTest {
@@ -35,7 +37,7 @@ class CoalitionVictoryTest {
         }
     }
 
-    private static Scene scene(PlayRules.Victory rule, boolean locked) {
+    private static Scene scene(Victory rule, boolean locked) {
         SimHarness h = SimHarness.builder()
                 .size(96, 96)
                 .yBand(0, 31, 1)
@@ -62,11 +64,13 @@ class CoalitionVictoryTest {
         return new Scene(h, KernelAccess.state(h.core()));
     }
 
+    private static Stream<Victory> victories() {
+        return Stream.of(Victory.CIVIC_CENTRE, Victory.CONQUEST);
+    }
+
     @ParameterizedTest
-    @EnumSource(
-            value = PlayRules.Victory.class,
-            names = {"CIVIC_CENTRE", "CONQUEST"})
-    void survivingAlliesWinTogetherAndTheTerminalResultSurvivesRestore(PlayRules.Victory rule) {
+    @MethodSource("victories")
+    void survivingAlliesWinTogetherAndTheTerminalResultSurvivesRestore(Victory rule) {
         Scene s = scene(rule, true);
         s.eliminate(2, 3);
         assertThat(s.state().outcome().winners()).containsExactly(0, 1);
@@ -93,10 +97,8 @@ class CoalitionVictoryTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = PlayRules.Victory.class,
-            names = {"CIVIC_CENTRE", "CONQUEST"})
-    void bothCoalitionsRemainingDoNotEndAndDefeatedAlliesAreNotWinners(PlayRules.Victory rule) {
+    @MethodSource("victories")
+    void bothCoalitionsRemainingDoNotEndAndDefeatedAlliesAreNotWinners(Victory rule) {
         Scene s = scene(rule, true);
         s.eliminate(0);
         assertThat(s.h().events(MatchEnded.class)).isEmpty();
@@ -106,10 +108,8 @@ class CoalitionVictoryTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = PlayRules.Victory.class,
-            names = {"CIVIC_CENTRE", "CONQUEST"})
-    void simultaneousAnnihilationIsADrawWithoutATransientWinner(PlayRules.Victory rule) {
+    @MethodSource("victories")
+    void simultaneousAnnihilationIsADrawWithoutATransientWinner(Victory rule) {
         Scene s = scene(rule, true);
         s.eliminate(0, 1, 2, 3);
         assertThat(s.state().outcome().ended()).isTrue();
@@ -122,10 +122,8 @@ class CoalitionVictoryTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = PlayRules.Victory.class,
-            names = {"CIVIC_CENTRE", "CONQUEST"})
-    void unlockedLegacyMatchesKeepIndividualVictory(PlayRules.Victory rule) {
+    @MethodSource("victories")
+    void unlockedLegacyMatchesKeepIndividualVictory(Victory rule) {
         Scene s = scene(rule, false);
         s.eliminate(2, 3);
         assertThat(s.h().events(MatchEnded.class)).isEmpty();

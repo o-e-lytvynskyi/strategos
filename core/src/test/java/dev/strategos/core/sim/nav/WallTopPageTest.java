@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchRules;
@@ -375,7 +376,7 @@ class WallTopPageTest {
         int size = pages * 16;
         MatchBounds bounds = new MatchBounds(size, size, 0, 16, 1.0, ChunkMask.full(pages, pages));
         MatchRules rules = MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(MatchRules.MIN_RESIDENT_PAGES);
         SimHarness h = SimHarness.builder().bounds(bounds).rules(rules).build();
         VoxelWorld w = VoxelFixtures.flat(size, size, 16, 1);

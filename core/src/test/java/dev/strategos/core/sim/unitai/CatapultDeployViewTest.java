@@ -11,6 +11,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DeployPhase;
 import dev.strategos.core.sim.DeployView;
 import dev.strategos.core.sim.MatchRules;
@@ -34,7 +35,7 @@ class CatapultDeployViewTest {
     private final List<UnitDeployChanged> changes = new ArrayList<>();
 
     private static SimHarness harness() {
-        MatchRules rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false));
+        MatchRules rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));
         return SimHarness.builder().size(128, 128).factions(2).rules(rules).build();
     }
 

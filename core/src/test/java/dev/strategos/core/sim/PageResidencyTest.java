@@ -20,6 +20,7 @@ import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.journal.ReplayResult;
 import dev.strategos.core.sim.nav.MaterialKind;
@@ -57,7 +58,7 @@ final class PageResidencyTest {
 
     private static MatchRules openRules() {
         return MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(CAP);
     }
 

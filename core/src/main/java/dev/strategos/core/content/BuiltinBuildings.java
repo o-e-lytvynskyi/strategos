@@ -214,6 +214,19 @@ final class BuiltinBuildings {
               "Trainer": { "units": "strategos:unit/healer", "batchExponent": 0.8 }
             }
             """;
+    static final String WONDER = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.wonder", "icon": "minecraft:gold_block", "classes": "+Wonder +City" },
+              "Building": { "blueprint": "strategos:wonder" },
+              "Capturable": { "points": 2000, "regen": 20, "garrisonRegen": 1 },
+              "TerritoryInfluence": { "weight": 800, "radius": 32, "root": 0 },
+              "Health": { "max": 5000 },
+              "Vision": { "light": 16 },
+              "Loot": { "resources": { "wood": 160, "stone": 200, "iron": 120 } },
+              "Cost": { "resources": { "wood": 800, "stone": 1000, "iron": 600 }, "time": 240 }
+            }
+            """;
     static final String HEALER = """
             {
               "parent": "strategos:template/unit_base",

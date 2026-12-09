@@ -14,6 +14,8 @@ import dev.strategos.core.sim.BuildingHurt;
 import dev.strategos.core.sim.CarcassGone;
 import dev.strategos.core.sim.CarcassLeft;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.core.sim.CountdownCancelled;
+import dev.strategos.core.sim.CountdownStarted;
 import dev.strategos.core.sim.FactionDefeated;
 import dev.strategos.core.sim.FlameShown;
 import dev.strategos.core.sim.MatchEnded;
@@ -209,6 +211,27 @@ public final class OutputAppliers {
                                             ended.winners())));
                     StrategosServer.get().matches().end(rt.id());
                 }
+                case CountdownStarted started ->
+                    StrategosServer.get()
+                            .net()
+                            .send(
+                                    new Audience.Match(rt.id()),
+                                    new MatchEventPayload(MatchNews.countdownStart(
+                                            rt.id().value(),
+                                            out.tick(),
+                                            started.condition(),
+                                            started.holder().value(),
+                                            started.endTick())));
+                case CountdownCancelled cancelled ->
+                    StrategosServer.get()
+                            .net()
+                            .send(
+                                    new Audience.Match(rt.id()),
+                                    new MatchEventPayload(MatchNews.countdownCancel(
+                                            rt.id().value(),
+                                            out.tick(),
+                                            cancelled.condition(),
+                                            cancelled.holder().value())));
                 case BuildingDestroyed destroyed ->
                     rt.log().info(out.tick(), "building {} fell", destroyed.handle()); // its blocks are effects
                 case WorldEffect effect -> {
@@ -360,6 +383,8 @@ public final class OutputAppliers {
                 CarcassGone.class,
                 FactionDefeated.class,
                 MatchEnded.class,
+                CountdownStarted.class,
+                CountdownCancelled.class,
                 UnderAttack.class,
                 WaveAnnounced.class,
                 TechResearched.class,

@@ -144,3 +144,19 @@ searched the column for any passable surface and lifted a passing unit onto the 
 `PathRequests.submit` started its path from the roof's node. Both now check the unit's own height
 against the gate (`gates.gate(cx, cz)` and the floor near `motion.y`) before taking a surface over
 its head.
+
+## A handle kept for a later check outlives its unit
+
+Regicide first kept the dead hero's handle in `HeroRoster` for `RegicideCheck` to read in FINAL.
+The check returns early once the match has ended or when regicide is off, so on those paths the
+handle stayed; restore validates every saved handle against a live unit, and the next snapshot no
+longer loaded (a later toggle back on also defeated the faction at once). Clear a handle on the
+death itself and keep what a later check needs as plain state (here a `regicideLost` flag), and
+make every early return of that check either read or clear it (M14 T11).
+
+## One resolution per tick for every victory rule
+
+Each victory check called `VictoryResolution.finish` with only its own defeats, so with two rules
+on, the one that ran first named a winner even when the other rule defeated that winner in the
+same tick (conquest on one side, a hero's death on the other: a draw, not a win). Collect the
+tick's defeats from every rule, then resolve once (M14 T11).

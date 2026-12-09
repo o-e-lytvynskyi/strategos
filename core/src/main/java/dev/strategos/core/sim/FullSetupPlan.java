@@ -19,6 +19,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.command.ScenarioSetup;
@@ -71,18 +72,22 @@ public final class FullSetupPlan {
         if (!setup.ai().isEmpty() && setup.ai().getFirst().level() != base.level()) {
             throw new IllegalArgumentException("base level " + base.level() + " differs from first computer slot");
         }
+        if (setup.victory().hasRelics()) {
+            throw new IllegalArgumentException("relics victory is not supported yet");
+        }
         PlayRules play = new PlayRules(
-                PlayRules.Victory.of(setup.victory().id()),
+                setup.victory(),
                 base.visibility() == Visibility.REVEALED,
                 base.visibility() == Visibility.EXPLORED,
                 false,
                 base.dayNight(),
-                base.commanderHero());
+                base.commanderHero(),
+                inherited.play().victoryRules());
         MatchRules rules = inherited
                 .withEconomy(new EconomyRules(inherited.economy().resources(), base.populationCap()))
                 .withPlay(play);
         List<CivId> civs = new ArrayList<>(setup.players());
-        if (setup.victory() != FullSetup.Victory.NONE) {
+        if (!setup.victory().equals(Victory.NONE)) {
             int firstTeam = setup.teams().getFirst();
             boolean opponentFound = false;
             for (int i = 1; i < setup.teams().size(); i++) {
@@ -234,7 +239,7 @@ public final class FullSetupPlan {
             }
         }
         out.addAll(ScenarioSetup.herds(scenario, map.herds(), templates));
-        if (setup.base().commanderHero()) {
+        if (setup.base().commanderHero() || setup.victory().hasRegicide()) {
             out.addAll(ScenarioSetup.commanderHeroes(setup.players(), map.startSlots(), templates, civs));
         }
         for (int faction = 1; faction < setup.players(); faction++) {

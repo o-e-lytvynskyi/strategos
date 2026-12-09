@@ -1,10 +1,12 @@
 package dev.strategos.core.content;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -79,9 +81,22 @@ public record Scenario(String map, String victory, List<Slot> slots) {
         slots = List.copyOf(slots);
     }
 
+    /** A scenario's victory id must name a known rule set, so a data pack's typo fails at load, not at match start. */
+    private static DataResult<String> knownVictory(String id) {
+        try {
+            Victory.of(id);
+            return DataResult.success(id);
+        } catch (IllegalArgumentException e) {
+            return DataResult.error(() -> "scenario victory: " + e.getMessage());
+        }
+    }
+
     public static final Codec<Scenario> CODEC = RecordCodecBuilder.create(i -> i.group(
                     Codec.STRING.fieldOf("map").forGetter(Scenario::map),
-                    Codec.STRING.optionalFieldOf("victory", "civic_centre").forGetter(Scenario::victory),
+                    Codec.STRING
+                            .validate(Scenario::knownVictory)
+                            .optionalFieldOf("victory", "civic_centre")
+                            .forGetter(Scenario::victory),
                     Slot.CODEC.listOf().fieldOf("slots").forGetter(Scenario::slots))
             .apply(i, Scenario::new));
 }

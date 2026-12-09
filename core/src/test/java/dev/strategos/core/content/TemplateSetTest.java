@@ -36,7 +36,7 @@ class TemplateSetTest {
                 .as("ids sort the worker after the infantry: M2's indices stay")
                 .isEqualTo(2);
         assertThat(worker.classes()).containsExactly("Builder", "Gatherer", "Organic", "Unit", "Worker");
-        assertThat(set.all()).hasSize(35);
+        assertThat(set.all()).hasSize(36);
         assertThat(set.all().subList(0, 3)).containsExactly(walker, infantry, worker);
         assertThat(set.all().subList(3, 7))
                 .as("the buildings, appended after M2's pinned units, in id order")
@@ -198,7 +198,7 @@ class TemplateSetTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> set(new UnitTemplate(walker.id(), 0, walker.bodyType(), 0, 0.6f, 1.8f)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(35)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(36)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher - pin after M5+M6 merge;
@@ -223,7 +223,8 @@ class TemplateSetTest {
     // Wall/gateBlock), the three on Town's builder list.
     // ECO-11 appends the iron cache; excluding that one template reproduces the previous 27-template SHA.
     // BLD-14 T7 review fix: stone_wall_gate Wall/gateLayers 4 -> 3 (lintel over the gate).
-    private static final String BUILTIN_VERSION = "b986b52f5d59f16256c0fc2da25439088566d28e9704f872ad898b8a4cc381e1";
+    // MATCH-10 T11: the wonder appended and added to City's builder list.
+    private static final String BUILTIN_VERSION = "f95d067509d9c5f5bfdc56cc3b41e8277190bf6a654580538ddf7dc887704115";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

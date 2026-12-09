@@ -35,7 +35,7 @@ unknown types. Adding a type requires an audit.
 | `strategos:building_state` | PLAYER | `Replication.sendBuildings` / `fogBuildings`: own + positively visible live buildings filtered before 512-entry cap; queue/rally owner-only | `LiveFogStateTest`, `BuildingTests`, `FogTests.buildingMemoryAndSharedExplorationSurviveSaveAndLoad` |
 | `strategos:deposit_state` | PLAYER | `Replication.sendDeposits` / `fogDeposits`: positively visible deposits filtered before 64-entry cap | `LiveFogStateTest`, `ReplicationTests`, `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
 | `strategos:fx` | TRACKERS_OF, SEES_CELL, SEES_EITHER, PLAYER | `FxSender` / `OutputAppliers` / `NetGateway.toVisibleEvents`: unit FX to authorized trackers; world/block-crack/`BlockFell` (`FxKind.BLOCK_BREAK`) FX per event cell (`Audience.SeesCell`); shots per either endpoint | `RecipientFxTests`, `FogTests.outboundChannelsRespectFogWithPositiveAndNegativeControls` |
-| `strategos:match_event` | MATCH, FACTION | `OutputAppliers`: public defeat/end/phase/WAVE telegraph to match; under-attack `ALERT` to owner faction only | `MatchTests`, `OutputAppliers` audience checks |
+| `strategos:match_event` | MATCH, FACTION, PLAYER | `OutputAppliers`: public defeat/end/phase/WAVE telegraph and victory countdowns to match; under-attack `ALERT` to owner faction only; `NetViews.joined` replays running countdowns to the joining player (M14 T11) | `MatchTests`, `OutputAppliers` audience checks |
 | `strategos:debug_feed` | PLAYER | `DebugFeed`: operator-permission-gated diagnostic subscription only; revoked on permission/role change | `DebugTests` |
 
 Ten registered C2S payloads are not outbound channels: `commands`, `ui_query`,

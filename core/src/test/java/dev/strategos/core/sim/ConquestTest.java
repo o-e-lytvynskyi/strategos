@@ -8,6 +8,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -28,7 +29,7 @@ class ConquestTest {
         final int[] units0;
         final int[] units1;
 
-        Scene(PlayRules.Victory victory) {
+        Scene(Victory victory) {
             h = SimHarness.builder()
                     .size(96, 64)
                     .yBand(0, 31, 1)
@@ -56,7 +57,7 @@ class ConquestTest {
 
     @Test
     void defeatWithinTwentyTicks() {
-        Scene scene = new Scene(PlayRules.Victory.CONQUEST);
+        Scene scene = new Scene(Victory.CONQUEST);
         SimHarness h = scene.h;
         assertThat(scene.units1).hasSize(3);
         h.runTicks(40);
@@ -101,7 +102,7 @@ class ConquestTest {
 
     @Test
     void civicCentresOnly() {
-        Scene scene = new Scene(PlayRules.Victory.CIVIC_CENTRE);
+        Scene scene = new Scene(Victory.CIVIC_CENTRE);
         for (int unit : scene.units1) {
             scene.s.queueDamage(Damage.lethal(unit, Handle.NONE));
         }

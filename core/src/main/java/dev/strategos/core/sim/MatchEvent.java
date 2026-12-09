@@ -26,6 +26,8 @@ public sealed interface MatchEvent extends OutputEvent
                 CarcassGone,
                 FactionDefeated,
                 MatchEnded,
+                CountdownStarted,
+                CountdownCancelled,
                 UnderAttack,
                 WaveAnnounced,
                 TechResearched,

@@ -14,13 +14,13 @@ import com.google.gson.stream.JsonToken;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.FullSetup.AiChoice;
 import dev.strategos.core.protocol.FullSetup.MapKind;
-import dev.strategos.core.protocol.FullSetup.Victory;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.SkirmishSetup.Level;
 import dev.strategos.core.protocol.SkirmishSetup.StartResources;
 import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.shared.Victory;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -252,7 +252,7 @@ public final class SetupPresets {
                 Long.parseLong(string(field(object, "seed"))),
                 integer(field(object, "generatorVersion")),
                 integer(field(object, "players")),
-                byId(Victory.values(), Victory::id, field(object, "victory")),
+                victory(field(object, "victory")),
                 teams,
                 choices);
     }
@@ -295,6 +295,14 @@ public final class SetupPresets {
 
     private static String enumId(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Victory victory(JsonElement element) {
+        try {
+            return Victory.of(string(element));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown setup option", e);
+        }
     }
 
     private static <E> E byId(E[] values, Function<E, String> idOf, JsonElement element) {

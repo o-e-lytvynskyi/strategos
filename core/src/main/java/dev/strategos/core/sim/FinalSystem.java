@@ -43,8 +43,7 @@ final class FinalSystem implements MatchSystem {
         if (treasury != null) { // ECO-01: a few sums a tick, so every run checks it, a GameTest's and a server's too
             throw new IllegalStateException("the treasury is out of balance at tick " + state.tick() + ": " + treasury);
         }
-        VictoryCheck.run(state); // MATCH-01: who lost, and whether the match is over
-        ConquestCount.run(state);
+        VictoryResolution.evaluate(state); // MATCH-01, MATCH-10: evaluate all defeats, then countdowns
         String economy = state.economyBroken();
         if (economy != null) { // ECO-05: what nodes gave is carried, delivered or dropped, every step
             throw new IllegalStateException("the economy is out of balance at tick " + state.tick() + ": " + economy);

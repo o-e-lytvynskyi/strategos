@@ -295,6 +295,21 @@ keeps any shorter rank under a wider rank's wings a slot away.
 - **Wonder** (T11): `templates/building/wonder.json` in City; the countdown starts when it completes and cancels when it
   is destroyed or captured. **Regicide** (T11): the setup's hero (§1.6 row 7) is marked regicide; its death defeats the
   faction through `VictoryResolution`.
+
+  As built (T11): the victory rules are one value, `shared.Victory` (a record over a 5-bit mask: CONQUEST 0,
+  CIVIC_CENTRE 1, WONDER 3, REGICIDE 4, RELICS 5; NONE is the empty set, code 2), used by both `PlayRules` and
+  `FullSetup`. A single flag keeps its id and wire code; a combination is the ids joined by `+` in saves, journals and
+  `RuleChange` (whose strings may now be 64 bytes, from 32) and `0x80 | mask` in `FullSetup`'s byte. RELICS is defined
+  but refused by `FullSetupPlan` and `RuleChange` until T12. A faction's wonder countdown follows its first completed
+  wonder still standing; when that one is destroyed or captured the countdown is cancelled and, if another completed
+  wonder of the faction stands, a new one starts the same tick. The holder being defeated by any rule cancels it too.
+  Every check's defeats of a tick are collected and resolved once, so a mutual elimination (conquest on one side,
+  regicide on the other) is a draw, and so are countdowns of non-allied holders that end on the same tick (locked
+  allies win together). Regicide gives each faction its civilisation's hero, or the first hero of the roster when the
+  civilisation has none, and the same spawn serves `commanderHero` (one hero, never two); the hero cannot be deleted
+  by its owner; under regicide without the centre rule every undefeated faction stays in play, so the last one
+  standing wins. A hero that dies leaves no handle behind: the loss is kept as its own flag until the same tick's
+  check reads it. Countdowns go out on `match_event` (two new kinds), and a joining player gets the running ones.
 - **Relics** (T12): `sim.victory.RelicStore` (relic id, carrier or holder building or ground cell). Infantry pick up a
   relic with a new `PICK_UP` order (kind 43); death drops it on the cell; entering a building with garrison room puts it
   there; a building's capture or destruction moves or drops it. 5 relics are placed by `SeededMaps` (or the authored
@@ -551,7 +566,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T8
 - [x] T9
 - [x] T10
-- [ ] T11
+- [x] T11
 - [ ] T12
 - [ ] T13
 - [ ] T14

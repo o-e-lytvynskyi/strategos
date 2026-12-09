@@ -89,7 +89,8 @@ class BuildPageTest {
                         "strategos:building/temple: Needs the Town phase",
                         "strategos:building/stone_wall: Needs the Town phase",
                         "strategos:building/stone_wall_gate: Needs the Town phase",
-                        "strategos:building/stone_tower: Needs the Town phase");
+                        "strategos:building/stone_tower: Needs the Town phase",
+                        "strategos:building/wonder: Needs the City phase");
     }
 
     @Test

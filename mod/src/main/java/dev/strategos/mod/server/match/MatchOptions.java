@@ -2,6 +2,7 @@ package dev.strategos.mod.server.match;
 
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.PlayRules;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -25,7 +26,7 @@ public record MatchOptions(
         PlayRules play,
         List<CivId> civs) {
     /** GameTests not about fog: MATCH-07's Explored option, so placement and the observer's footing work anywhere. */
-    public static final PlayRules GAMETEST_PLAY = new PlayRules(PlayRules.Victory.NONE, false, true, false);
+    public static final PlayRules GAMETEST_PLAY = new PlayRules(Victory.NONE, false, true, false);
 
     /** A match under the default play rules (Fog). */
     public MatchOptions(

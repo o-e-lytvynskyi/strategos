@@ -27,7 +27,8 @@ class StyleGuideRangesTest {
             new Range("Temple", 9, 13, 6, 9, 250, 500), // M10 T13 (CMB-12)
             new Range("Deposit", 3, 6, 2, 4, 18, 90),
             new Range("Fortification", 4, 4, 4, 8, 32, 100), // M14 T6: a stone wall segment, its gate and its tower
-            new Range("Wall", 4, 4, 3, 4, 12, 16)); // M9 T13: a palisade segment and its gate (BLD-13)
+            new Range("Wall", 4, 4, 3, 4, 12, 16), // M9 T13: a palisade segment and its gate (BLD-13)
+            new Range("Wonder", 11, 15, 9, 14, 500, 1000)); // M14 T11: monumental Roman wonder (MATCH-10)
 
     static final double RISE_MIN = 1.5;
     static final double RISE_MAX = 6;
@@ -60,6 +61,6 @@ class StyleGuideRangesTest {
             }
             checked++;
         }
-        assertThat(checked).isEqualTo(19);
+        assertThat(checked).isEqualTo(20);
     }
 }

@@ -22,6 +22,7 @@ import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.TreasureTemplate;
 import dev.strategos.core.sim.map.GeneratedMap;
 import dev.strategos.core.sim.map.MapGenerationRequest;
+import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.server.area.AreaRecord;
 import dev.strategos.mod.server.area.AreaRegistry;
 import dev.strategos.mod.server.area.AreaState;
@@ -326,7 +327,14 @@ final class MatchCreation {
                         seed != null ? seed : level.getRandom().nextLong(),
                         bounds,
                         options.factions(),
-                        MatchRules.DEFAULTS.withEconomy(economyRules).withPlay(options.play()),
+                        MatchRules.DEFAULTS
+                                .withEconomy(economyRules)
+                                .withPlay(
+                                        options.play().victoryRules().equals(VictoryRules.DEFAULTS)
+                                                ? options.play()
+                                                        .withVictoryRules(registry.victoryRules()
+                                                                .get())
+                                                : options.play()),
                         map == null ? List.of() : map.manifest().startSlots(), // AI-18: the computer knows the starts
                         options.civs())
                 : new MatchConfig(

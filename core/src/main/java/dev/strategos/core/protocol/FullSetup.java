@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.MapGeneratorVersion;
+import dev.strategos.core.shared.Victory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -63,25 +64,6 @@ public record FullSetup(
         private final String id;
 
         MapKind(int code, String id) {
-            this.code = code;
-            this.id = id;
-        }
-
-        public String id() {
-            return id;
-        }
-    }
-
-    @CoreApi
-    public enum Victory {
-        CONQUEST(0, "conquest"),
-        CIVIC_CENTRE(1, "civic_centre"),
-        NONE(2, "none");
-
-        private final int code;
-        private final String id;
-
-        Victory(int code, String id) {
             this.code = code;
             this.id = id;
         }
@@ -176,7 +158,7 @@ public record FullSetup(
                     .writeLong(setup.seed())
                     .writeByte(setup.generatorVersion())
                     .writeByte(setup.players())
-                    .writeByte(setup.victory().code)
+                    .writeByte(setup.victory().wireCode())
                     .writeString(base.map(), MAX_MAP_BYTES)
                     .writeByte(base.level().code())
                     .writeByte(base.resources().code())
@@ -210,7 +192,7 @@ public record FullSetup(
                 validateGeneratorVersion(mapKind, generatorVersion);
                 int players = in.readUnsignedByte();
                 validatePlayers(players);
-                Victory victory = pick(Victory.values(), in.readUnsignedByte(), rule -> rule.code, "victory");
+                Victory victory = Victory.fromWireCode(in.readUnsignedByte());
                 SkirmishSetup base = readBase(in, players);
                 List<Integer> teams = readTeams(in, players);
                 return new FullSetup(

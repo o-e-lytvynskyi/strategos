@@ -14,7 +14,9 @@ final class UnitLifecycle {
         if (faction < m.config().factions()) { // Gaia has no population
             m.population().remove(faction, m.unitPopulation(i));
             if (m.templates().isHero(m.identity().templateIndex(i))) {
-                m.play().heroes().onDeath(faction, handle);
+                boolean regicideActive = m.config().rules().play().victory().hasRegicide()
+                        && !m.outcome().ended();
+                m.play().heroes().onDeath(faction, handle, regicideActive);
             }
         }
         m.health().reset(i);
@@ -49,7 +51,13 @@ final class UnitLifecycle {
         if (player) {
             m.population().add(faction, m.unitPopulation(index));
             if (m.templates().isHero(template)) {
-                m.play().heroes().onSpawn(faction, handle, m.templates().heroIndex(template));
+                m.play()
+                        .heroes()
+                        .onSpawn(
+                                faction,
+                                handle,
+                                m.templates().heroIndex(template),
+                                m.config().rules().play().victory().hasRegicide());
             }
         }
         m.outputs().add(new UnitCreated(handle, template, new FactionSlot(faction), x, y, z, yaw));

@@ -193,10 +193,15 @@ public final class ScenarioSetup {
             }
             TemplateId hero = civ.roles().get("hero");
             if (hero == null) {
-                if (templates.heroes().isEmpty()) {
+                for (UnitTemplate candidate : templates.heroes()) {
+                    if (civ.roster().hasTemplate(candidate.id())) {
+                        hero = candidate.id();
+                        break;
+                    }
+                }
+                if (hero == null) {
                     continue;
                 }
-                hero = templates.heroes().getFirst().id();
             }
             UnitTemplate t = templates.byId(hero);
             if (t == null

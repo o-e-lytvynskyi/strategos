@@ -11,6 +11,7 @@ import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
@@ -471,7 +472,7 @@ public final class Skirmishes {
     /** Conquest under the setup's visibility (MATCH-07), day and night (MATCH-16) and commander hero (CMB-14); the computer does not see through fog. */
     static PlayRules play(SkirmishSetup setup) {
         return new PlayRules(
-                PlayRules.Victory.CONQUEST,
+                Victory.CONQUEST,
                 setup.visibility() == SkirmishSetup.Visibility.REVEALED,
                 setup.visibility() == SkirmishSetup.Visibility.EXPLORED,
                 false,
@@ -567,7 +568,7 @@ public final class Skirmishes {
                         ? Levels.resolve(skirmish, level)
                         : Scenarios.script(server.server(), profile),
                 setup::startResources);
-        if (setup.commanderHero()) {
+        if (setup.commanderHero() || Victory.of(scenario.victory()).hasRegicide()) {
             ResourceLocation map = p.match().map();
             MapManifest manifest = map == null ? null : MapPackageLoader.manifest(server.server(), map);
             List<StartSlot> starts = p.startsOverride() != null
