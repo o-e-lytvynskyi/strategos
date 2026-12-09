@@ -78,6 +78,14 @@ final class MatchRulesRules {
                 // none
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
             }
+            if (envelope.receivedTick() > 0
+                    && next.play().victory().hasSites()
+                    && !state.config().rules().play().victory().hasSites()
+                    && state.play().sites().empty()) {
+                // likewise for sacred sites (MATCH-15): the start's own SpawnSites may place none, a running match's
+                // would never
+                return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
+            }
             state.setRules(next);
             if (next.play().victory().hasRegicide()) {
                 for (int f = 0; f < state.config().factions(); f++) {

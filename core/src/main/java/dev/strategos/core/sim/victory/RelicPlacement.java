@@ -72,7 +72,8 @@ final class RelicPlacement {
         if (!bounds.contains(x + 0.5, z + 0.5)
                 || s.footprintAt(x, z)
                 || s.nodes().occupiesColumn(x, z)
-                || s.play().treasures().occupied(x, z)) { // a treasure's column is its own
+                || s.play().treasures().occupied(x, z) // a treasure's column is its own
+                || s.play().sites().occupies(x, z)) { // so is a sacred site's pad
             return false;
         }
         double floor = Relics.floor(s, x, z);
@@ -83,7 +84,7 @@ final class RelicPlacement {
     }
 
     /** The columns' components a unit from any start slot reaches, or null when no slot stands on the surface grid. */
-    private static @Nullable BitSet reachFromStarts(MatchState s) {
+    static @Nullable BitSet reachFromStarts(MatchState s) {
         SurfaceGrid grid = s.surfaces();
         BitSet reach = null;
         for (StartSlot start : s.config().starts()) {
@@ -117,7 +118,7 @@ final class RelicPlacement {
     }
 
     /** Whether the top surface of column ({@code x}, {@code z}) is reached from a start slot; true when there is no reach to test. */
-    private static boolean reached(SurfaceGrid grid, @Nullable BitSet reach, int x, int z) {
+    static boolean reached(SurfaceGrid grid, @Nullable BitSet reach, int x, int z) {
         if (reach == null || !grid.inside(x, z) || grid.count(x, z) == 0) {
             return true;
         }
@@ -154,7 +155,7 @@ final class RelicPlacement {
     }
 
     /** SplitMix64 finalizer over the seed and a separate position in its Weyl sequence. */
-    private static int sample(long seed, int index, int bound) {
+    static int sample(long seed, int index, int bound) {
         long mixed = seed + (index + 1L) * 0x9e3779b97f4a7c15L;
         mixed = (mixed ^ (mixed >>> 30)) * 0xbf58476d1ce4e5b9L;
         mixed = (mixed ^ (mixed >>> 27)) * 0x94d049bb133111ebL;

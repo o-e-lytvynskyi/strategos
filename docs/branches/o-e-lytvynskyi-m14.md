@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 12 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 13 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T12 · MATCH-10 · Relics (2026-12-09).
-- **Next task:** T13 · MATCH-15 · Sacred sites.
+- **Last finished task:** T13 · MATCH-15 · Sacred sites (2026-12-09).
+- **Next task:** T14 · TERR-04 · Territory decay.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -139,6 +139,12 @@ Newest first; one entry per session in the worklog's shape.
   16 min 51 s.
 - **Routing:** Antigravity's quota ran out on 2026-12-09 (reset in about 100 hours, `t3_limits.py exhausted
   antigravity --hours 100`, until 2026-12-13); workers go to the Claude roster until then.
+- **Routing, a temporary rule for this session** (the owner, 2026-12-09): implementers go to DeepSeek V4.1 Flash on
+  Packet.ai (T3 provider `pi_packet`, model `packet/deepseek-ai-deepseek-v4-1-flash-1017`), a demo trial over 5–10
+  real tasks starting with T13 round 3; if it passes it stays the implementer to the end of M14, else back to Claude
+  Sonnet. DeepSeek gets small, short tasks only (a review round's fixes, one finding, missing tests, a slice of a few
+  files); a whole task of 900–1,200 lines is split into such slices, or goes to Claude Sonnet when it cannot be
+  split. Reviewers stay Claude Sonnet, for an independent read. The trial lines are in "Decisions taken".
 - **M14 T12 · MATCH-10 · Relics** — `RelicStore` (ground, carried, held; saved and hashed only once a relic exists),
   `Relics` (pick-up within 2.5 columns and 1.5 blocks, drop on the column's floor, deposit into an own building, kept
   through capture, dropped and lowered when a building falls), `RelicPlacement` (authored `relic` objects or seeded
@@ -149,7 +155,17 @@ Newest first; one entry per session in the worklog's shape.
   round 2's five (a relic left floating when its wall fell, a client import of `sim`, a scan per placement cell, a
   scenario's relics silently off, treasure columns), round 3's re-sequencing that broke lobby replies (undone: the
   refusal lets a start `RuleChange` through). Gates: `verify` green 1 min 24 s, `verifySlow` green 16 min 57 s.
-- **Next:** T13.
+- **M14 T13 · MATCH-15 · Sacred sites** — `sacred_site` map objects and seeded sites (with the new SITES victory),
+  built at the start by the admin `SpawnSites` (wire 45) through the block writer: a 3 × 3 iron pad, a beacon and the
+  claimed cell above it, protected (no block above, no beacon menu); `SiteStore` (saved and hashed only once a site
+  exists); presence capture in `CaptureSystem` (6 blocks, allies one side, 2 points a second to 40); 1 iron per 40
+  ticks through Treasury's `sited` flow; hold-to-win 6,000 ticks; the owner's stained glass by a COSMETIC
+  `WorldEffect` (`core.shared.FactionDyes`); `proving_ground_sites` (four sites); `StartupPopulation` takes the start's
+  population out of `MatchRuntime` (852 → 698 lines). Three rounds by Claude Sonnet (DeepSeek's two tries on round 3
+  hit Packet.ai's 502), two reviews (round 1: no major; round 2: the protection untested, a world-claims rebuild every
+  second in matches without sites). One run of `nettests.acknowledging_viewer_tracks_view` timed out at 600 ticks in
+  round 1 and passed on the rerun (no match, no site code on its path); it is watched. Gates: `verify` green 1 min 22 s, `verifySlow` green 16 min 35 s.
+- **Next:** T14.
 
 ### 2026-12-08 — M14 spec
 
@@ -376,6 +392,13 @@ Newest first; one entry per session in the worklog's shape.
   closed its brief and stayed in its paths (one hook file outside them, said so). No fence breach.
 - 2026-12-09 · trial reviewer (claude sonnet, native): pass — T12 three times; found the floating relic, the scenario
   relics silently off and the lost lobby replies, each with a concrete failure.
+- 2026-12-09 · trial implementer (packet.ai deepseek v4.1 flash, `pi_packet`): no result — T13 round 3, two runs
+  ended at the start on api.packet.ai's 502 (Cloudflare, origin), before any edit; the round went to Claude Sonnet.
+  The trial goes on with the next small task.
+- 2026-12-09 · trial implementer (claude sonnet, native): pass with rework — T13 in three rounds; round 1 rerun a
+  timed-out test without saying so up front (it did report it), later rounds ran one build at a time as briefed.
+- 2026-12-09 · trial reviewer (claude sonnet, native): pass — T13 twice; found the unclaimed air over a neutral
+  beacon, `MatchRuntime` over 800 lines and the untested protection.
 - 2026-12-09 · T12: the pick-up key is Shift+P (`key.strategos.pick_up`); a plain letter collides with vanilla keys
   (kb). Undo: `DefaultBindings`.
 - 2026-12-09 · T12: relics are public, like territory: `relic_state` goes to every player of the match whatever the
@@ -407,6 +430,30 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-09 · T12: the sim has no start phase, so the refusal tells a start command by `receivedTick == 0` (no new
   saved state); a mid-match change sent before the first tick is let through, and the refusal's test steps once
   before sending. Undo: a start flag in the state.
+- 2026-12-09 · T13: sacred sites are a victory flag of their own, SITES (code 6, id `sites`; the mask's
+  `ALL_MASK` 63 still fits `0x80 | mask`, the longest joined id is 50 bytes of `RuleChange`'s 64), combinable in the
+  setup; hold 6,000 ticks (5 min, §1.6 row 9). Undo: the flag.
+- 2026-12-09 · T13: capture values — radius 6 blocks (a cylinder), 2 points a second while uncontested (no unit of
+  another side; allies are one side), 40 points to own, a claim decays 1 a second with nobody near, the owner gets 1
+  iron every 40 ticks through a seventh Treasury flow `sited` (saved and hashed only once something was paid, older
+  saves read). The radius and income are the spec's; the points are ours (20 s to take a neutral site alone) against
+  QA-16. Undo: `rules/victory.json` `sites`.
+- 2026-12-09 · T13: a map's own `sacred_site` objects are always built (sites as an income mode, without the hold);
+  seeded maps place `siteCount` (3) only when the victory has SITES, by SplitMix64 on a stream apart from the relics'
+  (margin 12, 20 columns from starts), never faulting the start; `SpawnSites` (admin, wire 45) is queued before
+  `SpawnRelics`, relics avoid the pads, buildings cannot cover a site. Undo: `SitePlacement`, `MatchRuntime`.
+- 2026-12-09 · T13: hold-to-win needs one faction to own every site (as relics), though allies capture as one side.
+  Undo: a team holder in `SiteStore.holder`.
+- 2026-12-09 · T13: the dye table moved from `client.look.FactionPalette` to `core.shared.FactionDyes` so the core
+  names the owner's `<dye>_stained_glass`; the client delegates to it. Undo: move it back.
+- 2026-12-09 · T13: a site's protection covers players: placing on the claimed air above a beacon and opening a
+  site beacon's menu are cancelled. A dispenser, fluids that spread in, falling blocks, tree growth and `/setblock`
+  are not stopped there; what gets in is removed when `WorldReconciler` next runs for that chunk, as for the other
+  claimed air. Undo: drop the claim above the beacon.
+- 2026-12-09 · T13: the mod finds site beacons from the core's world claims (`SiteBeacons`), read only while the match
+  holds sites and no beacon is cached, at most every 20 ticks; `MatchQueries.siteCount()` is new (`QueriesImpl` 792
+  lines, close to the limit: the next query goes elsewhere). The skirmish toggles show only their label when the font
+  says "Label: OFF" plus 8 px does not fit. Undo: `SiteBeacons`, `SkirmishScreen.fullToggleFits`.
 - 2026-12-09 · T12: a dropped relic lies on its column's floor nearest the carrier, and a fallen building lowers the
   relics on its footprint to its base floor; seeded and authored relics skip treasure columns; the carrier class token
   lives in `content.RelicRules` so the client never reads `sim`. Undo: `Relics`, `RelicPlacement`, `RelicRules`.

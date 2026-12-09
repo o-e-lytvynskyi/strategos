@@ -781,6 +781,11 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
+    public int siteCount() {
+        return state.play().sites().count();
+    }
+
+    @Override
     public List<VictoryState.Countdown> countdowns() {
         return state.play().victory().countdowns();
     }

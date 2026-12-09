@@ -1,6 +1,7 @@
 package dev.strategos.core.client.look;
 
 import dev.strategos.core.client.hud.HudTheme;
+import dev.strategos.core.shared.FactionDyes;
 import java.util.List;
 
 /**
@@ -89,15 +90,6 @@ public record UnitLook(
 
     /** The vanilla dye nearest faction {@code faction}'s colour, by name: the banner's base on its shields. */
     public static String dyeName(int faction) {
-        return switch (faction) {
-            case 0 -> "blue";
-            case 1 -> "red";
-            case 2 -> "lime";
-            case 3 -> "yellow";
-            case 4 -> "purple";
-            case 5 -> "orange";
-            case 6 -> "cyan";
-            default -> "white";
-        };
+        return FactionDyes.legacyName(faction);
     }
 }

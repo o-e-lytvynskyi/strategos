@@ -629,6 +629,26 @@ public final class StrategosGameTests {
         afterBatch(level, "relic_scenario_building");
     }
 
+    @AfterBatch(batch = "sites_proving_ground")
+    public static void afterSitesProvingGround(ServerLevel level) {
+        afterBatch(level, "sites_proving_ground");
+    }
+
+    @AfterBatch(batch = "sites_seeded")
+    public static void afterSitesSeeded(ServerLevel level) {
+        afterBatch(level, "sites_seeded");
+    }
+
+    @AfterBatch(batch = "sites_authored")
+    public static void afterSitesAuthored(ServerLevel level) {
+        afterBatch(level, "sites_authored");
+    }
+
+    @AfterBatch(batch = "sites_scenario_victory")
+    public static void afterSitesScenarioVictory(ServerLevel level) {
+        afterBatch(level, "sites_scenario_victory");
+    }
+
     @AfterBatch(batch = "map_lobby_relics")
     public static void afterMapLobbyRelics(ServerLevel level) {
         afterBatch(level, "map_lobby_relics");

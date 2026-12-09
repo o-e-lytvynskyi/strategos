@@ -122,6 +122,55 @@ final class MapPopulationTest {
                 .isPresent();
     }
 
+    @Test
+    void sacredSitesAreCheckedLikeRelicsAndRoundTripThroughTheCodec() {
+        for (MapObject bad : List.of(
+                new MapObject(MapPopulation.DEFAULT_SITE, 256, 5, 16),
+                new MapObject(MapPopulation.DEFAULT_SITE, 16, 5, 256),
+                new MapObject(MapPopulation.DEFAULT_SITE, 16, 32, 16))) {
+            assertThatIllegalArgumentException()
+                    .as("%s", bad)
+                    .isThrownBy(() -> manifest(new MapPopulation(List.of(), List.of(), List.of(), List.of(bad)), 1))
+                    .withMessageContaining("outside the map");
+        }
+        assertThatIllegalArgumentException()
+                .as("a site where a relic is")
+                .isThrownBy(() -> new MapPopulation(
+                        List.of(),
+                        List.of(),
+                        List.of(new MapObject(MapPopulation.DEFAULT_RELIC, 40, 5, 40)),
+                        List.of(new MapObject(MapPopulation.DEFAULT_SITE, 40, 5, 40))));
+        MapPopulation population = new MapPopulation(
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(
+                        new MapObject(MapPopulation.DEFAULT_SITE, 100, 5, 100),
+                        new MapObject(MapPopulation.DEFAULT_SITE, 150, 5, 150)));
+        MapManifest manifest = manifest(population, 1);
+        JsonObject json = encode(manifest);
+        assertThat(json.getAsJsonObject("population").getAsJsonArray("sites")).hasSize(2);
+        assertThat(MapManifest.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()).isEqualTo(manifest);
+        assertThat(MapPopulation.EMPTY.sites()).isEmpty();
+        assertThatIllegalArgumentException().as("more sites than a match holds").isThrownBy(() -> {
+            List<MapObject> many = new java.util.ArrayList<>();
+            for (int k = 0; k <= MapPopulation.MAX_SITES; k++) {
+                many.add(new MapObject(MapPopulation.DEFAULT_SITE, 10 + 5 * k, 5, 10));
+            }
+            var codec = MapPopulation.CODEC
+                    .encodeStart(JsonOps.INSTANCE, MapPopulation.EMPTY)
+                    .getOrThrow();
+            codec.getAsJsonObject()
+                    .add(
+                            "sites",
+                            MapObject.CODEC
+                                    .listOf()
+                                    .encodeStart(JsonOps.INSTANCE, many)
+                                    .getOrThrow());
+            MapPopulation.CODEC.parse(JsonOps.INSTANCE, codec).getOrThrow(IllegalArgumentException::new);
+        });
+    }
+
     private static MapManifest manifest(MapPopulation population, long seed) {
         return new MapManifest(
                 "strategos:test",

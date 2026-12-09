@@ -1,5 +1,15 @@
 {
   "wonderHoldTicks": 12000,
   "relicHoldTicks": 12000,
-  "relicCount": 5
+  "relicCount": 5,
+  "siteHoldTicks": 6000,
+  "siteCount": 3,
+  "sites": {
+    "radius": 6,
+    "capturePerSecond": 2,
+    "maxPoints": 40,
+    "decayPerSecond": 1,
+    "incomeTicks": 40,
+    "income": 1
+  }
 }

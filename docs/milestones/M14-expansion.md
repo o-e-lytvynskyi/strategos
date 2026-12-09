@@ -346,6 +346,24 @@ above the beacon to the owner's `<dye>_stained_glass` (or air when neutral); the
 `PresentationSetup` (moved from `client.look.FactionPalette` into `core.shared` so the core can read it). A map
 `strategos:proving_ground_sites` with four sites is added for tests and the demo.
 
+  As built (T13): `sacred_site` map objects (checked against the bounds at load) are always built; a seeded map places
+  `siteCount` (3) only when the victory has the new flag SITES (code 6, id `sites`), by SplitMix64 draws on a stream
+  apart from the relics', on reachable land where a 3 × 3 pad fits, 12 columns from the edge and 20 from every start,
+  relaxed as relics are, never faulting the start. The admin `SpawnSites` (wire 45) is queued before `SpawnRelics`;
+  the startup's population commands are built by `StartupPopulation` (moved out of `MatchRuntime`). `SiteStore` keeps
+  each site's cell, owner and claim, saved and hashed only once a site exists. Capture is a pass of `CaptureSystem`: a
+  side's units (allies are one side; garrisoned, dead and defeated units do not count) within a 6-block cylinder, with
+  no other side among them, add 2 points a second to its claim, 40 points own the site, a claim decays 1 a second with
+  nobody near; ties go to the lowest faction. An owner gets 1 iron every 40 ticks through Treasury's seventh flow
+  `sited`, saved and hashed only once paid. Hold-to-win needs one faction to own every site for `siteHoldTicks`
+  (6,000) through the T11 countdowns; turning sites on mid-match with none is refused as relics are. The pad, the
+  beacon and the cell above it are world claims, protected, rebuilt on chunk load: the cell above is the owner's
+  `<dye>_stained_glass` (`core.shared.FactionDyes`, moved from `client.look.FactionPalette`) or claimed air when
+  neutral, so no player block hides the beam there; right-clicking a site beacon is cancelled (no beacon menu). The
+  column higher up is not cleared, so a tree or overhang can still block a beam. The tests are `SacredSiteTest` (L1,
+  `holdToWin` among them, a legacy hash pinned) and `SacredSiteTests` (game tests: the glass follows the owner, the
+  real start, a scenario turning sites on).
+
 ### 2.8 Territory decay (TERR-04; T14)
 
 `sim.territory.Decay` runs after `TerritorySystem` (only once it has recomputed at least once), over complete
@@ -588,7 +606,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T10
 - [x] T11
 - [x] T12
-- [ ] T13
+- [x] T13
 - [ ] T14
 - [ ] T15
 - [ ] T16

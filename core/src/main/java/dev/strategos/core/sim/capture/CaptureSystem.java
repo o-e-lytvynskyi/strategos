@@ -7,6 +7,7 @@ import dev.strategos.core.sim.MatchSystem;
 import dev.strategos.core.sim.Phase;
 import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.victory.Sites;
 
 /**
  * Capture in the {@code COMBAT} phase (CMB-10, BLD-10's regeneration; M9 spec §2.6–2.7). Capturers add their strength
@@ -45,6 +46,7 @@ public final class CaptureSystem implements MatchSystem {
     public void run(MatchState s) {
         long start = s.scratch().systemTimes().start();
         step(s);
+        Sites.step(s); // sacred sites are no buildings: their own pass (MATCH-15)
         s.scratch().systemTimes().capture(start);
     }
 

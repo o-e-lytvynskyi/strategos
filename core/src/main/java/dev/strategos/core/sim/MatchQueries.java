@@ -462,6 +462,11 @@ public interface MatchQueries {
         return List.of();
     }
 
+    /** How many sacred sites the match holds (MATCH-15); a count, no copy. */
+    default int siteCount() {
+        return 0;
+    }
+
     /** Active victory countdowns (MATCH-10), in deterministic {@code (condition, holder)} order. */
     default List<VictoryState.Countdown> countdowns() {
         return List.of();

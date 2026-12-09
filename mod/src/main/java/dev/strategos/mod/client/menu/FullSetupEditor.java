@@ -161,6 +161,14 @@ final class FullSetupEditor {
         victory = victory.with(Victory.Flag.RELICS, enabled);
     }
 
+    boolean sites() {
+        return victory.hasSites();
+    }
+
+    void setSites(boolean enabled) {
+        victory = victory.with(Victory.Flag.SITES, enabled);
+    }
+
     boolean validSeed() {
         try {
             Long.parseLong(seed);

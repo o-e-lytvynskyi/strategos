@@ -136,7 +136,9 @@ final class HudBanners {
             String time = formatDuration((remTicks + 19) / 20);
             String key = c.condition() == Victory.Flag.RELICS.code()
                     ? "strategos.victory.countdown.relics"
-                    : "strategos.victory.countdown.wonder";
+                    : c.condition() == Victory.Flag.SITES.code()
+                            ? "strategos.victory.countdown.sites"
+                            : "strategos.victory.countdown.wonder";
             Component text = Component.translatable(key, c.holder() + 1, time);
             int pw = font.width(text) + 2 * pad + 10;
             int px = centerX - pw / 2;

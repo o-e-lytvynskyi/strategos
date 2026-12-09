@@ -6,6 +6,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.victory.RelicStore;
+import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 
@@ -40,10 +41,11 @@ final class VictoryCountdownCheck {
         BuildingStore buildings = s.buildings();
         TemplateSet templates = s.templates();
         RelicStore relics = s.play().relics();
+        SiteStore sites = s.play().sites();
         int i = 0;
         while (i < state.count()) {
             VictoryState.Countdown c = state.at(i);
-            if (!holdsCondition(victory, o, buildings, templates, relics, c)) {
+            if (!holdsCondition(victory, o, buildings, templates, relics, sites, c)) {
                 state.cancelAt(i);
                 s.outputs().add(new CountdownCancelled(c.condition(), new FactionSlot(c.holder())));
             } else {
@@ -103,6 +105,7 @@ final class VictoryCountdownCheck {
         PlayRules play = s.config().rules().play();
         Victory victory = play.victory();
         startRelicCountdown(s, state, play);
+        startSiteCountdown(s, state, play);
         TemplateSet templates = s.templates();
         if (!victory.hasWonder() || !templates.hasWonders()) {
             return;
@@ -154,15 +157,38 @@ final class VictoryCountdownCheck {
         s.outputs().add(new CountdownStarted(code, new FactionSlot(holder), endTick));
     }
 
+    /**
+     * Starts the sacred-sites countdown for the faction that owns every site, unless it already runs or the faction is
+     * defeated (MATCH-15, T13). The sites are checked every tick (there are at most {@value SiteStore#MAX}); nothing runs
+     * in a match without sites or with the rule off.
+     */
+    private static void startSiteCountdown(MatchState s, VictoryState state, PlayRules play) {
+        if (!play.victory().hasSites() || s.play().sites().empty()) {
+            return;
+        }
+        int holder = s.play().sites().holder();
+        int code = Victory.Flag.SITES.code();
+        if (holder < 0 || holder >= s.config().factions() || s.outcome().defeated(holder) || state.has(code, holder)) {
+            return;
+        }
+        long endTick = s.tick() + play.victoryRules().siteHoldTicks();
+        state.start(code, holder, endTick);
+        s.outputs().add(new CountdownStarted(code, new FactionSlot(holder), endTick));
+    }
+
     private static boolean holdsCondition(
             Victory victory,
             Outcome o,
             BuildingStore buildings,
             TemplateSet templates,
             RelicStore relics,
+            SiteStore sites,
             VictoryState.Countdown c) {
         if (o.defeated(c.holder())) {
             return false;
+        }
+        if (c.condition() == Victory.Flag.SITES.code()) {
+            return victory.hasSites() && sites.holder() == c.holder();
         }
         if (c.condition() == Victory.Flag.RELICS.code()) {
             return victory.hasRelics() && relics.holder(buildings) == c.holder();

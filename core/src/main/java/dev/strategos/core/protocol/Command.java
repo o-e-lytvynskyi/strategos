@@ -50,4 +50,5 @@ public sealed interface Command extends Hashable
                 FormationMove,
                 DeleteUnits,
                 PickUp,
-                SpawnRelics {}
+                SpawnRelics,
+                SpawnSites {}

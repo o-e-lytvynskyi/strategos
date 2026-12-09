@@ -109,7 +109,8 @@ final class Snapshots {
                                 s.play().auras().save(s),
                                 s.play().heroes().save(s.templates()),
                                 s.play().victory().save(),
-                                s.play().relics().save()),
+                                s.play().relics().save(),
+                                s.play().sites().save()),
                         s.diplomacy(),
                         s.presentation(),
                         new FogSnapshot(
@@ -214,7 +215,8 @@ final class Snapshots {
                 new long[state.treasury().factions() * state.treasury().resources() * 5];
         if (!snapshot.treasury().isEmpty()
                 && snapshot.treasury().size() != counters.length
-                && snapshot.treasury().size() != counters.length / 5 * 6) { // the looted block (CMB-13) is optional
+                && snapshot.treasury().size() != counters.length / 5 * 6 // the looted block (CMB-13) is optional
+                && snapshot.treasury().size() != counters.length / 5 * 7) { // and the sited block (MATCH-15)
             throw new IllegalArgumentException(
                     "a saved treasury of " + snapshot.treasury().size() + " counters for "
                             + state.treasury().factions() + " factions and "
@@ -304,6 +306,12 @@ final class Snapshots {
                         snapshot.play().relics(),
                         state.entities(),
                         state.buildings(),
+                        state.config().bounds());
+        state.play()
+                .sites()
+                .restore(
+                        snapshot.play().sites(),
+                        state.config().factions(),
                         state.config().bounds());
         Ranks.restore(state, snapshot.play().experience());
         state.play().formations().restore(snapshot.play().formations());

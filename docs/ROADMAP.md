@@ -625,7 +625,7 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 | TERR-04 | Territory decay | M | TERR-01, CMB-10 | specified |
 | MATCH-10 | Wonder, regicide and relic victories | L | MATCH-03, CMB-14 | in_progress |
 | MATCH-11 | Neutral diplomacy, tribute and shared vision | M | MATCH-06, FOW-02 | specified |
-| MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | specified |
+| MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | in_progress |
 | ORD-08 | Special formations | M | ORD-06 | done |
 | PATH-14 | Water navigation | L | PATH-11 | specified |
 | UNIT-08 | Ships, docks and fishing | L | PATH-14, CMB-04, BLD-08 | specified |

@@ -106,6 +106,9 @@ import org.slf4j.LoggerFactory;
  */
 public final class MapTests {
     static final ResourceLocation PROVING_GROUND = Ids.id("proving_ground");
+    /** The proving ground with four sacred sites (MATCH-15), the same terrain. */
+    static final ResourceLocation PROVING_GROUND_SITES = Ids.id("proving_ground_sites");
+
     static final ResourceLocation FIRST_SKIRMISH = Ids.id("first_skirmish");
     static final ResourceLocation TEAM_SKIRMISH = Ids.id("team_skirmish");
     private static final Logger LOG = LoggerFactory.getLogger(MapTests.class);
@@ -1246,13 +1249,18 @@ public final class MapTests {
 
     /** As {@link #provingGround(GameTestHelper, int, int)}, with a saved blob if {@code persistent}. */
     static MatchRuntime provingGround(GameTestHelper h, int lane, int dz, boolean persistent) {
-        MapManifest m = manifest(h);
+        return provingGround(h, lane, dz, persistent, PROVING_GROUND);
+    }
+
+    /** As {@link #provingGround(GameTestHelper, int, int, boolean)} for the map package {@code map}, a proving ground's. */
+    static MatchRuntime provingGround(GameTestHelper h, int lane, int dz, boolean persistent, ResourceLocation map) {
+        MapManifest m = MapPackageLoader.load(h.getLevel().getServer(), map).manifest();
         BlockPos corner = h.absolutePos(BlockPos.ZERO);
         BlockPos origin = new BlockPos(corner.getX() + lane * FAR, corner.getY(), corner.getZ() + dz);
         MatchSpace space = new MatchSpace(
                 h.getLevel().dimension(), origin, m.sizeX(), m.sizeZ(), origin.getY(), origin.getY() + m.height() - 1);
         MatchOptions options = MatchFixture.options(SimHarness.DEFAULT_SEED, h)
-                .withMap(PROVING_GROUND, origin.getY() + m.startSlots().get(0).y())
+                .withMap(map, origin.getY() + m.startSlots().get(0).y())
                 .withPersistent(persistent);
         return MatchFixture.create(h, space, options);
     }

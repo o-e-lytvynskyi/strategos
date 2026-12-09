@@ -241,6 +241,9 @@ class FullSetupTest {
         byte[] legacyRelics = valid.clone();
         legacyRelics[13] = 5;
         assertThat(WireCodec.decode(FullSetup.WIRE, legacyRelics).victory()).isEqualTo(Victory.RELICS);
+        byte[] legacySites = valid.clone();
+        legacySites[13] = 6;
+        assertThat(WireCodec.decode(FullSetup.WIRE, legacySites).victory()).isEqualTo(Victory.SITES);
         byte[][] changes = {
             {0, 2}, // version
             {1, 5}, // map kind
@@ -248,9 +251,9 @@ class FullSetupTest {
             {11, 0}, // generator version
             {11, 1}, // legacy generator version
             {12, 3}, // player count
-            {13, 6}, // victory
+            {13, 7}, // victory
             {13, (byte) 0x80}, // empty victory flag mask must use NONE (2)
-            {13, (byte) 0x81}, // single-flag victory must use legacy code (0..5)
+            {13, (byte) 0x81}, // single-flag victory must use legacy code (0..6)
             {14, (byte) 0x81, 1}, // 129-byte map (varint)
             {15, (byte) 0xFF}, // malformed UTF-8 in map
             {15, 'X'}, // invalid resource id

@@ -55,6 +55,28 @@ class VictoryRuleFilesTest {
             assertThat(problems).isEmpty();
         }
 
+        Files.writeString(
+                file,
+                "{\"wonderHoldTicks\": 600, \"relicHoldTicks\": 800, \"relicCount\": 3, \"siteHoldTicks\": 900,"
+                        + " \"siteCount\": 2, \"sites\": {\"radius\": 4, \"income\": 3}}");
+        try (var pack = new PathPackResources(
+                        new PackLocationInfo(
+                                "test",
+                                net.minecraft.network.chat.Component.literal("test"),
+                                PackSource.BUILT_IN,
+                                Optional.empty()),
+                        dir);
+                var manager = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(pack))) {
+            List<String> problems = new ArrayList<>();
+            VictoryRules read = VictoryRuleFiles.read(manager, problems);
+            assertThat(problems).isEmpty();
+            assertThat(read.siteHoldTicks()).isEqualTo(900);
+            assertThat(read.siteCount()).isEqualTo(2);
+            assertThat(read.sites().radius()).isEqualTo(4);
+            assertThat(read.sites().income()).isEqualTo(3);
+            assertThat(read.sites().maxPoints()).as("the rest default").isEqualTo(40);
+        }
+
         Files.writeString(file, "{\"wonderHoldTicks\": 0, \"relicHoldTicks\": 800, \"relicCount\": 3}");
         try (var pack = new PathPackResources(
                         new PackLocationInfo(

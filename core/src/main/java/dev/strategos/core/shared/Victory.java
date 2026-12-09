@@ -3,7 +3,7 @@ package dev.strategos.core.shared;
 /**
  * How a match ends (MATCH-10): an immutable value over a bitmask of {@link Flag}s where {@link #NONE} has mask 0,
  * single flags keep their fixed legacy wire/rule codes (CONQUEST 0, CIVIC_CENTRE 1, NONE 2, WONDER 3, REGICIDE 4,
- * RELICS 5), and combinations join their ids with {@code '+'} and encode on the wire as {@code 0x80 | mask}.
+ * RELICS 5, SITES 6), and combinations join their ids with {@code '+'} and encode on the wire as {@code 0x80 | mask}.
  */
 @CoreApi
 public record Victory(int mask) {
@@ -19,7 +19,9 @@ public record Victory(int mask) {
         /** Each faction starts with a hero; its death defeats the faction (MATCH-10). */
         REGICIDE(4, 3, "regicide"),
         /** Hold {@code relicCount} relics for {@code relicHoldTicks} to win (MATCH-10 T12). */
-        RELICS(5, 4, "relics");
+        RELICS(5, 4, "relics"),
+        /** Own every sacred site for {@code siteHoldTicks} to win (MATCH-15 T13). */
+        SITES(6, 5, "sites");
 
         private final int code;
         private final int bit;
@@ -31,7 +33,7 @@ public record Victory(int mask) {
             this.id = id;
         }
 
-        /** Fixed protocol/data code (CONQUEST 0, CIVIC_CENTRE 1, WONDER 3, REGICIDE 4, RELICS 5). */
+        /** Fixed protocol/data code (CONQUEST 0, CIVIC_CENTRE 1, WONDER 3, REGICIDE 4, RELICS 5, SITES 6). */
         public int code() {
             return code;
         }
@@ -56,7 +58,7 @@ public record Victory(int mask) {
 
     public static final int NONE_CODE = 2;
     private static final int MULTI_BIT = 0x80;
-    private static final int ALL_MASK = (1 << 5) - 1;
+    private static final int ALL_MASK = (1 << 6) - 1;
 
     /** It never ends by itself: tests and sandboxes. */
     public static final Victory NONE = new Victory(0);
@@ -70,6 +72,9 @@ public record Victory(int mask) {
     public static final Victory REGICIDE = new Victory(Flag.REGICIDE.bitMask());
     /** A faction that collects and holds all relics for the configured duration wins (MATCH-10 T12). */
     public static final Victory RELICS = new Victory(Flag.RELICS.bitMask());
+
+    /** A faction that owns every sacred site for the configured duration wins (MATCH-15 T13). */
+    public static final Victory SITES = new Victory(Flag.SITES.bitMask());
 
     public Victory {
         if (mask < 0 || mask > ALL_MASK) {
@@ -105,6 +110,10 @@ public record Victory(int mask) {
         return has(Flag.RELICS);
     }
 
+    public boolean hasSites() {
+        return has(Flag.SITES);
+    }
+
     /** Returns the flag set with {@code flag} turned on or off. */
     public Victory with(Flag flag, boolean enabled) {
         return new Victory(enabled ? (mask | flag.bitMask()) : (mask & ~flag.bitMask()));
@@ -127,7 +136,7 @@ public record Victory(int mask) {
         return new Victory(mask);
     }
 
-    /** Single-byte wire encoding preserving legacy single codes (0..5) and using {@code 0x80 | mask} for combinations. */
+    /** Single-byte wire encoding preserving legacy single codes (0..6) and using {@code 0x80 | mask} for combinations. */
     public int wireCode() {
         if (mask == 0) {
             return NONE_CODE;

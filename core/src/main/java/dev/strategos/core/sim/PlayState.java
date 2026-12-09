@@ -10,6 +10,7 @@ import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.victory.RelicStore;
+import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +34,7 @@ public final class PlayState {
     private final HeroRoster heroes; // saved and hashed once a hero was trained or spawned (CMB-14)
     private final VictoryState victory = new VictoryState(); // saved and hashed while a countdown runs (MATCH-10)
     private final RelicStore relics = new RelicStore(); // saved and hashed once a relic was placed (MATCH-10)
+    private final SiteStore sites; // saved and hashed once a sacred site was placed (MATCH-15)
     private @Nullable TerritorySystem territorySystem;
 
     PlayState(MatchState owner, MatchConfig config) {
@@ -41,6 +43,7 @@ public final class PlayState {
         this.gates = new GateOverlay(
                 config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
         this.heroes = new HeroRoster(config.factions());
+        this.sites = new SiteStore(config.factions());
     }
 
     public TreasureStore treasures() {
@@ -80,6 +83,11 @@ public final class PlayState {
     /** The relics and where each is (MATCH-10, T12). */
     public RelicStore relics() {
         return relics;
+    }
+
+    /** The sacred sites and who holds each (MATCH-15, T13). */
+    public SiteStore sites() {
+        return sites;
     }
 
     /** What the units have breached lately (BLD-13). */

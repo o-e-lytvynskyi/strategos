@@ -29,6 +29,7 @@ import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.victory.RelicStore;
+import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import java.util.Objects;
@@ -240,6 +241,18 @@ final class PlaySection {
     private static final Codec<RelicStore.Saved> RELICS =
             RELIC_ROW.listOf().xmap(RelicStore.Saved::new, RelicStore.Saved::rows);
 
+    private static final Codec<SiteStore.Row> SITE_ROW = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("x").forGetter(SiteStore.Row::x),
+                    Codec.INT.fieldOf("y").forGetter(SiteStore.Row::y),
+                    Codec.INT.fieldOf("z").forGetter(SiteStore.Row::z),
+                    Codec.INT.fieldOf("owner").forGetter(SiteStore.Row::owner),
+                    Codec.INT.optionalFieldOf("claimant", -1).forGetter(SiteStore.Row::claimant),
+                    Codec.INT.optionalFieldOf("points", 0).forGetter(SiteStore.Row::points))
+            .apply(i, SiteStore.Row::new));
+
+    private static final Codec<SiteStore.Saved> SITES =
+            SITE_ROW.listOf().xmap(SiteStore.Saved::new, SiteStore.Saved::rows);
+
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
@@ -257,7 +270,8 @@ final class PlaySection {
                     AURAS.optionalFieldOf("auras", AuraStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::auras),
                     HEROES.optionalFieldOf("heroes", HeroRoster.Saved.EMPTY).forGetter(PlaySnapshot.Depth::heroes),
                     VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory),
-                    RELICS.optionalFieldOf("relics", RelicStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::relics))
+                    RELICS.optionalFieldOf("relics", RelicStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::relics),
+                    SITES.optionalFieldOf("sites", SiteStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::sites))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

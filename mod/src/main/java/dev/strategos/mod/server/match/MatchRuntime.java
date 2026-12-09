@@ -1,20 +1,11 @@
 package dev.strategos.mod.server.match;
 
-import dev.strategos.core.content.Blueprint;
-import dev.strategos.core.content.Footprint;
-import dev.strategos.core.content.MapObject;
 import dev.strategos.core.content.MapPopulation;
-import dev.strategos.core.content.TemplateSet;
-import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Resign;
-import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SetAi;
-import dev.strategos.core.protocol.SpawnDeposit;
-import dev.strategos.core.protocol.SpawnRelics;
-import dev.strategos.core.protocol.SpawnTreasure;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
@@ -40,10 +31,7 @@ import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.WorldEffect;
-import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.DeliveryMode;
-import dev.strategos.core.sim.nav.PageCoord;
-import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.body.AgentTracker;
 import dev.strategos.mod.server.body.BodyRegistry;
@@ -60,11 +48,9 @@ import dev.strategos.mod.server.world.PageJobs;
 import dev.strategos.mod.server.world.WorldReconciler;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -110,6 +96,7 @@ public final class MatchRuntime {
     private final AgentTracker agents;
     private final WorldReconciler.ClaimIndex claimIndex = new WorldReconciler.ClaimIndex();
     private final List<CommandEnvelope> inbox = new ArrayList<>();
+    private final SiteBeacons siteBeacons = new SiteBeacons();
     private final Set<FactionSlot> expiryIssued = new HashSet<>();
     private final List<FactionExpiry> expiryInputs = new ArrayList<>();
     private final List<ExternalDamage> damage = new ArrayList<>();
@@ -295,6 +282,11 @@ public final class MatchRuntime {
         return faultPolicy;
     }
 
+    /** Whether {@code pos} is the beacon of one of this match's sacred sites (MATCH-15). */
+    public boolean isSiteBeacon(net.minecraft.core.BlockPos pos) {
+        return siteBeacons.isBeacon(this, pos);
+    }
+
     public boolean persistent() {
         return persistent;
     }
@@ -433,40 +425,7 @@ public final class MatchRuntime {
     }
 
     boolean needsStartupStep(MapPopulation population) {
-        return initializingDiplomacy()
-                || !inbox.isEmpty()
-                || !population.nodes().isEmpty()
-                || !population.treasures().isEmpty()
-                || !population.relics().isEmpty()
-                || relicsWanted();
-    }
-
-    /**
-     * Whether the match's victory rules, or the startup victory change a scenario queued, include relics, which its
-     * start places (MATCH-10).
-     */
-    private boolean relicsWanted() {
-        MatchCore c = core;
-        if (c == null) {
-            return false;
-        }
-        if (c.queries().config().rules().play().victory().hasRelics()) {
-            return true;
-        }
-        for (CommandEnvelope e : inbox) {
-            if (e.command() instanceof RuleChange change && change.key().equals("victory") && wantsRelics(change)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean wantsRelics(RuleChange change) {
-        try {
-            return Victory.of(change.value()).hasRelics();
-        } catch (IllegalArgumentException e) {
-            return false; // refused by the rule itself
-        }
+        return initializingDiplomacy() || !inbox.isEmpty() || StartupPopulation.any(core, inbox, population);
     }
 
     boolean hasPendingStartup() {
@@ -480,60 +439,8 @@ public final class MatchRuntime {
             throw new IllegalStateException("match " + id + " already started");
         }
         List<TerrainPage> terrain = pages.due(1);
-        var bounds = c.queries().config().bounds();
-        TemplateSet templates = c.queries().templates();
-        Map<PageCoord, TerrainPage> captured = new HashMap<>();
-        Map<PageCoord, VoxelSlice> slices = new HashMap<>();
-        if (!population.nodes().isEmpty()) {
-            for (TerrainPage page : terrain) {
-                captured.put(page.coord(), page);
-            }
-        }
-        List<CommandEnvelope> populationCommands = new ArrayList<>(
-                population.nodes().size() + population.treasures().size());
-        for (MapObject node : population.nodes()) {
-            UnitTemplate template = Objects.requireNonNull(templates.byId(node.template()));
-            Blueprint blueprint = Objects.requireNonNull(templates.blueprint(template.netIndex()));
-            Footprint probe = Footprint.of(blueprint, 0, 0, 0);
-            int x = node.x() - probe.spanX() / 2;
-            int z = node.z() - probe.spanZ() / 2;
-            Footprint at = Footprint.of(blueprint, x, z, 0);
-            if (x < 0 || z < 0 || x + at.spanX() > bounds.sizeX() || z + at.spanZ() > bounds.sizeZ()) {
-                throw new IllegalStateException("map deposit footprint is outside the match: " + node);
-            }
-            for (int cell : at.columns(blueprint)) {
-                int xx = cell >>> 16;
-                int zz = cell & 0xFFFF;
-                PageCoord page = PageCoord.of(xx, zz);
-                VoxelSlice slice = slices.computeIfAbsent(
-                        page,
-                        key -> VoxelSlice.decode(
-                                Objects.requireNonNull(captured.get(key)).slice()));
-                if (!supportsDeposit(slice, xx & 15, node.y(), zz & 15, blueprint.sizeY())) {
-                    throw new IllegalStateException("map deposit has no exact support at declared height: " + node);
-                }
-            }
-            populationCommands.add(
-                    new CommandEnvelope(PlayerSlot.ADMIN, nextClientSeq++, 0, new SpawnDeposit(node.template(), x, z)));
-        }
-        for (MapObject treasure : population.treasures()) {
-            populationCommands.add(new CommandEnvelope(
-                    PlayerSlot.ADMIN,
-                    nextClientSeq++,
-                    0,
-                    new SpawnTreasure(treasure.template(), treasure.x(), bounds.minY() + treasure.y(), treasure.z())));
-        }
-        if (relicsWanted()) { // the map's own relics, else as many as the rules say, where the seed puts them
-            List<SpawnRelics.Cell> cells = new ArrayList<>();
-            for (MapObject relic : population.relics()) {
-                cells.add(new SpawnRelics.Cell(relic.x(), relic.z()));
-            }
-            int seeded = cells.isEmpty()
-                    ? c.queries().config().rules().play().victoryRules().relicCount()
-                    : 0;
-            populationCommands.add(
-                    new CommandEnvelope(PlayerSlot.ADMIN, nextClientSeq++, 0, new SpawnRelics(cells, seeded)));
-        }
+        List<CommandEnvelope> populationCommands =
+                StartupPopulation.commands(c, terrain, population, inbox, () -> nextClientSeq++);
         List<CommandEnvelope> setupCommands = List.copyOf(inbox);
         inbox.clear();
         inbox.addAll(populationCommands);
@@ -554,24 +461,6 @@ public final class MatchRuntime {
         events.addAll(inbox);
         inbox.clear();
         stepStartup(level, new TickInputs(1, events));
-    }
-
-    private static boolean supportsDeposit(VoxelSlice slice, int x, int y, int z, int height) {
-        if (y <= 0 || y + height > slice.height()) {
-            return false;
-        }
-        short floor = slice.get(x, y - 1, z);
-        if (BlockClass.top(floor) != 16
-                || !BlockClass.is(floor, BlockClass.STANDABLE)
-                || BlockClass.is(floor, BlockClass.HAZARD | BlockClass.WATER | BlockClass.LAVA)) {
-            return false;
-        }
-        for (int above = y; above < slice.height(); above++) {
-            if (slice.get(x, above, z) != BlockClass.AIR) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /** Only the core's FIFO drains, at its normal per-tick command budget. */

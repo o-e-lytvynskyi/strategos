@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -44,6 +45,7 @@ public final class SkirmishScreen extends Screen {
 
     private static final String PREFIX = "strategos.skirmish.";
     private static final String RANDOM_PERSONALITY = "random";
+    private static final int TOGGLE_PADDING = 8; // a button's text keeps a few pixels clear on each side
     private static final int DISCLOSURE_COLOR = 0xa0a0a0;
     private final Screen parent;
     private final FullSetupEditor edit = new FullSetupEditor();
@@ -132,14 +134,14 @@ public final class SkirmishScreen extends Screen {
                 rebuildWidgets();
             });
         } else {
-            int toggleW = Math.min(72, (w - 12) / 5);
-            int playersW = w - 3 * toggleW - 12;
+            int playersW = 72; // "Players: 4" fits; the four toggles share the rest (53 pixels at the widest panel)
+            int toggleW = (w - playersW - 16) / 4;
             cycle(x, row(3), playersW, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
                 edit.setPlayers(value);
                 slot = Math.min(slot, value - 1);
                 rebuildWidgets();
             });
-            addVictoryToggles(x + playersW + 4, row(3), toggleW, toggleW, toggleW);
+            addVictoryToggles(x + playersW + 4, row(3), toggleW, true);
         }
         cycle(
                 x,
@@ -151,28 +153,68 @@ public final class SkirmishScreen extends Screen {
                 value -> label("victory." + value.id()),
                 edit::setBaseVictory);
         if (sixthRowFits) {
-            int third = (w - 8) / 3;
-            addVictoryToggles(x, row(5), third, third, third);
+            addVictoryToggles(x, row(5), (w - 12) / 4, false);
         }
     }
 
-    private void addVictoryToggles(int x, int y, int firstW, int secondW, int thirdW) {
-        addRenderableWidget(CycleButton.onOffBuilder(edit.wonder())
-                .withTooltip(value -> Tooltip.create(label("victory.wonder.tooltip")))
-                .create(x, y, firstW, 20, label("victory.wonder"), (button, value) -> {
-                    edit.setWonder(value);
-                    validateDraft();
-                }));
-        addRenderableWidget(CycleButton.onOffBuilder(edit.regicide())
-                .withTooltip(value -> Tooltip.create(label("victory.regicide.tooltip")))
-                .create(x + firstW + 4, y, secondW, 20, label("victory.regicide"), (button, value) -> {
-                    edit.setRegicide(value);
-                    validateDraft();
-                }));
-        addRenderableWidget(CycleButton.onOffBuilder(edit.relics())
-                .withTooltip(value -> Tooltip.create(relicsTooltip()))
-                .create(x + firstW + secondW + 8, y, thirdW, 20, label("victory.relics"), (button, value) -> {
-                    edit.setRelics(value);
+    /**
+     * The four victory toggles in a row, each {@code each} wide with 4 pixels between them. A {@code compact} row (a short
+     * screen, where each is under 60 pixels) shows only the label, green when on and grey when off, as "Regicide: OFF"
+     * would be cut.
+     */
+    private void addVictoryToggles(int x, int y, int each, boolean shortScreen) {
+        boolean compact = shortScreen || !fullToggleFits(each, widestToggleText());
+        toggle(x, y, each, compact, "wonder", edit.wonder(), label("victory.wonder.tooltip"), edit::setWonder);
+        toggle(
+                x + each + 4,
+                y,
+                each,
+                compact,
+                "regicide",
+                edit.regicide(),
+                label("victory.regicide.tooltip"),
+                edit::setRegicide);
+        toggle(x + 2 * each + 8, y, each, compact, "relics", edit.relics(), relicsTooltip(), edit::setRelics);
+        toggle(x + 3 * each + 12, y, each, compact, "sites", edit.sites(), sitesTooltip(), edit::setSites);
+    }
+
+    /** Pixels the widest full toggle label ("Regicide: OFF") needs, in the current font and language. */
+    private int widestToggleText() {
+        int widest = 0;
+        for (String key : List.of("wonder", "regicide", "relics", "sites")) {
+            Component name = label("victory." + key);
+            for (Component state : List.of(CommonComponents.OPTION_ON, CommonComponents.OPTION_OFF)) {
+                widest = Math.max(widest, font.width(CommonComponents.optionNameValue(name, state)));
+            }
+        }
+        return widest;
+    }
+
+    /** Whether a toggle {@code each} pixels wide holds a label {@code textWidth} wide with its button padding. */
+    static boolean fullToggleFits(int each, int textWidth) {
+        return each >= textWidth + TOGGLE_PADDING;
+    }
+
+    private void toggle(
+            int x,
+            int y,
+            int each,
+            boolean compact,
+            String key,
+            boolean initial,
+            Component tooltip,
+            Consumer<Boolean> set) {
+        Component name = label("victory." + key);
+        CycleButton.Builder<Boolean> builder = compact
+                ? CycleButton.booleanBuilder(
+                                name.copy().withStyle(ChatFormatting.GREEN),
+                                name.copy().withStyle(ChatFormatting.GRAY))
+                        .displayOnlyValue()
+                        .withInitialValue(initial)
+                : CycleButton.onOffBuilder(initial);
+        addRenderableWidget(
+                builder.withTooltip(value -> Tooltip.create(tooltip)).create(x, y, each, 20, name, (button, value) -> {
+                    set.accept(value);
                     validateDraft();
                 }));
     }
@@ -510,6 +552,13 @@ public final class SkirmishScreen extends Screen {
         VictoryRules rules = VictoryRules.DEFAULTS;
         long minutes = Math.max(1, Math.round(rules.relicHoldTicks() / (20.0 * 60)));
         return Component.translatable(PREFIX + "victory.relics.tooltip", rules.relicCount(), minutes);
+    }
+
+    /** The sites tooltip with the hold the rules file gives (the shipped defaults: the screen has no match yet). */
+    private static Component sitesTooltip() {
+        VictoryRules rules = VictoryRules.DEFAULTS;
+        long minutes = Math.max(1, Math.round(rules.siteHoldTicks() / (20.0 * 60)));
+        return Component.translatable(PREFIX + "victory.sites.tooltip", minutes);
     }
 
     private static Component label(String name) {

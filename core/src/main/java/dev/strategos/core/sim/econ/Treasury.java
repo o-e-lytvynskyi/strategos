@@ -7,9 +7,10 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Every faction's treasury (ECO-01, 04 §11.1): for each resource, in thousandths, the stock and five counters: granted
- * (the starting resources and an administrator's grants), gathered, spent, refunded and looted (what kills paid, CMB-13). Its invariant, checked after
- * every step ({@link #broken}), is granted + gathered + refunded + looted = stock + spent; a stock never goes below 0, since a
+ * Every faction's treasury (ECO-01, 04 §11.1): for each resource, in thousandths, the stock and six counters: granted
+ * (the starting resources and an administrator's grants), gathered, spent, refunded, looted (what kills paid, CMB-13)
+ * and sited (what sacred sites paid, MATCH-15). Its invariant, checked after
+ * every step ({@link #broken}), is granted + gathered + refunded + looted + sited = stock + spent; a stock never goes below 0, since a
  * payment either covers every resource or changes nothing. Carried loads and node remainders join the check with
  * gathering (ECO-05).
  */
@@ -23,7 +24,9 @@ public final class Treasury {
     private final long[] spent;
     private final long[] refunded;
     private final long[] looted;
+    private final long[] sited;
     private boolean anyLooted; // only then does the looted block hash and save, so older states keep their form
+    private boolean anySited; // likewise the sited block, after the looted one (MATCH-15)
 
     public Treasury(int factions, int resources) {
         if (factions < 1 || resources < 0) {
@@ -39,6 +42,7 @@ public final class Treasury {
         this.spent = new long[n];
         this.refunded = new long[n];
         this.looted = new long[n];
+        this.sited = new long[n];
     }
 
     public int factions() {
@@ -80,6 +84,10 @@ public final class Treasury {
         return looted[at(faction, resource)];
     }
 
+    public long sited(int faction, int resource) {
+        return sited[at(faction, resource)];
+    }
+
     /** A copy of {@code faction}'s counters. */
     public FactionTreasury view(int faction) {
         List<Long> s = new ArrayList<>(resources);
@@ -88,6 +96,7 @@ public final class Treasury {
         List<Long> sp = new ArrayList<>(resources);
         List<Long> re = new ArrayList<>(resources);
         List<Long> lo = new ArrayList<>(resources);
+        List<Long> si = new ArrayList<>(resources);
         for (int r = 0; r < resources; r++) {
             int k = at(faction, r);
             s.add(stock[k]);
@@ -96,8 +105,9 @@ public final class Treasury {
             sp.add(spent[k]);
             re.add(refunded[k]);
             lo.add(looted[k]);
+            si.add(sited[k]);
         }
-        return new FactionTreasury(s, g, ga, sp, re, lo);
+        return new FactionTreasury(s, g, ga, sp, re, lo, si);
     }
 
     /** What {@code faction} lacks to pay {@code cost} (per resource, in thousandths), or null when it can pay. */
@@ -157,6 +167,15 @@ public final class Treasury {
         anyLooted |= amount != 0;
     }
 
+    /** What a sacred site paid its owner (MATCH-15): a source of its own, beside gathering. */
+    public void site(int faction, int resource, long amount) {
+        check(amount);
+        int k = at(faction, resource);
+        stock[k] += amount;
+        sited[k] += amount;
+        anySited |= amount != 0;
+    }
+
     /** The starting resources, or an administrator's grant. */
     public void grant(int faction, int resource, long amount) {
         check(amount);
@@ -165,7 +184,7 @@ public final class Treasury {
         granted[k] += amount;
     }
 
-    /** Whether nothing was ever granted, gathered, spent, refunded or looted: such a treasury hashes and saves as none. */
+    /** Whether nothing was ever granted, gathered, spent, refunded, looted or sited: such a treasury hashes and saves as none. */
     public boolean empty() {
         for (int k = 0; k < stock.length; k++) {
             if (stock[k] != 0
@@ -173,14 +192,15 @@ public final class Treasury {
                     || gathered[k] != 0
                     || spent[k] != 0
                     || refunded[k] != 0
-                    || looted[k] != 0) {
+                    || looted[k] != 0
+                    || sited[k] != 0) {
                 return false;
             }
         }
         return true;
     }
 
-    /** The first broken invariant, or null: granted + gathered + refunded + looted = stock + spent, and no stock below 0. */
+    /** The first broken invariant, or null: granted + gathered + refunded + looted + sited = stock + spent, and no stock below 0. */
     public @Nullable String broken() {
         for (int f = 0; f < factions; f++) {
             for (int r = 0; r < resources; r++) {
@@ -188,10 +208,10 @@ public final class Treasury {
                 if (stock[k] < 0) {
                     return "faction " + f + " resource " + r + ": stock " + stock[k] + " below 0";
                 }
-                if (granted[k] + gathered[k] + refunded[k] + looted[k] != stock[k] + spent[k]) {
+                if (granted[k] + gathered[k] + refunded[k] + looted[k] + sited[k] != stock[k] + spent[k]) {
                     return "faction " + f + " resource " + r + ": granted " + granted[k] + " + gathered " + gathered[k]
-                            + " + refunded " + refunded[k] + " + looted " + looted[k] + " != stock " + stock[k]
-                            + " + spent " + spent[k];
+                            + " + refunded " + refunded[k] + " + looted " + looted[k] + " + sited " + sited[k]
+                            + " != stock " + stock[k] + " + spent " + spent[k];
                 }
             }
         }
@@ -213,36 +233,47 @@ public final class Treasury {
                 x = Hasher.mix(x, looted[k]);
             }
         }
+        if (anySited) { // after the looted block, and only once a sacred site paid (MATCH-15)
+            for (int k = 0; k < stock.length; k++) {
+                x = Hasher.mix(x, sited[k]);
+            }
+        }
         return x;
     }
 
     /**
      * The counters of every faction and resource, for a snapshot: stock, granted, gathered, spent, refunded, and, only
-     * once a kill has paid, every looted counter after them all (CMB-13).
+     * once a kill has paid, every looted counter after them all (CMB-13), and, only once a sacred site has paid, every
+     * sited counter after those (MATCH-15; the looted block is then written too, zeros if no kill ever paid).
      */
     public long[] save() {
-        long[] out = new long[stock.length * (anyLooted ? 6 : 5)];
+        long[] out = new long[stock.length * (anySited ? 7 : anyLooted ? 6 : 5)];
         for (int k = 0; k < stock.length; k++) {
             out[k * 5] = stock[k];
             out[k * 5 + 1] = granted[k];
             out[k * 5 + 2] = gathered[k];
             out[k * 5 + 3] = spent[k];
             out[k * 5 + 4] = refunded[k];
-            if (anyLooted) {
+            if (anyLooted || anySited) {
                 out[stock.length * 5 + k] = looted[k];
+            }
+            if (anySited) {
+                out[stock.length * 6 + k] = sited[k];
             }
         }
         return out;
     }
 
-    /** Sets every counter from {@link #save}'s form, with or without the looted block; it must have this treasury's size. */
+    /** Sets every counter from {@link #save}'s form, with or without the looted and sited blocks; it must have this treasury's size. */
     public void restore(long[] saved) {
-        boolean withLoot = saved.length == stock.length * 6;
+        boolean withSites = saved.length == stock.length * 7;
+        boolean withLoot = withSites || saved.length == stock.length * 6;
         if (saved.length != stock.length * 5 && !withLoot) {
             throw new IllegalArgumentException(
                     "a saved treasury of " + saved.length + " counters, not " + stock.length * 5);
         }
         anyLooted = false;
+        anySited = false;
         for (int k = 0; k < stock.length; k++) {
             stock[k] = saved[k * 5];
             granted[k] = saved[k * 5 + 1];
@@ -250,7 +281,9 @@ public final class Treasury {
             spent[k] = saved[k * 5 + 3];
             refunded[k] = saved[k * 5 + 4];
             looted[k] = withLoot ? saved[stock.length * 5 + k] : 0;
+            sited[k] = withSites ? saved[stock.length * 6 + k] : 0;
             anyLooted |= looted[k] != 0;
+            anySited |= sited[k] != 0;
         }
     }
 

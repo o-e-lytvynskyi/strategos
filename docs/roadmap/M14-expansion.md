@@ -146,7 +146,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   4. Golden of a captured site (L4, consent).
 - **Tests:** L0, L1, L3, L4 (consent) · **Depends on:** CMB-10, MATCH-10 · **Size:** M ·
   **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress (T13: criteria 1 and 2 in `SacredSiteTest` (`holdToWin`), criterion 3 in `SacredSiteTests.glassFollowsOwner`; the golden in T32)
 
 #### ORD-08 · Special formations
 - **Value:** Formations with tactical meaning, if playtests ask for them (P3).

@@ -101,6 +101,8 @@ public final class CommandKinds {
             new CommandKind<>("strategos:pick_up", 43, PickUp.class, PickUp.CODEC, PickUp.WIRE, false);
     public static final CommandKind<SpawnRelics> SPAWN_RELICS = new CommandKind<>(
             "strategos:spawn_relics", 44, SpawnRelics.class, SpawnRelics.CODEC, SpawnRelics.WIRE, true);
+    public static final CommandKind<SpawnSites> SPAWN_SITES =
+            new CommandKind<>("strategos:spawn_sites", 45, SpawnSites.class, SpawnSites.CODEC, SpawnSites.WIRE, true);
 
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
@@ -146,7 +148,8 @@ public final class CommandKinds {
             SPAWN_TREASURE,
             ATTACK_GROUND,
             PICK_UP,
-            SPAWN_RELICS));
+            SPAWN_RELICS,
+            SPAWN_SITES));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

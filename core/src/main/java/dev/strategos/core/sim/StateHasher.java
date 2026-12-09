@@ -184,6 +184,9 @@ public final class StateHasher {
         if (!s.play().relics().empty()) { // only once a relic was placed (MATCH-10)
             h = s.play().relics().mix(h);
         }
+        if (!s.play().sites().empty()) { // only once a sacred site was placed (MATCH-15)
+            h = s.play().sites().mix(h);
+        }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
         }

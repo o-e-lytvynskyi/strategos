@@ -60,7 +60,8 @@ class CommandKindsTest {
                         "strategos:spawn_treasure",
                         "strategos:attack_ground",
                         "strategos:pick_up",
-                        "strategos:spawn_relics");
+                        "strategos:spawn_relics",
+                        "strategos:spawn_sites");
     }
 
     @Test
@@ -96,7 +97,8 @@ class CommandKindsTest {
                         CommandKinds.SET_AI,
                         CommandKinds.SPAWN_DEPOSIT,
                         CommandKinds.SPAWN_TREASURE,
-                        CommandKinds.SPAWN_RELICS);
+                        CommandKinds.SPAWN_RELICS,
+                        CommandKinds.SPAWN_SITES);
     }
 
     @Test

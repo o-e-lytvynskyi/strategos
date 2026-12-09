@@ -7,6 +7,7 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.DamageStages;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.victory.Sites;
 import dev.strategos.core.sim.world.WritePriority;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,6 +80,7 @@ public final class WorldClaims {
         }
         out.addAll(WaveCamps.claims(s));
         for (var p : s.play().treasures().piles()) out.add(p.marker());
+        for (int id = 0; id < s.play().sites().count(); id++) out.addAll(Sites.blocks(s, id));
         return out;
     }
 
