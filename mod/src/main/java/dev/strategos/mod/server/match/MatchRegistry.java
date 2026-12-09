@@ -44,6 +44,7 @@ import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.Quarantine;
 import dev.strategos.mod.server.persist.RegistryData;
+import dev.strategos.mod.server.persist.ReplayFiles;
 import dev.strategos.mod.server.world.ArenaPolicy;
 import dev.strategos.mod.server.world.ArenaWorld;
 import dev.strategos.mod.server.world.BlockClassTable;
@@ -100,6 +101,7 @@ public final class MatchRegistry {
     private final Supplier<BlockClassTable> blockClasses;
     private final Supplier<MaterialTable> materials;
     private final JobExecutor jobs;
+    private final ReplayFiles replayFiles;
     private final Supplier<TemplateSet> templates; // the server's current set, for new and restored matches
     private final Supplier<EconomyRules> economy; // the data packs' resources, for new matches (ECO-01)
     private final TreeMap<Integer, MatchRuntime> matches = new TreeMap<>();
@@ -127,6 +129,7 @@ public final class MatchRegistry {
             Supplier<BlockClassTable> blockClasses,
             Supplier<MaterialTable> materials,
             JobExecutor jobs,
+            ReplayFiles replayFiles,
             Supplier<TemplateSet> templates,
             Supplier<EconomyRules> economy) {
         this.server = server;
@@ -136,6 +139,7 @@ public final class MatchRegistry {
         this.blockClasses = blockClasses;
         this.materials = materials;
         this.jobs = jobs;
+        this.replayFiles = replayFiles;
         this.templates = templates;
         this.economy = economy;
     }
@@ -1308,6 +1312,7 @@ public final class MatchRegistry {
         JournalSink sink = DiskJournal.sink(
                 settings.journal(),
                 server,
+                replayFiles,
                 id,
                 settings.journalRingMinutes(),
                 settings.recordFullReplays(),

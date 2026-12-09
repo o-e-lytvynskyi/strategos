@@ -38,6 +38,7 @@ import dev.strategos.mod.server.match.Skirmishes;
 import dev.strategos.mod.server.match.Tutorials;
 import dev.strategos.mod.server.net.NetGateway;
 import dev.strategos.mod.server.net.Replication;
+import dev.strategos.mod.server.persist.ReplayFiles;
 import dev.strategos.mod.server.tick.BetweenTicks;
 import dev.strategos.mod.server.tick.FaultBarrier;
 import dev.strategos.mod.server.world.ArenaWorld;
@@ -102,6 +103,8 @@ public final class StrategosServer {
     private final Tutorials tutorials = new Tutorials();
     private final MatchSky sky = new MatchSky();
     private final ServerLobby lobby;
+    private final FogTerrainService.PacketFilter fogPacketFilter = new FogTerrainService.PacketFilter();
+    private final ReplayFiles replayFiles = new ReplayFiles();
     private final NetGateway net;
     private final ReconnectService reconnects;
     private final InterestSets interest = new InterestSets();
@@ -129,6 +132,7 @@ public final class StrategosServer {
                 this::blockClasses,
                 this::materials,
                 jobs,
+                replayFiles,
                 () -> templates.set(),
                 this::economy);
         this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
@@ -173,6 +177,14 @@ public final class StrategosServer {
 
     public static @Nullable StrategosServer getOrNull() {
         return current;
+    }
+
+    public FogTerrainService.PacketFilter fogPacketFilter() {
+        return fogPacketFilter;
+    }
+
+    public ReplayFiles replayFiles() {
+        return replayFiles;
     }
 
     public MinecraftServer server() {

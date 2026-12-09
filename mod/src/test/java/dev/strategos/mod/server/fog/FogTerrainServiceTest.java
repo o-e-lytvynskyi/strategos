@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class FogTerrainServiceTest {
     private final MatchSpace space = new MatchSpace(Level.OVERWORLD, new BlockPos(-3, 4, 14), 8, 6, 4, 9);
     private final FogTerrainService terrain = new FogTerrainService(space, 2, null);
+    private final FogTerrainService.PacketFilter packetFilter = new FogTerrainService.PacketFilter();
 
     @Test
     void masksOnlyTheIntersectingArenaColumnsThatTheFactionCannotSee() {
@@ -47,9 +48,8 @@ class FogTerrainServiceTest {
     void maskingFailureDropsThePacketAndAttemptsToDisconnectTheViewer(boolean disconnectThrows) {
         var packet = chunkPacket(0, 0);
         var disconnects = new AtomicInteger();
-        long failures = FogTerrainService.filterFailures();
 
-        var result = FogTerrainService.filterOrDrop(
+        var result = packetFilter.filterOrDrop(
                 new UUID(0, 1),
                 disconnects,
                 packet,
@@ -64,7 +64,7 @@ class FogTerrainServiceTest {
 
         assertThat(result).isNull();
         assertThat(disconnects.get()).isEqualTo(1);
-        assertThat(FogTerrainService.filterFailures()).isEqualTo(failures + 1);
+        assertThat(packetFilter.filterFailures()).isOne();
     }
 
     @ParameterizedTest
@@ -74,9 +74,8 @@ class FogTerrainServiceTest {
         var packet = bundled ? new ClientboundBundlePacket(List.of(chunk)) : chunk;
         var disconnects = new AtomicInteger();
         var filterCalls = new AtomicInteger();
-        long bypasses = FogTerrainService.offThreadBypasses();
 
-        var result = FogTerrainService.filterOrDrop(
+        var result = packetFilter.filterOrDrop(
                 new UUID(0, 1),
                 disconnects,
                 packet,
@@ -90,7 +89,7 @@ class FogTerrainServiceTest {
         assertThat(result).isNull();
         assertThat(filterCalls.get()).isZero();
         assertThat(disconnects.get()).isEqualTo(1);
-        assertThat(FogTerrainService.offThreadBypasses()).isEqualTo(bypasses + 1);
+        assertThat(packetFilter.offThreadDrops()).isOne();
     }
 
     @Test

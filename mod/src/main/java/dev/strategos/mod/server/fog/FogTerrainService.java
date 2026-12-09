@@ -55,11 +55,6 @@ public final class FogTerrainService {
     private static final Logger LOGGER = LoggerFactory.getLogger(FogTerrainService.class);
     private static final int RESEND_CHUNKS_PER_TICK = 8;
     private static final long OFF_THREAD_WARNING_INTERVAL = TimeUnit.MINUTES.toNanos(1);
-    private static final AtomicLong OFF_THREAD_BYPASSES = new AtomicLong();
-    private static final AtomicLong LAST_OFF_THREAD_WARNING = new AtomicLong();
-    private static final AtomicLong FILTER_FAILURES = new AtomicLong();
-    // Distinguish the original packet from a filtered list (including an intentional empty list).
-    private static final List<Packet<?>> PASS_THROUGH = Collections.emptyList();
 
     private final MatchSpace space;
     private final Map<UUID, ChunkResend> resends = new HashMap<>();
@@ -88,7 +83,7 @@ public final class FogTerrainService {
      * Called at the listener's transport boundary. Replacements go straight to the same connection, preserving the
      * listener's flush decision and avoiding re-entry into the outbound hook.
      */
-    @SuppressWarnings("ReferenceEquality") // PASS_THROUGH is a marker, distinct from an empty filtered list.
+    @SuppressWarnings("ReferenceEquality") // The pass-through marker is distinct from an empty filtered list.
     public static void send(
             Object listenerImpl,
             Connection connection,
@@ -101,8 +96,13 @@ public final class FogTerrainService {
             return;
         }
         var server = StrategosServer.getOrNull();
-        boolean onServerThread = server == null || server.server().isSameThread();
-        List<? extends Packet<?>> replacements = filterOrDrop(
+        if (server == null) {
+            NetGateway.sendTransportPacket(connection, packet, listener, flush);
+            return;
+        }
+        boolean onServerThread = server.server().isSameThread();
+        var filter = server.fogPacketFilter();
+        List<? extends Packet<?>> replacements = filter.filterOrDrop(
                 game.player.getUUID(),
                 game,
                 packet,
@@ -110,14 +110,14 @@ public final class FogTerrainService {
                 (viewer, original) -> replacements(server, viewer, original),
                 viewer -> {
                     Runnable disconnect = () -> viewer.disconnect(Component.literal("Could not filter arena terrain."));
-                    if (server != null && !onServerThread) {
+                    if (!onServerThread) {
                         server.server().execute(disconnect);
                     } else {
                         disconnect.run();
                     }
                 });
         if (replacements == null) return;
-        if (replacements == PASS_THROUGH) {
+        if (replacements == filter.passThrough) {
             NetGateway.sendTransportPacket(connection, packet, listener, flush);
         } else if (replacements.isEmpty()) {
             if (listener != null) listener.onSuccess();
@@ -129,49 +129,73 @@ public final class FogTerrainService {
         }
     }
 
-    static <T> @Nullable List<? extends Packet<?>> filterOrDrop(
-            UUID viewerId,
-            T viewer,
-            Packet<?> packet,
-            boolean onServerThread,
-            BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
-            Consumer<T> disconnect) {
-        if (onServerThread) {
-            try {
-                var filtered = filter.apply(viewer, packet);
-                return filtered == null ? PASS_THROUGH : filtered;
-            } catch (RuntimeException | AssertionError failure) {
-                FILTER_FAILURES.incrementAndGet();
-                LOGGER.error(
-                        "Dropping fog terrain packet {} for viewer {}",
-                        packet.getClass().getSimpleName(),
-                        viewerId,
-                        failure);
+    /** Packet-filter diagnostics are owned by the running server, including off-thread send failures. */
+    public static final class PacketFilter {
+        private final AtomicLong offThreadDrops = new AtomicLong();
+        private final AtomicLong lastOffThreadWarning = new AtomicLong();
+        private final AtomicLong filterFailures = new AtomicLong();
+        // Use a unique empty list to distinguish pass-through from a filtered packet with no replacements.
+        private final List<Packet<?>> passThrough = Collections.unmodifiableList(new ArrayList<>());
+
+        <T> @Nullable List<? extends Packet<?>> filterOrDrop(
+                UUID viewerId,
+                T viewer,
+                Packet<?> packet,
+                boolean onServerThread,
+                BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
+                Consumer<T> disconnect) {
+            if (onServerThread) {
+                try {
+                    var filtered = filter.apply(viewer, packet);
+                    return filtered == null ? passThrough : filtered;
+                } catch (RuntimeException | AssertionError failure) {
+                    filterFailures.incrementAndGet();
+                    LOGGER.error(
+                            "Dropping fog terrain packet {} for viewer {}",
+                            packet.getClass().getSimpleName(),
+                            viewerId,
+                            failure);
+                }
+            } else {
+                if (!containsTerrain(packet)) return passThrough;
+                recordOffThreadDrop(viewerId, packet);
             }
-        } else {
-            if (!containsTerrain(packet)) return PASS_THROUGH;
-            recordOffThreadBypass(viewerId, packet);
+            try {
+                disconnect.accept(viewer);
+            } catch (RuntimeException | AssertionError disconnectFailure) {
+                LOGGER.error(
+                        "Could not disconnect viewer {} after dropping a fog terrain packet",
+                        viewerId,
+                        disconnectFailure);
+            }
+            return null;
         }
-        try {
-            disconnect.accept(viewer);
-        } catch (RuntimeException | AssertionError disconnectFailure) {
-            LOGGER.error(
-                    "Could not disconnect viewer {} after dropping a fog terrain packet", viewerId, disconnectFailure);
+
+        long filterFailures() {
+            return filterFailures.get();
         }
-        return null;
-    }
 
-    static long filterFailures() {
-        return FILTER_FAILURES.get();
-    }
+        long offThreadDrops() {
+            return offThreadDrops.get();
+        }
 
-    static long offThreadBypasses() {
-        return OFF_THREAD_BYPASSES.get();
+        private void recordOffThreadDrop(UUID viewer, Packet<?> packet) {
+            long count = offThreadDrops.incrementAndGet();
+            long last = lastOffThreadWarning.get();
+            long now = System.nanoTime();
+            if ((last == 0 || now - last >= OFF_THREAD_WARNING_INTERVAL)
+                    && lastOffThreadWarning.compareAndSet(last, now)) {
+                LOGGER.error(
+                        "Dropping off-thread fog terrain packet {} for viewer {} ({} total off-thread packets)",
+                        packet.getClass().getSimpleName(),
+                        viewer,
+                        count);
+            }
+        }
     }
 
     private static @Nullable List<? extends Packet<?>> replacements(
-            @Nullable StrategosServer server, ServerGamePacketListenerImpl game, Packet<?> packet) {
-        if (server == null) return null;
+            StrategosServer server, ServerGamePacketListenerImpl game, Packet<?> packet) {
         ServerPlayer player = game.player;
         ServerLevel level = player.serverLevel();
         if (!server.server().equals(level.getServer())) return null;
@@ -205,20 +229,6 @@ public final class FogTerrainService {
             return false;
         }
         return terrainPacket(packet);
-    }
-
-    private static void recordOffThreadBypass(UUID viewer, Packet<?> packet) {
-        long count = OFF_THREAD_BYPASSES.incrementAndGet();
-        long last = LAST_OFF_THREAD_WARNING.get();
-        long now = System.nanoTime();
-        if ((last == 0 || now - last >= OFF_THREAD_WARNING_INTERVAL)
-                && LAST_OFF_THREAD_WARNING.compareAndSet(last, now)) {
-            LOGGER.error(
-                    "Dropping off-thread fog terrain packet {} for viewer {} ({} total off-thread packets)",
-                    packet.getClass().getSimpleName(),
-                    viewer,
-                    count);
-        }
     }
 
     private static boolean active(MatchRuntime match) {

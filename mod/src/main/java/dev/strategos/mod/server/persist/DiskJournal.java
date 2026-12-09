@@ -6,6 +6,7 @@ import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.mod.StrategosConfig;
+import dev.strategos.mod.server.jobs.JournalIoExecutor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -21,12 +22,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
@@ -40,14 +38,6 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
 
     static final int MAX_ARCHIVES = 10;
     private static final int MAX_PENDING = 8;
-    private static final Object ARCHIVES = new Object();
-    private static final Object PRUNING = new Object();
-    private static final Set<Path> ACTIVE_FILES = new HashSet<>();
-    private static final Object[] FILE_LOCKS = new Object[32];
-
-    static {
-        Arrays.setAll(FILE_LOCKS, index -> new Object());
-    }
 
     private final Path directory;
     private final @Nullable MatchId matchId;
@@ -55,7 +45,8 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     private final boolean restoring;
     private final int maxArchives;
     private final ArrayDeque<Write> pending = new ArrayDeque<>();
-    private final ExecutorService io;
+    private final JournalIoExecutor io;
+    private final ReplayFiles files;
     private final CompletableFuture<Void> predecessor;
 
     private CompletableFuture<Void> drained = CompletableFuture.completedFuture(null);
@@ -73,19 +64,26 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     private long prefixBytes;
     private long nextStart;
 
-    DiskJournal(Path file, int keepTicks, boolean full) {
-        this(file, keepTicks, full, MAX_REPLAY_BYTES);
+    DiskJournal(Path file, int keepTicks, boolean full, ReplayFiles files) {
+        this(file, keepTicks, full, MAX_REPLAY_BYTES, MAX_ARCHIVES, new JournalIoExecutor(), files);
     }
 
-    DiskJournal(Path file, int keepTicks, boolean full, int maxReplayBytes) {
-        this(file, keepTicks, full, maxReplayBytes, MAX_ARCHIVES);
+    DiskJournal(Path file, int keepTicks, boolean full, int maxReplayBytes, ReplayFiles files) {
+        this(file, keepTicks, full, maxReplayBytes, MAX_ARCHIVES, new JournalIoExecutor(), files);
     }
 
-    DiskJournal(Path file, int keepTicks, boolean full, int maxReplayBytes, int maxArchives) {
-        this(file, keepTicks, full, maxReplayBytes, maxArchives, journalWorker());
+    DiskJournal(Path file, int keepTicks, boolean full, int maxReplayBytes, int maxArchives, ReplayFiles files) {
+        this(file, keepTicks, full, maxReplayBytes, maxArchives, new JournalIoExecutor(), files);
     }
 
-    DiskJournal(Path file, int keepTicks, boolean full, int maxReplayBytes, int maxArchives, ExecutorService io) {
+    DiskJournal(
+            Path file,
+            int keepTicks,
+            boolean full,
+            int maxReplayBytes,
+            int maxArchives,
+            JournalIoExecutor io,
+            ReplayFiles files) {
         this(
                 file,
                 null,
@@ -96,6 +94,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                 maxReplayBytes,
                 maxArchives,
                 io,
+                files,
                 CompletableFuture.completedFuture(null));
     }
 
@@ -108,9 +107,11 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
             boolean full,
             int maxReplayBytes,
             int maxArchives,
-            ExecutorService io,
+            JournalIoExecutor io,
+            ReplayFiles files,
             CompletableFuture<Void> predecessor) {
         this.io = io;
+        this.files = files;
         this.predecessor = predecessor;
         this.file = path.toAbsolutePath().normalize();
         this.directory = matchId == null ? Objects.requireNonNull(file.getParent()) : file;
@@ -121,14 +122,6 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         this.keepTicks = keepTicks;
         this.full = full;
         this.maxReplayBytes = maxReplayBytes;
-    }
-
-    private static ExecutorService journalWorker() {
-        return Executors.newSingleThreadExecutor(task -> {
-            Thread thread = new Thread(task, "strategos-journal");
-            thread.setDaemon(true);
-            return thread;
-        });
     }
 
     /** True once the sink has lost continuity and the archive can no longer follow the live match. */
@@ -173,17 +166,19 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     public static JournalSink sink(
             StrategosConfig.Journal mode,
             MinecraftServer server,
+            ReplayFiles files,
             MatchId id,
             int ringMinutes,
             boolean full,
             boolean persistent,
             boolean restoring,
             CompletableFuture<Void> predecessor) {
-        return sink(mode, directory(server), id, ringMinutes, full, persistent, restoring, predecessor);
+        return sink(mode, files, directory(server), id, ringMinutes, full, persistent, restoring, predecessor);
     }
 
     static JournalSink sink(
             StrategosConfig.Journal mode,
+            ReplayFiles files,
             Path directory,
             MatchId id,
             int ringMinutes,
@@ -203,7 +198,8 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                 full,
                 MAX_REPLAY_BYTES,
                 MAX_ARCHIVES,
-                journalWorker(),
+                new JournalIoExecutor(),
+                files,
                 predecessor);
     }
 
@@ -212,46 +208,25 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     }
 
     /** Selects an unused path for a fresh match. The writer reserves its actual path on the worker. */
-    public static Path file(MinecraftServer server, MatchId id) {
-        return allocateFile(directory(server), id);
-    }
-
-    static Path allocateFile(Path dir, MatchId id) {
-        synchronized (ARCHIVES) {
-            Path candidate = canonicalFile(dir, id);
-            for (int sequence = 1; occupied(candidate); sequence++) {
-                candidate = dir.resolve("match-" + id.value() + "-" + sequence + ".strj");
-            }
-            return candidate;
-        }
-    }
-
-    private static Path canonicalFile(Path dir, MatchId id) {
-        return dir.resolve("match-" + id.value() + ".strj");
-    }
-
-    private static boolean occupied(Path path) {
-        return Files.exists(path)
-                || Files.exists(pendingFile(path))
-                || Files.exists(recoveryFile(path))
-                || ACTIVE_FILES.contains(path.toAbsolutePath().normalize());
+    public static Path file(MinecraftServer server, ReplayFiles files, MatchId id) {
+        return files.allocateFile(directory(server), id);
     }
 
     private void reserveFile() throws IOException {
-        synchronized (ARCHIVES) {
+        synchronized (files.lock()) {
             MatchId id = matchId;
             if (id != null) {
-                Path canonical = canonicalFile(directory, id);
+                Path canonical = ReplayFiles.canonicalFile(directory, id);
                 Path saved = directory.resolve("match-" + id.value() + "-saved.strj");
                 // The save identifies the match, but carries no archive path. The same numeric ID can
                 // occur in older archives, so resume into an unused file from the restored snapshot.
-                if (!restoring && persistent && occupied(canonical) && !occupied(saved)) {
+                if (!restoring && persistent && files.occupied(canonical) && !files.occupied(saved)) {
                     file = saved;
                 } else {
-                    file = allocateFile(directory, id);
+                    file = files.allocateFile(directory, id);
                 }
             }
-            if (!ACTIVE_FILES.add(file)) throw new IOException("replay is already open: " + file);
+            if (!files.tryReserve(file)) throw new IOException("replay is already open: " + file);
             reserved = true;
         }
     }
@@ -356,7 +331,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                     predecessor.join();
                     reserveFile();
                 }
-                synchronized (fileLock(file)) {
+                synchronized (files.stripeFor(file)) {
                     if (write == null) {
                         markIncomplete(failure);
                     } else {
@@ -389,19 +364,15 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     public synchronized CompletableFuture<Void> closeAsync() {
         CompletableFuture<Void> completion = closing;
         if (completion == null) {
-            completion = CompletableFuture.runAsync(
-                    () -> {
-                        predecessor.join();
-                        if (reserved) {
-                            synchronized (ARCHIVES) {
-                                ACTIVE_FILES.remove(file);
-                            }
-                            prune();
-                        }
-                    },
-                    io);
+            completion = io.runAsync(() -> {
+                predecessor.join();
+                if (reserved) {
+                    files.release(file);
+                    prune();
+                }
+            });
             closing = completion;
-            io.shutdown();
+            io.close();
         }
         return completion;
     }
@@ -514,7 +485,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         long size = header.length;
         if (from == 0 || Files.notExists(file)) return size;
 
-        Journal previous = JournalFormat.decode(readReplay(file)).journal();
+        Journal previous = JournalFormat.decode(readReplay(files, file)).journal();
         if (previous.legacyReplay()) {
             throw new IOException("a legacy replay requires a new archive for continued recording");
         }
@@ -553,17 +524,17 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         }
     }
 
-    private static Path recoveryFile(Path file) {
+    static Path recoveryFile(Path file) {
         return file.resolveSibling(file.getFileName() + ".recover");
     }
 
-    private static Path pendingFile(Path file) {
+    static Path pendingFile(Path file) {
         return file.resolveSibling(file.getFileName() + ".pending");
     }
 
     private void repairInterruptedWrite(Path pending) throws IOException {
         if (Files.notExists(pending)) return;
-        byte[] bytes = readReplay(file);
+        byte[] bytes = readReplay(files, file);
         Path temp = temporary();
         try {
             try (var channel = FileChannel.open(
@@ -580,14 +551,10 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     }
 
     /** Reads a bounded archive, falling back to the durable boundary if the last tail write was interrupted. */
-    public static byte[] readReplay(Path file) throws IOException {
-        synchronized (fileLock(file)) {
+    public static byte[] readReplay(ReplayFiles files, Path file) throws IOException {
+        synchronized (files.stripeFor(file)) {
             return readReplayLocked(file);
         }
-    }
-
-    private static Object fileLock(Path file) {
-        return FILE_LOCKS[Math.floorMod(file.toAbsolutePath().normalize().hashCode(), FILE_LOCKS.length)];
     }
 
     private static byte[] readReplayLocked(Path file) throws IOException {
@@ -645,14 +612,11 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
 
     // Active archives may temporarily extend retention until their writers close.
     private void prune() {
-        synchronized (PRUNING) {
-            Set<Path> active;
-            synchronized (ARCHIVES) {
-                active = Set.copyOf(ACTIVE_FILES);
-            }
-            try (var files = Files.list(directory)) {
+        synchronized (files.pruningLock()) {
+            Set<Path> active = files.activeSnapshot();
+            try (var entries = Files.list(directory)) {
                 var archives = new ArrayList<Archive>();
-                for (Path path : files.filter(p -> p.getFileName().toString().endsWith(".strj"))
+                for (Path path : entries.filter(p -> p.getFileName().toString().endsWith(".strj"))
                         .toList()) {
                     if (Files.isRegularFile(path)) {
                         archives.add(new Archive(path, Files.getLastModifiedTime(path)));
@@ -665,11 +629,9 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                     Path path = archive.path();
                     if (active.contains(path)) continue;
                     // Recheck reservations made since the snapshot and claim the path during deletion.
-                    synchronized (ARCHIVES) {
-                        if (!ACTIVE_FILES.add(path)) continue;
-                    }
+                    if (!files.tryReserve(path)) continue;
                     try {
-                        synchronized (fileLock(path)) {
+                        synchronized (files.stripeFor(path)) {
                             if (Files.deleteIfExists(path)) {
                                 excess--;
                                 Files.deleteIfExists(pendingFile(path));
@@ -677,9 +639,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                             }
                         }
                     } finally {
-                        synchronized (ARCHIVES) {
-                            ACTIVE_FILES.remove(path);
-                        }
+                        files.release(path);
                     }
                 }
             } catch (IOException | RuntimeException e) {

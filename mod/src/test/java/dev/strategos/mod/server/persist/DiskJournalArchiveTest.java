@@ -20,6 +20,7 @@ import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.mod.StrategosConfig;
+import dev.strategos.mod.server.jobs.JournalIoExecutor;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -31,7 +32,6 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +42,7 @@ class DiskJournalArchiveTest {
     Path directory;
 
     private final List<DiskJournal> sinks = new ArrayList<>();
+    private final ReplayFiles replayFiles = new ReplayFiles();
 
     @AfterEach
     void closeSinks() {
@@ -57,7 +58,7 @@ class DiskJournalArchiveTest {
     void savesKeepTheWholeMatchAndReplaceTheOpenSegmentAcrossFlushesAndRestart() throws IOException {
         Path file = directory.resolve("match-1.strj");
         int minute = Journal.SEGMENT_TICKS;
-        var sink = track(new DiskJournal(file, minute, true));
+        var sink = track(new DiskJournal(file, minute, true, replayFiles));
         var h = SimHarness.builder().journal(sink).build();
         h.spawn(new FactionSlot(0), new Vec2d(8, 8), 2, 2);
         h.runTicks(minute - 1);
@@ -81,7 +82,7 @@ class DiskJournalArchiveTest {
 
         var templates = TemplateSet.builtin();
         var saved = ReplayDriver.seekToTick(read(file), h.tick() - 20, templates);
-        var resumedSink = track(new DiskJournal(file, minute, true));
+        var resumedSink = track(new DiskJournal(file, minute, true, replayFiles));
         var resumed = MatchCore.restore(
                 saved.snapshot(),
                 templates,
@@ -113,7 +114,7 @@ class DiskJournalArchiveTest {
     void recoversTheClosedSegmentsAfterAnInterruptedTailWrite() throws IOException {
         Path file = directory.resolve("torn.strj");
         int minute = Journal.SEGMENT_TICKS;
-        var sink = track(new DiskJournal(file, minute, true));
+        var sink = track(new DiskJournal(file, minute, true, replayFiles));
         var h = SimHarness.builder().journal(sink).build();
         h.runTicks(2 * minute);
         long durableHash = h.stateHash();
@@ -129,7 +130,8 @@ class DiskJournalArchiveTest {
         sink.close();
         Path pending = Files.createFile(directory.resolve("torn.strj.pending"));
         // Even a syntactically valid tail is uncommitted while the overwrite is in progress.
-        assertThat(JournalFormat.decode(DiskJournal.readReplay(file)).liveHash())
+        assertThat(JournalFormat.decode(DiskJournal.readReplay(replayFiles, file))
+                        .liveHash())
                 .isEqualTo(durableHash);
         try (var channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
             channel.position(prefix);
@@ -138,7 +140,7 @@ class DiskJournalArchiveTest {
             channel.force(true);
         }
         assertThatThrownBy(() -> JournalFormat.decode(Files.readAllBytes(file))).isInstanceOf(WireException.class);
-        var recovered = JournalFormat.decode(DiskJournal.readReplay(file));
+        var recovered = JournalFormat.decode(DiskJournal.readReplay(replayFiles, file));
         assertThat(recovered.journal().segments()).hasSize(2);
         assertThat(recovered.journal().lastTick()).isEqualTo(2L * minute);
         assertThat(recovered.liveHash()).isEqualTo(durableHash);
@@ -146,7 +148,7 @@ class DiskJournalArchiveTest {
         assertThat(ReplayDriver.replay(recovered.journal(), templates).finalHash())
                 .isEqualTo(durableHash);
         var saved = ReplayDriver.seekToTick(recovered.journal(), 2L * minute, templates);
-        var reopened = track(new DiskJournal(file, minute, true));
+        var reopened = track(new DiskJournal(file, minute, true, replayFiles));
         var resumed = MatchCore.restore(
                 saved.snapshot(),
                 templates,
@@ -166,7 +168,7 @@ class DiskJournalArchiveTest {
     void rejectsATornArchiveWithoutADurableBoundary() throws IOException {
         Path file = directory.resolve("no-boundary.strj");
         Files.write(file, JournalFormat.header(1));
-        assertThatThrownBy(() -> DiskJournal.readReplay(file)).isInstanceOf(WireException.class);
+        assertThatThrownBy(() -> DiskJournal.readReplay(replayFiles, file)).isInstanceOf(WireException.class);
     }
 
     @Test
@@ -185,7 +187,7 @@ class DiskJournalArchiveTest {
     private void assertIncompleteAfterFailure(String name, int limit, Supplier<byte[]> records) throws IOException {
         Path file = directory.resolve(name);
         int minute = Journal.SEGMENT_TICKS;
-        var sink = track(new DiskJournal(file, minute, true, limit));
+        var sink = track(new DiskJournal(file, minute, true, limit, replayFiles));
         var h = SimHarness.builder().journal(sink).build();
         h.runTicks(minute);
         long boundaryHash = h.stateHash();
@@ -215,7 +217,7 @@ class DiskJournalArchiveTest {
     @Test
     void diskRingWithoutFullRetentionStillWritesOnlyTheKeptJournal() throws IOException {
         Path file = directory.resolve("ring.strj");
-        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, false));
+        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, false, replayFiles));
         var h = SimHarness.builder().journal(sink).build();
         h.runTicks(2 * Journal.SEGMENT_TICKS + 1);
         h.core().flushJournal();
@@ -228,10 +230,11 @@ class DiskJournalArchiveTest {
     @Test
     void publishesOffTheCallingThreadAndFlushesTheLatestArchive() throws IOException {
         Path file = directory.resolve("async.strj");
-        var worker = Executors.newSingleThreadExecutor();
+        var worker = new JournalIoExecutor();
         var release = new CompletableFuture<Void>();
         worker.execute(() -> release.join());
-        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, 10, worker));
+        var sink = track(new DiskJournal(
+                file, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, 10, worker, replayFiles));
         SimHarness h;
         try {
             h = SimHarness.builder().journal(sink).build();
@@ -244,12 +247,12 @@ class DiskJournalArchiveTest {
             release.complete(null);
         }
         sink.flush();
-        byte[] flushed = DiskJournal.readReplay(file);
+        byte[] flushed = DiskJournal.readReplay(replayFiles, file);
         byte[] expected = JournalFormat.encode(new JournalExport(h.core().journal(), h.tick(), h.stateHash()));
         assertThat(flushed).isEqualTo(expected);
         h.core().flushJournal();
         sink.close();
-        assertThat(DiskJournal.readReplay(file)).isEqualTo(flushed);
+        assertThat(DiskJournal.readReplay(replayFiles, file)).isEqualTo(flushed);
     }
 
     @Test
@@ -265,11 +268,11 @@ class DiskJournalArchiveTest {
 
         assertThat(oldest).doesNotExist();
         assertThat(directory.resolve("oldest.strj.recover")).doesNotExist();
-        assertThat(JournalFormat.decode(DiskJournal.readReplay(middle))
+        assertThat(JournalFormat.decode(DiskJournal.readReplay(replayFiles, middle))
                         .journal()
                         .lastTick())
                 .isEqualTo(2);
-        assertThat(JournalFormat.decode(DiskJournal.readReplay(newest))
+        assertThat(JournalFormat.decode(DiskJournal.readReplay(replayFiles, newest))
                         .journal()
                         .lastTick())
                 .isEqualTo(3);
@@ -280,7 +283,8 @@ class DiskJournalArchiveTest {
         Path active = directory.resolve("active.strj");
         Path middle = directory.resolve("middle.strj");
         Path newest = directory.resolve("newest.strj");
-        var sink = track(new DiskJournal(active, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, 2));
+        var sink = track(
+                new DiskJournal(active, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, 2, replayFiles));
         var h = SimHarness.builder().journal(sink).build();
         h.step();
         h.core().flushJournal();
@@ -308,6 +312,7 @@ class DiskJournalArchiveTest {
 
         var initial = track((DiskJournal) DiskJournal.sink(
                 StrategosConfig.Journal.DISK,
+                replayFiles,
                 directory,
                 id,
                 1,
@@ -325,6 +330,7 @@ class DiskJournalArchiveTest {
 
         var resumedSink = track((DiskJournal) DiskJournal.sink(
                 StrategosConfig.Journal.DISK,
+                replayFiles,
                 directory,
                 id,
                 1,
@@ -357,7 +363,7 @@ class DiskJournalArchiveTest {
         ByteBuffer.wrap(legacy).putShort(Integer.BYTES, (short) 2);
         Files.write(file, legacy);
 
-        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, true));
+        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, true, replayFiles));
         var resumed = MatchCore.restore(
                 h.core().snapshot(),
                 TemplateSet.builtin(),
@@ -373,25 +379,26 @@ class DiskJournalArchiveTest {
     @Test
     void allocatingMatchOneAgainPreservesBothArchives() throws IOException {
         var id = new MatchId(1);
-        Path first = DiskJournal.allocateFile(directory, id);
+        Path first = replayFiles.allocateFile(directory, id);
         assertThat(first.getFileName().toString()).isEqualTo("match-1.strj");
         archive(first, 1, DiskJournal.MAX_ARCHIVES);
-        byte[] original = DiskJournal.readReplay(first);
+        byte[] original = DiskJournal.readReplay(replayFiles, first);
 
-        Path second = DiskJournal.allocateFile(directory, id);
+        Path second = replayFiles.allocateFile(directory, id);
         assertThat(second).isNotEqualTo(first);
         archive(second, 2, DiskJournal.MAX_ARCHIVES);
 
-        assertThat(DiskJournal.readReplay(first)).isEqualTo(original);
+        assertThat(DiskJournal.readReplay(replayFiles, first)).isEqualTo(original);
         assertThat(JournalFormat.decode(original).journal().lastTick()).isEqualTo(1);
-        assertThat(JournalFormat.decode(DiskJournal.readReplay(second))
+        assertThat(JournalFormat.decode(DiskJournal.readReplay(replayFiles, second))
                         .journal()
                         .lastTick())
                 .isEqualTo(2);
     }
 
     private void archive(Path file, int ticks, int limit) {
-        try (var sink = new DiskJournal(file, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, limit)) {
+        try (var sink =
+                new DiskJournal(file, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, limit, replayFiles)) {
             var h = SimHarness.builder().journal(sink).build();
             h.runTicks(ticks);
             h.core().flushJournal();
