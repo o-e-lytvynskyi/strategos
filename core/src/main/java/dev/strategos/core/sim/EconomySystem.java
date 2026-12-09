@@ -29,7 +29,7 @@ final class EconomySystem implements MatchSystem {
             Fields.ripen(state);
             Fields.autoReseed(state);
             for (int handle : buildings.handles()) {
-                if (buildings.state(handle) == BuildingStore.CONSTRUCTING) {
+                if (buildings.state(handle) != BuildingStore.COMPLETE) {
                     Construction.step(state, handle);
                 } else if (buildings.state(handle) == BuildingStore.COMPLETE && buildings.damage(handle) > 0) {
                     Construction.repair(state, handle);

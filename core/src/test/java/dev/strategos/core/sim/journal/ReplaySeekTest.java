@@ -4,18 +4,33 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.JournalSink;
+import dev.strategos.core.protocol.CommandOutcome;
+import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.QueueMode;
+import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickInputs;
+import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.persist.MatchSnapshotCodec;
+import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.VoxelFixtures;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +67,75 @@ class ReplaySeekTest {
             assertThat(seek.segmentIndex()).isEqualTo(tick / 60);
             assertThat(seek.stepsReplayed()).isEqualTo(tick % 60);
         }
+    }
+
+    @Test
+    void seeksFromAnActiveCheckpointAcrossPlacementAfterAFoggedTerrainEdit() {
+        var templates = TemplateSet.builtin();
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+        var h = SimHarness.builder()
+                .templates(templates)
+                .rules(rules)
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .build();
+        var flat = VoxelFixtures.flat(64, 64, 32, 1);
+        var faction = new FactionSlot(0);
+        var centre = new TemplateId("strategos:building/civic_centre");
+        var house = new TemplateId("strategos:building/house");
+        h.publishAll(flat);
+        h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1_000));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(centre, faction, 8, 8, 0));
+        h.spawn(new FactionSlot(1), new Vec2d(56, 56), 1, 0);
+        assertThat(h.runUntil(() -> h.queries().territoryOwner(36, 36) == 0, 40))
+                .isTrue();
+        assertThat(h.queries().visibleCell(0, 36, 36)).isFalse();
+
+        flat.fill(32, 1, 32, 47, 2, 47, VoxelFixtures.SOLID);
+        h.publishAll(flat);
+        h.runTicks(Math.toIntExact(Journal.SEGMENT_TICKS - h.tick()));
+        var beforePlacement = h.core().snapshot();
+        assertThat(beforePlacement.baselinePages()).isNotEmpty();
+        var encoded = MatchSnapshotCodec.encode(JsonOps.INSTANCE, beforePlacement);
+        var migrations = Migrations.production();
+        var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), migrations)
+                .getOrThrow();
+        assertThat(decoded.baselinePages()).isEqualTo(beforePlacement.baselinePages());
+        var checkpoint = h.core().journal().segments().getLast();
+        assertThat(checkpoint.startTick()).isEqualTo(Journal.SEGMENT_TICKS);
+        var restored = SimHarness.restore(decoded, templates, checkpoint::slice);
+        assertThat(restored.core().snapshot().baselinePages()).isEqualTo(beforePlacement.baselinePages());
+        assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+
+        encoded.getAsJsonObject().remove("baselinePages");
+        var legacy = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), migrations)
+                .getOrThrow();
+        assertThat(legacy.baselinePages()).isEmpty();
+        assertThat(SimHarness.restore(legacy, templates, checkpoint::slice).stateHash())
+                .isNotEqualTo(h.stateHash());
+
+        var place = new PlaceBuilding(house, 36, 36, 0, UnitSet.of(), QueueMode.REPLACE);
+        for (SimHarness run : List.of(h, restored)) {
+            run.submit(new PlayerSlot(0), place);
+            run.runTicks(Journal.DEFAULT_CHECKPOINT_EVERY);
+            assertThat(run.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            assertThat(run.queries().buildings()).anySatisfy(building -> {
+                assertThat(building.template()).isEqualTo(house);
+                assertThat(building.state()).isEqualTo(BuildingStore.FOUNDATION);
+                assertThat(building.baseY()).isEqualTo(1);
+            });
+        }
+        assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+        var journal = h.core().journal();
+        var replay = ReplayDriver.replay(journal, templates);
+        assertThat(replay.matches()).isTrue();
+        assertThat(replay.finalHash()).isEqualTo(h.stateHash());
+        var sought = ReplayDriver.seekToTick(journal, h.tick(), templates);
+        assertThat(sought.segmentIndex()).isEqualTo(1);
+        assertThat(sought.stepsReplayed()).isEqualTo(Journal.DEFAULT_CHECKPOINT_EVERY);
+        assertThat(sought.checkpointsMatched()).isTrue();
+        assertThat(sought.stateHash()).isEqualTo(h.stateHash());
+        assertThat(sought.snapshot().buildings()).isEqualTo(h.core().snapshot().buildings());
     }
 
     @Test

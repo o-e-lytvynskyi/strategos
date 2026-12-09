@@ -6,109 +6,188 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.territory.BorderGeometry;
 import dev.strategos.core.protocol.FactionPresentation;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** UI-19: verifies colour-vision palette separation, default parity and explicit-colour overrides. */
 class PaletteModeTest {
-    private static final double[][] DEUT_MATRIX = {
-        {0.367322, 0.860646, -0.227968},
-        {0.280085, 0.672501, 0.047413},
-        {-0.011820, 0.042940, 0.968881}
+  private static final double[][] DEUT_MATRIX = {
+    {0.367322, 0.860646, -0.227968},
+    {0.280085, 0.672501, 0.047413},
+    {-0.011820, 0.042940, 0.968881}
+  };
+  private static final double[][] PROT_MATRIX = {
+    {0.152286, 1.052583, -0.204868},
+    {0.114503, 0.786281, 0.099216},
+    {-0.003882, -0.048116, 1.051998}
+  };
+  private static final double[][] TRIT_MATRIX = {
+    {1.255528, -0.076749, -0.178779},
+    {-0.078411, 0.930809, 0.147602},
+    {0.004733, 0.691367, 0.303900}
+  };
+
+  private static double toLinear(int channel) {
+    double v = channel / 255.0;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+
+  private static double toSrgb(double linear) {
+    double clamped = Math.max(0.0, Math.min(1.0, linear));
+    double encoded =
+        clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1.0 / 2.4) - 0.055;
+    return encoded * 255.0;
+  }
+
+  private static double[] simulate(int argb, double[][] matrix) {
+    if (matrix.length == 0) {
+      return new double[] {(argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF};
+    }
+    double r = toLinear((argb >> 16) & 0xFF);
+    double g = toLinear((argb >> 8) & 0xFF);
+    double b = toLinear(argb & 0xFF);
+    return new double[] {
+      toSrgb(matrix[0][0] * r + matrix[0][1] * g + matrix[0][2] * b),
+      toSrgb(matrix[1][0] * r + matrix[1][1] * g + matrix[1][2] * b),
+      toSrgb(matrix[2][0] * r + matrix[2][1] * g + matrix[2][2] * b)
     };
-    private static final double[][] PROT_MATRIX = {
-        {0.152286, 1.052583, -0.204868},
-        {0.114503, 0.786281, 0.099216},
-        {-0.003882, -0.048116, 1.051998}
-    };
-    private static final double[][] TRIT_MATRIX = {
-        {1.255528, -0.076749, -0.178779},
-        {-0.078411, 0.930809, 0.147602},
-        {0.004733, 0.691367, 0.303900}
-    };
+  }
 
-    private static double toLinear(int channel) {
-        double v = channel / 255.0;
-        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  private static double minDistance(PaletteMode mode, double[][] matrix) {
+    double best = Double.POSITIVE_INFINITY;
+    for (int i = 0; i < 8; i++) {
+      double[] a = simulate(mode.faction(i), matrix);
+      for (int j = i + 1; j < 8; j++) {
+        double[] b = simulate(mode.faction(j), matrix);
+        double d = Math.hypot(a[0] - b[0], Math.hypot(a[1] - b[1], a[2] - b[2]));
+        best = Math.min(best, d);
+      }
     }
+    return best;
+  }
 
-    private static double toSrgb(double linear) {
-        double clamped = Math.max(0.0, Math.min(1.0, linear));
-        double encoded = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1.0 / 2.4) - 0.055;
-        return encoded * 255.0;
+  @Test
+  void defaultModeMatchesHudThemeAndUnitLookBitForBit() {
+    for (int f = -1; f <= 10; f++) {
+      assertThat(PaletteMode.DEFAULT.faction(f)).isEqualTo(HudTheme.DEFAULT.faction(f));
+      assertThat(PaletteMode.DEFAULT.dyeName(f)).isEqualTo(UnitLook.dyeName(f));
     }
+  }
 
-    private static double[] simulate(int argb, double[][] matrix) {
-        if (matrix.length == 0) {
-            return new double[] {(argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF};
-        }
-        double r = toLinear((argb >> 16) & 0xFF);
-        double g = toLinear((argb >> 8) & 0xFF);
-        double b = toLinear(argb & 0xFF);
-        return new double[] {
-            toSrgb(matrix[0][0] * r + matrix[0][1] * g + matrix[0][2] * b),
-            toSrgb(matrix[1][0] * r + matrix[1][1] * g + matrix[1][2] * b),
-            toSrgb(matrix[2][0] * r + matrix[2][1] * g + matrix[2][2] * b)
-        };
-    }
+  private static double[] lab(double[] rgb) {
+    double r = toLinear((int) Math.round(rgb[0]));
+    double g = toLinear((int) Math.round(rgb[1]));
+    double b = toLinear((int) Math.round(rgb[2]));
+    double x = labComponent((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
+    double y = labComponent(0.2126729 * r + 0.7151522 * g + 0.0721750 * b);
+    double z = labComponent((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
+    return new double[] {116 * y - 16, 500 * (x - y), 200 * (y - z)};
+  }
 
-    private static double minDistance(PaletteMode mode, double[][] matrix) {
-        double best = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < 8; i++) {
-            double[] a = simulate(mode.faction(i), matrix);
-            for (int j = i + 1; j < 8; j++) {
-                double[] b = simulate(mode.faction(j), matrix);
-                double d = Math.hypot(a[0] - b[0], Math.hypot(a[1] - b[1], a[2] - b[2]));
-                best = Math.min(best, d);
-            }
-        }
-        return best;
-    }
+  private static double labComponent(double value) {
+    return value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16.0 / 116;
+  }
 
-    @Test
-    void defaultModeMatchesHudThemeAndUnitLookBitForBit() {
-        for (int f = -1; f <= 10; f++) {
-            assertThat(PaletteMode.DEFAULT.faction(f)).isEqualTo(HudTheme.DEFAULT.faction(f));
-            assertThat(PaletteMode.DEFAULT.dyeName(f)).isEqualTo(UnitLook.dyeName(f));
-        }
+  private static void assertPerceptuallyDistinct(int[] colours, double[][] matrix) {
+    for (int i = 0; i < colours.length; i++) {
+      double[] a = lab(simulate(colours[i], matrix));
+      for (int j = i + 1; j < colours.length; j++) {
+        double[] b = lab(simulate(colours[j], matrix));
+        double delta = Math.hypot(a[0] - b[0], Math.hypot(a[1] - b[1], a[2] - b[2]));
+        assertThat(delta).as("colours %s and %s", i, j).isGreaterThan(15.0);
+      }
     }
+  }
 
-    @Test
-    void simulatedCvdPairsStayDistinct() {
-        assertThat(minDistance(PaletteMode.DEUTERANOPIA, DEUT_MATRIX)).isGreaterThanOrEqualTo(40.0);
-        assertThat(minDistance(PaletteMode.PROTANOPIA, PROT_MATRIX)).isGreaterThanOrEqualTo(40.0);
-        assertThat(minDistance(PaletteMode.TRITANOPIA, TRIT_MATRIX)).isGreaterThanOrEqualTo(40.0);
-        assertThat(minDistance(PaletteMode.HIGH_CONTRAST, new double[0][])).isGreaterThanOrEqualTo(40.0);
+  @Test
+  void factionsAndRelationsHavePerceptualSeparation() {
+    for (PaletteMode mode : PaletteMode.values()) {
+      int[] factions = new int[8];
+      for (int i = 0; i < factions.length; i++) factions[i] = mode.faction(i);
+      int[] relations = {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()};
+      assertPerceptuallyDistinct(factions, new double[0][]);
+      assertPerceptuallyDistinct(relations, new double[0][]);
+      double[][] simulation = switch (mode) {
+        case DEUTERANOPIA -> DEUT_MATRIX;
+        case PROTANOPIA -> PROT_MATRIX;
+        case TRITANOPIA -> TRIT_MATRIX;
+        default -> new double[0][];
+      };
+      assertPerceptuallyDistinct(factions, simulation);
+      assertPerceptuallyDistinct(relations, simulation);
     }
+  }
 
-    @Test
-    void factionPaletteDelegatesDefaultAndOverridesForAccessibility() {
-        var palette = new FactionPalette(
-                new FactionPresentation(List.of(new FactionPresentation.Style("strategos:placeholder", 14))));
-        assertThat(palette.colour(0, PaletteMode.DEFAULT)).isEqualTo(palette.colour(0));
-        assertThat(palette.dyeName(0, PaletteMode.DEFAULT)).isEqualTo(palette.dyeName(0));
-        assertThat(palette.colour(0, PaletteMode.DEUTERANOPIA)).isEqualTo(PaletteMode.DEUTERANOPIA.faction(0));
-        assertThat(palette.dyeName(0, PaletteMode.HIGH_CONTRAST)).isEqualTo(PaletteMode.HIGH_CONTRAST.dyeName(0));
+  @Test
+  void factionDyesAreDistinctVanillaNames() {
+    Set<String> valid = Set.of(
+        "white",
+        "orange",
+        "magenta",
+        "light_blue",
+        "yellow",
+        "lime",
+        "pink",
+        "gray",
+        "light_gray",
+        "cyan",
+        "purple",
+        "blue",
+        "brown",
+        "green",
+        "red",
+        "black");
+    for (PaletteMode mode : PaletteMode.values()) {
+      Set<String> dyes = new HashSet<>();
+      for (int faction = 0; faction < 8; faction++) {
+        assertThat(valid).contains(mode.dyeName(faction));
+        assertThat(dyes.add(mode.dyeName(faction))).isTrue();
+      }
     }
+  }
 
-    @Test
-    void byIdResolvesAndRejectsUnknown() {
-        assertThat(PaletteMode.byId("DEUTERANOPIA")).isEqualTo(PaletteMode.DEUTERANOPIA);
-        assertThat(PaletteMode.byId("high_contrast")).isEqualTo(PaletteMode.HIGH_CONTRAST);
-        assertThatThrownBy(() -> PaletteMode.byId("unknown")).isInstanceOf(IllegalArgumentException.class);
-    }
+  @Test
+  void simulatedCvdPairsStayDistinct() {
+    assertThat(minDistance(PaletteMode.DEUTERANOPIA, DEUT_MATRIX)).isGreaterThanOrEqualTo(40.0);
+    assertThat(minDistance(PaletteMode.PROTANOPIA, PROT_MATRIX)).isGreaterThanOrEqualTo(40.0);
+    assertThat(minDistance(PaletteMode.TRITANOPIA, TRIT_MATRIX)).isGreaterThanOrEqualTo(40.0);
+    assertThat(minDistance(PaletteMode.HIGH_CONTRAST, new double[0][]))
+        .isGreaterThanOrEqualTo(40.0);
+  }
 
-    @Test
-    void borderColoursPreserveDefaultAndStayDistinctPerMode() {
-        assertThat(PaletteMode.DEFAULT.ownBorder()).isEqualTo(BorderGeometry.OWN);
-        assertThat(PaletteMode.DEFAULT.allyBorder()).isEqualTo(BorderGeometry.ALLY);
-        assertThat(PaletteMode.DEFAULT.enemyBorder()).isEqualTo(BorderGeometry.ENEMY);
-        for (PaletteMode mode : PaletteMode.values()) {
-            assertThat(mode.ownBorder() >>> 24).isEqualTo(0xD0);
-            assertThat(mode.allyBorder() >>> 24).isEqualTo(0xD0);
-            assertThat(mode.enemyBorder() >>> 24).isEqualTo(0xD0);
-            assertThat(List.of(mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()))
-                    .doesNotHaveDuplicates();
-        }
+  @Test
+  void factionPaletteDelegatesDefaultAndOverridesForAccessibility() {
+    var palette = new FactionPalette(new FactionPresentation(
+        List.of(new FactionPresentation.Style("strategos:placeholder", 14))));
+    assertThat(palette.colour(0, PaletteMode.DEFAULT)).isEqualTo(palette.colour(0));
+    assertThat(palette.dyeName(0, PaletteMode.DEFAULT)).isEqualTo(palette.dyeName(0));
+    assertThat(palette.colour(0, PaletteMode.DEUTERANOPIA))
+        .isEqualTo(PaletteMode.DEUTERANOPIA.faction(0));
+    assertThat(palette.dyeName(0, PaletteMode.HIGH_CONTRAST))
+        .isEqualTo(PaletteMode.HIGH_CONTRAST.dyeName(0));
+  }
+
+  @Test
+  void byIdResolvesAndRejectsUnknown() {
+    assertThat(PaletteMode.byId("DEUTERANOPIA")).isEqualTo(PaletteMode.DEUTERANOPIA);
+    assertThat(PaletteMode.byId("high_contrast")).isEqualTo(PaletteMode.HIGH_CONTRAST);
+    assertThatThrownBy(() -> PaletteMode.byId("unknown"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void borderColoursPreserveDefaultAndStayDistinctPerMode() {
+    assertThat(PaletteMode.DEFAULT.ownBorder()).isEqualTo(BorderGeometry.OWN);
+    assertThat(PaletteMode.DEFAULT.allyBorder()).isEqualTo(BorderGeometry.ALLY);
+    assertThat(PaletteMode.DEFAULT.enemyBorder()).isEqualTo(BorderGeometry.ENEMY);
+    for (PaletteMode mode : PaletteMode.values()) {
+      assertThat(mode.ownBorder() >>> 24).isEqualTo(0xD0);
+      assertThat(mode.allyBorder() >>> 24).isEqualTo(0xD0);
+      assertThat(mode.enemyBorder() >>> 24).isEqualTo(0xD0);
+      assertThat(List.of(mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()))
+          .doesNotHaveDuplicates();
     }
+  }
 }

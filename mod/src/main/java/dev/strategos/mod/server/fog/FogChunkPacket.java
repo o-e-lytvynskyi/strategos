@@ -104,6 +104,12 @@ final class FogChunkPacket {
         }
     }
 
+    /** Returns the input packet only if the center and its light halo are fully visible. */
+    static @Nullable ClientboundLevelChunkWithLightPacket unmaskedPacket(
+            ClientboundLevelChunkWithLightPacket original, FogTerrainService terrain, @Nullable VisionGrid sight) {
+        return terrain.hasMaskedLightColumns(sight, original.getX(), original.getZ()) ? null : original;
+    }
+
     private static LevelChunkSection maskSection(
             LevelChunkSection section,
             int minX,

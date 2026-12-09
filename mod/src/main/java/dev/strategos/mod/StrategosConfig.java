@@ -55,7 +55,7 @@ public final class StrategosConfig {
         journalRingMinutes = b.comment("Minutes kept in memory and exported by '/strategos journal save'.")
                 .defineInRange("journalRingMinutes", 10, 1, 60);
         recordFullReplays =
-                b.comment("Archive full match replays unless journal is off.").define("recordFullReplays", true);
+                b.comment("Archive full match replays unless journal is off.").define("recordFullReplays", false);
         writerBudget = b.comment("Blocks Strategos writes per tick across all matches.")
                 .defineInRange("writerBudget", 64, 1, 4_096);
         importBudget = b.comment("Blocks a map import writes per tick while no match in its level runs.")

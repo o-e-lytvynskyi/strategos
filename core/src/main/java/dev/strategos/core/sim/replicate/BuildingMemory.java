@@ -131,7 +131,17 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
 
     private record Saved(long updatedAt, List<Seen> buildings, List<Integer> cleared) {}
 
-    /** Last observed stable identity, owner, placement and health in 255ths; no live queue or world references. */
+    /** The claiming radius in blocks and weight at the time the building was seen. */
+    public record Influence(int radius, int weight) {
+        static final Influence NONE = new Influence(0, 0);
+
+        private static final Codec<Influence> CODEC = RecordCodecBuilder.create(i -> i.group(
+                        Codec.intRange(0, 256).fieldOf("radius").forGetter(Influence::radius),
+                        Codec.INT.fieldOf("weight").forGetter(Influence::weight))
+                .apply(i, Influence::new));
+    }
+
+    /** Last observed building identity, placement, health in 255ths, and territory influence. */
     public record Seen(
             int handle,
             TemplateId template,
@@ -143,7 +153,9 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
             int health,
             long tick,
             int spanX,
-            int spanZ) {
+            int spanZ,
+            boolean complete,
+            Influence influence) {
         private static final Codec<Integer> BUILDING_HANDLE = Codec.INT.validate(handle ->
                 validHandle(handle) ? DataResult.success(handle) : DataResult.error(() -> "invalid building handle"));
         private static final Codec<Long> OBSERVED_TICK = Codec.LONG.validate(
@@ -160,7 +172,11 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
                         Codec.intRange(0, 255).fieldOf("health").forGetter(Seen::health),
                         OBSERVED_TICK.fieldOf("tick").forGetter(Seen::tick),
                         SPAN.optionalFieldOf("spanX", 1).forGetter(Seen::spanX),
-                        SPAN.optionalFieldOf("spanZ", 1).forGetter(Seen::spanZ))
+                        SPAN.optionalFieldOf("spanZ", 1).forGetter(Seen::spanZ),
+                        Codec.BOOL.optionalFieldOf("complete", false).forGetter(Seen::complete),
+                        Influence.CODEC
+                                .optionalFieldOf("influence", Influence.NONE)
+                                .forGetter(Seen::influence))
                 .apply(i, Seen::new));
 
         private static boolean validHandle(int handle) {
@@ -171,6 +187,22 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
         public Seen(
                 int handle, TemplateId template, int owner, int x, int y, int z, int rotation, int health, long tick) {
             this(handle, template, owner, x, y, z, rotation, health, tick, 1, 1);
+        }
+
+        /** Legacy observations with a footprint but no completion state. */
+        public Seen(
+                int handle,
+                TemplateId template,
+                int owner,
+                int x,
+                int y,
+                int z,
+                int rotation,
+                int health,
+                long tick,
+                int spanX,
+                int spanZ) {
+            this(handle, template, owner, x, y, z, rotation, health, tick, spanX, spanZ, false, Influence.NONE);
         }
 
         public Seen {

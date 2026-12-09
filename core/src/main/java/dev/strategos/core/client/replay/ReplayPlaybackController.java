@@ -48,6 +48,7 @@ public final class ReplayPlaybackController {
     }
 
     public void seekToTick(long tick) {
+        tick = Math.clamp(tick, source.startTick(), source.endTick());
         if (tick == source.tick()) return;
         source.seekToTick(tick);
         projectionReset = true;

@@ -54,6 +54,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
@@ -255,6 +256,17 @@ public final class StrategosServer {
             List<RawCiv> civs,
             List<TemplateProblem> problems,
             Map<String, Blueprint> blueprints) {
+        return loadTemplates(raws, techs, civs, problems, blueprints, server.getResourceManager());
+    }
+
+    /** Compiles and lints the candidate against the resources supplied by the reload. */
+    public ServerTemplates.Outcome loadTemplates(
+            List<RawTemplate> raws,
+            List<RawTech> techs,
+            List<RawCiv> civs,
+            List<TemplateProblem> problems,
+            Map<String, Blueprint> blueprints,
+            ResourceManager resources) {
         return report(templates.load(
                 raws,
                 techs,
@@ -263,7 +275,15 @@ public final class StrategosServer {
                 server.registryAccess(),
                 matches.all(),
                 blueprints,
-                set -> Campaigns.lint(server.getResourceManager(), set, economy())));
+                set -> lintReloadResources(resources, set)));
+    }
+
+    /** Validates scenarios and campaigns against the candidate reload's resource catalogue. */
+    public static List<TemplateProblem> lintReloadResources(ResourceManager resources, TemplateSet templates) {
+        List<String> economyProblems = new ArrayList<>();
+        EconomyRules candidateEconomy = ResourceFiles.read(resources, economyProblems);
+        economyProblems.forEach(p -> LOG.error("Resources: {}", p));
+        return Campaigns.lint(resources, templates, candidateEconomy);
     }
 
     /** The blueprints of the loaded data packs, read now on this thread. */

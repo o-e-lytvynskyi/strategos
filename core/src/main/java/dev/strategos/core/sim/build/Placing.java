@@ -171,34 +171,31 @@ public final class Placing {
     private static KnownTerritory knownTerritory(
             MatchState s, int viewer, VisionGrid visionGrid, BuildingStore buildings) {
         int radiusPath = s.stats().path(CorePaths.TERRITORY_RADIUS);
-        if (radiusPath < 0) {
-            return KnownTerritory.NONE;
-        }
         int weightPath = s.stats().path(CorePaths.TERRITORY_WEIGHT);
         List<KnownTerritory.Source> sources = new ArrayList<>();
-        for (int handle : buildings.handles()) {
-            int owner = buildings.faction(handle);
-            Footprint at = s.footprintOf(handle);
-            if (owner < 0 || owner >= s.gaia() || buildings.state(handle) != BuildingStore.COMPLETE) continue;
-            if (knownOwner(s, viewer, owner) || anyVisible(visionGrid, at)) {
-                addSource(s, sources, buildings.template(handle), owner, at, radiusPath, weightPath);
+        if (radiusPath >= 0) {
+            for (int handle : buildings.handles()) {
+                int owner = buildings.faction(handle);
+                if (owner < 0 || owner >= s.gaia()) continue;
+                Footprint at = s.footprintOf(handle);
+                if ((knownOwner(s, viewer, owner) || anyVisible(visionGrid, at))
+                        && buildings.state(handle) == BuildingStore.COMPLETE) {
+                    addSource(s, sources, buildings.template(handle), owner, at, radiusPath, weightPath);
+                }
             }
         }
         for (var seen : s.buildingMemories().get(new FactionSlot(viewer)).buildings()) {
-            if (knownOwner(s, viewer, seen.owner())) continue;
-            UnitTemplate template = s.templates().byId(seen.template());
-            if (template == null) continue;
-            Blueprint blueprint = s.templates().blueprint(template.netIndex());
-            if (blueprint == null) continue;
-            Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
             int owner = seen.owner();
-            if (owner < 0 || owner >= s.gaia()) continue;
-            int handle = seen.handle();
-            // A remembered building claims land only while the memory stands: a dead handle is either the same
-            // building still standing out of view or one gone, and either way its state decides, never a guess.
-            if (!buildings.alive(handle) || buildings.state(handle) != BuildingStore.COMPLETE) continue;
-            if (anyVisible(visionGrid, s.footprintOf(handle))) continue;
-            addSource(s, sources, template.netIndex(), owner, at, radiusPath, weightPath);
+            if (!seen.complete() || seen.influence().radius() == 0 || owner >= s.gaia() || knownOwner(s, viewer, owner))
+                continue;
+            var at = new Footprint(seen.x(), seen.z(), 0, seen.spanX(), seen.spanZ());
+            if (anyVisible(visionGrid, at)) continue;
+            sources.add(new KnownTerritory.Source(
+                    owner,
+                    2 * at.anchorX() + at.spanX(),
+                    2 * at.anchorZ() + at.spanZ(),
+                    seen.influence().weight(),
+                    seen.influence().radius()));
         }
         return new KnownTerritory(sources); // a recorded memory is a fresh observation: it may tell an enemy's land
     }
@@ -287,6 +284,12 @@ public final class Placing {
             }
         }
         return true;
+    }
+
+    /** Whether the faction currently sees every occupied column of this footprint. */
+    public static boolean hasPlacementSight(MatchState s, int faction, Footprint at, Blueprint blueprint) {
+        VisionGrid vision = placementVision(s, faction);
+        return vision == null || allVisible(vision, at, blueprint);
     }
 
     /** Checks coordinates before consulting the viewer's sight or live placement state. */
@@ -382,13 +385,18 @@ public final class Placing {
         long[] cost = s.costs().of(s.stats(), template, faction);
         boolean centre =
                 t.classes().contains(s.civs().centreClass(faction)); // its civilisation's centre class (CIV-01)
-        boolean large = centre || t.classes().contains(PlacementRules.WALL_CLASS);
         return new PlacementRules.Params(
                 centre,
                 value(s, template, faction, SPACING),
                 (int) Math.round(value(s, template, faction, TERRITORY)),
                 s.treasury().missing(faction, cost) == null,
-                large ? PlacementRules.MAX_SPREAD_LARGE : PlacementRules.MAX_SPREAD);
+                maxSpread(t, centre));
+    }
+
+    static double maxSpread(UnitTemplate template, boolean civicCentre) {
+        return civicCentre || template.classes().contains(PlacementRules.WALL_CLASS)
+                ? PlacementRules.MAX_SPREAD_LARGE
+                : PlacementRules.MAX_SPREAD;
     }
 
     private static double value(MatchState s, int template, int faction, String path) {

@@ -11,13 +11,24 @@ import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
 import dev.strategos.mod.server.net.NetGateway;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.LongPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -27,6 +38,7 @@ import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLightUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -35,10 +47,22 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.network.payload.AuxiliaryLightDataPayload;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Viewer projections of vanilla arena terrain. Per-match, server-thread confined. */
 public final class FogTerrainService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(FogTerrainService.class);
+    private static final int RESEND_CHUNKS_PER_TICK = 8;
+    private static final long OFF_THREAD_WARNING_INTERVAL = TimeUnit.MINUTES.toNanos(1);
+    private static final AtomicLong OFF_THREAD_BYPASSES = new AtomicLong();
+    private static final AtomicLong LAST_OFF_THREAD_WARNING = new AtomicLong();
+    private static final AtomicLong FILTER_FAILURES = new AtomicLong();
+    // Distinguish the original packet from a filtered list (including an intentional empty list).
+    private static final List<Packet<?>> PASS_THROUGH = Collections.emptyList();
+
     private final MatchSpace space;
+    private final Map<UUID, ChunkResend> resends = new HashMap<>();
     private final LongOpenHashSet[] dirty;
     private final @Nullable VisionGrid[] lastCheckedSight;
     private final long[] lastCheckedVersion;
@@ -64,18 +88,26 @@ public final class FogTerrainService {
      * Called at the listener's transport boundary. Replacements go straight to the same connection, preserving the
      * listener's flush decision and avoiding re-entry into the outbound hook.
      */
+    @SuppressWarnings("ReferenceEquality") // PASS_THROUGH is a marker, distinct from an empty filtered list.
     public static void send(
             Object listenerImpl,
             Connection connection,
             Packet<?> packet,
             @Nullable PacketSendListener listener,
             boolean flush) {
-        if (!(listenerImpl instanceof ServerGamePacketListenerImpl game)) {
+        if (!(listenerImpl instanceof ServerGamePacketListenerImpl game)
+                || (!terrainPacket(packet) && !(packet instanceof ClientboundBundlePacket))) {
             NetGateway.sendTransportPacket(connection, packet, listener, flush);
             return;
         }
-        List<? extends Packet<?>> replacements = replacements(game.player, packet);
-        if (replacements == null) {
+        List<? extends Packet<?>> replacements = filterOrDrop(
+                game.player.getUUID(),
+                game,
+                packet,
+                FogTerrainService::replacements,
+                viewer -> viewer.disconnect(Component.literal("Could not filter arena terrain.")));
+        if (replacements == null) return;
+        if (replacements == PASS_THROUGH) {
             NetGateway.sendTransportPacket(connection, packet, listener, flush);
         } else if (replacements.isEmpty()) {
             if (listener != null) listener.onSuccess();
@@ -87,13 +119,48 @@ public final class FogTerrainService {
         }
     }
 
-    private static @Nullable List<? extends Packet<?>> replacements(ServerPlayer player, Packet<?> packet) {
-        if (!terrainPacket(packet) && !(packet instanceof ClientboundBundlePacket)) return null;
+    static <T> @Nullable List<? extends Packet<?>> filterOrDrop(
+            UUID viewerId,
+            T viewer,
+            Packet<?> packet,
+            BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
+            Consumer<T> disconnect) {
+        try {
+            var filtered = filter.apply(viewer, packet);
+            return filtered == null ? PASS_THROUGH : filtered;
+        } catch (RuntimeException | AssertionError failure) {
+            FILTER_FAILURES.incrementAndGet();
+            LOGGER.error(
+                    "Dropping fog terrain packet {} for viewer {}",
+                    packet.getClass().getSimpleName(),
+                    viewerId,
+                    failure);
+            try {
+                disconnect.accept(viewer);
+            } catch (RuntimeException | AssertionError disconnectFailure) {
+                LOGGER.error(
+                        "Could not disconnect viewer {} after fog terrain filtering failed",
+                        viewerId,
+                        disconnectFailure);
+            }
+            return null;
+        }
+    }
+
+    static long filterFailures() {
+        return FILTER_FAILURES.get();
+    }
+
+    private static @Nullable List<? extends Packet<?>> replacements(
+            ServerGamePacketListenerImpl game, Packet<?> packet) {
+        ServerPlayer player = game.player;
         ServerLevel level = player.serverLevel();
         var server = StrategosServer.getOrNull();
-        if (server == null
-                || !server.server().equals(level.getServer())
-                || !server.server().isSameThread()) return null;
+        if (server == null || !server.server().equals(level.getServer())) return null;
+        if (!server.server().isSameThread()) {
+            if (containsTerrain(packet)) recordOffThreadBypass(player.getUUID(), packet);
+            return null;
+        }
         var seat = server.matches().seatOf(player.getUUID());
         if (seat == null || seat.omniscient()) return null;
         MatchRuntime match = seat.match();
@@ -114,6 +181,30 @@ public final class FogTerrainService {
             return terrain.filterBundle(level, sight, viewer, bundle);
         }
         return terrain.filter(level, sight, viewer, packet);
+    }
+
+    private static boolean containsTerrain(Packet<?> packet) {
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            for (var part : bundle.subPackets()) {
+                if (terrainPacket(part)) return true;
+            }
+            return false;
+        }
+        return terrainPacket(packet);
+    }
+
+    private static void recordOffThreadBypass(UUID viewer, Packet<?> packet) {
+        long count = OFF_THREAD_BYPASSES.incrementAndGet();
+        long last = LAST_OFF_THREAD_WARNING.get();
+        long now = System.nanoTime();
+        if ((last == 0 || now - last >= OFF_THREAD_WARNING_INTERVAL)
+                && LAST_OFF_THREAD_WARNING.compareAndSet(last, now)) {
+            LOGGER.warn(
+                    "Bypassing fog filtering for off-thread terrain packet {} to viewer {} ({} total" + " bypasses)",
+                    packet.getClass().getSimpleName(),
+                    viewer,
+                    count);
+        }
     }
 
     private static boolean active(MatchRuntime match) {
@@ -170,6 +261,7 @@ public final class FogTerrainService {
             return filterSection(sight, viewer, section);
         }
         if (packet instanceof ClientboundLevelChunkWithLightPacket chunk && affectedLight(chunk.getX(), chunk.getZ())) {
+            if (FogChunkPacket.unmaskedPacket(chunk, this, sight) != null) return null;
             return List.of(FogChunkPacket.mask(level, chunk, this, sight, space, baseline, dirty[viewer]));
         }
         // Block updates already undergo fog filtering. The client can update its light from the
@@ -250,6 +342,27 @@ public final class FogTerrainService {
         return masked;
     }
 
+    /** Tests only the vision cells that overlap the arena and the chunk's one-chunk light halo. */
+    boolean hasMaskedLightColumns(@Nullable VisionGrid sight, int chunkX, int chunkZ) {
+        int x = (chunkX << 4) - space.origin().getX();
+        int z = (chunkZ << 4) - space.origin().getZ();
+        int minX = Math.max(0, x - 16);
+        int minZ = Math.max(0, z - 16);
+        int maxX = Math.min(space.sizeX() - 1, x + 31);
+        int maxZ = Math.min(space.sizeZ() - 1, z + 31);
+        if (minX > maxX || minZ > maxZ) return false;
+        if (sight == null) return true;
+        int firstX = VisionGrid.cellOf(minX);
+        int lastX = VisionGrid.cellOf(maxX);
+        int lastZ = VisionGrid.cellOf(maxZ);
+        for (int cz = VisionGrid.cellOf(minZ); cz <= lastZ; cz++) {
+            for (int cx = firstX; cx <= lastX; cx++) {
+                if (sight.count(cx, cz) <= 0) return true;
+            }
+        }
+        return false;
+    }
+
     /** Include the halo a source or occluder can affect through vanilla's sideways light propagation. */
     private boolean affectedLight(int chunkX, int chunkZ) {
         int minX = chunkX << 4;
@@ -263,26 +376,78 @@ public final class FogTerrainService {
                 && minZ < originZ + space.sizeZ() + radius;
     }
 
-    /** Refreshes already-sent arena chunks under the recipient's new seat and its terrain filter. */
+    /** Schedules a fresh projection for tracked chunks that vanilla has already sent to this session. */
     public void resendTrackedChunks(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
-        if (!space.level().equals(level.dimension())) return;
+        UUID viewer = player.getUUID();
+        if (!space.level().equals(player.serverLevel().dimension())) {
+            resends.remove(viewer);
+            return;
+        }
+        List<ChunkPos> chunks = new ArrayList<>();
         player.getChunkTrackingView().forEach(pos -> {
-            if (!affectedLight(pos.x, pos.z) || player.connection.chunkSender.isPending(pos.toLong())) return;
-            LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-            if (chunk == null) return;
-            var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
-            NetGateway.sendRawPacket(player, chunk.getAuxLightManager(pos).sendLightDataTo(packet));
+            if (affectedLight(pos.x, pos.z) && !player.connection.chunkSender.isPending(pos.toLong())) {
+                chunks.add(pos);
+            }
         });
+        if (chunks.isEmpty()) {
+            resends.remove(viewer);
+            return;
+        }
+        ChunkPos center = player.chunkPosition();
+        chunks.sort(Comparator.comparingInt(pos -> {
+            int dx = pos.x - center.x;
+            int dz = pos.z - center.z;
+            return dx * dx + dz * dz;
+        }));
+        resends.put(viewer, new ChunkResend(player.connection, new ArrayDeque<>(chunks)));
+    }
+
+    private record ChunkResend(ServerGamePacketListenerImpl connection, ArrayDeque<ChunkPos> chunks) {}
+
+    @SuppressWarnings("ReferenceEquality") // A reconnect must discard work queued for its previous connection.
+    private void drainResends(MinecraftServer server, MatchRegistry registry, MatchRuntime match) {
+        for (var it = resends.entrySet().iterator(); it.hasNext(); ) {
+            var entry = it.next();
+            var player = server.getPlayerList().getPlayer(entry.getKey());
+            var seat = registry.seatOf(entry.getKey());
+            if (player == null
+                    || player.connection != entry.getValue().connection()
+                    || !player.connection.isAcceptingMessages()
+                    || seat == null
+                    || seat.match() != match
+                    || !space.level().equals(player.serverLevel().dimension())) {
+                it.remove();
+                continue;
+            }
+            ServerLevel level = player.serverLevel();
+            var chunks = entry.getValue().chunks();
+            for (int i = 0; i < RESEND_CHUNKS_PER_TICK && !chunks.isEmpty(); i++) {
+                ChunkPos pos = chunks.removeFirst();
+                if (!tracks(player, pos.x, pos.z, pos.toLong())) continue;
+                LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+                if (chunk == null) continue;
+                var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
+                NetGateway.sendRawPacket(player, chunk.getAuxLightManager(pos).sendLightDataTo(packet));
+                if (!player.connection.isAcceptingMessages()) {
+                    chunks.clear();
+                    break;
+                }
+            }
+            if (chunks.isEmpty()) it.remove();
+        }
     }
 
     public static void refresh(StrategosServer server) {
         var players = server.server().getPlayerList().getPlayers();
-        if (players.isEmpty()) return;
         for (MatchRuntime match : server.matches().all()) {
             var service = match.fogTerrain();
+            if (service == null) continue;
             var core = match.core();
-            if (service == null || core == null || !active(match)) continue;
+            if (players.isEmpty() || core == null || !active(match)) {
+                service.resends.clear();
+                continue;
+            }
+            service.drainResends(server.server(), server.matches(), match);
             var vision = core.vision();
             if (vision != null) service.reveal(server.matches(), match, vision, players);
         }

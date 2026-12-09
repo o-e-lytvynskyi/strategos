@@ -15,6 +15,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.KernelAccess;
@@ -24,6 +25,7 @@ import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.EconomyChecks;
 import dev.strategos.core.testkit.SimHarness;
@@ -165,52 +167,72 @@ class FactionCivsTest {
     }
 
     @Test
-    void aSelfBuildingFoundationOnAHiddenEnemyBuildingCancelsRefundsAndLeavesItIntact() {
+    void aSelfBuildingFoundationWaitsForSightBeforeCommittingOrCancelling() {
         var selfBuilding = "{\"placement\":{\"id\":\"anywhere\"},"
                 + "\"construction\":{\"id\":\"self\",\"params\":{\"rate\":0.01}}}";
-        SimHarness h = SimHarness.builder()
-                .templates(CivScene.with(TestRules.civ(selfBuilding)))
-                .catalogue(TestRules.catalogue())
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, true)))
-                .size(64, 64)
-                .yBand(0, 31, 1)
-                .factions(2)
-                .civs(List.of(CivScene.LEAN, CivId.DEFAULT))
-                .build();
-        h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
-        h.schedule(
-                1,
-                new DiplomacySetup(new DiplomacyState(2)
-                        .bind(new PlayerSlot(0), new FactionSlot(0))
-                        .bind(new PlayerSlot(1), new FactionSlot(1))
-                        .lockTeams()
-                        .snapshot()));
-        for (String resource : List.of("food", "wood", "stone")) {
-            h.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), resource, 1_000));
-        }
-        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CivScene.HOUSE, new FactionSlot(1), 36, 36, 0));
-        h.runTicks(2);
-        MatchState s = KernelAccess.state(h.core());
-        assertThat(s.civs().rules(0).construction()).isNotSameAs(ConstructionRule.DEFAULT);
-        int enemyHouse = enemyBuildingAt(s, 36, 36);
-        int wood = s.config().rules().economy().indexOf("wood");
-        long stock = s.treasury().stock(0, wood);
-        Objects.requireNonNull(s.visionSystem()).grid(0).exploreAll();
-        assertThat(h.queries().visibleCell(0, 36, 36)).isFalse();
+        var templates = CivScene.with(TestRules.civ(selfBuilding));
+        var faction = new FactionSlot(0);
+        for (boolean blocked : new boolean[] {false, true}) {
+            SimHarness h = SimHarness.builder()
+                    .templates(templates)
+                    .catalogue(TestRules.catalogue())
+                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, true)))
+                    .size(64, 64)
+                    .yBand(0, 31, 1)
+                    .factions(2)
+                    .civs(List.of(CivScene.LEAN, CivId.DEFAULT))
+                    .build();
+            h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
+            h.schedule(
+                    1,
+                    new DiplomacySetup(new DiplomacyState(2)
+                            .bind(new PlayerSlot(0), faction)
+                            .bind(new PlayerSlot(1), new FactionSlot(1))
+                            .lockTeams()
+                            .snapshot()));
+            for (String resource : List.of("food", "wood", "stone")) {
+                h.submit(PlayerSlot.ADMIN, new Grant(faction, resource, 1_000));
+            }
+            int enemyX = blocked ? 36 : 54;
+            h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CivScene.HOUSE, new FactionSlot(1), enemyX, enemyX, 0));
+            h.runTicks(2);
+            MatchState s = KernelAccess.state(h.core());
+            int enemyHouse = enemyBuildingAt(s, enemyX, enemyX);
+            int wood = s.config().rules().economy().indexOf("wood");
+            long stock = s.treasury().stock(0, wood);
+            Objects.requireNonNull(s.visionSystem()).grid(0).exploreAll();
+            assertThat(h.queries().visibleCell(0, 36, 36)).isFalse();
 
-        h.submit(new PlayerSlot(0), new PlaceBuilding(CivScene.HOUSE, 36, 36, 0, UnitSet.of(), QueueMode.REPLACE));
-        h.step();
-        assertThat(h.results().getLast().outcome())
-                .as(() -> h.results().getLast().toString())
-                .isEqualTo(CommandOutcome.ACCEPTED);
-        assertThat(h.results().getLast().rejected()).isZero();
-        assertThat(s.treasury().stock(0, wood))
-                .as("the foundation cancelled itself and refunded its cost")
-                .isEqualTo(stock);
-        assertThat(s.buildings().alive(enemyHouse))
-                .as("the hidden enemy building is intact")
-                .isTrue();
-        assertThat(EconomyChecks.broken(s)).isNull();
+            h.submit(new PlayerSlot(0), new PlaceBuilding(CivScene.HOUSE, 36, 36, 0, UnitSet.of(), QueueMode.REPLACE));
+            h.step();
+            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            assertThat(h.results().getLast().rejected()).isZero();
+            int foundation = h.queries().buildings().stream()
+                    .filter(building -> building.faction() == 0)
+                    .findFirst()
+                    .orElseThrow()
+                    .handle();
+            long[] cost = s.costs().of(s.stats(), s.buildings().template(foundation), faction.value());
+            assertThat(s.treasury().stock(0, wood)).isEqualTo(stock - cost[wood]);
+            assertThat(s.buildings().state(foundation)).isEqualTo(BuildingStore.FOUNDATION);
+            assertThat(s.buildings().work(foundation)).isZero();
+            h.runTicks(3);
+            assertThat(s.buildings().state(foundation)).isEqualTo(BuildingStore.FOUNDATION);
+
+            h.spawn(faction, new Vec2d(34.5, 38.5), 1, 0);
+            assertThat(h.runUntil(
+                            () -> !s.buildings().alive(foundation)
+                                    || s.buildings().state(foundation) != BuildingStore.FOUNDATION,
+                            20))
+                    .isTrue();
+            assertThat(s.buildings().alive(foundation)).isEqualTo(!blocked);
+            assertThat(s.treasury().stock(0, wood)).isEqualTo(blocked ? stock : stock - cost[wood]);
+            if (!blocked) {
+                assertThat(s.buildings().state(foundation)).isEqualTo(BuildingStore.CONSTRUCTING);
+            }
+            assertThat(s.buildings().alive(enemyHouse)).isTrue();
+            assertThat(EconomyChecks.broken(s)).isNull();
+        }
     }
 
     /** The live handle of the building of faction 1 anchored at (x, z). */

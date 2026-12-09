@@ -32,6 +32,7 @@ import dev.strategos.core.sim.ai.ScoutKnowledge;
 import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.build.WallGates;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
@@ -249,6 +250,35 @@ class FogQueryAuthorityTest {
     }
 
     @Test
+    void commitDoesNotApplySpacingOrTerritoryFromAnEnemyCentreBeyondSight() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
+        var faction = new FactionSlot(0);
+        for (String resource : List.of("food", "wood", "stone", "iron")) {
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, resource, 1_000));
+        }
+        assertThat(h.runUntil(() -> h.queries().territoryOwner(68, 96) == 1, 40))
+                .isTrue();
+        grid.exploreAll();
+        h.submit(
+                new PlayerSlot(0),
+                new PlaceBuilding(
+                        new TemplateId("strategos:building/civic_centre"), 68, 96, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+        int site = h.queries().buildings().stream()
+                .filter(building -> building.faction() == faction.value())
+                .findFirst()
+                .orElseThrow()
+                .handle();
+        grid.stamp(VisionGrid.cellOf(72), VisionGrid.cellOf(100), 4);
+        assertThat(h.queries().visibleBuilding(0, enemyBuilding(h))).isFalse();
+        assertThat(Construction.commit(state, site)).isTrue();
+        assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.CONSTRUCTING);
+    }
+
+    @Test
     void exploredFogUsesObservedFootprintsAndCentresUntilScoutedAgain() {
         var h = scene(false);
         var state = KernelAccess.state(h.core());
@@ -278,6 +308,37 @@ class FogQueryAuthorityTest {
         state.buildingMemories().run(state);
         assertThat(Placing.world(state, 0).occupied(x, z)).isFalse();
         assertThat(Placing.world(state, 0).civicCentres()).isEmpty();
+    }
+
+    @Test
+    void rememberedTerritoryRemainsAfterAnUnseenCentreIsDestroyed() {
+        var h = scene(false);
+        var state = KernelAccess.state(h.core());
+        var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
+        var viewer = new FactionSlot(0);
+        int enemy = enemyBuilding(h).handle();
+        int cx = VisionGrid.cellOf(98);
+        int cz = VisionGrid.cellOf(98);
+        assertThat(h.runUntil(() -> h.queries().territoryOwner(98, 98) == 1, 40))
+                .isTrue();
+
+        grid.stamp(cx, cz, 4);
+        state.buildingMemories().run(state);
+        assertThat(state.buildingMemories().get(viewer).buildings())
+                .anyMatch(seen -> seen.handle() == enemy && seen.complete());
+        grid.unstamp(cx, cz, 4);
+
+        BuildingLife.destroy(state, enemy);
+        assertThat(h.runUntil(() -> h.queries().territoryOwner(98, 98) == -1, 40))
+                .isTrue();
+        assertThat(h.queries().visibleCell(0, 98, 98)).isFalse();
+        assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(1);
+
+        grid.stamp(cx, cz, 4);
+        state.buildingMemories().run(state);
+        grid.unstamp(cx, cz, 4);
+        assertThat(state.buildingMemories().get(viewer).buildings()).noneMatch(seen -> seen.handle() == enemy);
+        assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(-1);
     }
 
     @Test

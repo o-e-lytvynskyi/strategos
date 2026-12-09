@@ -8,6 +8,7 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.diag.MatchLog;
 import dev.strategos.core.port.JobExecutor;
+import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.PlayerAuthority;
@@ -63,6 +64,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -104,6 +106,8 @@ public final class MatchRegistry {
     private final Map<UUID, MatchId> seated = new HashMap<>(); // who sits where, across the matches' rosters
     private final Map<ResourceKey<Level>, MatchRegionIndex> regions = new HashMap<>();
     private final Map<Integer, AreaTerrainStore> terrainStores = new HashMap<>();
+    private final Map<Integer, DiskJournal> journals = new HashMap<>();
+    private final Map<Integer, CompletableFuture<Void>> closingJournals = new HashMap<>();
     private @Nullable AreaRegistry areas;
     private @Nullable RegistryData persisted;
     private int nextId = 1; // ids while no registry blob is usable; such matches are never saved
@@ -390,8 +394,9 @@ public final class MatchRegistry {
                         configured.civs());
         MatchCore core;
         try {
-            core = MatchCore.create(config, templateSet, ports(options.metrics(), id));
+            core = MatchCore.create(config, templateSet, ports(options.metrics(), id, saved != null, false));
         } catch (CivBindException e) { // the template set lacks a civilisation the config names (CIV-01)
+            closeJournal(id);
             throw new MatchRefusedException(String.valueOf(e.getMessage()));
         }
         FaultPolicy policy = options.faultPolicy();
@@ -512,8 +517,9 @@ public final class MatchRegistry {
                 options.civs());
         MatchCore core;
         try {
-            core = MatchCore.create(config, templates.get(), ports(options.metrics(), id));
+            core = MatchCore.create(config, templates.get(), ports(options.metrics(), id, saved != null, false));
         } catch (CivBindException e) {
+            closeJournal(id);
             throw new MatchRefusedException(String.valueOf(e.getMessage()));
         }
         FaultPolicy policy = options.faultPolicy();
@@ -939,7 +945,6 @@ public final class MatchRegistry {
         MatchRuntime rt = require(id);
         if (rt.lifecycle().canTransitionTo(MatchLifecycle.ENDED)) {
             rt.transition(MatchLifecycle.ENDED);
-            writeJournal(rt);
         }
         rt.releaseFollowTickets(); // an ended match steps no more
         ServerLevel level = server.getLevel(rt.space().level());
@@ -1020,7 +1025,9 @@ public final class MatchRegistry {
 
     /** A test hook: drops the runtime and its bodies as a server stop does, keeping its record and blob. */
     public void unload(MatchId id) {
-        drop(require(id));
+        MatchRuntime rt = require(id);
+        writeJournal(rt);
+        drop(rt);
     }
 
     /**
@@ -1070,15 +1077,17 @@ public final class MatchRegistry {
                     core = MatchCore.restore(
                             snapshot,
                             templates.get(),
-                            ports(MetricsSink.none(), record.id()),
+                            ports(MetricsSink.none(), record.id(), true, true),
                             loadedStore.sliceSource(),
                             loadedStore.summarySource());
                     loadedStore.releaseRestoreCache();
                     terrainStores.put(record.id().value(), loadedStore);
                 } else {
-                    core = MatchCore.restore(snapshot, templates.get(), ports(MetricsSink.none(), record.id()));
+                    core = MatchCore.restore(
+                            snapshot, templates.get(), ports(MetricsSink.none(), record.id(), true, true));
                 }
             } catch (RuntimeException e) {
+                closeJournal(record.id());
                 if (loadedStore != null) {
                     loadedStore.releaseRestoreCache();
                 }
@@ -1210,6 +1219,12 @@ public final class MatchRegistry {
             store.awaitPendingWrites();
         }
         terrainStores.clear();
+        for (DiskJournal journal : journals.values()) {
+            journal.close();
+        }
+        journals.clear();
+        closingJournals.values().forEach(CompletableFuture::join);
+        closingJournals.clear();
         matches.clear();
         regions.clear();
         persisted = null;
@@ -1250,6 +1265,11 @@ public final class MatchRegistry {
 
     /** A saved match's record follows its lifecycle; dispose removes the record itself. */
     private void recordChanged(MatchRuntime rt) {
+        if (rt.lifecycle() == MatchLifecycle.ENDED
+                && journals.containsKey(rt.id().value())) {
+            writeJournal(rt);
+            closeJournal(rt.id());
+        }
         RegistryData saved = persisted;
         if (!rt.persistent()
                 || saved == null
@@ -1284,13 +1304,28 @@ public final class MatchRegistry {
     }
 
     /** The core's ports: the server's clock and path jobs, and the journal setting's sink. */
-    private CorePorts ports(MetricsSink metrics, MatchId id) {
-        return new CorePorts(
-                metrics,
-                System::nanoTime,
-                jobs,
-                DiskJournal.sink(
-                        settings.journal(), server, id, settings.journalRingMinutes(), settings.recordFullReplays()));
+    private CorePorts ports(MetricsSink metrics, MatchId id, boolean persistent, boolean restoring) {
+        JournalSink sink = DiskJournal.sink(
+                settings.journal(),
+                server,
+                id,
+                settings.journalRingMinutes(),
+                settings.recordFullReplays(),
+                persistent,
+                restoring,
+                closingJournals.getOrDefault(id.value(), CompletableFuture.completedFuture(null)));
+        if (sink instanceof DiskJournal journal) {
+            journals.put(id.value(), journal);
+        }
+        return new CorePorts(metrics, System::nanoTime, jobs, sink);
+    }
+
+    private void closeJournal(MatchId id) {
+        DiskJournal journal = journals.remove(id.value());
+        if (journal != null) {
+            closingJournals.values().removeIf(CompletableFuture::isDone);
+            closingJournals.put(id.value(), journal.closeAsync());
+        }
     }
 
     /** Publishes the match journal once more at disposal or save. */
@@ -1343,6 +1378,7 @@ public final class MatchRegistry {
     }
 
     private void drop(MatchRuntime rt) {
+        closeJournal(rt.id());
         AreaTerrainStore store = terrainStores.remove(rt.id().value());
         if (store != null) {
             store.awaitPendingWrites();

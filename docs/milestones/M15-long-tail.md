@@ -309,10 +309,12 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
 
 **T18 (gates, independent review, records):**
 
-- Cloud `verify.yml` (`compatibility=none`, run `48185639490` on `e119bb74`): **5,113/5,113 tests passed** —
-  0 failures, 0 errors, 0 skipped (`:core:test` 3,739, `:core:soak` 200, `:core:replayJournals` 73,
-  `:mod:test` 329, `:mod:gametest` 386, `:mod:smoke` 5), with Spotless, ErrorProne `-Werror`, NullAway and
-  ArchUnit green.
+- Cloud `verify.yml` (`compatibility=none`, run [48305238789](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48305238789)
+  on final code snapshot `eb0686aa`, superseding pre-spot-fix run `48185639490` on `e119bb74`):
+  **5,115/5,115 tests passed** — 0 failures, 0 errors, 0 skipped (`:core:test` 3,741 including the
+  `KnownTerritory` and `selfBuilding` fog regression tests, `:core:soak` 200, `:core:replayJournals` 73,
+  plus `:mod:test`, `:mod:archTest`, `:mod:gametest`, `:mod:smoke`), with Spotless, ErrorProne `-Werror`,
+  NullAway and ArchUnit green.
 - Cloud `nightly.yml` (`full-ci`, run `48183638541` on `a534a696`): `AiProbeTest`, `BattleAtTheFordTest`
   (seeds 1 and 2) and `ExpansionTimingTest` all PASSED after moving FOW-06 placement to explored-fog
   placement with a commit-time collision refund (`Placing.allExplored`, `MatchTerrain.baselinePages`,
@@ -330,8 +332,8 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
   `deepseek-v4-1-flash-1017`) caught the `selfBuilding` dead-handle guard (`PlaceBuildingRule`,
   `PlaceWallRule`, `ConstructionRule`) and a fog-safe `KnownTerritory` (`Placing.world`); both were fixed with
   regression tests (`FogQueryAuthorityTest`, `FactionCivsTest`), and the follow-up spot re-check
-  (`claude-sonnet-5-5` medium) returned **APPROVED**. The final `verify.yml` run on the hand-in head is
-  recorded when it is green (run ID and SHA pending).
+  (`claude-sonnet-5-5` medium) returned **APPROVED**. The final `verify.yml` run (`48305238789` on `eb0686aa`)
+  passed 5,115/5,115 tests on the exact hand-in code tree.
 
 **Open owner items** are listed in §7: card approvals, the `goldens-proposed` promotion, the L7 audio and
 playtest acceptance, the `AFTER-M14` four-civilisation binding, and `STATE.md` #40 `:core:slowTest` sharding.
