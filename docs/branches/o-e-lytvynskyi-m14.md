@@ -166,7 +166,16 @@ Newest first; one entry per session in the worklog's shape.
   hit Packet.ai's 502), two reviews (round 1: no major; round 2: the protection untested, a world-claims rebuild every
   second in matches without sites). One run of `nettests.acknowledging_viewer_tracks_view` timed out at 600 ticks in
   round 1 and passed on the rerun (no match, no site code on its path); it is watched. Gates: `verify` green 1 min 22 s, `verifySlow` green 16 min 35 s.
-- **Next:** T14.
+- **M14 T14 slice A · TERR-04 · Gaia's capture slot** — `CaptureStore` gains Gaia's slot (index `factions`): a row
+  widens to it only while Gaia holds points and narrows back, so a capture without Gaia saves and hashes as before
+  (pinned by a literal save list and HEAD's hash); `addPoints` moves points from the owner (at most what it holds) to
+  a player or to Gaia, opening an entry with the owner at the total; `BuildingLife.transfer` and `Production` accept a
+  Gaia owner (no housing, no queue, the queue's population given back). DeepSeek V4.1 Flash (via OpenCode) in two
+  rounds, two Claude reviews; the orchestrator fixed the last four findings (points created on a player's gain,
+  Gaia credited more than the owner lost, a vacuous assertion, a decay test that proved nothing). Gates: `verify`
+  green 2 min 11 s; `verifySlow` green 17 min 18 s before those four fixes (tests and `addPoints` only). Commit
+  6ab481e4.
+- **Next:** T14 slice B (the decay system), then slice C (the game test).
 
 ### 2026-12-08 — M14 spec
 
@@ -404,6 +413,9 @@ Newest first; one entry per session in the worklog's shape.
   slice A; gates green, fence kept, but every opened capture row grew a Gaia slot (all M9 capture saves and hashes
   changed), the "legacy" test pinned the new bytes, two existing tests were edited on a wrong premise (reverted by
   the orchestrator) and claims in its report were false. Given one round on the review's findings.
+- 2026-12-09 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): pass with fixes, round
+  2 — T14 slice A; closed all ten findings and pinned legacy bytes for real; four small findings left (fixed by the
+  orchestrator). Two `runServerSmoke` reds during its edits, none on the final tree (`verify`, `verifySlow` green).
 - 2026-12-09 · T12: the pick-up key is Shift+P (`key.strategos.pick_up`); a plain letter collides with vanilla keys
   (kb). Undo: `DefaultBindings`.
 - 2026-12-09 · T12: relics are public, like territory: `relic_state` goes to every player of the match whatever the
@@ -459,6 +471,9 @@ Newest first; one entry per session in the worklog's shape.
   holds sites and no beacon is cached, at most every 20 ticks; `MatchQueries.siteCount()` is new (`QueriesImpl` 792
   lines, close to the limit: the next query goes elsewhere). The skirmish toggles show only their label when the font
   says "Label: OFF" plus 8 px does not fit. Undo: `SiteBeacons`, `SkirmishScreen.fullToggleFits`.
+- 2026-12-09 · T14: Gaia's capture points ride in the same rows: a row carrying Gaia's slot saves as kind 2 (points)
+  with `factions + 1` values, rows without it keep kinds 0 and 1 and `factions` values, so older saves and every
+  capture without Gaia are bit-identical. Undo: a separate Gaia map in `CaptureStore`.
 - 2026-12-09 · T12: a dropped relic lies on its column's floor nearest the carrier, and a fallen building lowers the
   relics on its footprint to its base floor; seeded and authored relics skip treasure columns; the carrier class token
   lives in `content.RelicRules` so the client never reads `sim`. Undo: `Relics`, `RelicPlacement`, `RelicRules`.
