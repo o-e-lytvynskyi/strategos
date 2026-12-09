@@ -54,6 +54,8 @@ public final class TemplateSet {
     private final List<List<AuraDef>> aurasOf; // by net index: a template's own, ascending by id
     private final int[][] auraIndicesOf; // by net index: indices into auras()
     private final boolean hasAuras; // whether any template has auras
+    private final List<UnitTemplate> heroes; // non-building templates carrying the Hero class (CMB-14)
+    private final int[] heroSlot; // by net index: index in heroes(), -1 for non-heroes
     private final @Nullable PromotionDef[] promotionByIndex; // by net index: a unit's ranks, null for most (CMB-11)
     private final long[][] promotionMilli; // by net index: the thresholds as primitives, null where no ranks
     private final boolean hasRanks; // whether any template has ranks
@@ -204,6 +206,20 @@ public final class TemplateSet {
             }
         }
         this.hasAuras = !this.auras.isEmpty();
+        int[] heroIndices = new int[indices];
+        Arrays.fill(heroIndices, -1);
+        List<UnitTemplate> heroList = new ArrayList<>();
+        for (UnitTemplate t : templates) {
+            if (!t.isBuilding() && t.classes().contains("Hero")) {
+                if (heroList.size() >= Long.SIZE) {
+                    throw new IllegalArgumentException("at most " + Long.SIZE + " hero templates");
+                }
+                heroIndices[t.netIndex()] = heroList.size();
+                heroList.add(t);
+            }
+        }
+        this.heroes = List.copyOf(heroList);
+        this.heroSlot = heroIndices;
         List<@Nullable PromotionDef> ranked = new ArrayList<>();
         for (int k = 0; k < indices; k++) {
             ranked.add(null);
@@ -414,6 +430,21 @@ public final class TemplateSet {
             }
         }
         return -1;
+    }
+
+    /** Whether template {@code netIndex} is a hero unit (carries the {@code Hero} class token). */
+    public boolean isHero(int netIndex) {
+        return has(netIndex) && heroSlot[netIndex] >= 0;
+    }
+
+    /** Zero-based hero bit index for template {@code netIndex} in {@link #heroes()}, or -1 if not a hero. */
+    public int heroIndex(int netIndex) {
+        return has(netIndex) ? heroSlot[netIndex] : -1;
+    }
+
+    /** Every hero template of this set, in net-index order. */
+    public List<UnitTemplate> heroes() {
+        return heroes;
     }
 
     /** Template {@code netIndex}'s abilities, ascending by id; none for a building or a retired index. */

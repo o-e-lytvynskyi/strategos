@@ -7,6 +7,7 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
+import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.PlayRules;
@@ -64,8 +65,13 @@ public final class LobbyLaunchPlan {
         if (!source.map().equals(setup.map())) throw new IllegalArgumentException("scenario belongs to another map");
         int capacity = lobby.factionCapacity();
         if (starts.size() < capacity) throw new IllegalArgumentException("map has too few faction starts");
+        if (setup.civs().size() > 1 && setup.civs().size() != capacity) {
+            throw new IllegalArgumentException(
+                    "a skirmish of " + capacity + " slots has " + setup.civs().size() + " civilisations");
+        }
         var authority = new DiplomacyState(capacity);
         List<Scenario.Slot> slots = new ArrayList<>(capacity);
+        List<CivId> slotCivs = new ArrayList<>(capacity);
         boolean needsAi = false;
         List<FactionPresentation.Style> styles = new ArrayList<>(capacity);
         for (int f = 0; f < capacity; f++) {
@@ -84,6 +90,7 @@ public final class LobbyLaunchPlan {
             if (first == null) {
                 styles.add(new FactionPresentation.Style("strategos:placeholder", -1));
                 slots.add(new Scenario.Slot("human", Map.of(), List.of()));
+                slotCivs.add(CivId.DEFAULT);
                 continue;
             }
             if (f >= source.slots().size()) throw new IllegalArgumentException("scenario has too few faction slots");
@@ -92,10 +99,17 @@ public final class LobbyLaunchPlan {
             boolean ai = first.kind() == MatchLobby.Kind.AI;
             needsAi |= ai;
             Scenario.Slot base = source.slots().get(f);
+            CivId civ = setup.civs().isEmpty() ? base.civ() : setup.civ(f);
+            if (templates.civ(civ) == null) {
+                throw new IllegalArgumentException("no civilisation " + civ.value());
+            }
+            slotCivs.add(civ);
             slots.add(new Scenario.Slot(
                     ai ? ScenarioSetup.AI + Levels.PROFILE : "human",
                     setup.startResources(base.resources()),
-                    base.entities()));
+                    base.entities(),
+                    base.civ(),
+                    base.kit()));
         }
         if (needsAi && aiJson == null) throw new IllegalArgumentException("AI strategy is not available");
         @Nullable String script = needsAi
@@ -103,8 +117,23 @@ public final class LobbyLaunchPlan {
                         Objects.requireNonNull(aiJson), setup.level().name().toLowerCase(Locale.ROOT))
                 : null;
         Scenario scenario = new Scenario(source.map(), source.victory(), slots);
+        List<CivId> effectiveCivs =
+                slotCivs.stream().allMatch(CivId.DEFAULT::equals) ? List.of() : List.copyOf(slotCivs);
         List<Command> commands = new ArrayList<>(ScenarioSetup.commands(
-                scenario, starts, templates, profile -> profile.equals(Levels.PROFILE) ? script : null));
+                scenario,
+                starts,
+                templates,
+                profile -> profile.equals(Levels.PROFILE) ? script : null,
+                effectiveCivs,
+                r -> r));
+        if (setup.commanderHero()) {
+            for (Command cmd : ScenarioSetup.commanderHeroes(capacity, starts, templates, effectiveCivs)) {
+                if (cmd instanceof dev.strategos.core.protocol.SpawnUnits spawn
+                        && !slots.get(spawn.faction().value()).entities().isEmpty()) {
+                    commands.add(cmd);
+                }
+            }
+        }
         commands.add(new RuleChange("populationMax", String.valueOf(setup.populationCap())));
         return new LobbyLaunchPlan(
                 capacity,

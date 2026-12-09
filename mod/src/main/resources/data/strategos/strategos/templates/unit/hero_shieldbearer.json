@@ -1,0 +1,44 @@
+{
+  "parent": "strategos:template/unit_base",
+  "Identity": { "name": "strategos.unit.hero_shieldbearer", "icon": "minecraft:shield", "classes": "+Hero +Infantry +Organic" },
+  "Promotion": { "value": 420 },
+  "Loot": { "resources": { "food": 36, "wood": 16, "iron": 32 } },
+  "Capture": { "strength": 5.0 },
+  "Health": { "max": 650 },
+  "UnitMotion": { "walkSpeed": 0.1875 },
+  "Attack": {
+    "Melee": { "hack": 10, "pierce": 4, "reach": 1.3, "prepare": 10, "repeat": 20 },
+    "Structure": { "fire": 6, "prepare": 10, "repeat": 20 }
+  },
+  "Resistance": { "hack": 9, "pierce": 9, "crush": 5 },
+  "Vision": { "range": 15 },
+  "Auras": {
+    "aegis": {
+      "radius": 10,
+      "classes": "Infantry Cavalry",
+      "affects": "own",
+      "modifiers": [
+        { "path": "Resistance/hack", "op": "add", "value": 2 },
+        { "path": "Resistance/pierce", "op": "add", "value": 2 }
+      ]
+    }
+  },
+  "Abilities": {
+    "shield_slam": {
+      "target": "area",
+      "range": 4,
+      "radius": 5,
+      "cooldown": 600,
+      "icon": "minecraft:shield",
+      "effects": [
+        { "kind": "damage", "params": { "type": "crush", "amount": 40 } }
+      ]
+    }
+  },
+  "Cost": {
+    "resources": { "food": 180, "wood": 80, "iron": 160 },
+    "population": 2,
+    "time": 45
+  },
+  "Body": { "skin": "strategos:units/infantry" }
+}

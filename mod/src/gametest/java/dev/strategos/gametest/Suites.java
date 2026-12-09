@@ -31,6 +31,7 @@ import dev.strategos.gametest.suites.FogTests;
 import dev.strategos.gametest.suites.FormationTests;
 import dev.strategos.gametest.suites.GarrisonTests;
 import dev.strategos.gametest.suites.HealTests;
+import dev.strategos.gametest.suites.HeroTests;
 import dev.strategos.gametest.suites.IngressAuditTests;
 import dev.strategos.gametest.suites.IngressCorpusTests;
 import dev.strategos.gametest.suites.IngressDecodeTests;
@@ -123,6 +124,7 @@ public final class Suites {
                         FormationTests.class,
                         GarrisonTests.class,
                         HealTests.class,
+                        HeroTests.class,
                         LootTests.class,
                         MatchTests.class,
                         CommandTests.class,

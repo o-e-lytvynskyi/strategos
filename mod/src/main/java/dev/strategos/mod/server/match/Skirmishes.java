@@ -5,6 +5,7 @@ import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
@@ -467,14 +468,15 @@ public final class Skirmishes {
         return def == null ? CivDef.DEFAULT_AI_PROFILE : def.aiProfile();
     }
 
-    /** Conquest under the setup's visibility (MATCH-07) and day and night (MATCH-16); the computer does not see through fog. */
+    /** Conquest under the setup's visibility (MATCH-07), day and night (MATCH-16) and commander hero (CMB-14); the computer does not see through fog. */
     static PlayRules play(SkirmishSetup setup) {
         return new PlayRules(
                 PlayRules.Victory.CONQUEST,
                 setup.visibility() == SkirmishSetup.Visibility.REVEALED,
                 setup.visibility() == SkirmishSetup.Visibility.EXPLORED,
                 false,
-                setup.dayNight());
+                setup.dayNight(),
+                setup.commanderHero());
     }
 
     /** Each server tick, before the matches step: those imported are set up. */
@@ -565,6 +567,16 @@ public final class Skirmishes {
                         ? Levels.resolve(skirmish, level)
                         : Scenarios.script(server.server(), profile),
                 setup::startResources);
+        if (setup.commanderHero()) {
+            ResourceLocation map = p.match().map();
+            MapManifest manifest = map == null ? null : MapPackageLoader.manifest(server.server(), map);
+            List<StartSlot> starts = p.startsOverride() != null
+                    ? p.startsOverride()
+                    : (manifest == null ? List.of() : manifest.startSlots());
+            for (Command cmd : ScenarioSetup.commanderHeroes(scenario.slots().size(), starts, templates, civs)) {
+                p.match().submit(PlayerSlot.ADMIN, cmd);
+            }
+        }
         p.match().submit(PlayerSlot.ADMIN, new RuleChange("populationMax", String.valueOf(setup.populationCap())));
         seat(server, p.match(), p.player(), new PlayerSlot(0));
     }

@@ -9,9 +9,10 @@
 - **Milestone:** M14 Expansion, 4 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
   Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac); T7 since 2026-12-08
-  (committed; `jmhCompare` waits for the quiet Mac); T9 since 2026-12-09 (committed; `jmhCompare` waits).
+  (committed; `jmhCompare` waits for the quiet Mac); T9 since 2026-12-09 (committed; `jmhCompare` waits); T10 since
+  2026-12-09 (committed; `m_14_auras` and `AuraBench` in `jmhCompare` wait).
 - **Last finished task:** T8 · ORD-08 · Staggered and flank (2026-12-09).
-- **Next task:** T10 · CMB-14 · Heroes.
+- **Next task:** T11 · MATCH-10 · Victory modes, wonder and regicide.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -110,7 +111,16 @@ Newest first; one entry per session in the worklog's shape.
   steady state. Two rounds (Antigravity Hydrogen); the review (Claude Sonnet) found one major (`Arrays.sort`
   allocating past 44 targets) and four minors, all fixed. `AuraTest` (13, an allocation pin of 121 targets at 0 B),
   `AuraLintTest` (31); `verify` 1 min 56 s. `jmhCompare` waits for the quiet Mac.
-- **Next:** T10; the quiet-Mac batch on the owner's go.
+- **M14 T10 · CMB-14 · Heroes** — `sim.hero.HeroRoster` (the living hero and those used, saved and hashed only when
+  non-empty, validated at restore); `TrainRules` refuses `HERO_ALIVE`, `HERO_USED`, `HERO_QUEUED`; three City-gated
+  heroes at the civic centre with their auras and abilities, a golden trim; the `commanderHero` option starts each
+  faction with its first hero (its `V` view deferred, §1.6 row 22); aura work skipped while no emitter lives.
+  Two rounds (Antigravity Hydrogen); the review (Claude Sonnet) found no rule bug, three majors (a flaky L1
+  allocation check, records, a perf scene that could pass with no aura) and six minors, all fixed: the allocation
+  check moved to `AuraBench` under `jmhCompare`'s allocation gate, and the JMH inventory caught up (34 methods: M13's
+  `BorderBench`, `OpenWorldPathBench` were missing). `HeroRosterTest`, `HeroTests.auraInGame`, `AuraTest`;
+  `verify` 2 min 7 s, `:core:openingBalance` 1,400 matches. `perftests.m_14_auras` written, runs on the quiet Mac.
+- **Next:** T11; the quiet-Mac batch on the owner's go.
 
 ### 2026-12-08 — M14 spec
 
@@ -142,9 +152,12 @@ Newest first; one entry per session in the worklog's shape.
    the start by default. Work goes on as recommended.
 3. **Proposal: an M15 card for the AI playing M14's mechanics** (catapults, walls, trade, corrals, ships, heroes,
    relics, sites). No M14 card asks for it (spec §1.5); without it the computer will not use them.
-4. **Quiet-Mac runs**, each about an hour with nothing else on the Mac, on your go: T1's `jmhCompare`; T2's
-   `m_13_open_world_cap`; T10's aura scene; T25's expansion scene. Also still due from M13 (STATE item 41): the JMH
+4. **Quiet-Mac runs**, each about an hour with nothing else on the Mac, on your go: `jmhCompare` for T1, T4, T7 and
+   T9 (with T10's `AuraBench`), one run covers them; T2's `m_13_open_world_cap`; T10's `m_14_auras`; T25's expansion
+   scene. Also still due from M13 (STATE item 41): the JMH
    re-baseline from `main` and a fresh `m_11_ai`. The session announces each when it is next and goes on meanwhile.
+5. **Veto: the commander-hero option ships without its `V` view** (spec §1.6 row 22): the start with a hero works;
+   binding the first-person view to a unit's body is a mechanism of its own, proposed for after M14.
 
 ## Decisions taken
 
@@ -185,6 +198,23 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-09 · T10: heroes are templates with the `Hero` class token (≤ 64, a lint error past it); `HERO_ALIVE` 22,
+  `HERO_USED` 23, `HERO_QUEUED` 24 (one queued anywhere blocks another; a hero batch of more than one is `LIMIT`).
+  Admin `SpawnUnits` may still make a second living hero (the roster keeps the newest); player rules hold. Undo:
+  `TemplateSet.heroes`, `TrainRules`.
+- 2026-12-09 · T10: hero values, all starting values against QA-16 (provenance): strategos 500 hp, 200 food + 100
+  wood + 100 iron, aura ×1.15 melee and ranged attack to `Infantry Cavalry` within 12, ability `war_cry`;
+  quartermaster 420 hp, 150/120/80, aura ×1.2 on the seven gather rates to `Worker` within 16, ability
+  `field_rations` (heal 50 around); shieldbearer 650 hp, 180/80/160, aura +2 hack and pierce resistance to `Infantry
+  Cavalry` within 10, ability `shield_slam` (40 crush around); each pop 2, 40–45 s. A golden helmet and sword mark a
+  hero (`UnitLook`). Undo: the templates.
+- 2026-12-09 · T10: `commanderHero` rides bit 1 of the setup flags byte (old values decode the same; 2 and 3, refused
+  before, now mean the option), so no payload version bump. Its `V` view is deferred (spec §1.6 row 22,
+  roadmap-changes §8). Undo: a separate byte and a version bump.
+- 2026-12-09 · T10: the zero-allocation check of aura evaluation is a JMH bench under `jmhCompare`'s allocation gate,
+  not an L1 assertion: the L1 `ThreadMXBean` window read 296, 56 and 0 bytes on reruns of the same code (a review
+  traced no allocation site; JVM noise), and a gate that flakes is no gate. The L1 test now pins the steady state's
+  correctness. Undo: restore the L1 assertion with a long warm-up.
 - 2026-12-09 · T9: an aura's personal-modifier source is per aura definition (`Integer.MIN_VALUE + 4096 + aura
   index`), not per hero slot as §2.5 wrote: the source is what makes "never stacks with itself" hold, with a cover
   count per (unit, aura). Emitters stagger by `Handle.index % period`; any unit template may carry `Auras`. Abilities
@@ -263,6 +293,10 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-09 · trial implementer (antigravity gemini-4-hydrogen high): pass with rework — T9 rounds 1–2; round 1 had
   fewer tests than briefed (cases folded into seven). No fence breach.
 - 2026-12-09 · trial reviewer (claude sonnet, native): pass — T9, found the sorting allocation from the kb.
+- 2026-12-09 · trial implementer (antigravity gemini-4-hydrogen high): pass with rework — T10 rounds 1–2; it left the
+  commander view as AFTER-M14 as briefed and named the files it could not reach. No fence breach.
+- 2026-12-09 · trial reviewer (claude sonnet, native): pass — T10, traced the flaky allocation to noise and checked
+  the stat paths against the armour techs.
 
 ## Pitfalls
 
@@ -273,6 +307,7 @@ New pitfalls go straight into `docs/kb/` on the branch; list here which entries 
 - `rts-sim.md` — an invented surface must match the blocks; a gate column with a top above it (T7); angled ranks
   need √2 depth or a clearance check (T8).
 - `minecraft-mod-data.md` — `MergeOps` rewrites every `.../classes` key as a token list (T9).
+- `rts-sim-perf.md` — an L1 allocation window flakes; allocation gates belong to JMH (T10).
 
 ## Review
 

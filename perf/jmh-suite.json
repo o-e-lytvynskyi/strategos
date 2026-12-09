@@ -1,9 +1,13 @@
 {
   "schema": 1,
-  "benchmarkMethods": 29,
+  "benchmarkMethods": 34,
   "configurations": [
     {
       "benchmark": "dev.strategos.core.bench.AttackLinesBench.extract300",
+      "params": {}
+    },
+    {
+      "benchmark": "dev.strategos.core.bench.BorderBench.extractSection",
       "params": {}
     },
     {
@@ -44,6 +48,14 @@
     },
     {
       "benchmark": "dev.strategos.core.bench.NodeDiscoveryBench.provingGround",
+      "params": {}
+    },
+    {
+      "benchmark": "dev.strategos.core.bench.OpenWorldPathBench.level1",
+      "params": {}
+    },
+    {
+      "benchmark": "dev.strategos.core.bench.OpenWorldPathBench.level2",
       "params": {}
     },
     {
@@ -92,6 +104,14 @@
     },
     {
       "benchmark": "dev.strategos.core.sim.AiThinkBench.think",
+      "params": {}
+    },
+    {
+      "benchmark": "dev.strategos.core.sim.AuraBench.noLiveEmitters",
+      "params": {}
+    },
+    {
+      "benchmark": "dev.strategos.core.sim.AuraBench.steadyState121",
       "params": {}
     },
     {

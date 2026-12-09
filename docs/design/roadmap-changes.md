@@ -539,3 +539,9 @@ a criterion testable; none adds scope, and no status changed. The owner may veto
 | Card | Change | Why |
 |---|---|---|
 | MAP-08 | Criterion 2's bound is `2 × sections + 3` light requests per imported chunk (`sections` = the sections written), not "one per chunk plus its sections": per written section, one reset of its stale block light and one of its stale sky light; per chunk, the light-disable, the wait for queued work and the single `lightChunk`. Chunks written only block by block (block-entity and POI cells) get no `lightChunk` and are lit by vanilla's per-block path. Section writes schedule no fluid or falling-block ticks; the generator's own content needs none. | A chunk re-imported over existing terrain carries stale light that must be cleared before the one relight. The criterion's aim — requests bounded per chunk, independent of the blocks written, instead of one per block — is unchanged. |
+
+### 2026-12-09 — M14: the commander-hero option ships without its first-person view
+
+CMB-14's commander-hero option (M14 spec §1.6 row 7) starts each faction with its first hero; the commander's `V` view
+on the hero's body needs a camera-binding mechanism D-08's observer does not have, so it is deferred past M14 (spec
+§1.6 row 22, `AFTER-M14` in `CommanderService`). Proposed for the owner's veto in the M14 branch file.

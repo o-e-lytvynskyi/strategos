@@ -5,6 +5,7 @@ import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.capture.CaptureStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
+import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.territory.TerritorySystem;
@@ -27,6 +28,7 @@ public final class PlayState {
     private final ExperienceStore experience =
             new ExperienceStore(); // saved and hashed while it holds anything (CMB-11)
     private final FormationStore formations = new FormationStore(); // saved and hashed while one exists (ORD-06)
+    private final HeroRoster heroes; // saved and hashed once a hero was trained or spawned (CMB-14)
     private @Nullable TerritorySystem territorySystem;
 
     PlayState(MatchState owner, MatchConfig config) {
@@ -34,6 +36,7 @@ public final class PlayState {
         this.capture = new CaptureStore(config.factions());
         this.gates = new GateOverlay(
                 config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
+        this.heroes = new HeroRoster(config.factions());
     }
 
     public TreasureStore treasures() {
@@ -58,6 +61,11 @@ public final class PlayState {
     /** The formations on the march or standing (ORD-06). */
     public FormationStore formations() {
         return formations;
+    }
+
+    /** Per-faction living hero handles and used-hero bitsets (CMB-14). */
+    public HeroRoster heroes() {
+        return heroes;
     }
 
     /** What the units have breached lately (BLD-13). */

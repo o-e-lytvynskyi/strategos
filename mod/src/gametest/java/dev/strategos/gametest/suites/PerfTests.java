@@ -9,15 +9,22 @@ import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
 import com.google.gson.JsonObject;
+import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Move;
+import dev.strategos.core.protocol.SetStance;
 import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.Phase;
+import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.sim.aura.AuraStore;
+import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.core.sim.world.WritePriority;
 import dev.strategos.core.sim.world.WriteSite;
 import dev.strategos.core.testkit.BattleScene;
@@ -1246,6 +1253,128 @@ public final class PerfTests {
                 h.succeed();
             }
         });
+    }
+
+    /**
+     * CMB-14 (M14 spec §1.4, §7.2 T10): three heroes per faction at full population (300 units per faction: 1 of each
+     * hero, 197 infantry and 100 workers, marching across the arena so covers update), measuring Budget A ({@code p50 <=
+     * 5 ms}, {@code p99 <= 10 ms}) and reporting {@code UNIT_AI} phase time.
+     */
+    @StrategosTest(batch = "perf_m14_auras", arena = "arena_flat_48", timeoutTicks = 1_200)
+    public static void m14Auras(GameTestHelper h) {
+        MatchRuntime rt = MatchFixture.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+        for (int f = 0; f < 2; f++) {
+            FactionSlot faction = new FactionSlot(f);
+            Vec2d pos = f == 0 ? WEST : EAST;
+            rt.submit(
+                    PlayerSlot.ADMIN,
+                    new SpawnUnits(new TemplateId("strategos:unit/hero_strategos"), faction, pos, 1, 1));
+            rt.submit(
+                    PlayerSlot.ADMIN,
+                    new SpawnUnits(new TemplateId("strategos:unit/hero_quartermaster"), faction, pos, 1, 1));
+            rt.submit(
+                    PlayerSlot.ADMIN,
+                    new SpawnUnits(new TemplateId("strategos:unit/hero_shieldbearer"), faction, pos, 1, 1));
+            rt.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, faction, pos, 197, 5));
+            rt.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, pos, 100, 5));
+        }
+        Window window = new Window();
+        int unitAiIndex = Phase.UNIT_AI.ordinal();
+        var state = new Object() {
+            long firstOrderAt = -1;
+            long orderedAt = -1;
+            boolean toEast = true;
+            int samples;
+            long[] total = new long[SAMPLES];
+            long[] unitAi = new long[SAMPLES];
+        };
+        h.startSequence()
+                .thenExecute(() -> TickPacer.pace(true))
+                .thenWaitUntil(() -> check(
+                        core(rt).queries().unitCount() == 600 && rt.bodies().count() == 600,
+                        "the 600 units and bodies are not there yet"))
+                .thenExecute(() -> {
+                    for (int f = 0; f < 2; f++) {
+                        int[] handles = core(rt).queries().unitHandlesOf(new FactionSlot(f));
+                        rt.submit(new PlayerSlot(f), new SetStance(UnitSet.of(handles), Stance.PASSIVE));
+                    }
+                })
+                .thenWaitUntil(() -> {
+                    long tick = core(rt).queries().tick();
+                    if (state.orderedAt < 0 || tick - state.orderedAt >= REORDER_EVERY) {
+                        reorder(rt, state.toEast);
+                        state.toEast = !state.toEast;
+                        state.orderedAt = tick;
+                        if (state.firstOrderAt < 0) {
+                            state.firstOrderAt = tick;
+                        }
+                    }
+                    check(tick - state.firstOrderAt >= WARM_UP, "warming up: " + (tick - state.firstOrderAt));
+                })
+                .thenExecute(() -> {
+                    assertM14AurasActive(rt);
+                    window.start();
+                })
+                .thenWaitUntil(() -> {
+                    long tick = core(rt).queries().tick();
+                    if (tick - state.orderedAt >= REORDER_EVERY) {
+                        reorder(rt, state.toEast);
+                        state.toEast = !state.toEast;
+                        state.orderedAt = tick;
+                    }
+                    state.total[state.samples] = core(rt).timers().lastTotalNanos();
+                    state.unitAi[state.samples] = core(rt).timers().lastPhaseNanos()[unitAiIndex];
+                    state.samples++;
+                    if (state.samples % 20 == 0) {
+                        window.sampleForeignLoad();
+                    }
+                    check(state.samples >= SAMPLES, "sampling: " + state.samples + " of " + SAMPLES);
+                })
+                .thenExecute(() -> {
+                    TickPacer.pace(false);
+                    JsonObject extra = new JsonObject();
+                    extra.addProperty("unit_ai_p50_ns", Percentiles.percentile(state.unitAi, 0.50));
+                    extra.addProperty("unit_ai_p99_ns", Percentiles.percentile(state.unitAi, 0.99));
+                    verdict(
+                            h,
+                            "m14_auras",
+                            "a",
+                            new BudgetCheck("budget A", scaled(5 * MS), scaled(10 * MS)),
+                            state.total,
+                            window,
+                            extra);
+                })
+                .thenSucceed();
+    }
+
+    private static void assertM14AurasActive(MatchRuntime rt) {
+        AuraStore.Saved auras = core(rt).snapshot().play().auras();
+        int battleCryIdx = auras.ids().indexOf("battle_cry");
+        check(battleCryIdx >= 0, "battle_cry aura missing from snapshot");
+        int[] emittersByFaction = new int[2];
+        int sampledSoldier = -1;
+        for (AuraStore.Row row : auras.rows()) {
+            if (row.targets().isEmpty()) {
+                continue;
+            }
+            UnitView emitter = core(rt).queries().unit(row.emitter());
+            check(emitter != null, "aura emitter missing from live units");
+            int faction = emitter.faction().value();
+            if (faction >= 0 && faction < emittersByFaction.length) {
+                emittersByFaction[faction]++;
+            }
+            if (sampledSoldier < 0 && row.aura() == battleCryIdx) {
+                sampledSoldier = row.targets().getFirst();
+            }
+        }
+        check(
+                emittersByFaction[0] >= 3 && emittersByFaction[1] >= 3,
+                "expected >= 3 active aura emitters per faction, got " + Arrays.toString(emittersByFaction));
+        check(sampledSoldier >= 0, "no soldier covered by battle_cry aura");
+        StatBreakdown hack = core(rt).queries().stats(sampledSoldier, CorePaths.MELEE_HACK);
+        check(
+                hack != null && Math.abs(hack.result() - hack.base() * 1.15) < 1e-4,
+                "sampled soldier near hero_strategos lacks +15% attack modifier: " + hack);
     }
 
     /** What the router costs per block change outside any match, averaged over 100,000 calls. */

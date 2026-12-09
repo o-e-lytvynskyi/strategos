@@ -95,12 +95,13 @@ final class MatchRulesRules {
                             play.revealMap(),
                             play.explored(),
                             play.aiVision(),
-                            play.dayNight()));
+                            play.dayNight(),
+                            play.commanderHero()));
                 } catch (IllegalArgumentException e) {
                     yield null;
                 }
             }
-            case "revealMap", "explored", "aiVision", "dayNight" -> {
+            case "revealMap", "explored", "aiVision", "dayNight", "commanderHero" -> {
                 if (!value.equals("true") && !value.equals("false")) {
                     yield null;
                 }
@@ -108,12 +109,31 @@ final class MatchRulesRules {
                 yield rules.withPlay(
                         switch (key) {
                             case "revealMap" ->
-                                new PlayRules(play.victory(), on, play.explored(), play.aiVision(), play.dayNight());
+                                new PlayRules(
+                                        play.victory(),
+                                        on,
+                                        play.explored(),
+                                        play.aiVision(),
+                                        play.dayNight(),
+                                        play.commanderHero());
                             case "explored" ->
-                                new PlayRules(play.victory(), play.revealMap(), on, play.aiVision(), play.dayNight());
+                                new PlayRules(
+                                        play.victory(),
+                                        play.revealMap(),
+                                        on,
+                                        play.aiVision(),
+                                        play.dayNight(),
+                                        play.commanderHero());
                             case "dayNight" -> play.withDayNight(on);
+                            case "commanderHero" -> play.withCommanderHero(on);
                             default ->
-                                new PlayRules(play.victory(), play.revealMap(), play.explored(), on, play.dayNight());
+                                new PlayRules(
+                                        play.victory(),
+                                        play.revealMap(),
+                                        play.explored(),
+                                        on,
+                                        play.dayNight(),
+                                        play.commanderHero());
                         });
             }
             case "residentPages" -> {

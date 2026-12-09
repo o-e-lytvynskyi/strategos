@@ -245,5 +245,156 @@ final class BuiltinUnits {
             }
             """;
 
+    static final String HERO_STRATEGOS = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.hero_strategos", "icon": "minecraft:golden_sword", "classes": "+Hero +Infantry +Organic" },
+              "Promotion": { "value": 400 },
+              "Loot": { "resources": { "food": 40, "wood": 20, "iron": 20 } },
+              "Capture": { "strength": 4.0 },
+              "Health": { "max": 500 },
+              "UnitMotion": { "walkSpeed": 0.21 },
+              "Attack": {
+                "Melee": { "hack": 14, "pierce": 6, "reach": 1.5, "prepare": 10, "repeat": 18 },
+                "Structure": { "fire": 8, "prepare": 10, "repeat": 20 }
+              },
+              "Resistance": { "hack": 6, "pierce": 6, "crush": 3 },
+              "Vision": { "range": 18 },
+              "Auras": {
+                "battle_cry": {
+                  "radius": 12,
+                  "classes": "Infantry Cavalry",
+                  "affects": "own",
+                  "modifiers": [
+                    { "path": "Attack/Melee/hack", "op": "mul", "value": 1.15 },
+                    { "path": "Attack/Melee/pierce", "op": "mul", "value": 1.15 },
+                    { "path": "Attack/Ranged/pierce", "op": "mul", "value": 1.15 }
+                  ]
+                }
+              },
+              "Abilities": {
+                "war_cry": {
+                  "target": "area",
+                  "range": 12,
+                  "radius": 12,
+                  "cooldown": 900,
+                  "icon": "minecraft:golden_sword",
+                  "effects": [
+                    { "kind": "apply_modifiers", "params": { "ticks": 160, "on": "ally", "modifiers": [
+                      { "path": "UnitMotion/walkSpeed", "op": "mul", "value": 1.25 },
+                      { "path": "Attack/Melee/hack", "op": "mul", "value": 1.2 },
+                      { "path": "Attack/Melee/pierce", "op": "mul", "value": 1.2 },
+                      { "path": "Attack/Ranged/pierce", "op": "mul", "value": 1.2 }
+                    ] } }
+                  ]
+                }
+              },
+              "Cost": {
+                "resources": { "food": 200, "wood": 100, "iron": 100 },
+                "population": 2,
+                "time": 45
+              },
+              "Body": { "skin": "strategos:units/infantry" }
+            }
+            """;
+
+    static final String HERO_QUARTERMASTER = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.hero_quartermaster", "icon": "minecraft:golden_axe", "classes": "+Hero +Infantry +Organic" },
+              "Promotion": { "value": 350 },
+              "Loot": { "resources": { "food": 30, "wood": 24, "iron": 16 } },
+              "Capture": { "strength": 3.0 },
+              "Health": { "max": 420 },
+              "UnitMotion": { "walkSpeed": 0.21 },
+              "Attack": {
+                "Melee": { "hack": 8, "reach": 1.3, "prepare": 10, "repeat": 20 }
+              },
+              "Resistance": { "hack": 4, "pierce": 4, "crush": 2 },
+              "Vision": { "range": 16 },
+              "Auras": {
+                "logistics": {
+                  "radius": 16,
+                  "classes": "Worker",
+                  "affects": "own",
+                  "modifiers": [
+                    { "path": "ResourceGatherer/rates/food/fruit", "op": "mul", "value": 1.2 },
+                    { "path": "ResourceGatherer/rates/food/grain", "op": "mul", "value": 1.2 },
+                    { "path": "ResourceGatherer/rates/food/meat", "op": "mul", "value": 1.2 },
+                    { "path": "ResourceGatherer/rates/food/hunt", "op": "mul", "value": 1.2 },
+                    { "path": "ResourceGatherer/rates/wood/tree", "op": "mul", "value": 1.2 },
+                    { "path": "ResourceGatherer/rates/stone/rock", "op": "mul", "value": 1.2 },
+                    { "path": "ResourceGatherer/rates/iron/ore", "op": "mul", "value": 1.2 }
+                  ]
+                }
+              },
+              "Abilities": {
+                "field_rations": {
+                  "target": "area",
+                  "range": 12,
+                  "radius": 10,
+                  "cooldown": 600,
+                  "icon": "minecraft:golden_apple",
+                  "effects": [
+                    { "kind": "heal", "params": { "amount": 50 } }
+                  ]
+                }
+              },
+              "Cost": {
+                "resources": { "food": 150, "wood": 120, "iron": 80 },
+                "population": 2,
+                "time": 40
+              },
+              "Body": { "skin": "strategos:units/worker" }
+            }
+            """;
+
+    static final String HERO_SHIELDBEARER = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.hero_shieldbearer", "icon": "minecraft:shield", "classes": "+Hero +Infantry +Organic" },
+              "Promotion": { "value": 420 },
+              "Loot": { "resources": { "food": 36, "wood": 16, "iron": 32 } },
+              "Capture": { "strength": 5.0 },
+              "Health": { "max": 650 },
+              "UnitMotion": { "walkSpeed": 0.1875 },
+              "Attack": {
+                "Melee": { "hack": 10, "pierce": 4, "reach": 1.3, "prepare": 10, "repeat": 20 },
+                "Structure": { "fire": 6, "prepare": 10, "repeat": 20 }
+              },
+              "Resistance": { "hack": 9, "pierce": 9, "crush": 5 },
+              "Vision": { "range": 15 },
+              "Auras": {
+                "aegis": {
+                  "radius": 10,
+                  "classes": "Infantry Cavalry",
+                  "affects": "own",
+                  "modifiers": [
+                    { "path": "Resistance/hack", "op": "add", "value": 2 },
+                    { "path": "Resistance/pierce", "op": "add", "value": 2 }
+                  ]
+                }
+              },
+              "Abilities": {
+                "shield_slam": {
+                  "target": "area",
+                  "range": 4,
+                  "radius": 5,
+                  "cooldown": 600,
+                  "icon": "minecraft:shield",
+                  "effects": [
+                    { "kind": "damage", "params": { "type": "crush", "amount": 40 } }
+                  ]
+                }
+              },
+              "Cost": {
+                "resources": { "food": 180, "wood": 80, "iron": 160 },
+                "population": 2,
+                "time": 45
+              },
+              "Body": { "skin": "strategos:units/infantry" }
+            }
+            """;
+
     private BuiltinUnits() {}
 }

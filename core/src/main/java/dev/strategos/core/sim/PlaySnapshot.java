@@ -9,6 +9,7 @@ import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import java.util.List;
@@ -51,17 +52,33 @@ public record PlaySnapshot(
             ExperienceStore.Saved experience,
             FormationStore.Saved formations,
             TreasureStore.Saved treasures,
-            AuraStore.Saved auras) {
+            AuraStore.Saved auras,
+            HeroRoster.Saved heroes) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras) {
+            this(abilities, experience, formations, treasures, auras, HeroRoster.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
                 FormationStore.Saved formations,
                 TreasureStore.Saved treasures) {
-            this(abilities, experience, formations, treasures, AuraStore.Saved.EMPTY);
+            this(abilities, experience, formations, treasures, AuraStore.Saved.EMPTY, HeroRoster.Saved.EMPTY);
         }
 
         public Depth(AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
-            this(abilities, experience, formations, TreasureStore.Saved.EMPTY, AuraStore.Saved.EMPTY);
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    TreasureStore.Saved.EMPTY,
+                    AuraStore.Saved.EMPTY,
+                    HeroRoster.Saved.EMPTY);
         }
 
         public static final Depth EMPTY =
@@ -99,6 +116,10 @@ public record PlaySnapshot(
 
     public AuraStore.Saved auras() {
         return depth.auras();
+    }
+
+    public HeroRoster.Saved heroes() {
+        return depth.heroes();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

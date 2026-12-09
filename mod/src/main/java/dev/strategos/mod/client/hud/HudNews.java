@@ -11,7 +11,6 @@ import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.NoticeMsg;
-import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
@@ -118,14 +117,17 @@ final class HudNews {
                     null,
                     s.cause() + s.detail());
         }
-        if (msg instanceof Feedback f && f.reason() == RejectReason.BELOW_MIN_RANGE) {
-            offer(
-                    clientTicks,
-                    NotificationFeed.Kind.REFUSAL,
-                    "strategos.feed.below_min_range",
-                    List.of(),
-                    null,
-                    "below_min_range");
+        if (msg instanceof Feedback f && f.reason() != null) {
+            String refusalKey = switch (f.reason()) {
+                case BELOW_MIN_RANGE -> "strategos.feed.below_min_range";
+                case HERO_ALIVE -> "strategos.feed.hero_alive";
+                case HERO_USED -> "strategos.feed.hero_used";
+                case HERO_QUEUED -> "strategos.feed.hero_queued";
+                default -> null;
+            };
+            if (refusalKey != null) {
+                offer(clientTicks, NotificationFeed.Kind.REFUSAL, refusalKey, List.of(), null, refusalKey);
+            }
         }
         if (msg instanceof NoticeMsg n) {
             TemplateSet templates = StrategosClient.templates();

@@ -226,8 +226,8 @@ class AuraLintTest {
     @Test
     void builtinSetHasNoAurasAndOverMaxAbilitiesReportsLintProblemWithoutThrowing() {
         TemplateSet builtin = TemplateSet.builtin();
-        assertThat(builtin.hasAuras()).isFalse();
-        assertThat(builtin.auras()).isEmpty();
+        assertThat(builtin.hasAuras()).isTrue();
+        assertThat(builtin.auras()).extracting(AuraDef::id).containsExactly("aegis", "battle_cry", "logistics");
         assertThat(builtin.aurasOf(0)).isEmpty();
         assertThat(builtin.auraIndicesOf(-1)).isEmpty();
 
@@ -259,6 +259,51 @@ class AuraLintTest {
             assertThat(p.file()).isEqualTo("second.json");
             assertThat(p.pointer()).isEqualTo("/Abilities/overflow");
             assertThat(p.message()).contains("aura source base");
+        });
+    }
+
+    @Test
+    void overMaxHeroTemplatesReportsLintProblemWithoutThrowing() {
+        List<RawTemplate> atCap = new java.util.ArrayList<>(Long.SIZE);
+        for (int k = 0; k < Long.SIZE; k++) {
+            JsonObject json = JsonParser.parseString(UNIT).getAsJsonObject();
+            json.getAsJsonObject("Identity").addProperty("classes", "Unit Hero");
+            atCap.add(new RawTemplate(
+                    new TemplateId(String.format("strategos:unit/hero_%02d", k)),
+                    String.format("hero_%02d.json", k),
+                    json));
+        }
+        TemplateCompiler.Result ok = TemplateCompiler.compile(atCap);
+        assertThat(ok.ok()).isTrue();
+        assertThat(ok.problems()).isEmpty();
+        assertThat(ok.set().heroes()).hasSize(Long.SIZE);
+
+        JsonObject extra = JsonParser.parseString(UNIT).getAsJsonObject();
+        extra.getAsJsonObject("Identity").addProperty("classes", "Unit Hero");
+        List<RawTemplate> overCap = new java.util.ArrayList<>(atCap);
+        overCap.add(new RawTemplate(new TemplateId("strategos:unit/hero_overflow"), "hero_overflow.json", extra));
+
+        TemplateCompiler.Result failed = TemplateCompiler.compile(overCap);
+        assertThat(failed.ok()).isFalse();
+        assertThat(failed.set().heroes()).hasSize(Long.SIZE);
+        assertThat(failed.problems()).singleElement().satisfies(p -> {
+            assertThat(p.file()).isEqualTo("hero_overflow.json");
+            assertThat(p.pointer()).isEqualTo("/Identity/classes");
+            assertThat(p.message()).contains("hero templates");
+        });
+
+        List<TemplateCompiler.Flat> flats = new java.util.ArrayList<>(Long.SIZE + 1);
+        for (int k = 0; k < overCap.size(); k++) {
+            flats.add(new TemplateCompiler.Flat(
+                    overCap.get(k).id(), k, overCap.get(k).json()));
+        }
+        TemplateCompiler.Result flatFailed = TemplateCompiler.fromFlattened(flats);
+        assertThat(flatFailed.ok()).isFalse();
+        assertThat(flatFailed.set().heroes()).hasSize(Long.SIZE);
+        assertThat(flatFailed.problems()).singleElement().satisfies(p -> {
+            assertThat(p.file()).isEqualTo("strategos:unit/hero_overflow");
+            assertThat(p.pointer()).isEqualTo("/Identity/classes");
+            assertThat(p.message()).contains("hero templates");
         });
     }
 }

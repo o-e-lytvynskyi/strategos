@@ -1,0 +1,50 @@
+{
+  "parent": "strategos:template/unit_base",
+  "Identity": { "name": "strategos.unit.hero_strategos", "icon": "minecraft:golden_sword", "classes": "+Hero +Infantry +Organic" },
+  "Promotion": { "value": 400 },
+  "Loot": { "resources": { "food": 40, "wood": 20, "iron": 20 } },
+  "Capture": { "strength": 4.0 },
+  "Health": { "max": 500 },
+  "UnitMotion": { "walkSpeed": 0.21 },
+  "Attack": {
+    "Melee": { "hack": 14, "pierce": 6, "reach": 1.5, "prepare": 10, "repeat": 18 },
+    "Structure": { "fire": 8, "prepare": 10, "repeat": 20 }
+  },
+  "Resistance": { "hack": 6, "pierce": 6, "crush": 3 },
+  "Vision": { "range": 18 },
+  "Auras": {
+    "battle_cry": {
+      "radius": 12,
+      "classes": "Infantry Cavalry",
+      "affects": "own",
+      "modifiers": [
+        { "path": "Attack/Melee/hack", "op": "mul", "value": 1.15 },
+        { "path": "Attack/Melee/pierce", "op": "mul", "value": 1.15 },
+        { "path": "Attack/Ranged/pierce", "op": "mul", "value": 1.15 }
+      ]
+    }
+  },
+  "Abilities": {
+    "war_cry": {
+      "target": "area",
+      "range": 12,
+      "radius": 12,
+      "cooldown": 900,
+      "icon": "minecraft:golden_sword",
+      "effects": [
+        { "kind": "apply_modifiers", "params": { "ticks": 160, "on": "ally", "modifiers": [
+          { "path": "UnitMotion/walkSpeed", "op": "mul", "value": 1.25 },
+          { "path": "Attack/Melee/hack", "op": "mul", "value": 1.2 },
+          { "path": "Attack/Melee/pierce", "op": "mul", "value": 1.2 },
+          { "path": "Attack/Ranged/pierce", "op": "mul", "value": 1.2 }
+        ] } }
+      ]
+    }
+  },
+  "Cost": {
+    "resources": { "food": 200, "wood": 100, "iron": 100 },
+    "population": 2,
+    "time": 45
+  },
+  "Body": { "skin": "strategos:units/infantry" }
+}

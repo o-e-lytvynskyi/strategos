@@ -13,6 +13,9 @@ final class UnitLifecycle {
         int faction = m.identity().faction(i);
         if (faction < m.config().factions()) { // Gaia has no population
             m.population().remove(faction, m.unitPopulation(i));
+            if (m.templates().isHero(m.identity().templateIndex(i))) {
+                m.play().heroes().onDeath(faction, handle);
+            }
         }
         m.health().reset(i);
         m.play().experience().reset(i);
@@ -41,9 +44,13 @@ final class UnitLifecycle {
         m.stances().clear(index);
         m.garrison().remove(index);
         m.ai().reset(index, UnitAi.IDLE);
+        m.play().auras().onUnitSpawned(m.templates(), template);
         boolean player = faction < m.config().factions();
         if (player) {
             m.population().add(faction, m.unitPopulation(index));
+            if (m.templates().isHero(template)) {
+                m.play().heroes().onSpawn(faction, handle, m.templates().heroIndex(template));
+            }
         }
         m.outputs().add(new UnitCreated(handle, template, new FactionSlot(faction), x, y, z, yaw));
         if (player) {

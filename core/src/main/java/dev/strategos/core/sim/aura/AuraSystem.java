@@ -23,11 +23,11 @@ public final class AuraSystem implements MatchSystem {
     @Override
     public void run(MatchState s) {
         TemplateSet templates = s.templates();
-        if (!templates.hasAuras()) {
+        AuraStore store = s.play().auras();
+        if (!templates.hasAuras() || store.livingEmitterUnits() == 0) {
             return;
         }
         EntityStore entities = s.entities();
-        AuraStore store = s.play().auras();
         List<AuraDef> all = templates.auras();
         long tick = s.tick();
         boolean gridChecked = false;

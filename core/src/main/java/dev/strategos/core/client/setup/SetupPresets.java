@@ -188,8 +188,10 @@ public final class SetupPresets {
     }
 
     private static FullSetup readSetup(JsonObject object) {
+        JsonObject check = object.deepCopy();
+        check.remove("commanderHero");
         requireKeys(
-                object,
+                check,
                 "map",
                 "level",
                 "resources",
@@ -213,6 +215,14 @@ public final class SetupPresets {
         if (!(dayNight instanceof JsonPrimitive primitive) || !primitive.isBoolean()) {
             throw new IllegalArgumentException("expected a dayNight boolean");
         }
+        boolean commanderHero = false;
+        if (object.has("commanderHero")) {
+            JsonElement heroEl = object.get("commanderHero");
+            if (!(heroEl instanceof JsonPrimitive heroPrim) || !heroPrim.isBoolean()) {
+                throw new IllegalArgumentException("expected a commanderHero boolean");
+            }
+            commanderHero = heroPrim.getAsBoolean();
+        }
         SkirmishSetup base = new SkirmishSetup(
                 string(field(object, "map")),
                 byId(Level.values(), SetupPresets::enumId, field(object, "level")),
@@ -220,7 +230,8 @@ public final class SetupPresets {
                 integer(field(object, "populationCap")),
                 byId(Visibility.values(), SetupPresets::enumId, field(object, "visibility")),
                 civs,
-                primitive.getAsBoolean());
+                primitive.getAsBoolean(),
+                commanderHero);
         List<Integer> teams = new ArrayList<>();
         for (JsonElement team : field(object, "teams").getAsJsonArray()) {
             teams.add(integer(team));
@@ -258,6 +269,7 @@ public final class SetupPresets {
         base.civs().forEach(civ -> civs.add(civ.value()));
         object.add("civs", civs);
         object.addProperty("dayNight", base.dayNight());
+        object.addProperty("commanderHero", base.commanderHero());
         object.addProperty("mapKind", setup.mapKind().id());
         object.addProperty("size", setup.size());
         // A decimal string preserves every seed in editors whose JSON numbers are floating-point.

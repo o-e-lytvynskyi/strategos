@@ -36,6 +36,7 @@ final class TemplateSwap {
         NightFactor.reapply(state); // night's vision, from the new set (MATCH-16)
         Ranks.reapply(state); // the ranks' sets, from the new set (CMB-11)
         state.play().auras().reapply(state, old); // active aura covers, from the new set (CMB-14)
+        state.play().heroes().remap(old, set); // hero bitsets across the swap (CMB-14)
         state.costs().swap(state.stats());
         state.gatherRates().swap(state.stats());
         state.spatial().swap(set);

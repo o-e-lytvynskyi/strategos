@@ -9,6 +9,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.Allies;
 import dev.strategos.core.sim.EntityStore;
+import dev.strategos.core.sim.IdentityStore;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.spatial.UnitFilter;
 import dev.strategos.core.sim.stats.Modifier;
@@ -58,6 +59,8 @@ public final class AuraStore {
     private String[] coverAuraIds = new String[16];
     private int[] coverCounts = new int[16];
     private int coverCount;
+    // Derived count of living units whose template carries >= 1 aura; never saved or hashed.
+    private int livingEmitterUnits;
 
     {
         Arrays.fill(emitterTargets, emptyInts);
@@ -118,6 +121,18 @@ public final class AuraStore {
     /** Number of emitters currently covering at least one target. */
     public int emitterEntryCount() {
         return emitterCount;
+    }
+
+    /** Derived count of living units whose template carries at least one aura. */
+    public int livingEmitterUnits() {
+        return livingEmitterUnits;
+    }
+
+    /** Updates the derived emitter count when {@code UnitLifecycle} spawns a unit. */
+    public void onUnitSpawned(TemplateSet templates, int templateIndex) {
+        if (templates.auraIndicesOf(templateIndex).length > 0) {
+            livingEmitterUnits++;
+        }
     }
 
     /** Cover count of unit {@code handle} under aura {@code auraId}, or 0 when not covered. */
@@ -204,6 +219,10 @@ public final class AuraStore {
      * {@code handle} without touching {@code handle}'s stats after death.
      */
     public void onUnitRemoved(MatchState s, int handle) {
+        if (s.templates().auraIndicesOf(s.identity().templateIndex(Handle.index(handle))).length > 0
+                && livingEmitterUnits > 0) {
+            livingEmitterUnits--;
+        }
         if (empty()) {
             return;
         }
@@ -249,6 +268,7 @@ public final class AuraStore {
 
     /** Re-applies active aura personal modifiers after a template swap (DATA-03). */
     public void reapply(MatchState s, TemplateSet old) {
+        livingEmitterUnits = recountEmitters(s.templates(), s.entities(), s.identity());
         if (empty()) {
             cachedFor = null;
             return;
@@ -369,7 +389,8 @@ public final class AuraStore {
      * Replaces the state with a saved one, rebuilding cover counts and re-applying personal modifiers from
      * {@code templates} to live units; rows for an aura the set lacks are dropped. Called on fresh stats.
      */
-    public void restore(Saved saved, TemplateSet templates, StatService stats, EntityStore alive) {
+    public void restore(
+            Saved saved, TemplateSet templates, StatService stats, EntityStore alive, IdentityStore identity) {
         clear();
         for (Row row : saved.rows()) {
             int auraIdx = row.aura();
@@ -424,6 +445,21 @@ public final class AuraStore {
                 stats.addPersonal(handle, mods.get(m));
             }
         }
+        livingEmitterUnits = recountEmitters(templates, alive, identity);
+    }
+
+    private static int recountEmitters(TemplateSet templates, EntityStore alive, IdentityStore identity) {
+        if (!templates.hasAuras()) {
+            return 0;
+        }
+        int count = 0;
+        int highWater = alive.highWater();
+        for (int i = 0; i < highWater; i++) {
+            if (alive.aliveAt(i) && templates.auraIndicesOf(identity.templateIndex(i)).length > 0) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private void clear() {
@@ -432,6 +468,7 @@ public final class AuraStore {
         emitterCount = 0;
         Arrays.fill(coverAuraIds, 0, coverCount, "");
         coverCount = 0;
+        livingEmitterUnits = 0;
     }
 
     private void addCover(MatchState s, int targetHandle, String auraId, List<Modifier> modifiers) {

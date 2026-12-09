@@ -76,7 +76,8 @@ public final class FullSetupPlan {
                 base.visibility() == Visibility.REVEALED,
                 base.visibility() == Visibility.EXPLORED,
                 false,
-                base.dayNight());
+                base.dayNight(),
+                base.commanderHero());
         MatchRules rules = inherited
                 .withEconomy(new EconomyRules(inherited.economy().resources(), base.populationCap()))
                 .withPlay(play);
@@ -233,6 +234,9 @@ public final class FullSetupPlan {
             }
         }
         out.addAll(ScenarioSetup.herds(scenario, map.herds(), templates));
+        if (setup.base().commanderHero()) {
+            out.addAll(ScenarioSetup.commanderHeroes(setup.players(), map.startSlots(), templates, civs));
+        }
         for (int faction = 1; faction < setup.players(); faction++) {
             CivId civ = civs.get(faction);
             CivDef definition = templates.civ(civ);

@@ -38,5 +38,11 @@ public enum RejectReason {
     /** An ability that has not yet rested the ticks of its cooldown (UNIT-10). */
     ON_COOLDOWN,
     /** A ranged attack on a target nearer than the attacker's minimum range (CMB-15). */
-    BELOW_MIN_RANGE
+    BELOW_MIN_RANGE,
+    /** The faction already has a living hero (CMB-14). */
+    HERO_ALIVE,
+    /** That hero has already been trained or spawned in this match (CMB-14). */
+    HERO_USED,
+    /** Another hero is already queued at one of the faction's buildings (CMB-14). */
+    HERO_QUEUED
 }

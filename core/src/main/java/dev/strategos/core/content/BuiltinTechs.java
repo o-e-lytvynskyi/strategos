@@ -471,9 +471,10 @@ final class BuiltinTechs {
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:gather_farm_3", "filter": "Farmstead" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:netherite_weapons +strategos:diamond_armour", "filter": "Barracks" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:masonry_2", "filter": "Arsenal" },
-                { "path": "Trainer/units", "op": "tokens", "tokens": "+strategos:unit/catapult", "filter": "Arsenal" }
+                { "path": "Trainer/units", "op": "tokens", "tokens": "+strategos:unit/catapult", "filter": "Arsenal" },
+                { "path": "Trainer/units", "op": "tokens", "tokens": "+strategos:unit/hero_strategos +strategos:unit/hero_quartermaster +strategos:unit/hero_shieldbearer", "filter": "CivicCentre" }
               ],
-              "unlocks": ["strategos:gather_wood_3", "strategos:gather_stone_3", "strategos:gather_iron_3", "strategos:carry_3", "strategos:gather_farm_3", "strategos:netherite_weapons", "strategos:diamond_armour", "strategos:masonry_2", "strategos:unit/catapult"]
+              "unlocks": ["strategos:gather_wood_3", "strategos:gather_stone_3", "strategos:gather_iron_3", "strategos:carry_3", "strategos:gather_farm_3", "strategos:netherite_weapons", "strategos:diamond_armour", "strategos:masonry_2", "strategos:unit/catapult", "strategos:unit/hero_strategos", "strategos:unit/hero_quartermaster", "strategos:unit/hero_shieldbearer"]
             }
             """;
 

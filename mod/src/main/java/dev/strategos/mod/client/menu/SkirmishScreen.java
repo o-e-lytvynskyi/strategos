@@ -161,6 +161,9 @@ public final class SkirmishScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(edit.dayNight)
                 .withTooltip(value -> Tooltip.create(label("daynight.tooltip")))
                 .create(x, row(3), w, 20, label("daynight"), (button, value) -> edit.dayNight = value));
+        addRenderableWidget(CycleButton.onOffBuilder(edit.commanderHero)
+                .withTooltip(value -> Tooltip.create(label("commander_hero.tooltip")))
+                .create(x, row(4), w, 20, label("commander_hero"), (button, value) -> edit.commanderHero = value));
     }
 
     private void slotsPage(int x, int w, int half) {

@@ -337,6 +337,11 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m13_open_world_cap");
     }
 
+    @AfterBatch(batch = "perf_m14_auras")
+    public static void afterPerfM14Auras(ServerLevel level) {
+        afterBatch(level, "perf_m14_auras");
+    }
+
     @AfterBatch(batch = "perf_first_loop_fast")
     public static void afterPerfFirstLoopFast(ServerLevel level) {
         afterBatch(level, "perf_first_loop_fast");

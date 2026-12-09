@@ -67,7 +67,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A hero and its aura work in a GameTest (L3).
   3. Aura evaluation fits budget A at full population (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** DATA-02, CMB-11, UNIT-10 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress (criteria 1–2 met in T9–T10: `AuraTest`, `HeroTests.auraInGame`; criterion 3 waits for `perftests.m_14_auras` on the quiet Mac)
 
 #### CMB-15 · Catapults and splash damage
 - **Value:** Artillery that breaks walls and punishes clumped armies (P4).

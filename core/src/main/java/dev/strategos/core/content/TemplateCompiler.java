@@ -151,6 +151,7 @@ public final class TemplateCompiler {
         }
         List<UnitTemplate> units = new ArrayList<>();
         List<JsonObject> unitJson = new ArrayList<>();
+        int heroCount = 0;
         for (Map.Entry<TemplateId, JsonObject> e : flattened.entrySet()) {
             if (isAbstract(e.getValue())) {
                 continue;
@@ -159,6 +160,11 @@ public final class TemplateCompiler {
             String file = Objects.requireNonNull(byId.get(e.getKey().value())).file();
             UnitTemplate unit = decode(e.getKey(), units.size(), json, file, problems);
             if (unit != null) {
+                if (!unit.isBuilding() && unit.classes().contains("Hero") && ++heroCount > Long.SIZE) {
+                    problems.add(TemplateProblem.error(
+                            file, "/Identity/classes", "too many hero templates (over " + Long.SIZE + ")"));
+                    continue;
+                }
                 units.add(unit);
                 unitJson.add(json);
             }
@@ -231,10 +237,16 @@ public final class TemplateCompiler {
         List<Flat> kept = new ArrayList<>();
         Map<TemplateId, JsonObject> flattened = new LinkedHashMap<>();
         List<TemplateId> ids = new ArrayList<>();
+        int heroCount = 0;
         for (Flat f : flats) {
             flattened.put(f.id(), f.json().deepCopy());
             UnitTemplate unit = decode(f.id(), f.netIndex(), f.json(), f.id().value(), problems);
             if (unit != null) {
+                if (!unit.isBuilding() && unit.classes().contains("Hero") && ++heroCount > Long.SIZE) {
+                    problems.add(TemplateProblem.error(
+                            f.id().value(), "/Identity/classes", "too many hero templates (over " + Long.SIZE + ")"));
+                    continue;
+                }
                 units.add(unit);
                 kept.add(f);
             }

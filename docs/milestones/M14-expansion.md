@@ -182,6 +182,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 19 | Architecture, PERF-13 | A page's neighbours' edges are read live | An evicted page's LARGE summary keeps its own 60 edge columns as a halo strip (2 bytes a column, an exact run-length form for slabs, fences, hazards and overhangs), and its resident neighbours read the strip instead of walls, so an eviction rebuilds no neighbour. Infantry summaries carry none. Found building it (T2): storing the evicted page's own edge, not the neighbour's outer columns, works for restored matches too, where the resident neighbour has no summary | The owner's answer to M13's "For the owner" 7 (option a) |
 | 20 | STATE item 36 | Two meanings of "civilisation" | The multiplayer lobby picks M10's `CivId`, and the art follows the civilisation's record (`CivDef.art`); M7's art pick goes | The recommendation of item 36, needed before a second civilisation |
 | 21 | BLD-14 (T7) | Tops on any wall; the stair a link only | A piece's top is laid only when it stands on flat ground (± 0 rise over its footprint, taken at placement and saved as `sloped` only when set); the tower's stair is real blocks (doorway +1, steps +2 and +3 in the shaft, the walk through its far row and side openings), one surface a column so it works both ways; a stone gate's bars are 3 layers under the cap | Surfaces the core invents must stand on the blueprint's blocks: units are drawn where the core puts them, and the first cut had them float in the shaft and over open gates |
+| 22 | CMB-14 (T10) | `commanderHero` puts the commander's first-person view on the hero | The option ships its start (each faction's first hero beside its civic centre); the `V` view on the hero's body is deferred (`AFTER-M14` in `CommanderService`) | D-08's observer has no way to bind to a unit's body yet; a camera-binding mechanism is its own design, and the option is useful without it |
 
 ### 1.7 Consent plan
 
@@ -277,6 +278,12 @@ keeps any shorter rank under a wider rank's wings a slot away.
   three heroes: `hero_strategos` (+15 % attack to soldiers within 12), `hero_quartermaster` (+20 % gather rate to
   workers within 16), `hero_shieldbearer` (+2 armour levels to soldiers within 10). Each has one ability (UNIT-10).
   The `commanderHero` option (§1.6 row 7) spawns the first hero at start.
+  As built (T10): a hero is a template with the `Hero` class token (at most 64); `HeroRoster` keeps the living hero and
+  a bitset of those used, saved and hashed only when non-empty; `TrainRules` also refuses a hero while one is queued
+  anywhere (`HERO_QUEUED`) and a batch of more than one (`LIMIT`); "soldiers" are `Infantry Cavalry` (archers
+  included), as the armour techs filter; abilities: strategos `war_cry` (a timed attack and speed boost around him),
+  quartermaster `field_rations` (an area heal), shieldbearer `shield_slam` (area crush). `commanderHero` rides bit 1
+  of the setup flags byte. The commander's `V` view on the hero's body is deferred (§1.6 row 22).
 
 ### 2.6 Victories (MATCH-10; T11, T12)
 

@@ -14,7 +14,13 @@ import java.util.Locale;
  * <p>Setup visibility options: Fog (default: neither flag), Explored ({@code explored}), Revealed ({@code revealMap}).
  */
 @CoreApi
-public record PlayRules(Victory victory, boolean revealMap, boolean explored, boolean aiVision, boolean dayNight) {
+public record PlayRules(
+        Victory victory,
+        boolean revealMap,
+        boolean explored,
+        boolean aiVision,
+        boolean dayNight,
+        boolean commanderHero) {
     /** How a match ends. */
     @CoreApi
     public enum Victory {
@@ -39,16 +45,26 @@ public record PlayRules(Victory victory, boolean revealMap, boolean explored, bo
         }
     }
 
-    /** Rules without day and night, as every match played before MATCH-16. */
+    /** Rules without day and night or commander hero, as every match played before MATCH-16. */
     public PlayRules(Victory victory, boolean revealMap, boolean explored, boolean aiVision) {
-        this(victory, revealMap, explored, aiVision, false);
+        this(victory, revealMap, explored, aiVision, false, false);
+    }
+
+    /** Rules without commander hero, as every match played before CMB-14. */
+    public PlayRules(Victory victory, boolean revealMap, boolean explored, boolean aiVision, boolean dayNight) {
+        this(victory, revealMap, explored, aiVision, dayNight, false);
     }
 
     public static final PlayRules DEFAULTS = new PlayRules(Victory.NONE, false, false, false);
 
     /** These rules with day and night {@code on} or off. */
     public PlayRules withDayNight(boolean on) {
-        return new PlayRules(victory, revealMap, explored, aiVision, on);
+        return new PlayRules(victory, revealMap, explored, aiVision, on, commanderHero);
+    }
+
+    /** These rules with commander hero {@code on} or off (CMB-14). */
+    public PlayRules withCommanderHero(boolean on) {
+        return new PlayRules(victory, revealMap, explored, aiVision, dayNight, on);
     }
 
     public static final Codec<PlayRules> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -59,6 +75,7 @@ public record PlayRules(Victory victory, boolean revealMap, boolean explored, bo
                     Codec.BOOL.optionalFieldOf("revealMap", false).forGetter(PlayRules::revealMap),
                     Codec.BOOL.optionalFieldOf("explored", false).forGetter(PlayRules::explored),
                     Codec.BOOL.optionalFieldOf("aiVision", false).forGetter(PlayRules::aiVision),
-                    Codec.BOOL.optionalFieldOf("dayNight", false).forGetter(PlayRules::dayNight))
+                    Codec.BOOL.optionalFieldOf("dayNight", false).forGetter(PlayRules::dayNight),
+                    Codec.BOOL.optionalFieldOf("commanderHero", false).forGetter(PlayRules::commanderHero))
             .apply(i, PlayRules::new));
 }

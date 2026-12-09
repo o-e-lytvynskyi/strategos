@@ -173,6 +173,9 @@ public final class StateHasher {
         if (!s.play().auras().empty()) { // only while an aura covers any unit (CMB-14)
             h = s.play().auras().mix(h, s.entities());
         }
+        if (!s.play().heroes().empty()) { // only once a hero was trained or spawned (CMB-14)
+            h = s.play().heroes().mix(h);
+        }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
         }
@@ -250,6 +253,9 @@ public final class StateHasher {
             h = Hasher.mix(h, rules.play().aiVision() ? 1 : 0);
             if (rules.play().dayNight()) { // appended, so every rule set without it hashes as before (MATCH-16)
                 h = Hasher.mix(h, 1);
+            }
+            if (rules.play().commanderHero()) { // appended only when true (CMB-14)
+                h = Hasher.mix(h, 0x4845524F4D4F4445L);
             }
             h = Hasher.mix(h, rules.economy().populationMax());
         }

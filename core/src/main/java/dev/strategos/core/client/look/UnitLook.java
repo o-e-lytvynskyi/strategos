@@ -51,6 +51,17 @@ public record UnitLook(
         if (!classes.contains("Organic")) {
             return new UnitLook("", "", "", "", "", "", dye, shieldDye);
         }
+        if (classes.contains("Hero")) {
+            return new UnitLook(
+                    "minecraft:golden_helmet",
+                    tunic,
+                    leggings,
+                    "",
+                    "minecraft:golden_sword",
+                    "minecraft:shield",
+                    dye,
+                    shieldDye);
+        }
         if (classes.contains("Archer")) {
             return new UnitLook("", tunic, leggings, "", "minecraft:bow", "", dye, shieldDye);
         }

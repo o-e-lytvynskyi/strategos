@@ -275,6 +275,9 @@ public final class WireCodecs {
                             case OUTSIDE_TERRITORY -> 19;
                             case ON_COOLDOWN -> 20;
                             case BELOW_MIN_RANGE -> 21;
+                            case HERO_ALIVE -> 22;
+                            case HERO_USED -> 23;
+                            case HERO_QUEUED -> 24;
                         });
     }
 
@@ -303,6 +306,9 @@ public final class WireCodecs {
             case 19 -> RejectReason.OUTSIDE_TERRITORY;
             case 20 -> RejectReason.ON_COOLDOWN;
             case 21 -> RejectReason.BELOW_MIN_RANGE;
+            case 22 -> RejectReason.HERO_ALIVE;
+            case 23 -> RejectReason.HERO_USED;
+            case 24 -> RejectReason.HERO_QUEUED;
             default -> throw new WireException("unknown reject reason " + code);
         };
     }

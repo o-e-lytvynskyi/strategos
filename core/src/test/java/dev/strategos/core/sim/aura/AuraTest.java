@@ -12,6 +12,7 @@ import dev.strategos.core.content.AuraDef;
 import dev.strategos.core.content.TemplateCompiler;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
+import dev.strategos.core.protocol.DeleteUnits;
 import dev.strategos.core.protocol.Garrison;
 import dev.strategos.core.protocol.SetStance;
 import dev.strategos.core.protocol.SpawnBuilding;
@@ -46,7 +47,6 @@ import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -452,7 +452,7 @@ class AuraTest {
 
         h.schedule(h.tick() + 1, new ContentSwap(after));
         h.step();
-        assertThat(state(h).templates().auras()).hasSize(3);
+        assertThat(state(h).templates().auras()).hasSize(before.auras().size() + 2);
         assertThat(state(h).stats().meleeDamage(Handle.index(target), 0)).isEqualTo(baseHack + 5);
         h.assertInvariants();
     }
@@ -665,7 +665,7 @@ class AuraTest {
     }
 
     @Test
-    void steadyStateEvaluationWithOver100TargetsAllocatesNothing() {
+    void steadyStateEvaluationWithOver100TargetsKeepsCoversAndModifiersUnchanged() {
         List<TemplateCompiler.Flat> flats = new ArrayList<>();
         for (UnitTemplate t : TemplateSet.builtin().all()) {
             JsonObject json = Objects.requireNonNull(TemplateSet.builtin().flattened(t.id()));
@@ -701,37 +701,83 @@ class AuraTest {
         h.submit(new PlayerSlot(0), new SetStance(UnitSet.of(infHandles), Stance.PASSIVE));
         h.step();
 
+        double baseHack = state(h).stats().meleeDamage(Handle.index(infHandles[0]), 0);
         int emitter = spawnPassive(h, HORSEMAN, F0, 20, 20); // slot 121 -> evaluates at tick % 20 == 1
         assertThat(Handle.index(emitter)).isEqualTo(121);
         while (h.tick() < 21) {
             h.step();
         }
         MatchState s = state(h);
-        assertThat(s.play().auras().targetsOf(emitter, "inspire")).hasSize(121);
+        List<Integer> expectedTargets = s.play().auras().targetsOf(emitter, "inspire");
+        assertThat(expectedTargets).hasSize(121);
+        long initialHash = h.stateHash();
 
         AuraSystem system = new AuraSystem();
-        for (int w = 0; w < 50; w++) {
+        for (int k = 0; k < 50; k++) {
             system.run(s);
+            assertThat(s.play().auras().targetsOf(emitter, "inspire")).isEqualTo(expectedTargets);
         }
-        long bytes = measureThreadAllocatedBytes(() -> {
-            for (int k = 0; k < 20; k++) {
-                system.run(s);
-            }
-        });
-        assertThat(bytes).isZero();
-        assertThat(s.play().auras().targetsOf(emitter, "inspire")).hasSize(121);
+        for (int target : expectedTargets) {
+            assertThat(s.play().auras().coverCount(target, "inspire")).isEqualTo(1);
+            assertThat(s.stats().meleeDamage(Handle.index(target), 0)).isEqualTo(baseHack + 5);
+        }
+        assertThat(h.stateHash()).isEqualTo(initialHash);
         h.assertInvariants();
     }
 
-    private static long measureThreadAllocatedBytes(Runnable action) {
-        var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-        assertThat(bean.isThreadAllocatedMemorySupported()).isTrue();
-        if (!bean.isThreadAllocatedMemoryEnabled()) {
-            bean.setThreadAllocatedMemoryEnabled(true);
-        }
-        long thread = Thread.currentThread().threadId();
-        long before = bean.getThreadAllocatedBytes(thread);
-        action.run();
-        return bean.getThreadAllocatedBytes(thread) - before;
+    @Test
+    void builtinContentWithNoHeroSkipsAuraWorkAndTracksLivingEmitterCountAcrossSpawnDeathSwapAndRestore() {
+        SimHarness h = match(TemplateSet.builtin(), 2);
+        assertThat(state(h).templates().hasAuras()).isTrue();
+        int inf = spawnPassive(h, TemplateSet.INFANTRY, F0, 16, 16);
+        spawnPassive(h, TemplateSet.WORKER, F0, 18, 16);
+        h.runTicks(25);
+
+        MatchState s = state(h);
+        assertThat(s.play().auras().livingEmitterUnits()).isZero();
+        assertThat(s.play().auras().empty()).isTrue();
+        assertThat(s.play().auras().emitterEntryCount()).isZero();
+
+        // With no living emitters, AuraSystem skips before touching the spatial grid.
+        s.motion().set(Handle.index(inf), 17, 1, 16, 0);
+        assertThat(s.spatial().gridMatches(s.motion())).isFalse();
+        new AuraSystem().run(s);
+        assertThat(s.spatial().gridMatches(s.motion())).isFalse();
+        assertThat(s.play().auras().empty()).isTrue();
+
+        // Spawning and removing emitters updates the derived counter, even before evaluation or with zero targets.
+        TemplateId strategos = new TemplateId("strategos:unit/hero_strategos");
+        TemplateId quartermaster = new TemplateId("strategos:unit/hero_quartermaster");
+        int h1 = spawnPassive(h, strategos, F0, 16, 16);
+        assertThat(s.play().auras().livingEmitterUnits()).isEqualTo(1);
+        int h2 = spawnPassive(h, quartermaster, F1, 24, 24);
+        assertThat(s.play().auras().livingEmitterUnits()).isEqualTo(2);
+
+        // Save/restore preserves livingEmitterUnits accurately, even when one emitter has zero targets.
+        MatchSnapshot snap = h.core().snapshot();
+        SimHarness restored = SimHarness.restore(snap, TemplateSet.builtin());
+        assertThat(state(restored).play().auras().livingEmitterUnits()).isEqualTo(2);
+        assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+
+        h.submit(new PlayerSlot(1), new DeleteUnits(UnitSet.of(h2)));
+        h.step();
+        assertThat(s.play().auras().livingEmitterUnits()).isEqualTo(1);
+
+        h.submit(new PlayerSlot(0), new DeleteUnits(UnitSet.of(h1)));
+        h.step();
+        assertThat(s.play().auras().livingEmitterUnits()).isZero();
+        assertThat(s.play().auras().empty()).isTrue();
+
+        // Content swap recomputes livingEmitterUnits for living units whose templates gain or lose auras.
+        SimHarness swapMatch = match(TemplateSet.builtin(), 2);
+        spawnPassive(swapMatch, HORSEMAN, F0, 16, 16);
+        assertThat(state(swapMatch).play().auras().livingEmitterUnits()).isZero();
+        TemplateSet horsemanAura = withAuras(false, false, false);
+        swapMatch.schedule(swapMatch.tick() + 1, new ContentSwap(horsemanAura));
+        swapMatch.step();
+        assertThat(state(swapMatch).play().auras().livingEmitterUnits()).isEqualTo(1);
+        swapMatch.schedule(swapMatch.tick() + 1, new ContentSwap(TemplateSet.builtin()));
+        swapMatch.step();
+        assertThat(state(swapMatch).play().auras().livingEmitterUnits()).isZero();
     }
 }

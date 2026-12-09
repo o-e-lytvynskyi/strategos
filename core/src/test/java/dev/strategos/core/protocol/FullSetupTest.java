@@ -165,6 +165,7 @@ class FullSetupTest {
                 200,
                 Visibility.REVEALED,
                 Collections.nCopies(4, maxCiv),
+                true,
                 true);
         FullSetup setup = new FullSetup(base, MapKind.FOREST, 512, Long.MIN_VALUE, 4, Victory.NONE, TEAMS, AI);
         byte[] encoded = assertRoundTrips(setup);
@@ -212,6 +213,11 @@ class FullSetupTest {
                         Victory.CONQUEST,
                         List.of(0, 1),
                         List.of(new AiChoice(Level.HARD, Optional.empty()))));
+        byte[] withHero = valid.clone();
+        withHero[22] = 2;
+        assertThat(WireCodec.decode(FullSetup.WIRE, withHero).base().commanderHero())
+                .isTrue();
+        assertThat(WireCodec.decode(FullSetup.WIRE, withHero).base().dayNight()).isFalse();
         byte[][] changes = {
             {0, 2}, // version
             {1, 5}, // map kind
@@ -227,7 +233,7 @@ class FullSetupTest {
             {19, 3}, // starting resources
             {20, 49}, // population
             {21, 3}, // visibility
-            {22, 2}, // day-night
+            {22, 4}, // setup flags (day-night | commander-hero)
             {23, 4}, // civilisation count exceeds the two slots
             {23, 1, 49}, // 49-byte civilisation id
             {24, 4}, // team count
