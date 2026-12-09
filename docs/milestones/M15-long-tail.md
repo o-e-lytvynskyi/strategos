@@ -246,7 +246,7 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 1. Merge the `Claim: M15` pull request (`dev/lev1pes/m15-claim`).
 2. Approve the eight `proposed` M15 cards (`MATCH-12`, `MATCH-13`, `FOW-06`, `CIV-04`, `DATA-05`, `UI-19`,
    `NET-07`, `AUD-03`). They remain `proposed` in `ROADMAP.md` and
-   [M15 long tail](../roadmap/M15-long-tail.md); the implementation is complete and awaits this approval only.
+   [M15 long tail](../roadmap/M15-long-tail.md); the implementation also requires review and final verification.
 3. Confirm the design choices recorded in §1.2 (`Placing.world` fix inside `FOW-06`, Moonrise compatibility
    handling, the `FOW-06` explored-fog foundation with commit-time refund, `CIV-04` landmark and mercenary
    selection, clean-room original audio for `AUD-03`).
@@ -263,6 +263,8 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
    `ProbeFixtureTest.java:41`).
 7. **CI capacity:** `STATE.md` #40 — `:core:slowTest` still hits its 20-minute timeout when it runs
    concurrently with `:mod:runGameTestSlow` on 2-vCPU runners; the owner decides on sharding.
+
+8. Ratify the pre-claim implementation on proposed cards while the main-branch reservation remained `reserved`; coordinate M14 merge order and 37 overlapping files, including wire ID 42 (`INSTALL_SCENARIO` versus `ATTACK_GROUND`) and payload `VERSION` 10->12 versus 10->11; add PR author `cl4uneck` to `docs/people.md`.
 
 ## 8. Results
 
@@ -310,17 +312,13 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
 **T18 (gates, independent review, records):**
 
 - Cloud `verify.yml` (`compatibility=none`, run [48305238789](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48305238789)
-  on final code snapshot `eb0686aa`, superseding pre-spot-fix run `48185639490` on `e119bb74`):
+  on earlier code snapshot `eb0686aa`, superseding pre-spot-fix run `48185639490` on `e119bb74`):
   **5,115/5,115 tests passed** — 0 failures, 0 errors, 0 skipped (`:core:test` 3,741 including the
   `KnownTerritory` and `selfBuilding` fog regression tests, `:core:soak` 200, `:core:replayJournals` 73,
   plus `:mod:test`, `:mod:archTest`, `:mod:gametest`, `:mod:smoke`), with Spotless, ErrorProne `-Werror`,
   NullAway and ArchUnit green.
-- Cloud `nightly.yml` (`full-ci`, run `48183638541` on `a534a696`): `AiProbeTest`, `BattleAtTheFordTest`
-  (seeds 1 and 2) and `ExpansionTimingTest` all PASSED after moving FOW-06 placement to explored-fog
-  placement with a commit-time collision refund (`Placing.allExplored`, `MatchTerrain.baselinePages`,
-  `Construction.commit` / `BuildingLife.cancelFoundation`); the 4 non-fog `AttackJournalDiffTest` streams
-  matched bit-for-bit and `skirmish-fog/2/24000` matched marks 1–2 (ticks 0–12,000) before diverging
-  intentionally under FOW-06, with `attack-commands-golden.txt` updated accordingly.
+- Cloud `nightly.yml` (`full-ci`, run `48183638541` on `a534a696`) **FAILED** overall. `AiProbeTest`, `BattleAtTheFordTest` (seeds 1 and 2), and `ExpansionTimingTest` passed. `AttackJournalDiffTest.theCommandStreamsAreTheParentCommitsOwn` failed before the fog golden was re-recorded; `lobbypreparationtests.four_humans?` took 10,011 ms against a 10 s limit; `:core:slowTest` hit the 20-minute CI timeout (STATE.md #40), and `complete-soak` failed. `verifySlow` and `verifySoak` have not passed on the final code and must be rerun locally by the maintainer on the final commit given #40.
+- PR #82 maintainer review fixes cover baseline persistence, hashing and eviction; zero-oracle construction and deferred `selfBuilding`; memory-only known territory; fail-closed terrain, reload resources, asynchronous retained replay journals, fog packet scheduling, scenario limits and hardening, and palette contrast. GameTest suites moving to `MatchFixture.createRevealed` is an explicit deviation. Final `verify.yml` run ID and SHA: **pending** on the new commit.
 - Cloud `perf.yml` standard (run `48131266956` on `23060600`): `:core:jmh`, `:core:jmhSpeedRatio`,
   `:core:replaySeekPerf` (`< 5 s`) and 27 of 28 GameTests passed; `perftests.prewarm_512_generated` timed out
   on the 2-vCPU CI runner (recorded honestly, see `STATE.md` #40).
@@ -333,7 +331,7 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
   `PlaceWallRule`, `ConstructionRule`) and a fog-safe `KnownTerritory` (`Placing.world`); both were fixed with
   regression tests (`FogQueryAuthorityTest`, `FactionCivsTest`), and the follow-up spot re-check
   (`claude-sonnet-5-5` medium) returned **APPROVED**. The final `verify.yml` run (`48305238789` on `eb0686aa`)
-  passed 5,115/5,115 tests on the exact hand-in code tree.
+  passed 5,115/5,115 tests on that earlier code tree; verification of the new commit is pending.
 
 **Open owner items** are listed in §7: card approvals, the `goldens-proposed` promotion, the L7 audio and
 playtest acceptance, the `AFTER-M14` four-civilisation binding, and `STATE.md` #40 `:core:slowTest` sharding.

@@ -6,12 +6,14 @@ import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.mod.server.match.MatchSpace;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,7 @@ class FogTerrainServiceTest {
                 new UUID(0, 1),
                 disconnects,
                 packet,
+                true,
                 (viewer, original) -> {
                     throw new IllegalStateException("masking failed");
                 },
@@ -62,6 +65,32 @@ class FogTerrainServiceTest {
         assertThat(result).isNull();
         assertThat(disconnects.get()).isEqualTo(1);
         assertThat(FogTerrainService.filterFailures()).isEqualTo(failures + 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void offThreadTerrainDropsAndDisconnectsWithoutRunningTheFilter(boolean bundled) {
+        var chunk = chunkPacket(0, 0);
+        var packet = bundled ? new ClientboundBundlePacket(List.of(chunk)) : chunk;
+        var disconnects = new AtomicInteger();
+        var filterCalls = new AtomicInteger();
+        long bypasses = FogTerrainService.offThreadBypasses();
+
+        var result = FogTerrainService.filterOrDrop(
+                new UUID(0, 1),
+                disconnects,
+                packet,
+                false,
+                (viewer, original) -> {
+                    filterCalls.incrementAndGet();
+                    return null;
+                },
+                AtomicInteger::incrementAndGet);
+
+        assertThat(result).isNull();
+        assertThat(filterCalls.get()).isZero();
+        assertThat(disconnects.get()).isEqualTo(1);
+        assertThat(FogTerrainService.offThreadBypasses()).isEqualTo(bypasses + 1);
     }
 
     @Test

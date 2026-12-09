@@ -7,6 +7,7 @@ import dev.strategos.core.content.RawCiv;
 import dev.strategos.core.content.RawTech;
 import dev.strategos.core.content.RawTemplate;
 import dev.strategos.core.content.TemplateProblem;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.mod.registry.ModDataMaps;

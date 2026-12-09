@@ -19,6 +19,7 @@ import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.mod.StrategosConfig;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -272,6 +273,79 @@ class DiskJournalArchiveTest {
                         .journal()
                         .lastTick())
                 .isEqualTo(3);
+    }
+
+    @Test
+    void prunesTheOldestInactiveArchiveWhenTheOldestArchiveIsStillOpen() throws IOException {
+        Path active = directory.resolve("active.strj");
+        Path middle = directory.resolve("middle.strj");
+        Path newest = directory.resolve("newest.strj");
+        var sink = track(new DiskJournal(active, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, 2));
+        var h = SimHarness.builder().journal(sink).build();
+        h.step();
+        h.core().flushJournal();
+        sink.flush();
+        Files.setLastModifiedTime(active, FileTime.fromMillis(1_000));
+        archive(middle, 2, 2);
+        Files.setLastModifiedTime(middle, FileTime.fromMillis(2_000));
+
+        archive(newest, 3, 2);
+
+        assertThat(active).exists();
+        assertThat(middle).doesNotExist();
+        assertThat(directory.resolve("middle.strj.recover")).doesNotExist();
+        assertThat(newest).exists();
+    }
+
+    @Test
+    void restoringANumberedPersistentMatchLeavesAllPreviousArchivesIntact() throws IOException {
+        var id = new MatchId(1);
+        Path canonical = directory.resolve("match-1.strj");
+        Path saved = directory.resolve("match-1-saved.strj");
+        Path numbered = directory.resolve("match-1-1.strj");
+        archive(canonical, 1, DiskJournal.MAX_ARCHIVES);
+        archive(saved, 2, DiskJournal.MAX_ARCHIVES);
+
+        var initial = track((DiskJournal) DiskJournal.sink(
+                StrategosConfig.Journal.DISK,
+                directory,
+                id,
+                1,
+                false,
+                true,
+                false,
+                CompletableFuture.completedFuture(null)));
+        var h = SimHarness.builder().journal(initial).build();
+        h.runTicks(3);
+        h.core().flushJournal();
+        initial.close();
+        byte[] canonicalBefore = Files.readAllBytes(canonical);
+        byte[] savedBefore = Files.readAllBytes(saved);
+        byte[] numberedBefore = Files.readAllBytes(numbered);
+
+        var resumedSink = track((DiskJournal) DiskJournal.sink(
+                StrategosConfig.Journal.DISK,
+                directory,
+                id,
+                1,
+                false,
+                true,
+                true,
+                CompletableFuture.completedFuture(null)));
+        var resumed = MatchCore.restore(
+                h.core().snapshot(),
+                TemplateSet.builtin(),
+                new CorePorts(MetricsSink.none(), () -> 0L, JobExecutor.inline(), resumedSink));
+        resumed.step(TickInputs.empty(4));
+        resumed.flushJournal();
+        resumedSink.close();
+
+        assertThat(Files.readAllBytes(canonical)).isEqualTo(canonicalBefore);
+        assertThat(Files.readAllBytes(saved)).isEqualTo(savedBefore);
+        assertThat(Files.readAllBytes(numbered)).isEqualTo(numberedBefore);
+        var restored = read(directory.resolve("match-1-2.strj"));
+        assertThat(restored.startTick()).isEqualTo(3);
+        assertThat(restored.lastTick()).isEqualTo(4);
     }
 
     @Test

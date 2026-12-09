@@ -311,7 +311,7 @@ class FogQueryAuthorityTest {
     }
 
     @Test
-    void rememberedTerritoryRemainsAfterAnUnseenCentreIsDestroyed() {
+    void rememberedTerritoryRemainsUntilTheEntireDestroyedCentreIsScouted() {
         var h = scene(false);
         var state = KernelAccess.state(h.core());
         var grid = Objects.requireNonNull(state.visionSystem()).grid(0);
@@ -328,11 +328,31 @@ class FogQueryAuthorityTest {
                 .anyMatch(seen -> seen.handle() == enemy && seen.complete());
         grid.unstamp(cx, cz, 4);
 
+        var footprint = state.footprintOf(enemy);
+        int cornerX = footprint.anchorX();
+        int cornerZ = footprint.anchorZ();
+        int farX = cornerX + footprint.spanX() - 1;
+        int farZ = cornerZ + footprint.spanZ() - 1;
+        int cornerCellX = VisionGrid.cellOf(cornerX);
+        int cornerCellZ = VisionGrid.cellOf(cornerZ);
+        grid.stamp(cornerCellX, cornerCellZ, 0);
+        assertThat(h.queries().visibleCell(0, cornerX, cornerZ)).isTrue();
+        assertThat(h.queries().visibleCell(0, farX, farZ)).isFalse();
+        int ownerWhileStanding = Placing.world(state, 0).territory(farX, farZ);
+        assertThat(ownerWhileStanding).isEqualTo(1);
+        grid.unstamp(cornerCellX, cornerCellZ, 0);
+
         BuildingLife.destroy(state, enemy);
         assertThat(h.runUntil(() -> h.queries().territoryOwner(98, 98) == -1, 40))
                 .isTrue();
         assertThat(h.queries().visibleCell(0, 98, 98)).isFalse();
         assertThat(Placing.world(state, 0).territory(98, 98)).isEqualTo(1);
+
+        grid.stamp(cornerCellX, cornerCellZ, 0);
+        state.buildingMemories().run(state);
+        assertThat(state.buildingMemories().get(viewer).buildings()).anyMatch(seen -> seen.handle() == enemy);
+        assertThat(Placing.world(state, 0).territory(farX, farZ)).isEqualTo(ownerWhileStanding);
+        grid.unstamp(cornerCellX, cornerCellZ, 0);
 
         grid.stamp(cx, cz, 4);
         state.buildingMemories().run(state);

@@ -18,7 +18,7 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -513,7 +513,7 @@ final class MatchTerrain {
             return;
         }
         List<SurfacePage> built = new ArrayList<>(pages.size());
-        Map<Integer, SurfacePage> previousInBatch = new HashMap<>();
+        Map<Integer, SurfacePage> previousInBatch = new LinkedHashMap<>();
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());

@@ -15,11 +15,13 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
+import dev.strategos.core.sim.replicate.BuildingMemories;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.territory.TerritorySources;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -173,6 +175,7 @@ public final class Placing {
         int radiusPath = s.stats().path(CorePaths.TERRITORY_RADIUS);
         int weightPath = s.stats().path(CorePaths.TERRITORY_WEIGHT);
         List<KnownTerritory.Source> sources = new ArrayList<>();
+        var observed = new IntOpenHashSet();
         if (radiusPath >= 0) {
             for (int handle : buildings.handles()) {
                 int owner = buildings.faction(handle);
@@ -181,6 +184,7 @@ public final class Placing {
                 if ((knownOwner(s, viewer, owner) || anyVisible(visionGrid, at))
                         && buildings.state(handle) == BuildingStore.COMPLETE) {
                     addSource(s, sources, buildings.template(handle), owner, at, radiusPath, weightPath);
+                    observed.add(handle);
                 }
             }
         }
@@ -188,12 +192,11 @@ public final class Placing {
             int owner = seen.owner();
             if (!seen.complete() || seen.influence().radius() == 0 || owner >= s.gaia() || knownOwner(s, viewer, owner))
                 continue;
-            var at = new Footprint(seen.x(), seen.z(), 0, seen.spanX(), seen.spanZ());
-            if (anyVisible(visionGrid, at)) continue;
+            if (observed.contains(seen.handle()) || BuildingMemories.fullyVisible(visionGrid, seen)) continue;
             sources.add(new KnownTerritory.Source(
                     owner,
-                    2 * at.anchorX() + at.spanX(),
-                    2 * at.anchorZ() + at.spanZ(),
+                    2 * seen.x() + seen.spanX(),
+                    2 * seen.z() + seen.spanZ(),
                     seen.influence().weight(),
                     seen.influence().radius()));
         }

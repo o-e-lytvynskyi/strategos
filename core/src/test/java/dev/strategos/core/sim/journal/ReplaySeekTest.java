@@ -20,6 +20,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.CorePorts;
+import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
@@ -27,6 +28,7 @@ import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.testkit.SimHarness;
@@ -91,9 +93,12 @@ class ReplaySeekTest {
                 .isTrue();
         assertThat(h.queries().visibleCell(0, 36, 36)).isFalse();
 
+        var state = KernelAccess.state(h.core());
+        assertThat(Placing.world(state, -1).floor(36, 36)).isEqualTo(1);
         flat.fill(32, 1, 32, 47, 2, 47, VoxelFixtures.SOLID);
         h.publishAll(flat);
         h.runTicks(Math.toIntExact(Journal.SEGMENT_TICKS - h.tick()));
+        assertThat(Placing.world(state, -1).floor(36, 36)).isEqualTo(3);
         var beforePlacement = h.core().snapshot();
         assertThat(beforePlacement.baselinePages()).isNotEmpty();
         var encoded = MatchSnapshotCodec.encode(JsonOps.INSTANCE, beforePlacement);
@@ -116,13 +121,17 @@ class ReplaySeekTest {
 
         var place = new PlaceBuilding(house, 36, 36, 0, UnitSet.of(), QueueMode.REPLACE);
         for (SimHarness run : List.of(h, restored)) {
+            var runState = KernelAccess.state(run.core());
+            assertThat(run.queries().visibleCell(0, 36, 36)).isFalse();
+            assertThat(Placing.world(runState, 0).floor(36, 36)).isEqualTo(1);
+            assertThat(Placing.world(runState, -1).floor(36, 36)).isEqualTo(3);
             run.submit(new PlayerSlot(0), place);
             run.runTicks(Journal.DEFAULT_CHECKPOINT_EVERY);
             assertThat(run.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
             assertThat(run.queries().buildings()).anySatisfy(building -> {
                 assertThat(building.template()).isEqualTo(house);
                 assertThat(building.state()).isEqualTo(BuildingStore.FOUNDATION);
-                assertThat(building.baseY()).isEqualTo(1);
+                assertThat(building.baseY()).isZero();
             });
         }
         assertThat(restored.stateHash()).isEqualTo(h.stateHash());

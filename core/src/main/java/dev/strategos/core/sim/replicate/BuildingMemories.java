@@ -232,8 +232,7 @@ public final class BuildingMemories implements MatchSystem {
                         }
                         continue;
                     }
-                    if ((ax != seen.x() || az != seen.z() || y != seen.y())
-                            && footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
+                    if ((ax != seen.x() || az != seen.z() || y != seen.y()) && fullyVisible(grid, seen)) {
                         if (out == null) out = new ArrayList<>(prior.subList(0, i));
                         if (cleared == null) {
                             cleared = new TreeSet<>(Integer::compareUnsigned);
@@ -247,7 +246,7 @@ public final class BuildingMemories implements MatchSystem {
                     continue;
                 }
             }
-            if (footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true)) {
+            if (fullyVisible(grid, seen)) {
                 if (out == null) out = new ArrayList<>(prior.subList(0, i));
                 if (cleared == null) {
                     cleared = new TreeSet<>(Integer::compareUnsigned);
@@ -397,6 +396,11 @@ public final class BuildingMemories implements MatchSystem {
                 && spanZ <= bounds.sizeZ()
                 && x <= bounds.sizeX() - spanX
                 && z <= bounds.sizeZ() - spanZ;
+    }
+
+    /** Whether the entire remembered footprint is currently in sight. */
+    public static boolean fullyVisible(VisionGrid grid, BuildingMemory.Seen seen) {
+        return footprintSight(grid, seen.x(), seen.z(), seen.spanX(), seen.spanZ(), true);
     }
 
     private static boolean footprintSight(VisionGrid grid, int x, int z, int spanX, int spanZ, boolean all) {

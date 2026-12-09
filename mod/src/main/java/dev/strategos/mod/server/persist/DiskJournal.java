@@ -40,6 +40,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     static final int MAX_ARCHIVES = 10;
     private static final int MAX_PENDING = 8;
     private static final Object ARCHIVES = new Object();
+    private static final Object PRUNING = new Object();
     private static final Set<Path> ACTIVE_FILES = new HashSet<>();
     private static final Object[] FILE_LOCKS = new Object[32];
 
@@ -177,11 +178,23 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
             boolean persistent,
             boolean restoring,
             CompletableFuture<Void> predecessor) {
+        return sink(mode, directory(server), id, ringMinutes, full, persistent, restoring, predecessor);
+    }
+
+    static JournalSink sink(
+            StrategosConfig.Journal mode,
+            Path directory,
+            MatchId id,
+            int ringMinutes,
+            boolean full,
+            boolean persistent,
+            boolean restoring,
+            CompletableFuture<Void> predecessor) {
         int keep = Math.max(1, ringMinutes) * Journal.SEGMENT_TICKS;
         if (mode == StrategosConfig.Journal.OFF) return JournalSink.ring(Journal.SEGMENT_TICKS);
         if (mode == StrategosConfig.Journal.MEMORY && !full) return JournalSink.ring(keep);
         return new DiskJournal(
-                directory(server),
+                directory,
                 id,
                 persistent,
                 restoring,
@@ -229,9 +242,9 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
             if (id != null) {
                 Path canonical = canonicalFile(directory, id);
                 Path saved = directory.resolve("match-" + id.value() + "-saved.strj");
-                if (restoring) {
-                    file = occupied(saved) ? saved : canonical;
-                } else if (persistent && occupied(canonical) && !occupied(saved)) {
+                // The save identifies the match, but carries no archive path. The same numeric ID can
+                // occur in older archives, so resume into an unused file from the restored snapshot.
+                if (!restoring && persistent && occupied(canonical) && !occupied(saved)) {
                     file = saved;
                 } else {
                     file = allocateFile(directory, id);
@@ -374,8 +387,8 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                         if (reserved) {
                             synchronized (ARCHIVES) {
                                 ACTIVE_FILES.remove(file);
-                                prune();
                             }
+                            prune();
                         }
                     },
                     io);
@@ -621,7 +634,11 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
 
     // Active archives may temporarily extend retention until their writers close.
     private void prune() {
-        synchronized (ARCHIVES) {
+        synchronized (PRUNING) {
+            Set<Path> active;
+            synchronized (ARCHIVES) {
+                active = Set.copyOf(ACTIVE_FILES);
+            }
             try (var files = Files.list(directory)) {
                 var archives = new ArrayList<Archive>();
                 for (Path path : files.filter(p -> p.getFileName().toString().endsWith(".strj"))
@@ -635,12 +652,23 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                 for (Archive archive : archives) {
                     if (excess <= 0) break;
                     Path path = archive.path();
-                    excess--;
-                    if (ACTIVE_FILES.contains(path)) continue;
-                    synchronized (fileLock(path)) {
-                        Files.deleteIfExists(path);
-                        Files.deleteIfExists(pendingFile(path));
-                        Files.deleteIfExists(recoveryFile(path));
+                    if (active.contains(path)) continue;
+                    // Recheck reservations made since the snapshot and claim the path during deletion.
+                    synchronized (ARCHIVES) {
+                        if (!ACTIVE_FILES.add(path)) continue;
+                    }
+                    try {
+                        synchronized (fileLock(path)) {
+                            if (Files.deleteIfExists(path)) {
+                                excess--;
+                                Files.deleteIfExists(pendingFile(path));
+                                Files.deleteIfExists(recoveryFile(path));
+                            }
+                        }
+                    } finally {
+                        synchronized (ARCHIVES) {
+                            ACTIVE_FILES.remove(path);
+                        }
                     }
                 }
             } catch (IOException | RuntimeException e) {

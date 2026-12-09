@@ -100,12 +100,22 @@ public final class FogTerrainService {
             NetGateway.sendTransportPacket(connection, packet, listener, flush);
             return;
         }
+        var server = StrategosServer.getOrNull();
+        boolean onServerThread = server == null || server.server().isSameThread();
         List<? extends Packet<?>> replacements = filterOrDrop(
                 game.player.getUUID(),
                 game,
                 packet,
-                FogTerrainService::replacements,
-                viewer -> viewer.disconnect(Component.literal("Could not filter arena terrain.")));
+                onServerThread,
+                (viewer, original) -> replacements(server, viewer, original),
+                viewer -> {
+                    Runnable disconnect = () -> viewer.disconnect(Component.literal("Could not filter arena terrain."));
+                    if (server != null && !onServerThread) {
+                        server.server().execute(disconnect);
+                    } else {
+                        disconnect.run();
+                    }
+                });
         if (replacements == null) return;
         if (replacements == PASS_THROUGH) {
             NetGateway.sendTransportPacket(connection, packet, listener, flush);
@@ -123,44 +133,48 @@ public final class FogTerrainService {
             UUID viewerId,
             T viewer,
             Packet<?> packet,
+            boolean onServerThread,
             BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
             Consumer<T> disconnect) {
-        try {
-            var filtered = filter.apply(viewer, packet);
-            return filtered == null ? PASS_THROUGH : filtered;
-        } catch (RuntimeException | AssertionError failure) {
-            FILTER_FAILURES.incrementAndGet();
-            LOGGER.error(
-                    "Dropping fog terrain packet {} for viewer {}",
-                    packet.getClass().getSimpleName(),
-                    viewerId,
-                    failure);
+        if (onServerThread) {
             try {
-                disconnect.accept(viewer);
-            } catch (RuntimeException | AssertionError disconnectFailure) {
+                var filtered = filter.apply(viewer, packet);
+                return filtered == null ? PASS_THROUGH : filtered;
+            } catch (RuntimeException | AssertionError failure) {
+                FILTER_FAILURES.incrementAndGet();
                 LOGGER.error(
-                        "Could not disconnect viewer {} after fog terrain filtering failed",
+                        "Dropping fog terrain packet {} for viewer {}",
+                        packet.getClass().getSimpleName(),
                         viewerId,
-                        disconnectFailure);
+                        failure);
             }
-            return null;
+        } else {
+            if (!containsTerrain(packet)) return PASS_THROUGH;
+            recordOffThreadBypass(viewerId, packet);
         }
+        try {
+            disconnect.accept(viewer);
+        } catch (RuntimeException | AssertionError disconnectFailure) {
+            LOGGER.error(
+                    "Could not disconnect viewer {} after dropping a fog terrain packet", viewerId, disconnectFailure);
+        }
+        return null;
     }
 
     static long filterFailures() {
         return FILTER_FAILURES.get();
     }
 
+    static long offThreadBypasses() {
+        return OFF_THREAD_BYPASSES.get();
+    }
+
     private static @Nullable List<? extends Packet<?>> replacements(
-            ServerGamePacketListenerImpl game, Packet<?> packet) {
+            @Nullable StrategosServer server, ServerGamePacketListenerImpl game, Packet<?> packet) {
+        if (server == null) return null;
         ServerPlayer player = game.player;
         ServerLevel level = player.serverLevel();
-        var server = StrategosServer.getOrNull();
-        if (server == null || !server.server().equals(level.getServer())) return null;
-        if (!server.server().isSameThread()) {
-            if (containsTerrain(packet)) recordOffThreadBypass(player.getUUID(), packet);
-            return null;
-        }
+        if (!server.server().equals(level.getServer())) return null;
         var seat = server.matches().seatOf(player.getUUID());
         if (seat == null || seat.omniscient()) return null;
         MatchRuntime match = seat.match();
@@ -199,8 +213,8 @@ public final class FogTerrainService {
         long now = System.nanoTime();
         if ((last == 0 || now - last >= OFF_THREAD_WARNING_INTERVAL)
                 && LAST_OFF_THREAD_WARNING.compareAndSet(last, now)) {
-            LOGGER.warn(
-                    "Bypassing fog filtering for off-thread terrain packet {} to viewer {} ({} total" + " bypasses)",
+            LOGGER.error(
+                    "Dropping off-thread fog terrain packet {} for viewer {} ({} total off-thread packets)",
                     packet.getClass().getSimpleName(),
                     viewer,
                     count);
