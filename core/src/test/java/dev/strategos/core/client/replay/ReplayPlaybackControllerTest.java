@@ -103,11 +103,10 @@ class ReplayPlaybackControllerTest {
         h.runTicks(42);
         var journal = h.core().journal();
         assertThat(journal.checkpointHashes()).isNotEmpty();
-        assertThatThrownBy(() -> ReplayPlaybackController.openSource(journal, TemplateSet.builtin()))
-                .isInstanceOf(ReplayPlaybackController.TemplateMismatchException.class)
+        assertThatThrownBy(() -> JournalPlayback.open(journal, TemplateSet.builtin()))
+                .isInstanceOf(JournalPlayback.TemplateMismatchException.class)
                 .hasMessageContaining("Replay requires template set");
-        var controller = new ReplayPlaybackController(
-                ReplayPlaybackController.openSource(journal, TemplateSet.builtin(), recorded));
+        var controller = new ReplayPlaybackController(JournalPlayback.open(journal, TemplateSet.builtin(), recorded));
         controller.seekFraction(1);
         assertThat(controller.bar().currentTick()).isEqualTo(42);
         var model = new ClientMatchModel();

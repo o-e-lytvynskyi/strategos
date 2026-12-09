@@ -1,5 +1,7 @@
 package dev.strategos.core.client.hud;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import dev.strategos.core.content.AbilityDef;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.CorePaths;
@@ -12,12 +14,11 @@ import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.UnitDetail;
+import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
-import dev.strategos.core.sim.civ.CivRules;
-import dev.strategos.core.sim.civ.MercenaryRule;
-import dev.strategos.core.sim.civ.RuleCatalogue;
+import dev.strategos.core.shared.TemplateId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -25,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 import org.jspecify.annotations.Nullable;
 
@@ -38,6 +40,7 @@ import org.jspecify.annotations.Nullable;
  * selected units' templates in the set's order, in {@link #abilitySlot}; one still resting shows its ticks left.
  * Drawing and clicks use the same cells.
  */
+@CoreApi
 public record CommandCard(Page page, List<Button> buttons) {
     public static final int COLUMNS = 5;
     public static final int ROWS = 3;
@@ -279,19 +282,25 @@ public record CommandCard(Page page, List<Button> buttons) {
 
     /** Control grants permit orders, while owner-only queue, stock and research stay undisclosed. */
     public static CommandCard of(Input in, BuildingState.@Nullable Entry building, IntPredicate controls) {
-        return of(in, building, controls, null);
+        return of(in, building, controls, faction -> null);
     }
 
-    /** Uses the viewer's already resolved civilisation rules when the live client has them. */
+    /** Resolves the owner's synced civilisation for a building controlled through a grant. */
     public static CommandCard of(
-            Input in, BuildingState.@Nullable Entry building, IntPredicate controls, @Nullable CivRules rules) {
+            Input in,
+            BuildingState.@Nullable Entry building,
+            IntPredicate controls,
+            IntFunction<@Nullable CivDef> civs) {
         if (building == null) return of(in, null);
         if (!controls.test(building.faction())) return EMPTY;
-        if (!building.own()) return new CommandCard(Page.BUILDING, sharedBuildingButtons(in, building));
-        return new CommandCard(Page.BUILDING, buildingButtons(in, building, rules));
+        if (!building.own()) {
+            return new CommandCard(Page.BUILDING, sharedBuildingButtons(in, building, civs.apply(building.faction())));
+        }
+        return new CommandCard(Page.BUILDING, buildingButtons(in, building));
     }
 
-    private static List<Button> sharedBuildingButtons(Input in, BuildingState.Entry building) {
+    private static List<Button> sharedBuildingButtons(
+            Input in, BuildingState.Entry building, @Nullable CivDef ownerCiv) {
         List<Button> out = new ArrayList<>();
         int template = building.template();
         if (!in.templates().has(template)) return out;
@@ -303,8 +312,14 @@ public record CommandCard(Page page, List<Button> buttons) {
         boolean auto = reseeder != null && in.templates().value(template, reseeder.id()) > 0;
         int limit = SLOTS - 4 - (auto ? 2 : 0);
         int slot = 0;
-        List<Integer> training = trains(in.templates(), template);
-        List<TechDef> research = researches(in.templates(), template);
+        var templates = in.templates();
+        var host = templates.byIndex(template).id();
+        var mercenaries = Mercenaries.of(ownerCiv);
+        var training = new LinkedHashSet<>(trains(templates, template));
+        mercenaries.addTraining(templates, host, training);
+        training.removeIf(unit -> CardGate.outside(ownerCiv, templates, unit)
+                || !mercenaries.trainsAt(host, templates.byIndex(unit).id()));
+        List<TechDef> research = researches(templates, template);
         for (int unit : training) {
             if (slot >= limit) break;
             out.add(new Button(Kind.TRAIN, slot++, unit, List.of(), true));
@@ -336,7 +351,7 @@ public record CommandCard(Page page, List<Button> buttons) {
     /** The card for {@code in}, or for own building {@code b} when one is selected. */
     public static CommandCard of(Input in, BuildingState.@Nullable Entry b) {
         if (b != null) {
-            return new CommandCard(Page.BUILDING, buildingButtons(in, b, null));
+            return new CommandCard(Page.BUILDING, buildingButtons(in, b));
         }
         if (in.unitTemplates().isEmpty()) {
             return EMPTY;
@@ -450,7 +465,7 @@ public record CommandCard(Page page, List<Button> buttons) {
         return "strategos.stance." + stance.id();
     }
 
-    private static List<Button> buildingButtons(Input in, BuildingState.Entry b, @Nullable CivRules rules) {
+    private static List<Button> buildingButtons(Input in, BuildingState.Entry b) {
         List<Button> out = new ArrayList<>();
         if (!b.own() || !in.templates().has(b.template())) {
             return out;
@@ -462,16 +477,11 @@ public record CommandCard(Page page, List<Button> buttons) {
         int slot = 0;
         ClientFactionView view = new ClientFactionView(in.templates(), in.faction(), in.buildings(), in.civ());
         var host = in.templates().byIndex(b.template()).id();
-        MercenaryRule mercenaries = (rules == null ? RuleCatalogue.DEFAULT.resolve(in.civ()) : rules).mercenary();
-        int premium = in.resources().indexOf(mercenaries.resource());
+        Mercenaries mercenaries = Mercenaries.of(in.civ());
+        int premium = mercenaries.resource().isEmpty() ? -1 : in.resources().indexOf(mercenaries.resource());
         var training = new LinkedHashSet<>(CardLists.trains(in.templates(), view, b.template()));
         if (premium >= 0) {
-            for (var hire : mercenaries.hires()) {
-                UnitTemplate unit = in.templates().byId(hire.unit());
-                if (unit != null && hire.building().equals(host)) {
-                    training.add(unit.netIndex());
-                }
-            }
+            mercenaries.addTraining(in.templates(), host, training);
         }
         for (int t : training) {
             if (slot == SLOTS - 1) {
@@ -535,6 +545,71 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         out.add(new Button(Kind.DEMOLISH, SLOTS - 1, b.template(), List.of(), true, in.demolishAsked()));
         return out;
+    }
+
+    private record MercenaryHire(TemplateId building, TemplateId unit, long cost) {}
+
+    private record Mercenaries(String resource, List<MercenaryHire> hires) {
+        private static final Mercenaries EMPTY = new Mercenaries("", List.of());
+
+        private static Mercenaries of(@Nullable CivDef civ) {
+            if (civ == null) {
+                return EMPTY;
+            }
+            CivDef.Rule rule = civ.rules().get("mercenary");
+            if (rule == null || !"mercenaries@1".equals(rule.id())) {
+                return EMPTY;
+            }
+            JsonObject params = rule.params();
+            JsonElement res = params.get("resource");
+            String resource = res != null && res.isJsonPrimitive() ? res.getAsString() : "";
+            JsonElement rawHires = params.get("hires");
+            if (resource.isEmpty() || rawHires == null || !rawHires.isJsonArray()) {
+                return EMPTY;
+            }
+            List<MercenaryHire> hires = new ArrayList<>();
+            for (JsonElement element : rawHires.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject entry = element.getAsJsonObject();
+                JsonElement b = entry.get("building");
+                JsonElement u = entry.get("unit");
+                JsonElement c = entry.get("cost");
+                if (b == null || u == null || c == null || !b.isJsonPrimitive() || !u.isJsonPrimitive()) {
+                    continue;
+                }
+                long cost = Math.round(c.getAsDouble() * 1_000L);
+                if (cost <= 0) {
+                    continue;
+                }
+                hires.add(new MercenaryHire(new TemplateId(b.getAsString()), new TemplateId(u.getAsString()), cost));
+            }
+            return new Mercenaries(resource, List.copyOf(hires));
+        }
+
+        private void addTraining(TemplateSet templates, TemplateId host, LinkedHashSet<Integer> training) {
+            for (var hire : hires) {
+                UnitTemplate unit = templates.byId(hire.unit());
+                if (unit != null && hire.building().equals(host)) {
+                    training.add(unit.netIndex());
+                }
+            }
+        }
+
+        private boolean trainsAt(TemplateId host, TemplateId unit) {
+            MercenaryHire hire = hire(unit);
+            return hire == null || hire.building().equals(host);
+        }
+
+        private @Nullable MercenaryHire hire(TemplateId unit) {
+            for (MercenaryHire hire : hires) {
+                if (hire.unit().equals(unit)) {
+                    return hire;
+                }
+            }
+            return null;
+        }
     }
 
     /** The most entries a queue holds (BuildingStore.QUEUE_MAX). */

@@ -13,6 +13,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.command.ScenarioSetup;
 import dev.strategos.core.sim.scenario.ScenarioValidation;
@@ -130,22 +131,28 @@ public final class Scenarios {
             Function<String, @Nullable String> scripts,
             UnaryOperator<Map<String, Long>> scale) {
         MatchCore core = rt.core();
-        if (core != null && !scenario.script().empty()) {
-            var config = core.queries().config();
-            var problems = ScenarioValidation.problems(
-                    scenario.script(),
-                    "scenario",
-                    config.factions(),
-                    templates,
-                    config.rules().economy());
-            if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
+        MatchConfig config = core == null ? null : core.queries().config();
+        if (config != null) {
+            validateScript(scenario, config, templates);
         }
-        List<CivId> civs = core == null ? List.of() : core.queries().config().civs();
+        List<CivId> civs = config == null ? List.of() : config.civs();
         List<Command> commands = ScenarioSetup.commands(scenario, starts, templates, scripts, civs, scale);
         for (Command c : commands) {
             rt.submit(PlayerSlot.ADMIN, c);
         }
         return commands;
+    }
+
+    static void validateScript(Scenario scenario, MatchConfig config, TemplateSet templates) {
+        if (scenario.script().empty()) return;
+        var problems = ScenarioValidation.problems(
+                scenario.script(),
+                "scenario",
+                config.factions(),
+                templates,
+                config.rules().economy(),
+                config.bounds());
+        if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
     }
 
     /**

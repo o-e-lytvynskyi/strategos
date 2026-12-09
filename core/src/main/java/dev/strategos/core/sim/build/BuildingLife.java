@@ -57,15 +57,24 @@ public final class BuildingLife {
         return handle;
     }
 
+    /** A transfer to another capacity pool must leave its existing foundations' slots reserved. */
+    public static boolean canTransfer(MatchState s, int handle, int to) {
+        if (!Placing.isGate(s, s.buildings().template(handle), to)) return true;
+        if (s.config().rules().play().revealMap() && WallGates.isGate(s, handle)) {
+            return WallGates.completionSlots(s, to) > 0;
+        }
+        return WallGates.remaining(s, to) > 0;
+    }
+
     /**
      * Building {@code handle} changes owner to faction {@code to} (CMB-10, M9 spec §2.5), the one way a building does:
      * the units inside come out; the old owner loses its housing and gets its queue refunded; the rally point is
      * cleared; then the new owner holds it and its housing. Vision, territory and stats follow the faction on their
-     * own (they read it each tick). Limits are not checked: a captured second centre stays.
+     * own (they read it each tick). Gates require a slot in the new owner's capacity pool.
      */
     public static void transfer(MatchState s, int handle, int to) {
         BuildingStore b = s.buildings();
-        if (b.faction(handle) == to) {
+        if (b.faction(handle) == to || !canTransfer(s, handle, to)) {
             return;
         }
         if (!s.garrison().empty()) {
@@ -82,6 +91,19 @@ public final class BuildingLife {
     }
 
     /**
+     * Cancels an uncommitted foundation without touching world blocks or footprint columns, and refunds its full cost.
+     */
+    public static void cancelFoundation(MatchState s, int handle) {
+        BuildingStore buildings = s.buildings();
+        int faction = buildings.faction(handle);
+        long[] cost = s.costs().of(s.stats(), buildings.template(handle), faction);
+        s.treasury().refund(faction, refund(cost, 0));
+        Production.lost(s, handle);
+        WallGates.lost(s, handle);
+        buildings.remove(handle);
+    }
+
+    /**
      * Building {@code handle} falls (BLD-01: 0 hit points): its blocks above its floor layer go, the floor stays as a
      * foundation; its columns are released, and the core's terrain gets the air the writer will leave.
      */
@@ -91,23 +113,27 @@ public final class BuildingLife {
         }
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
-        Blueprint b = s.blueprintOf(handle);
-        Footprint at = s.footprintOf(handle);
-        int baseY = s.buildings().baseY(handle);
-        int site = Handle.index(handle);
-        for (int k = b.count() - 1; k >= 0; k--) { // top-down, the reverse of the build order
-            if (b.y(k) == 0) {
-                continue;
+        if (s.buildings().state(handle) != BuildingStore.FOUNDATION) {
+            Blueprint b = s.blueprintOf(handle);
+            Footprint at = s.footprintOf(handle);
+            int baseY = s.buildings().baseY(handle);
+            int site = Handle.index(handle);
+            for (int k = b.count() - 1; k >= 0; k--) { // top-down, the reverse of the build order
+                if (b.y(k) == 0) {
+                    continue;
+                }
+                int x = at.worldX(b.x(k), b.z(k));
+                int z = at.worldZ(b.x(k), b.z(k));
+                s.outputs()
+                        .add(new WorldEffect(
+                                site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
+                s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
             }
-            int x = at.worldX(b.x(k), b.z(k));
-            int z = at.worldZ(b.x(k), b.z(k));
-            s.outputs()
-                    .add(new WorldEffect(site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
-            s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
-        }
-        if (Placing.obstructs(s, s.buildings().template(handle), s.buildings().faction(handle))) {
-            for (int cell : at.columns(b)) {
-                s.releaseColumn(cell >>> 16, cell & 0xFFFF);
+            if (Placing.obstructs(
+                    s, s.buildings().template(handle), s.buildings().faction(handle))) {
+                for (int cell : at.columns(b)) {
+                    s.releaseColumn(cell >>> 16, cell & 0xFFFF);
+                }
             }
         }
         s.buildings().remove(handle);

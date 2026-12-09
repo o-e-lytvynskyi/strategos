@@ -41,6 +41,7 @@ public final class GateOverlay {
     private final int players;
     private final int sizeX;
     private final int sizeZ;
+    private final boolean sharedCapacity;
     private final Map<Integer, Gate> gates = new TreeMap<>();
     private int version;
     private final List<GateLinks> links = new ArrayList<>(); // by grid, compared by identity: an array, not a hash
@@ -53,7 +54,13 @@ public final class GateOverlay {
 
     /** An overlay for a match of {@code players} factions on {@code sizeX} by {@code sizeZ} columns. */
     public GateOverlay(int players, int sizeX, int sizeZ) {
+        this(players, sizeX, sizeZ, true);
+    }
+
+    /** Match overlays can retain a full legacy allocation per owner across fog rule changes. */
+    public GateOverlay(int players, int sizeX, int sizeZ, boolean sharedCapacity) {
         this.players = players;
+        this.sharedCapacity = sharedCapacity;
         this.sizeX = sizeX;
         this.sizeZ = sizeZ;
     }
@@ -91,14 +98,27 @@ public final class GateOverlay {
         return taken;
     }
 
+    public int freeSlots(int owner) {
+        return freeSlots(gates, owner);
+    }
+
+    private int freeSlots(Map<Integer, Gate> entries, int owner) {
+        if (sharedCapacity) return MAX_GATES - entries.size();
+        int used = 0;
+        for (Gate gate : entries.values()) {
+            if (gate.owner == owner) used++;
+        }
+        return MAX_GATES - used;
+    }
+
     /**
      * Adds a gate of {@code owner} over {@code columns} (packed {@code x << 16 | z}); returns its id. Throws {@link
      * IllegalArgumentException}, changing nothing, for a non-player owner, a column outside the match or in a gate
-     * already, a repeated column, or a {@value #MAX_GATES}th-and-more gate.
+     * already, a repeated column, or exhausted capacity.
      */
     public int add(int owner, int[] columns) {
-        if (gates.size() >= MAX_GATES) {
-            throw new IllegalArgumentException("at most " + MAX_GATES + " gates");
+        if (freeSlots(owner) <= 0) {
+            throw new IllegalArgumentException("gate capacity exhausted for faction " + owner);
         }
         check(owner, columns, columnsTaken());
         int id = 0;
@@ -258,7 +278,7 @@ public final class GateOverlay {
             for (int k = 0; k < n; k++) {
                 columns[k] = (int) (long) saved.get(i + 3 + k);
             }
-            if (restored.size() >= MAX_GATES || restored.containsKey(id)) {
+            if (freeSlots(restored, owner) <= 0 || restored.containsKey(id)) {
                 throw new IllegalArgumentException("gate " + id + " is one too many or repeated");
             }
             check(owner, columns, taken);

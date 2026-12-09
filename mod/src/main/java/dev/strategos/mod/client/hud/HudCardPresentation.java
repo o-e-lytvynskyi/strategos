@@ -6,6 +6,7 @@ import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.content.AbilityDef;
 import dev.strategos.core.content.TechDef;
+import dev.strategos.core.content.TechEffect;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
@@ -42,6 +43,10 @@ final class HudCardPresentation {
 
     /** What the hovered card button does, and what it costs. */
     String describe(CommandCard.Button b, TemplateSet templates) {
+        return describe(b, templates, StrategosClient.resources());
+    }
+
+    static String describe(CommandCard.Button b, TemplateSet templates, List<String> resources) {
         String what = switch (b.kind()) {
             case TRAIN -> tr("strategos.card.train", name(templates, b.template()));
             case BUILD -> tr("strategos.card.build", name(templates, b.template()));
@@ -66,7 +71,6 @@ final class HudCardPresentation {
             case AUTO_RESEED_ENABLE -> tr("strategos.card.auto_reseed.enable");
             case AUTO_RESEED_DISABLE -> tr("strategos.card.auto_reseed.disable");
         };
-        List<String> resources = StrategosClient.resources();
         StringBuilder text = new StringBuilder(what);
         for (int k = 0; k < b.cost().size(); k++) {
             if (b.cost().get(k) > 0) {
@@ -84,8 +88,8 @@ final class HudCardPresentation {
         TechDef tech = b.kind() == CommandCard.Kind.RESEARCH ? templates.techByIndex(b.template()) : null;
         if (tech != null) { // UI-13: the time, then what it changes
             text.append(" · ").append(plain(tech.time())).append(" s");
-            for (String effect : CommandCard.techEffects(tech)) {
-                text.append(" · ").append(effect);
+            for (var effect : tech.effects()) {
+                text.append(" · ").append(techEffect(effect).getString());
             }
         }
         String reason = b.reason();
@@ -93,6 +97,21 @@ final class HudCardPresentation {
             text.append(" — ").append(reason);
         }
         return text.toString();
+    }
+
+    /** A translated effect description shared by the research tooltips. */
+    static Component techEffect(TechEffect effect) {
+        Component op = Component.translatable(
+                switch (effect.op()) {
+                    case REPLACE -> "strategos.tech.effect.op.replace";
+                    case MUL -> "strategos.tech.effect.op.mul";
+                    case ADD -> "strategos.tech.effect.op.add";
+                    case TOKENS -> "strategos.tech.effect.op.tokens";
+                });
+        String value = CommandCard.effectValue(effect);
+        return effect.filter().isBlank()
+                ? Component.translatable("strategos.tech.effect", effect.path(), op, value)
+                : Component.translatable("strategos.tech.effect.filtered", effect.path(), op, value, effect.filter());
     }
 
     /** An ability button's tooltip: its name, what it does, how long it rests (UNIT-10). */

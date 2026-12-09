@@ -1,6 +1,7 @@
 package dev.strategos.mod.server.persist;
 
 import dev.strategos.core.port.JournalSink;
+import dev.strategos.core.protocol.WireException;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalFormat;
@@ -15,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
@@ -52,7 +54,29 @@ public final class DiskJournal implements JournalSink {
         return incomplete;
     }
 
-    private record Tail(byte[] records, byte[] nextSnapshot, byte[] end) {
+    private static final class Tail {
+        private final byte[] records;
+        private final byte[] nextSnapshot;
+        private final byte[] end;
+
+        private Tail(byte[] records, byte[] nextSnapshot, byte[] end) {
+            this.records = records;
+            this.nextSnapshot = nextSnapshot;
+            this.end = end;
+        }
+
+        byte[] records() {
+            return records;
+        }
+
+        byte[] nextSnapshot() {
+            return nextSnapshot;
+        }
+
+        byte[] end() {
+            return end;
+        }
+
         long size() {
             return (long) records.length + nextSnapshot.length + end.length;
         }
@@ -99,7 +123,14 @@ public final class DiskJournal implements JournalSink {
             write(tick, publication.ring().get());
             return;
         }
+        synchronized (DiskJournal.class) {
+            publishFull(publication, start, tick);
+        }
+    }
+
+    private void publishFull(Publication publication, long start, long tick) {
         if (incomplete || (initialized && start < nextStart)) return;
+        Path pending = pendingFile(file);
         try {
             if (initialized && start != nextStart) {
                 throw new IOException("missing replay segment starting at " + nextStart);
@@ -113,28 +144,39 @@ public final class DiskJournal implements JournalSink {
             if (initialized) {
                 prefix = prefixBytes;
                 checkSize(prefix + tail.size(), maxReplayBytes);
+                // The recovery boundary is durable before any byte at or after the prefix is overwritten.
+                Files.createFile(pending);
                 overwriteTail(file, prefix, tail);
             } else {
+                repairInterruptedWrite(pending);
                 prefix = initialize(publication, tail);
             }
             if (publication.closed()) {
-                prefixBytes = prefix + tail.records().length;
-                nextStart = tick;
                 // The last complete segment can be terminated without its successor's snapshot.
-                recoveryTail = new Tail(new byte[0], new byte[0], end);
+                var recovery = new Tail(new byte[0], new byte[0], end);
+                long closedPrefix = prefix + tail.records().length;
+                persistRecovery(closedPrefix, recovery);
+                prefixBytes = closedPrefix;
+                nextStart = tick;
+                recoveryTail = recovery;
             } else {
+                Tail recovery = recoveryTail;
+                if (recovery == null) {
+                    persistRecovery(prefix, tail);
+                    recoveryTail = tail;
+                }
                 prefixBytes = prefix;
                 nextStart = start;
-                Tail recovery = recoveryTail;
-                if (recovery == null || recovery.records().length > 0) recoveryTail = tail;
             }
             initialized = true;
+            Files.deleteIfExists(pending);
         } catch (IOException | RuntimeException e) {
             incomplete = true;
             Tail recovery = recoveryTail;
             if (initialized && recovery != null) {
                 try {
                     overwriteTail(file, prefixBytes, recovery);
+                    Files.deleteIfExists(pending);
                 } catch (IOException rollback) {
                     e.addSuppressed(rollback);
                 }
@@ -164,9 +206,8 @@ public final class DiskJournal implements JournalSink {
         }
     }
 
-    // Serialize in-process playback reads with the in-place update. The closed prefix is never read
-    // or rewritten.
-    private static synchronized void overwriteTail(Path file, long prefix, Tail tail) throws IOException {
+    // The closed prefix is never read or rewritten during a publication.
+    private static void overwriteTail(Path file, long prefix, Tail tail) throws IOException {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
             if (channel.size() < prefix) throw new IOException("archived replay prefix is truncated");
             channel.position(prefix);
@@ -203,12 +244,85 @@ public final class DiskJournal implements JournalSink {
         return size;
     }
 
-    /** Reads a bounded file even if the file changes after it is opened. */
+    /**
+     * A durable copy of the terminator at the immutable prefix boundary. Before the first closed segment, this
+     * holds the initial publication. Each update copies at most one segment and replaces the previous record.
+     */
+    private void persistRecovery(long prefix, Tail tail) throws IOException {
+        Path recovery = recoveryFile(file);
+        Path temp = recovery.resolveSibling(recovery.getFileName() + ".tmp");
+        try {
+            try (var channel = FileChannel.open(
+                    temp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                writeFully(
+                        channel, ByteBuffer.allocate(Long.BYTES).putLong(prefix).array());
+                tail.write(Channels.newOutputStream(channel));
+                channel.force(true);
+            }
+            Files.move(temp, recovery, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException | RuntimeException e) {
+            cleanTemporary(temp, e);
+            throw e;
+        }
+    }
+
+    private static Path recoveryFile(Path file) {
+        return file.resolveSibling(file.getFileName() + ".recover");
+    }
+
+    private static Path pendingFile(Path file) {
+        return file.resolveSibling(file.getFileName() + ".pending");
+    }
+
+    private void repairInterruptedWrite(Path pending) throws IOException {
+        if (Files.notExists(pending)) return;
+        byte[] bytes = readReplay(file);
+        Path temp = temporary();
+        try {
+            try (var channel = FileChannel.open(
+                    temp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                writeFully(channel, bytes);
+                channel.force(true);
+            }
+            replace(temp);
+            Files.delete(pending);
+        } catch (IOException | RuntimeException e) {
+            cleanTemporary(temp, e);
+            throw e;
+        }
+    }
+
+    /** Reads a bounded archive, falling back to the durable boundary if the last tail write was interrupted. */
     public static synchronized byte[] readReplay(Path file) throws IOException {
-        checkSize(Files.size(file), MAX_REPLAY_BYTES);
+        byte[] bytes = readBounded(file, MAX_REPLAY_BYTES);
+        if (Files.exists(pendingFile(file))) return recover(file, bytes);
+        try {
+            JournalFormat.decode(bytes);
+            return bytes;
+        } catch (WireException | IllegalArgumentException brokenTail) {
+            if (Files.notExists(recoveryFile(file))) throw brokenTail;
+            return recover(file, bytes);
+        }
+    }
+
+    private static byte[] recover(Path file, byte[] bytes) throws IOException {
+        byte[] saved = readBounded(recoveryFile(file), MAX_REPLAY_BYTES + Long.BYTES);
+        if (saved.length <= Long.BYTES) throw new WireException("missing replay recovery boundary");
+        long prefix = ByteBuffer.wrap(saved).getLong();
+        if (prefix < 0 || prefix > bytes.length) throw new WireException("truncated replay recovery prefix");
+        long length = prefix + saved.length - Long.BYTES;
+        checkSize(length, MAX_REPLAY_BYTES);
+        byte[] restored = Arrays.copyOf(bytes, (int) length);
+        System.arraycopy(saved, Long.BYTES, restored, (int) prefix, saved.length - Long.BYTES);
+        JournalFormat.decode(restored);
+        return restored;
+    }
+
+    private static byte[] readBounded(Path file, int limit) throws IOException {
+        checkSize(Files.size(file), limit);
         try (InputStream in = Files.newInputStream(file)) {
-            byte[] bytes = in.readNBytes(MAX_REPLAY_BYTES + 1);
-            checkSize(bytes.length, MAX_REPLAY_BYTES);
+            byte[] bytes = in.readNBytes(limit + 1);
+            checkSize(bytes.length, limit);
             return bytes;
         }
     }

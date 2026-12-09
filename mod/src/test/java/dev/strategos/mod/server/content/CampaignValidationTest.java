@@ -1,13 +1,18 @@
 package dev.strategos.mod.server.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.JsonParser;
 import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.MatchBounds;
+import dev.strategos.core.sim.MatchConfig;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.scenario.ScenarioValidation;
+import dev.strategos.core.sim.space.ChunkMask;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,6 +95,41 @@ class CampaignValidationTest {
                         "/triggers/0/conditions/0/z2",
                         "/triggers/0/actions/0/x",
                         "/triggers/0/actions/1/z");
+    }
+
+    @Test
+    void maskedSetupChecksCoordinatePairsBeforeInstallingTheScenario() {
+        var templates = TemplateSet.builtin();
+        var mask = ChunkMask.of(3, 3, (x, z) -> x == 0 || z == 0 && x == 1 || z == 2);
+        var bounds = new MatchBounds(48, 48, 0, 31, 1, mask);
+        var config = new MatchConfig(new MatchId(1), 0, bounds, 1, MatchRules.DEFAULTS);
+        String condition = """
+            {"type":"AREA_ENTERED","faction":0,"x1":32,"x2":39,"z1":32,"z2":39,"minCount":1}
+            """;
+        String wave = """
+            {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":%d,"z":%d,"count":1}
+            """;
+        var valid = Scenarios.parse(
+                JsonParser.parseString(BASE.formatted(condition, wave.formatted(35, 35))),
+                "test.json",
+                "masked scenario");
+        assertThat(bounds.contains(35, 0)).isFalse();
+        Scenarios.validateScript(valid, config, templates);
+
+        var hole = Scenarios.parse(
+                JsonParser.parseString(BASE.formatted(condition, wave.formatted(20, 20))),
+                "test.json",
+                "masked scenario");
+        assertThat(bounds.contains(20, 0)).isTrue();
+        assertThat(bounds.contains(0, 20)).isTrue();
+        assertThat(ScenarioValidation.problems(
+                        hole.script(), "test.json", 1, templates, config.rules().economy(), bounds))
+                .containsExactly(TemplateProblem.error(
+                        "test.json", "/triggers/0/actions/0", "coordinates x=20.0, z=20.0 are outside the area"));
+        assertThatThrownBy(() -> Scenarios.validateScript(hole, config, templates))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("/triggers/0/actions/0")
+                .hasMessageContaining("x=20.0, z=20.0");
     }
 
     @Test

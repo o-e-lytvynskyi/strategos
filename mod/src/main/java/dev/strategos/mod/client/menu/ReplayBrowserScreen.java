@@ -1,6 +1,6 @@
 package dev.strategos.mod.client.menu;
 
-import dev.strategos.core.client.replay.ReplayPlaybackController.TemplateMismatchException;
+import dev.strategos.core.sim.journal.JournalPlayback.TemplateMismatchException;
 import dev.strategos.mod.client.StrategosClient;
 import java.io.IOException;
 import java.nio.file.Files;

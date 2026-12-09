@@ -1,13 +1,8 @@
 package dev.strategos.core.client.replay;
 
 import dev.strategos.core.client.model.ClientMatchModel;
-import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.ReplaySource;
 import dev.strategos.core.shared.CoreApi;
-import dev.strategos.core.sim.civ.RuleCatalogue;
-import dev.strategos.core.sim.journal.Journal;
-import dev.strategos.core.sim.journal.JournalPlayback;
-import java.io.IOException;
 import org.jspecify.annotations.Nullable;
 
 /** Read-only playback transport, advanced on the client tick cadence. */
@@ -24,27 +19,6 @@ public final class ReplayPlaybackController {
 
     public ReplayPlaybackController(ReplaySource source) {
         this.source = source;
-    }
-
-    /** Select the recording's original content before restoring any simulation state. */
-    public static JournalPlayback openSource(Journal journal, TemplateSet... available)
-            throws TemplateMismatchException {
-        var start = journal.start();
-        for (TemplateSet templates : available) {
-            if (templates.hash() == start.templateSetHash()
-                    && start.templateBindings().stream()
-                            .allMatch(binding -> templates.has(binding.index())
-                                    && templates.byIndex(binding.index()).id().equals(binding.id()))) {
-                return new JournalPlayback(journal, templates, RuleCatalogue.DEFAULT);
-            }
-        }
-        throw new TemplateMismatchException(start.templateSetHash());
-    }
-
-    public static final class TemplateMismatchException extends IOException {
-        private TemplateMismatchException(long hash) {
-            super("Replay requires template set " + Long.toUnsignedString(hash, 16));
-        }
     }
 
     public ReplayBarModel bar() {

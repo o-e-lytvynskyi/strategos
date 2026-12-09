@@ -1,11 +1,9 @@
 package dev.strategos.mod.client.hud;
 
-import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.TechTreeModel;
 import dev.strategos.core.client.hud.TechTreeModel.Cell;
 import dev.strategos.core.client.hud.TechTreeModel.State;
-import dev.strategos.core.content.TechEffect;
 import dev.strategos.mod.client.StrategosClient;
 import java.util.ArrayList;
 import java.util.List;
@@ -155,7 +153,7 @@ public final class TechTreeScreen extends Screen {
                 false);
     }
 
-    private static List<Component> tooltip(Cell cell) {
+    static List<Component> tooltip(Cell cell) {
         List<Component> out = new ArrayList<>();
         out.add(Component.translatable(cell.tech().name()));
         String state = "strategos.techtree.state." + cell.state().name().toLowerCase(Locale.ROOT);
@@ -177,20 +175,8 @@ public final class TechTreeScreen extends Screen {
         if (cell.researcher() != null) {
             out.add(Component.translatable("strategos.techtree.researcher", Component.translatable(cell.researcher())));
         }
-        for (TechEffect effect : cell.tech().effects()) {
-            Component op = Component.translatable(
-                    switch (effect.op()) {
-                        case REPLACE -> "strategos.tech.effect.op.replace";
-                        case MUL -> "strategos.tech.effect.op.mul";
-                        case ADD -> "strategos.tech.effect.op.add";
-                        case TOKENS -> "strategos.tech.effect.op.tokens";
-                    });
-            String value = CommandCard.effectValue(effect);
-            out.add(
-                    effect.filter().isBlank()
-                            ? Component.translatable("strategos.tech.effect", effect.path(), op, value)
-                            : Component.translatable(
-                                    "strategos.tech.effect.filtered", effect.path(), op, value, effect.filter()));
+        for (var effect : cell.tech().effects()) {
+            out.add(HudCardPresentation.techEffect(effect));
         }
         return out;
     }

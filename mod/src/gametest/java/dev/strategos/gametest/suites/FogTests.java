@@ -77,11 +77,11 @@ import dev.strategos.mod.server.persist.MatchData;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -105,10 +105,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -328,45 +328,138 @@ public final class FogTests {
     }
 
     @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
-    public static void hiddenStatesAndLightDoNotAppearInSerializedTerrain(GameTestHelper h) {
+    public static void hiddenLightCannotChangeTerrainBytesAcrossAChunkBorder(GameTestHelper h) {
         var rt = fogMatch(h);
         var level = h.getLevel();
-        var viewer = viewerAtOwn(level, rt, "stg-fog-palette");
-        BlockPos hidden = rt.space().origin().offset(24, 1, 24);
-        ChunkPos pos = new ChunkPos(hidden);
+        var viewer = viewerAtOwn(level, rt, "stg-fog-light");
         spawn(rt, FACTION_0, OWN);
+        var trial = new Object() {
+            @Nullable LightBoundary boundary;
+
+            int unlit;
+
+            @Nullable TerrainProbe rawControl;
+
+            List<byte[]> projectedControl = List.of();
+        };
         h.startSequence()
                 .thenWaitUntil(() -> {
                     chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
-                    check(!core(rt).queries().visibleCell(0, 24, 24), "test column must be in fog");
+                    check(core(rt).queries().visibleCell(0, 4, 4), "own terrain is not visible");
+                    var boundary = lightBoundary(rt, level);
+                    check(viewer.chunks().containsAll(boundary.chunks()), "boundary chunks are not sent yet");
+                    trial.boundary = boundary;
                 })
                 .thenExecute(() -> {
-                    var chunk = present(level.getChunkSource().getChunkNow(pos.x, pos.z), "chunk is not loaded");
-                    var light = level.getLightEngine();
-                    BitSet none = new BitSet();
-                    viewer.capture().clear();
-                    NetGateway.sendRawPacket(
-                            viewer.player(), new ClientboundLevelChunkWithLightPacket(chunk, light, none, none));
-                    NetGateway.sendRawPacket(viewer.player(), hiddenLight(level, hidden, false));
-                    viewer.poll();
-                    byte[] chunkBefore = chunkBytes(level, chunkPacket(viewer, hidden));
-                    byte[] lightBefore = capturedLightBytes(viewer, pos);
-
-                    viewer.capture().clear();
-                    level.setBlock(hidden, Blocks.DIAMOND_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
-                    NetGateway.sendRawPacket(
-                            viewer.player(), new ClientboundLevelChunkWithLightPacket(chunk, light, none, none));
-                    NetGateway.sendRawPacket(viewer.player(), hiddenLight(level, hidden, true));
-                    viewer.poll();
+                    var boundary = present(trial.boundary, "missing boundary");
+                    trial.unlit = blockLight(level, boundary.visible());
+                    trial.rawControl = sendTerrainProbe(level, viewer, boundary, false);
+                    trial.projectedControl = projectedTerrainBytes(level, viewer, boundary);
+                    level.setBlock(boundary.hidden(), Blocks.GLOWSTONE.defaultBlockState(), Block.UPDATE_ALL);
+                })
+                .thenWaitUntil(() -> {
+                    var boundary = present(trial.boundary, "missing boundary");
+                    check(blockLight(level, boundary.visible()) > trial.unlit, "engine has not lit the visible chunk");
+                })
+                .thenExecute(() -> {
+                    var boundary = present(trial.boundary, "missing boundary");
+                    var lit = sendTerrainProbe(level, viewer, boundary, true);
+                    var control = present(trial.rawControl, "missing control packets");
                     check(
-                            Arrays.equals(chunkBefore, chunkBytes(level, chunkPacket(viewer, hidden))),
-                            "a hidden block state changed the serialized chunk");
+                            !Arrays.equals(
+                                    control.chunks().getLast(), lit.chunks().getLast()),
+                            "raw visible chunk bytes must depend on hidden lighting");
                     check(
-                            Arrays.equals(lightBefore, capturedLightBytes(viewer, pos)),
-                            "hidden light changed the serialized light masks or layers");
+                            !Arrays.equals(
+                                    control.light().getLast(), lit.light().getLast()),
+                            "raw visible light packet must depend on hidden lighting");
+                    var projected = projectedTerrainBytes(level, viewer, boundary);
+                    for (int i = 0; i < projected.size(); i++) {
+                        check(
+                                Arrays.equals(trial.projectedControl.get(i), projected.get(i)),
+                                "hidden light changed projected chunk "
+                                        + boundary.chunks().get(i));
+                    }
+                    level.setBlock(boundary.hidden(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                 })
                 .thenExecute(viewer::close)
                 .thenSucceed();
+    }
+
+    private record LightBoundary(BlockPos hidden, BlockPos visible) {
+        List<ChunkPos> chunks() {
+            return List.of(new ChunkPos(hidden), new ChunkPos(visible));
+        }
+    }
+
+    private static LightBoundary lightBoundary(MatchRuntime rt, ServerLevel level) {
+        var space = rt.space();
+        for (int z = 1; z < space.sizeZ() - 1; z++) {
+            for (int x = 1; x < space.sizeX() - 1; x++) {
+                if (core(rt).queries().visibleCell(0, x, z)) continue;
+                BlockPos hidden = space.origin().offset(x, 2, z);
+                if (!level.getBlockState(hidden).is(Blocks.AIR)) continue;
+                for (Direction direction : Direction.Plane.HORIZONTAL) {
+                    for (int distance = 1; distance <= 8; distance++) {
+                        BlockPos at = hidden.relative(direction, distance);
+                        if (!space.contains(at) || !level.getBlockState(at).isAir()) break;
+                        boolean acrossChunk =
+                                (at.getX() >> 4) != (hidden.getX() >> 4) || (at.getZ() >> 4) != (hidden.getZ() >> 4);
+                        if (acrossChunk
+                                && core(rt).queries()
+                                        .visibleCell(
+                                                0,
+                                                at.getX() - space.origin().getX(),
+                                                at.getZ() - space.origin().getZ())
+                                && blockLight(level, at) < 15 - distance) {
+                            return new LightBoundary(hidden, at);
+                        }
+                    }
+                }
+            }
+        }
+        throw new GameTestAssertException("need an open sight boundary near a chunk border");
+    }
+
+    private static int blockLight(ServerLevel level, BlockPos pos) {
+        return level.getLightEngine().getLayerListener(LightLayer.BLOCK).getLightValue(pos);
+    }
+
+    private record TerrainProbe(List<byte[]> chunks, List<byte[]> light) {}
+
+    private static TerrainProbe sendTerrainProbe(
+            ServerLevel level, MockViewer viewer, LightBoundary boundary, boolean changed) {
+        viewer.poll();
+        if (changed) checkNoBoundaryLightUpdates(viewer, boundary);
+        viewer.capture().clear();
+        List<byte[]> chunks = new ArrayList<>();
+        List<byte[]> updates = new ArrayList<>();
+        for (ChunkPos pos : boundary.chunks()) {
+            var chunk = present(level.getChunkSource().getChunkNow(pos.x, pos.z), "boundary chunk is not loaded");
+            var terrain = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
+            var light = new ClientboundLightUpdatePacket(pos, level.getLightEngine(), null, null);
+            chunks.add(chunkBytes(level, terrain));
+            updates.add(lightBytes(light));
+            NetGateway.sendRawPacket(viewer.player(), terrain);
+            NetGateway.sendRawPacket(viewer.player(), light);
+        }
+        viewer.poll();
+        checkNoBoundaryLightUpdates(viewer, boundary);
+        return new TerrainProbe(chunks, updates);
+    }
+
+    private static void checkNoBoundaryLightUpdates(MockViewer viewer, LightBoundary boundary) {
+        for (var light : viewer.capture().of(ClientboundLightUpdatePacket.class)) {
+            check(
+                    !boundary.chunks().contains(new ChunkPos(light.getX(), light.getZ())),
+                    "an engine light update crossed the fog boundary");
+        }
+    }
+
+    private static List<byte[]> projectedTerrainBytes(ServerLevel level, MockViewer viewer, LightBoundary boundary) {
+        return List.of(
+                chunkBytes(level, chunkPacket(viewer, boundary.hidden())),
+                chunkBytes(level, chunkPacket(viewer, boundary.visible())));
     }
 
     @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
@@ -425,36 +518,7 @@ public final class FogTests {
         }
     }
 
-    private static ClientboundLightUpdatePacket hiddenLight(ServerLevel level, BlockPos hidden, boolean lit) {
-        int section = (hidden.getY() >> 4) - level.getLightEngine().getMinLightSection();
-        var mask = new BitSet();
-        mask.set(section);
-        var none = new BitSet();
-        var wire = new FriendlyByteBuf(Unpooled.buffer());
-        try {
-            wire.writeVarInt(hidden.getX() >> 4);
-            wire.writeVarInt(hidden.getZ() >> 4);
-            wire.writeBitSet(lit ? mask : none);
-            wire.writeBitSet(lit ? mask : none);
-            wire.writeBitSet(lit ? none : mask);
-            wire.writeBitSet(lit ? none : mask);
-            var data = new DataLayer();
-            if (lit) data.set(hidden.getX() & 15, hidden.getY() & 15, hidden.getZ() & 15, 15);
-            for (int i = 0; i < 2; i++) {
-                wire.writeVarInt(lit ? 1 : 0);
-                if (lit) wire.writeByteArray(data.getData());
-            }
-            return ClientboundLightUpdatePacket.STREAM_CODEC.decode(wire);
-        } finally {
-            wire.release();
-        }
-    }
-
-    private static byte[] capturedLightBytes(MockViewer viewer, ChunkPos pos) {
-        var packet = viewer.capture().of(ClientboundLightUpdatePacket.class).stream()
-                .filter(p -> p.getX() == pos.x && p.getZ() == pos.z)
-                .findFirst()
-                .orElseThrow(() -> new GameTestAssertException("arena light update was not sent"));
+    private static byte[] lightBytes(ClientboundLightUpdatePacket packet) {
         var wire = new FriendlyByteBuf(Unpooled.buffer());
         try {
             ClientboundLightUpdatePacket.STREAM_CODEC.encode(wire, packet);

@@ -10,11 +10,9 @@ import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
 import dev.strategos.mod.server.net.NetGateway;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.LongPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -42,7 +40,6 @@ import org.jspecify.annotations.Nullable;
 public final class FogTerrainService {
     private final MatchSpace space;
     private final LongOpenHashSet[] dirty;
-    private final List<Long2ObjectOpenHashMap<boolean[]>> maskedLight = new ArrayList<>();
     private final @Nullable VisionGrid[] lastCheckedSight;
     private final long[] lastCheckedVersion;
     private @Nullable FogTerrainBaseline baseline;
@@ -53,7 +50,6 @@ public final class FogTerrainService {
         this.dirty = new LongOpenHashSet[factions + 1]; // last index is a seated client without a valid perspective
         for (int i = 0; i < dirty.length; i++) {
             dirty[i] = new LongOpenHashSet();
-            maskedLight.add(new Long2ObjectOpenHashMap<>());
         }
         lastCheckedSight = new VisionGrid[factions];
         lastCheckedVersion = new long[factions];
@@ -173,25 +169,19 @@ public final class FogTerrainService {
         if (packet instanceof ClientboundSectionBlocksUpdatePacket section) {
             return filterSection(sight, viewer, section);
         }
-        if (packet instanceof ClientboundLevelChunkWithLightPacket chunk) {
-            boolean[] masked = columns(sight, chunk.getX(), chunk.getZ());
-            if (masked == null) return null;
-            rememberLight(viewer, chunk.getX(), chunk.getZ(), masked);
-            return List.of(FogChunkPacket.mask(level, chunk, masked, space, baseline, dirty[viewer]));
+        if (packet instanceof ClientboundLevelChunkWithLightPacket chunk && affectedLight(chunk.getX(), chunk.getZ())) {
+            return List.of(FogChunkPacket.mask(level, chunk, this, sight, space, baseline, dirty[viewer]));
         }
-        if (packet instanceof ClientboundLightUpdatePacket light) {
-            boolean[] masked = columns(sight, light.getX(), light.getZ());
-            if (masked == null) return null;
-            rememberLight(viewer, light.getX(), light.getZ(), masked);
-            return List.of(FogChunkPacket.maskLight(level, space, light, masked));
+        // Block updates already undergo fog filtering. The client can update its light from the
+        // projected blocks;
+        // forwarding engine updates here would also disclose when an unseen block changed the light.
+        if (packet instanceof ClientboundLightUpdatePacket light && affectedLight(light.getX(), light.getZ())) {
+            return List.of();
         }
         if (packet instanceof ClientboundCustomPayloadPacket custom
                 && custom.payload() instanceof AuxiliaryLightDataPayload lights
-                && intersects(lights.pos().x, lights.pos().z)) {
-            Map<BlockPos, Byte> safe = new java.util.HashMap<>(lights.entries());
-            if (safe.keySet().removeIf(pos -> hidden(sight, pos))) {
-                return List.of(new ClientboundCustomPayloadPacket(new AuxiliaryLightDataPayload(lights.pos(), safe)));
-            }
+                && affectedLight(lights.pos().x, lights.pos().z)) {
+            return List.of();
         }
         return null;
     }
@@ -260,16 +250,17 @@ public final class FogTerrainService {
         return masked;
     }
 
-    private void rememberLight(int viewer, int cx, int cz, boolean[] mask) {
-        if (viewer == dirty.length - 1) return;
-        var pending = maskedLight.get(viewer);
-        long key = ChunkPos.asLong(cx, cz);
-        boolean[] previous = pending.get(key);
-        if (previous == null) {
-            pending.put(key, mask.clone());
-        } else {
-            for (int i = 0; i < mask.length; i++) previous[i] |= mask[i];
-        }
+    /** Include the halo a source or occluder can affect through vanilla's sideways light propagation. */
+    private boolean affectedLight(int chunkX, int chunkZ) {
+        int minX = chunkX << 4;
+        int minZ = chunkZ << 4;
+        int originX = space.origin().getX();
+        int originZ = space.origin().getZ();
+        int radius = 15;
+        return minX + 15 + radius >= originX
+                && minX < originX + space.sizeX() + radius
+                && minZ + 15 + radius >= originZ
+                && minZ < originZ + space.sizeZ() + radius;
     }
 
     /** Refreshes already-sent arena chunks under the recipient's new seat and its terrain filter. */
@@ -277,7 +268,7 @@ public final class FogTerrainService {
         ServerLevel level = player.serverLevel();
         if (!space.level().equals(level.dimension())) return;
         player.getChunkTrackingView().forEach(pos -> {
-            if (!intersects(pos.x, pos.z) || player.connection.chunkSender.isPending(pos.toLong())) return;
+            if (!affectedLight(pos.x, pos.z) || player.connection.chunkSender.isPending(pos.toLong())) return;
             LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
             if (chunk == null) return;
             var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
@@ -299,7 +290,7 @@ public final class FogTerrainService {
 
     private void reveal(MatchRegistry registry, MatchRuntime match, VisionSystem vision, List<ServerPlayer> players) {
         for (int faction = 0; faction < dirty.length - 1; faction++) {
-            if (dirty[faction].isEmpty() && maskedLight.get(faction).isEmpty()) continue;
+            if (dirty[faction].isEmpty()) continue;
             VisionGrid sight = vision.grid(faction);
             long version = sight.changeVersion();
             if (lastCheckedSight[faction] == sight && lastCheckedVersion[faction] == version) continue;
@@ -314,8 +305,7 @@ public final class FogTerrainService {
                 sendRevealed(recipients, chunk, BlockPos.of(key), cx, cz);
                 return true;
             });
-            boolean lightDelivered = revealLight(faction, sight, recipients);
-            if (delivered && lightDelivered) {
+            if (delivered) {
                 lastCheckedSight[faction] = sight;
                 lastCheckedVersion[faction] = version;
             }
@@ -330,43 +320,6 @@ public final class FogTerrainService {
             if (!visible(sight, BlockPos.getX(key), BlockPos.getZ(key))) continue;
             if (deliver.test(key)) it.remove();
             else complete = false;
-        }
-        return complete;
-    }
-
-    private boolean revealLight(int faction, VisionGrid sight, List<ServerPlayer> recipients) {
-        var level = recipients.getFirst().serverLevel();
-        boolean complete = true;
-        for (var it = maskedLight.get(faction).long2ObjectEntrySet().fastIterator(); it.hasNext(); ) {
-            var entry = it.next();
-            long key = entry.getLongKey();
-            int cx = ChunkPos.getX(key);
-            int cz = ChunkPos.getZ(key);
-            boolean[] previous = entry.getValue();
-            boolean revealed = false;
-            for (int i = 0; i < previous.length; i++) {
-                if (!previous[i]) continue;
-                boolean visible = visible(sight, (cx << 4) + (i & 15), (cz << 4) + (i >> 4));
-                revealed |= visible;
-            }
-            if (!revealed) continue;
-            LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
-            if (chunk == null) {
-                complete = false;
-                continue;
-            }
-            var light = new ClientboundLightUpdatePacket(chunk.getPos(), level.getLightEngine(), null, null);
-            for (ServerPlayer recipient : recipients) {
-                if (tracks(recipient, cx, cz, key)) NetGateway.sendRawPacket(recipient, light);
-            }
-            boolean stillMasked = false;
-            for (int i = 0; i < previous.length; i++) {
-                if (!previous[i]) continue;
-                boolean hidden = !visible(sight, (cx << 4) + (i & 15), (cz << 4) + (i >> 4));
-                previous[i] = hidden;
-                stillMasked |= hidden;
-            }
-            if (!stillMasked) it.remove();
         }
         return complete;
     }

@@ -17,6 +17,7 @@ import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.replicate.ReplicationService;
 import dev.strategos.core.sim.replicate.Visibility;
 import dev.strategos.core.sim.territory.TerritoryUpdates;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -45,6 +46,24 @@ public final class JournalPlayback implements ReplaySource {
         SeekResult result = restore(journal.startTick());
         core = result.core();
         positionAt(result.segmentIndex());
+    }
+
+    /** Select the recording's original content before restoring any simulation state. */
+    public static JournalPlayback open(Journal journal, TemplateSet... available) throws TemplateMismatchException {
+        var start = journal.start();
+        for (TemplateSet templates : available) {
+            if (ReplayDriver.matchesTemplates(start, templates)) {
+                return new JournalPlayback(journal, templates, RuleCatalogue.DEFAULT);
+            }
+        }
+        throw new TemplateMismatchException(start.templateSetHash());
+    }
+
+    @CoreApi
+    public static final class TemplateMismatchException extends IOException {
+        private TemplateMismatchException(long hash) {
+            super("Replay requires template set " + Long.toUnsignedString(hash, 16));
+        }
     }
 
     @Override

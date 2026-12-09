@@ -163,6 +163,11 @@ public final class MatchState {
         return terrain.surfaces();
     }
 
+    /** The initial floor at match-local (x, z) before hidden edits or footprints, or live floor if unchanged. */
+    public double baselineFloor(int x, int z) {
+        return terrain.baselineFloor(x, z);
+    }
+
     /** The derived grid whose clearance fits this unit, including the large class's page halo. */
     public SurfaceGrid surfacesFor(int index) {
         return terrain.surfaces(mobility(index));

@@ -49,6 +49,9 @@ public interface ConstructionRule {
         return new ConstructionRule() {
             @Override
             public void onPlaced(MatchState s, int site) {
+                // A foundation that cannot stand in the live world (a hidden enemy building, enemy territory) is
+                // cancelled and refunded here, leaving its handle dead: the callers guard `s.buildings().alive(site)`
+                // before they assign builders or count the site as laid.
                 Construction.commit(s, site);
             }
 

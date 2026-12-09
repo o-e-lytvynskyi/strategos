@@ -9,9 +9,11 @@ import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.ScenarioScript.State;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.InstallScenario;
+import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.ScenarioObjectivesView.ObjectiveView;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchEnded;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.command.ScenarioSetup;
@@ -20,6 +22,7 @@ import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
+import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.testkit.SimHarness;
 import java.util.List;
 import java.util.Objects;
@@ -72,11 +75,34 @@ class ScenarioEngineTest {
              ]}]}
             """));
         h.step();
+        assertThat(h.results())
+                .singleElement()
+                .satisfies(result -> assertThat(result.firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT));
         assertThat(h.core().queries().scenarioObjectives(0, false)).isEmpty();
         assertThat(h.core().queries().unitHandlesOf(new FactionSlot(0))).isEmpty();
         int food = h.core().queries().config().rules().economy().indexOf("food");
         assertThat(h.core().queries().treasury(new FactionSlot(0)).granted().get(food))
                 .isZero();
+    }
+
+    @Test
+    void installationChecksPairsAgainstAnIrregularArea() {
+        var mask = ChunkMask.of(3, 3, (x, z) -> x == 0 || (z == 0 && x == 1) || z == 2);
+        var bounds = new MatchBounds(48, 48, 0, 31, 1, mask);
+        var h = SimHarness.builder().bounds(bounds).build();
+        String script = """
+            {"triggers":[{"id":"arrival","conditions":[
+              {"type":"AREA_ENTERED","faction":0,"x1":32,"z1":32,"x2":39,"z2":39,"minCount":1}
+            ],"actions":[
+              {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":%d,"z":%d,"count":1}
+            ]}]}
+            """;
+        h.submit(PlayerSlot.ADMIN, new InstallScenario(script.formatted(20, 20)));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
+        h.submit(PlayerSlot.ADMIN, new InstallScenario(script.formatted(35, 35)));
+        h.step();
+        assertThat(h.results().getLast().firstReason()).isNull();
     }
 
     @Test

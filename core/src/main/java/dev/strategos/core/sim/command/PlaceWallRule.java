@@ -20,7 +20,6 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.build.WallGates;
-import dev.strategos.core.sim.nav.GateOverlay;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -80,7 +79,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 : world.floor(x, z);
         List<WallLine.Segment> segments =
                 WallLine.of(place.x1(), place.z1(), place.x2(), place.z2(), length, place.gates(), floor);
-        int gatesAvailable = place.gates().isEmpty() ? 0 : remainingGates(state, faction);
+        int gatesAvailable = place.gates().isEmpty() ? 0 : WallGates.remaining(state, faction);
         int laid = 0;
         int refused = 0;
         RejectReason first = null;
@@ -94,7 +93,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 if (first == null) first = RejectReason.OUT_OF_BOUNDS;
                 continue;
             }
-            if (!Placing.hasPlacementSight(state, faction, at, b)) {
+            if (!Placing.allExplored(state, faction, at, b)) {
                 refused++;
                 if (first == null) first = RejectReason.NOT_EXPLORED;
                 continue;
@@ -126,10 +125,15 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 continue;
             }
             state.treasury().pay(faction, state.costs().of(state.stats(), template.netIndex(), faction));
-            int baseY = Placing.baseY(state, b, at); // the highest floor under the footprint: nothing of it is dug
+            int baseY = Placing.baseY(world, bounds, b, at); // the highest floor under the footprint: nothing is dug
             int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
             state.buildings().setSlots(handle, Placing.slots(state, at));
             state.civs().rules(faction).construction().onPlaced(state, handle);
+            if (!state.buildings().alive(handle)) {
+                // A self-building segment that cancelled itself on arrival: its cost is refunded, so it counts
+                // neither as laid nor as a builder's site.
+                continue;
+            }
             if (builders.size() > 0) {
                 Builders.assign(envelope, state, builders, handle, at, laid == 0 ? QueueMode.REPLACE : QueueMode.QUEUE);
             }
@@ -149,32 +153,6 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
                 missing == null
                         ? List.of()
                         : java.util.Arrays.stream(missing).boxed().toList());
-    }
-
-    static int remainingGates(MatchState state, int faction) {
-        boolean sharedLimit = state.config().rules().play().revealMap();
-        int limit = sharedLimit
-                ? GateOverlay.MAX_GATES
-                : GateOverlay.MAX_GATES / state.config().factions();
-        return limit - standingAndQueuedGates(state, sharedLimit ? -1 : faction);
-    }
-
-    // The gates in the overlay plus the gate buildings still to be finished, which will join it.
-    private static int standingAndQueuedGates(MatchState state, int faction) {
-        var gates = state.play().gates();
-        int n = 0;
-        for (int id : gates.ids()) {
-            if (faction < 0 || gates.owner(id) == faction) n++;
-        }
-        BuildingStore b = state.buildings();
-        for (int handle : b.handles()) {
-            if ((faction < 0 || b.faction(handle) == faction)
-                    && b.state(handle) != BuildingStore.COMPLETE
-                    && WallGates.isGate(state, handle)) {
-                n++;
-            }
-        }
-        return n;
     }
 
     // How many blocks a segment of the wall template is long, its Wall/segment; 0 for a template that

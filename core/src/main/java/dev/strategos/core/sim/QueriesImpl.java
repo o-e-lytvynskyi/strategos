@@ -658,7 +658,7 @@ final class QueriesImpl implements MatchQueries {
         PlacementRules.Rule failed;
         if (!Placing.inside(state.config().bounds(), at, b)) {
             failed = PlacementRules.Rule.INSIDE;
-        } else if (!Placing.hasPlacementSight(state, faction, at, b)) {
+        } else if (!Placing.allExplored(state, faction, at, b)) {
             failed = PlacementRules.Rule.EXPLORED;
         } else {
             failed = PlacementRules.check(

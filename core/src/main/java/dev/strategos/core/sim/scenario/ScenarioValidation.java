@@ -129,12 +129,21 @@ public final class ScenarioValidation {
             double z,
             @Nullable MatchBounds bounds,
             List<TemplateProblem> problems) {
-        if (bounds == null) return;
-        if (!bounds.contains(x, 0)) {
-            problems.add(TemplateProblem.error(file, at + "/" + xField, "x coordinate is outside the arena"));
+        if (bounds == null || bounds.contains(x, z)) return;
+        String space = bounds.mask() == null ? "arena" : "area";
+        boolean xInBox = x >= 0 && x < bounds.sizeX();
+        boolean zInBox = z >= 0 && z < bounds.sizeZ();
+        if (!xInBox) {
+            problems.add(TemplateProblem.error(file, at + "/" + xField, "x coordinate is outside the " + space));
         }
-        if (!bounds.contains(0, z)) {
-            problems.add(TemplateProblem.error(file, at + "/" + zField, "z coordinate is outside the arena"));
+        if (!zInBox) {
+            problems.add(TemplateProblem.error(file, at + "/" + zField, "z coordinate is outside the " + space));
+        }
+        if (xInBox && zInBox) {
+            problems.add(TemplateProblem.error(
+                    file,
+                    at,
+                    "coordinates " + xField + "=" + x + ", " + zField + "=" + z + " are outside the " + space));
         }
     }
 

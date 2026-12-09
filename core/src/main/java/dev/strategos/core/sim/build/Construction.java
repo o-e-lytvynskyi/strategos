@@ -2,21 +2,29 @@ package dev.strategos.core.sim.build;
 
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.PlacementRules;
 import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
+import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.sim.EntityStore;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.WorldEffect;
+import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.prod.Techs;
+import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.world.WritePriority;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -65,17 +73,26 @@ public final class Construction {
     }
 
     /**
-     * The foundation becomes a site (the first builder arrived): its columns block units, the units standing on them
-     * are moved to the nearest free ground outside, and the writer clears its volume and fills its columns down to the
-     * ground.
+     * The foundation becomes a site (the first builder arrived): if the site is no longer physically legal in the live
+     * world (a hidden enemy building, standing node, treasure, water, slope, enemy territory, or civic centre spacing),
+     * cancels the foundation cleanly and refunds its full cost, returning {@code false}. Otherwise its columns block
+     * units, the units standing on them are moved to the nearest free ground outside, and the writer clears its volume
+     * and fills its columns down to the ground.
      */
-    public static void commit(MatchState s, int handle) {
+    public static boolean commit(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
+        if (!buildings.alive(handle)) {
+            return false;
+        }
         if (buildings.state(handle) != BuildingStore.FOUNDATION) {
-            return;
+            return true;
         }
         Blueprint b = s.blueprintOf(handle);
         Footprint at = s.footprintOf(handle);
+        if (!canCommit(s, handle, b, at)) {
+            BuildingLife.cancelFoundation(s, handle);
+            return false;
+        }
         int baseY = buildings.baseY(handle);
         int site = Handle.index(handle);
         MatchBounds bounds = s.config().bounds();
@@ -120,6 +137,116 @@ public final class Construction {
             evict(s, at);
         }
         buildings.setState(handle, BuildingStore.CONSTRUCTING, buildings.progress(handle));
+        return true;
+    }
+
+    private static boolean canCommit(MatchState s, int handle, Blueprint b, Footprint at) {
+        BuildingStore buildings = s.buildings();
+        int faction = buildings.faction(handle);
+        int template = buildings.template(handle);
+        MatchBounds bounds = s.config().bounds();
+        if (!Placing.inside(bounds, at, b)) {
+            return false;
+        }
+        PlacementRules.World live = commitWorld(s, handle, at, bounds);
+        PlacementRules.Params base = Placing.params(s, template, faction);
+        PlacementRules.Params params =
+                new PlacementRules.Params(base.civicCentre(), base.spacing(), base.territory(), true, base.maxSpread());
+        return PlacementRules.check(s.civs().rules(faction).placement(), live, b, at, faction, params)
+                .ok();
+    }
+
+    private static PlacementRules.World commitWorld(MatchState s, int handle, Footprint at, MatchBounds bounds) {
+        BuildingStore buildings = s.buildings();
+        BitSet taken = new BitSet(at.spanX() * at.spanZ());
+        List<PlacementRules.Centre> centres = new ArrayList<>();
+        for (int i = 0; i < buildings.capacity(); i++) {
+            int other = buildings.handleAt(i);
+            if (other == 0 || other == handle || buildings.state(other) == BuildingStore.FOUNDATION) {
+                continue;
+            }
+            Footprint otherAt = s.footprintOf(other);
+            if (overlaps(at, otherAt)) {
+                Blueprint otherB = s.blueprintOf(other);
+                for (int k = 0; k < otherB.count(); k++) {
+                    int x = otherAt.worldX(otherB.x(k), otherB.z(k));
+                    int z = otherAt.worldZ(otherB.x(k), otherB.z(k));
+                    if (inside(at, x, z)) {
+                        taken.set((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ()));
+                    }
+                }
+            }
+            int owner = buildings.faction(other);
+            if (s.templates()
+                    .byIndex(buildings.template(other))
+                    .classes()
+                    .contains(s.civs().centreClass(owner))) {
+                centres.add(new PlacementRules.Centre(otherAt, owner));
+            }
+        }
+        for (int id = 1; id <= s.nodes().count(); id++) {
+            long[] blocks = s.nodes().blocks(id);
+            for (int k = s.nodes().gone(id); k < blocks.length; k++) {
+                int x = NodeStore.x(blocks[k]);
+                int z = NodeStore.z(blocks[k]);
+                if (inside(at, x, z)) {
+                    taken.set((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ()));
+                }
+            }
+        }
+        SurfaceGrid grid = s.surfaces();
+        List<PlacementRules.Centre> civic = List.copyOf(centres);
+        TerritorySystem territorySystem = s.play().territorySystem();
+        TerritoryGrid land =
+                territorySystem == null || territorySystem.recomputes() == 0 ? null : territorySystem.grid();
+        return new PlacementRules.World() {
+            @Override
+            public int sizeX() {
+                return bounds.sizeX();
+            }
+
+            @Override
+            public int sizeZ() {
+                return bounds.sizeZ();
+            }
+
+            @Override
+            public double floor(int x, int z) {
+                return Placing.floor(grid, bounds, x, z);
+            }
+
+            @Override
+            public boolean occupied(int x, int z) {
+                return (inside(at, x, z) && taken.get((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ())))
+                        || s.play().treasures().occupied(x, z);
+            }
+
+            @Override
+            public boolean explored(int x, int z) {
+                return true;
+            }
+
+            @Override
+            public List<PlacementRules.Centre> civicCentres() {
+                return civic;
+            }
+
+            @Override
+            public int territory(int x, int z) {
+                if (land == null) {
+                    return PlacementRules.NO_GRID;
+                }
+                int owner = land.ownerAt(x, z);
+                return owner < 0 ? PlacementRules.NO_GRID : owner;
+            }
+        };
+    }
+
+    private static boolean overlaps(Footprint a, Footprint b) {
+        return a.anchorX() < b.anchorX() + b.spanX()
+                && b.anchorX() < a.anchorX() + a.spanX()
+                && a.anchorZ() < b.anchorZ() + b.spanZ()
+                && b.anchorZ() < a.anchorZ() + a.spanZ();
     }
 
     /** Units whose clearance overlaps a footprint go to the nearest free ground, nearest first, the lower cell first. */
