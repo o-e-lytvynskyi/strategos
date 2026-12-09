@@ -170,6 +170,9 @@ public final class StateHasher {
         if (!s.play().abilities().empty()) { // only while an ability is on cooldown or its modifiers last (UNIT-10)
             h = s.play().abilities().mix(h, s.entities());
         }
+        if (!s.play().auras().empty()) { // only while an aura covers any unit (CMB-14)
+            h = s.play().auras().mix(h, s.entities());
+        }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
         }

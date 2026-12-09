@@ -16,6 +16,7 @@ import dev.strategos.core.sim.PageResidency;
 import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.ai.board.AiState;
+import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
@@ -182,6 +183,17 @@ final class PlaySection {
     private static final Codec<FormationStore.Saved> FORMATIONS =
             FORMATION_ROW.listOf().xmap(FormationStore.Saved::new, FormationStore.Saved::formations);
 
+    private static final Codec<AuraStore.Row> AURA_ROW = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("emitter").forGetter(AuraStore.Row::emitter),
+                    Codec.INT.fieldOf("aura").forGetter(AuraStore.Row::aura),
+                    Codec.INT.listOf().fieldOf("targets").forGetter(AuraStore.Row::targets))
+            .apply(i, AuraStore.Row::new));
+
+    private static final Codec<AuraStore.Saved> AURAS = RecordCodecBuilder.create(i -> i.group(
+                    Codec.STRING.listOf().optionalFieldOf("ids", List.of()).forGetter(AuraStore.Saved::ids),
+                    AURA_ROW.listOf().optionalFieldOf("rows", List.of()).forGetter(AuraStore.Saved::rows))
+            .apply(i, AuraStore.Saved::new));
+
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
@@ -195,7 +207,8 @@ final class PlaySection {
                             .forGetter(PlaySnapshot.Depth::formations),
                     TreasureCodec.SAVED
                             .optionalFieldOf("treasures", TreasureStore.Saved.EMPTY)
-                            .forGetter(PlaySnapshot.Depth::treasures))
+                            .forGetter(PlaySnapshot.Depth::treasures),
+                    AURAS.optionalFieldOf("auras", AuraStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::auras))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

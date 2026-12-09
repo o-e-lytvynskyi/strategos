@@ -45,9 +45,15 @@ public final class TemplateSet {
     private final int[] techPosition; // by tech net index: the tech's place in the list, -1 for a retired index
     private final List<CivDef> civs; // ascending by id; never empty
     private final boolean impliedCivs; // the built-in default, left out of the hash
+    private final int[] noIndices = new int[0];
+
     private final List<AbilityDef> abilities; // every ability of the set by id, ascending (UNIT-10)
     private final List<List<AbilityDef>> abilitiesOf; // by net index: a template's own, ascending by id
     private final boolean autocasts; // whether any ability is used by itself
+    private final List<AuraDef> auras; // every aura of the set by id, ascending (CMB-14)
+    private final List<List<AuraDef>> aurasOf; // by net index: a template's own, ascending by id
+    private final int[][] auraIndicesOf; // by net index: indices into auras()
+    private final boolean hasAuras; // whether any template has auras
     private final @Nullable PromotionDef[] promotionByIndex; // by net index: a unit's ranks, null for most (CMB-11)
     private final long[][] promotionMilli; // by net index: the thresholds as primitives, null where no ranks
     private final boolean hasRanks; // whether any template has ranks
@@ -170,6 +176,34 @@ public final class TemplateSet {
         this.abilities = List.copyOf(byId.values());
         this.abilitiesOf = List.copyOf(own);
         this.autocasts = abilities.stream().anyMatch(AbilityDef::autocast);
+        Map<String, AuraDef> auraById = new TreeMap<>();
+        List<List<AuraDef>> ownAuras = new ArrayList<>();
+        for (int k = 0; k < indices; k++) {
+            ownAuras.add(List.of());
+        }
+        for (int i = 0; i < templates.size(); i++) {
+            List<AuraDef> mine = templates.get(i).isBuilding() ? List.of() : AuraChecks.defs(copies.get(i));
+            for (AuraDef def : mine) {
+                auraById.putIfAbsent(def.id(), def);
+            }
+            ownAuras.set(templates.get(i).netIndex(), mine);
+        }
+        this.auras = List.copyOf(auraById.values());
+        this.aurasOf = List.copyOf(ownAuras);
+        this.auraIndicesOf = new int[indices][];
+        for (int k = 0; k < indices; k++) {
+            List<AuraDef> mine = ownAuras.get(k);
+            if (mine.isEmpty()) {
+                this.auraIndicesOf[k] = noIndices;
+            } else {
+                int[] idx = new int[mine.size()];
+                for (int m = 0; m < mine.size(); m++) {
+                    idx[m] = auraIndex(mine.get(m).id());
+                }
+                this.auraIndicesOf[k] = idx;
+            }
+        }
+        this.hasAuras = !this.auras.isEmpty();
         List<@Nullable PromotionDef> ranked = new ArrayList<>();
         for (int k = 0; k < indices; k++) {
             ranked.add(null);
@@ -385,6 +419,51 @@ public final class TemplateSet {
     /** Template {@code netIndex}'s abilities, ascending by id; none for a building or a retired index. */
     public List<AbilityDef> abilitiesOf(int netIndex) {
         return netIndex >= 0 && netIndex < abilitiesOf.size() ? abilitiesOf.get(netIndex) : List.of();
+    }
+
+    /** Every aura of the set, ascending by id: an aura's index here is its net index (CMB-14). */
+    public List<AuraDef> auras() {
+        return auras;
+    }
+
+    /** The aura {@code id}, or null. */
+    public @Nullable AuraDef aura(String id) {
+        int at = auraIndex(id);
+        return at < 0 ? null : auras.get(at);
+    }
+
+    /** The index of aura {@code id} in {@link #auras()}, or -1. */
+    public int auraIndex(String id) {
+        int lo = 0;
+        int hi = auras.size() - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            int c = auras.get(mid).id().compareTo(id);
+            if (c == 0) {
+                return mid;
+            }
+            if (c < 0) {
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return -1;
+    }
+
+    /** Template {@code netIndex}'s auras, ascending by id; none for a building or a retired index. */
+    public List<AuraDef> aurasOf(int netIndex) {
+        return netIndex >= 0 && netIndex < aurasOf.size() ? aurasOf.get(netIndex) : List.of();
+    }
+
+    /** Template {@code netIndex}'s aura indices into {@link #auras()}; empty for a building or a template without auras. */
+    public int[] auraIndicesOf(int netIndex) {
+        return netIndex >= 0 && netIndex < auraIndicesOf.length ? auraIndicesOf[netIndex] : noIndices;
+    }
+
+    /** Whether any template of the set declares an aura. */
+    public boolean hasAuras() {
+        return hasAuras;
     }
 
     /** Template {@code netIndex}'s ranks (CMB-11), or null for a template that has none: most, and every building. */

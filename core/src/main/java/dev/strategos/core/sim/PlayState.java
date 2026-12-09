@@ -1,6 +1,7 @@
 package dev.strategos.core.sim;
 
 import dev.strategos.core.sim.ability.AbilityStore;
+import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.capture.CaptureStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
@@ -22,6 +23,7 @@ public final class PlayState {
     private final GateOverlay gates;
     private final BreachLog breaches = new BreachLog(); // saved and hashed (Play.breaches)
     private final AbilityStore abilities = new AbilityStore(); // saved and hashed while it holds anything (UNIT-10)
+    private final AuraStore auras = new AuraStore(); // saved and hashed while anything is covered (CMB-14)
     private final ExperienceStore experience =
             new ExperienceStore(); // saved and hashed while it holds anything (CMB-11)
     private final FormationStore formations = new FormationStore(); // saved and hashed while one exists (ORD-06)
@@ -41,6 +43,11 @@ public final class PlayState {
     /** The abilities' cooldowns and timed modifiers (UNIT-10). */
     public AbilityStore abilities() {
         return abilities;
+    }
+
+    /** The active aura covers and per-unit cover counts (CMB-14). */
+    public AuraStore auras() {
+        return auras;
     }
 
     /** The experience and ranks the units have earned (CMB-11). */

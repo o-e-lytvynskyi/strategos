@@ -22,6 +22,7 @@ final class UnitLifecycle {
         dropLoad(m, i);
         m.mobilityCache().removing(i);
         m.entities().destroy(handle);
+        m.play().auras().onUnitRemoved(m, handle);
     }
 
     static int spawn(MatchState m, int template, int faction, double x, double y, double z, float yaw) {

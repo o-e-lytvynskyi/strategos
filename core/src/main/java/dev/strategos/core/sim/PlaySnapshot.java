@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.sim.ability.AbilityStore;
+import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.econ.TreasureStore;
@@ -49,9 +50,18 @@ public record PlaySnapshot(
             AbilityStore.Saved abilities,
             ExperienceStore.Saved experience,
             FormationStore.Saved formations,
-            TreasureStore.Saved treasures) {
+            TreasureStore.Saved treasures,
+            AuraStore.Saved auras) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures) {
+            this(abilities, experience, formations, treasures, AuraStore.Saved.EMPTY);
+        }
+
         public Depth(AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
-            this(abilities, experience, formations, TreasureStore.Saved.EMPTY);
+            this(abilities, experience, formations, TreasureStore.Saved.EMPTY, AuraStore.Saved.EMPTY);
         }
 
         public static final Depth EMPTY =
@@ -85,6 +95,10 @@ public record PlaySnapshot(
 
     public FormationStore.Saved formations() {
         return depth.formations();
+    }
+
+    public AuraStore.Saved auras() {
+        return depth.auras();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

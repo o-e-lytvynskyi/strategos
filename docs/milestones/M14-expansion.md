@@ -267,6 +267,11 @@ keeps any shorter rank under a wider rank's wings a slot away.
   `SpatialQueries`) form a sorted handle set; the system diffs it against the last set and calls
   `StatService.addPersonal`/`removePersonal` only for the changes. Sources: `Integer.MIN_VALUE + 4096 + hero slot`.
   `AuraStore` (last sets) is saved and hashed only when non-empty.
+  As built (T9): any unit template may carry `Auras` (heroes are T10's use of it), evaluated by its handle's slot
+  index (`Handle.index % period`); the source is per aura definition, `Integer.MIN_VALUE + 4096 + aura index`, so one
+  aura never stacks with itself, with a cover count per (unit, aura) so a unit keeps it while any emitter covers it;
+  an emitter's death releases its covers the same tick; garrisoned units neither emit nor are covered; abilities are
+  capped below 4096 so the ranges stay disjoint.
 - **Heroes** (T10). `sim.hero.HeroRoster` per faction: the living hero handle and a bitset of the heroes used.
   `TrainRules` refuses a second living hero (`HERO_ALIVE`) and a used one (`HERO_USED`). The default civilisation's
   three heroes: `hero_strategos` (+15 % attack to soldiers within 12), `hero_quartermaster` (+20 % gather rate to

@@ -9,9 +9,9 @@
 - **Milestone:** M14 Expansion, 4 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
   Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac); T7 since 2026-12-08
-  (committed; `jmhCompare` waits for the quiet Mac).
+  (committed; `jmhCompare` waits for the quiet Mac); T9 since 2026-12-09 (committed; `jmhCompare` waits).
 - **Last finished task:** T8 · ORD-08 · Staggered and flank (2026-12-09).
-- **Next task:** T9 · CMB-14 · Auras.
+- **Next task:** T10 · CMB-14 · Heroes.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -102,7 +102,15 @@ Newest first; one entry per session in the worklog's shape.
   the review (Claude Sonnet) found no blocker, four minors (an O(n²) gap on every member loss, an off-centre stagger,
   the √2 rank depth unrecorded, the redundant margin), the first two fixed, the rest recorded. `FormationSlotTest`
   (three-class mixes, the centring), `FormationTests.staggered`, `.flank`; `verify` 2 min 21 s, `verifySlow` 18 min. ORD-08 done.
-- **Next:** T9; the quiet-Mac batch on the owner's go.
+- **M14 T9 · CMB-14 · Auras** — `content.AuraDef` (a template's `Auras`: radius, period 20, classes, own or allied,
+  modifiers; linted), `sim.aura.AuraSystem` in UNIT_AI evaluating each emitter on its own tick of the period, the
+  sorted set in range diffed against the last one, personal modifiers added and removed only for the changes; a
+  source per aura so it never stacks with itself, a cover count per (unit, aura); an emitter's death releases at once;
+  garrisoned units neither emit nor are covered; `AuraStore` saved and hashed only when non-empty; no allocation in
+  steady state. Two rounds (Antigravity Hydrogen); the review (Claude Sonnet) found one major (`Arrays.sort`
+  allocating past 44 targets) and four minors, all fixed. `AuraTest` (13, an allocation pin of 121 targets at 0 B),
+  `AuraLintTest` (31); `verify` 1 min 56 s. `jmhCompare` waits for the quiet Mac.
+- **Next:** T10; the quiet-Mac batch on the owner's go.
 
 ### 2026-12-08 — M14 spec
 
@@ -177,6 +185,14 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-09 · T9: an aura's personal-modifier source is per aura definition (`Integer.MIN_VALUE + 4096 + aura
+  index`), not per hero slot as §2.5 wrote: the source is what makes "never stacks with itself" hold, with a cover
+  count per (unit, aura). Emitters stagger by `Handle.index % period`; any unit template may carry `Auras`. Abilities
+  are capped below 4096 (a lint error) so the ranges stay disjoint. Undo: `AuraDef.SOURCE_BASE`, `AuraStore`.
+- 2026-12-09 · T9: aura limits from abilities' own: radius ≤ 128 (`AbilityDef.MAX_RANGE`), period ≤ 72,000 ticks;
+  `affects` defaults to own, `period` to 20 (§1.6 row 6). An emitter covers itself when its classes match; garrisoned
+  units neither emit nor are covered. Capture and alliance changes apply on the emitter's next evaluation. Undo:
+  `AuraDef.parse`, `AuraStore.evaluate`.
 - 2026-12-09 · T8: staggered and flank take the card's top-row cells 2 and 3 (above box and line) only when no ability
   button took them, since the spec's row (patrol, guard, box, line, stop) is full; both always have keys (Shift+M,
   Shift+U). Abilities keep precedence so a mixed selection never loses one. Undo: `FormationCard.addIfFree`.
@@ -244,6 +260,9 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-09 · trial implementer (antigravity gemini-4-hydrogen high): pass — T8 in one round; it flagged the card
   conflict itself as an open question. No fence breach.
 - 2026-12-09 · trial reviewer (claude sonnet, native): pass — T8, four real minors and the test gaps.
+- 2026-12-09 · trial implementer (antigravity gemini-4-hydrogen high): pass with rework — T9 rounds 1–2; round 1 had
+  fewer tests than briefed (cases folded into seven). No fence breach.
+- 2026-12-09 · trial reviewer (claude sonnet, native): pass — T9, found the sorting allocation from the kb.
 
 ## Pitfalls
 
@@ -253,6 +272,7 @@ New pitfalls go straight into `docs/kb/` on the branch; list here which entries 
 - `minecraft-mod-build.md` — NullAway's incremental false positive (T1).
 - `rts-sim.md` — an invented surface must match the blocks; a gate column with a top above it (T7); angled ranks
   need √2 depth or a clearance check (T8).
+- `minecraft-mod-data.md` — `MergeOps` rewrites every `.../classes` key as a token list (T9).
 
 ## Review
 
