@@ -81,6 +81,7 @@ class CancelTest {
         assertThat(BuildingLife.refund(new long[] {80_000, 0, 1}, 0)).containsExactly(80_000, 0, 1);
         assertThat(BuildingLife.refund(new long[] {80_000, 0, 1}, 333)).containsExactly(53_360, 0, 0);
         assertThat(BuildingLife.refund(new long[] {80_000}, 1_000)).containsExactly(0);
+        assertThat(BuildingLife.refund(new long[] {Long.MAX_VALUE}, 500)).containsExactly(Long.MAX_VALUE / 2);
 
         SimHarness h = match();
         MatchState s = KernelAccess.state(h.core());
@@ -112,14 +113,15 @@ class CancelTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"false,80", "true,14", "false,0"})
-    void uncommittedFoundationRefundsItsPaidPriceAfterReloadAndRestore(boolean wall, int openingPrice) {
+    @CsvSource({"false,80", "true,14", "false,0", "false,10000000000000"})
+    void uncommittedFoundationRefundsItsPaidPriceAfterReloadAndRestore(boolean wall, long openingPrice) {
         SimHarness h = match();
         MatchState state = KernelAccess.state(h.core());
         TemplateId template = wall ? new TemplateId("strategos:building/palisade") : HOUSE;
-        if (openingPrice == 0) {
-            h.schedule(h.tick() + 1, new ContentSwap(withPrice(template, 0)));
+        if (openingPrice != (wall ? 14 : 80)) {
+            h.schedule(h.tick() + 1, new ContentSwap(withPrice(template, openingPrice)));
             h.step();
+            state.treasury().grant(0, 1, openingPrice * 1_000L);
         }
         long openingStock = state.treasury().stock(0, 1);
         Command place = wall
@@ -171,7 +173,7 @@ class CancelTest {
         assertThat(state.treasury().stock(0, 1)).isEqualTo(openingStock);
     }
 
-    private static TemplateSet withPrice(TemplateId template, int price) {
+    private static TemplateSet withPrice(TemplateId template, long price) {
         TemplateSet builtin = TemplateSet.builtin();
         var flats = builtin.all().stream()
                 .map(unit -> {

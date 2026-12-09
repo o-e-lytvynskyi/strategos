@@ -122,8 +122,10 @@ public final class BuildingLife {
     public static long[] cancellationRefund(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
         long @Nullable [] paid = buildings.foundationCost(handle);
-        long[] cost =
-                paid == null ? s.costs().of(s.stats(), buildings.template(handle), buildings.faction(handle)) : paid;
+        if (paid != null) {
+            return paid.clone();
+        }
+        long[] cost = s.costs().of(s.stats(), buildings.template(handle), buildings.faction(handle));
         return refund(cost, buildings.progress(handle));
     }
 
@@ -171,7 +173,10 @@ public final class BuildingLife {
         long left = BuildingStore.FULL - Math.max(0, Math.min(BuildingStore.FULL, progress));
         long[] out = new long[cost.length];
         for (int r = 0; r < cost.length; r++) {
-            out[r] = Math.multiplyExact(cost[r], left) / BuildingStore.FULL;
+            // Scale the quotient and remainder separately so the intermediate product fits in a long.
+            long whole = cost[r] / BuildingStore.FULL;
+            long remainder = cost[r] % BuildingStore.FULL;
+            out[r] = whole * left + remainder * left / BuildingStore.FULL;
         }
         return out;
     }
