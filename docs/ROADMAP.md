@@ -599,7 +599,7 @@ Cards: [roadmap/M13-open-world.md](roadmap/M13-open-world.md#cards). 6 cards, at
 | PATH-13 | On-demand navigation for open worlds | L | PATH-15, PATH-08 | done |
 | MATCH-09 | Coexistence with survival play | M | MAP-06, BLD-07, D-08 | done |
 | AI-16 | AI on natural terrain | M | AI-11, MAP-06 | done |
-| PERF-13 | Open-world perf gate | S | CORE-09, PATH-13 | in_progress |
+| PERF-13 | Open-world perf gate | S | CORE-09, PATH-13 | done |
 
 > 2026-12-08: AI-16 is `changed` and PERF-13 stays `in_progress`; both wait for the owner (the M13 branch file's "For the owner" 4 and 7).
 
@@ -619,9 +619,9 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 |---|---|---|---|---|
 | ECO-12 | Corrals and domestic animals | M | ECO-16, BLD-08 | specified |
 | ECO-13 | Trade routes and barter | L | ECO-05, MATCH-06, PATH-09 | specified |
-| CMB-14 | Heroes and auras | L | DATA-02, CMB-11, UNIT-10 | in_progress |
-| CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | in_progress |
-| BLD-14 | Stone walls and gates | L | BLD-13, CMB-15 | in_progress |
+| CMB-14 | Heroes and auras | L | DATA-02, CMB-11, UNIT-10 | done |
+| CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | done |
+| BLD-14 | Stone walls and gates | L | BLD-13, CMB-15 | done |
 | TERR-04 | Territory decay | M | TERR-01, CMB-10 | specified |
 | MATCH-10 | Wonder, regicide and relic victories | L | MATCH-03, CMB-14 | specified |
 | MATCH-11 | Neutral diplomacy, tribute and shared vision | M | MATCH-06, FOW-02 | specified |

@@ -541,16 +541,16 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 
 ### 7.3 Progress
 
-- [ ] T1
-- [ ] T2
+- [x] T1
+- [x] T2
 - [x] T3
-- [ ] T4
+- [x] T4
 - [x] T5
 - [x] T6
-- [ ] T7
+- [x] T7
 - [x] T8
-- [ ] T9
-- [ ] T10
+- [x] T9
+- [x] T10
 - [ ] T11
 - [ ] T12
 - [ ] T13

@@ -67,7 +67,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A hero and its aura work in a GameTest (L3).
   3. Aura evaluation fits budget A at full population (L6).
 - **Tests:** L0, L1, L3, L6 · **Depends on:** DATA-02, CMB-11, UNIT-10 · **Size:** L · **Tier:** T2
-- **Status:** in_progress (criteria 1–2 met in T9–T10: `AuraTest`, `HeroTests.auraInGame`; criterion 3 waits for `perftests.m_14_auras` on the quiet Mac)
+- **Status:** done
+- **Done:** 2026-12-09 — criterion 1: `AuraTest.appliesOnEvaluationTickNotBeforeAndExpiresOnePeriodAfterLeaving` and `AuraTest.sameAuraNeverStacksWhileTwoDifferentAurasOnSameStatStack` (L1), with release at death, garrison, content swap and save pinned in the same class; criterion 2: `HeroTests.auraInGame` (L3); criterion 3: `perftests.m_14_auras` (L6, three heroes per faction at full population, A p99 5.66 of 10 ms, foreign load 3.7 % of 7.5 %, quiet Mac 2026-12-09), `AuraBench.steadyState121` and `noLiveEmitters` allocation-free in `jmhCompare`; green in `verify verifySlow`; spec M14 T9, T10. The commander hero's `V` view is deferred (spec §1.6 row 22).
 
 #### CMB-15 · Catapults and splash damage
 - **Value:** Artillery that breaks walls and punishes clumped armies (P4).
@@ -79,7 +80,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A packed catapult can't fire, and an unpacked one can't move (L1).
   3. A catapult volley works in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** CMB-04, CMB-09 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-09 — criterion 1: `SplashTest.integerFalloffFollowsLinearFormulaAtKeyDistances` and `unitSplashAppliesFalloffAtZeroHalfBeforeEdgeEdgeAndBeyondThroughCombatSystem` (L1); criterion 2: `CatapultStateTest.catapultSpawnsPackedAndUnpacksForFullCountdownBeforeFiring` and `unpackedCatapultPacksBeforeMovingAndReturnsToPackedIdleOnArrival` (L1); criterion 3: `CatapultTests.volley` (L3); `jmhCompare` against a fresh `main` run with no regression over 15 % and no hot-path allocation (quiet Mac 2026-12-09); green in `verify verifySlow`; spec M14 T4, T5.
 
 #### BLD-14 · Stone walls and gates
 - **Value:** Real fortifications for the late game (P1).
@@ -91,7 +93,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Drawn walls follow the terrain as continuous segments with gates (L3).
   3. Units walk on wall tops (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** BLD-13, CMB-15 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-09 — criterion 1: `FortificationTest.archerInfantryAndTorchDamageLandsAtAHundredth` and `theCrushOfASiegeUnitIsTakenWholeAndAnyOtherCrushAtAHundredth` (L1); criterion 2: `StoneWallTests.followsTerrain` (L3); criterion 3: `StoneWallTests.unitsWalkOnTop` (L3), with the tops' surfaces and stairs pinned by `WallTopPageTest` and `WallTopMovementTest` (L1); `jmhCompare` clean (quiet Mac 2026-12-09); green in `verify verifySlow`; spec M14 T6, T7.
 
 #### TERR-04 · Territory decay
 - **Value:** Buildings cut off from your territory slowly change hands (P4).

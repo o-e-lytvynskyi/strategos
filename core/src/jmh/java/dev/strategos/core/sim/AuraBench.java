@@ -90,8 +90,9 @@ public class AuraBench {
                 throw new IllegalStateException(
                         "expected 1 living emitter, got " + state.play().auras().livingEmitterUnits());
             }
-            if (state.play().auras().targetsOf(emitter, "battle_cry").size() != 121) {
-                throw new IllegalStateException("expected 121 covered targets, got "
+            // the 121 soldiers and the hero itself, an Infantry unit its own aura covers
+            if (state.play().auras().targetsOf(emitter, "battle_cry").size() != 122) {
+                throw new IllegalStateException("expected 122 covered targets, got "
                         + state.play().auras().targetsOf(emitter, "battle_cry").size());
             }
             if (!state.spatial().gridMatches(state.motion())) {

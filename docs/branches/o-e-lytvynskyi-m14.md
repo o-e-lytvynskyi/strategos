@@ -6,12 +6,9 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 4 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** T1 and T2 since 2026-12-08 (committed; `jmhCompare` and `m_13_open_world_cap` wait for the quiet
-  Mac); T4 since 2026-12-08 (both slices committed; `jmhCompare` waits for the quiet Mac); T7 since 2026-12-08
-  (committed; `jmhCompare` waits for the quiet Mac); T9 since 2026-12-09 (committed; `jmhCompare` waits); T10 since
-  2026-12-09 (committed; `m_14_auras` and `AuraBench` in `jmhCompare` wait).
-- **Last finished task:** T8 · ORD-08 · Staggered and flank (2026-12-09).
+- **Milestone:** M14 Expansion, 10 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **In progress:** none.
+- **Last finished task:** T10 · CMB-14 · Heroes (2026-12-09, closed by the quiet-Mac batch with T1, T2, T4, T7, T9).
 - **Next task:** T11 · MATCH-10 · Victory modes, wonder and regicide.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
@@ -120,7 +117,15 @@ Newest first; one entry per session in the worklog's shape.
   check moved to `AuraBench` under `jmhCompare`'s allocation gate, and the JMH inventory caught up (34 methods: M13's
   `BorderBench`, `OpenWorldPathBench` were missing). `HeroRosterTest`, `HeroTests.auraInGame`, `AuraTest`;
   `verify` 2 min 7 s, `:core:openingBalance` 1,400 matches. `perftests.m_14_auras` written, runs on the quiet Mac.
-- **Next:** T11; the quiet-Mac batch on the owner's go.
+- **Quiet-Mac batch** (the owner's go, 2026-12-09) — `main` 11376887 and this branch, back to back with nothing else
+  running. JMH: `main` 34 rows, the branch 36; `jmhCompare` clean (no regression over 15 %, no hot-path allocation)
+  once `AuraBench.steadyState121`'s set-up check counted the hero itself (122 covered, a bench bug, re-run alone).
+  `m_13_open_world` A p99 6.41 ms, C p95 8.57; `m_13_open_world_cap` A p99 8.65 ms (10.41 in M13), C p95 11.14;
+  `m_14_auras` A p99 5.66 ms; foreign load 3.3–3.8 % of 7.5 %. `m_11_ai` on `main`: the first run INVALID (preflight
+  foreign load 18 %), the second valid (2.1 %) and passing — AI phase p95 1.94 ms of 2.5, A p50 1.65 / p99 8.97 ms,
+  C p95 9.11 ms. The JMH baseline re-taken ("Decisions taken"). T1, T2, T4, T7, T9, T10 done; CMB-14, CMB-15, BLD-14,
+  PERF-13 `done`.
+- **Next:** T11.
 
 ### 2026-12-08 — M14 spec
 
@@ -152,10 +157,11 @@ Newest first; one entry per session in the worklog's shape.
    the start by default. Work goes on as recommended.
 3. **Proposal: an M15 card for the AI playing M14's mechanics** (catapults, walls, trade, corrals, ships, heroes,
    relics, sites). No M14 card asks for it (spec §1.5); without it the computer will not use them.
-4. **Quiet-Mac runs**, each about an hour with nothing else on the Mac, on your go: `jmhCompare` for T1, T4, T7 and
-   T9 (with T10's `AuraBench`), one run covers them; T2's `m_13_open_world_cap`; T10's `m_14_auras`; T25's expansion
-   scene. Also still due from M13 (STATE item 41): the JMH
-   re-baseline from `main` and a fresh `m_11_ai`. The session announces each when it is next and goes on meanwhile.
+4. **Quiet-Mac runs.** The batch of 2026-12-09 is done (log): T1, T2, T4, T7, T9, T10 closed, PERF-13 `done`, the JMH
+   baseline re-taken from `main`. For `main`'s records (STATE item 41): a fresh `m_11_ai` on `main` 11376887 passes
+   the re-based PERF-11 bound — AI phase p95 1.94 ms of 2.5, A p99 8.97 of 10 ms, C p95 9.11 of 23 ms, foreign load
+   2.1 % — so PERF-11 can be closed there (the card is not M14's). Still to come: T25's expansion scene, announced when
+   it is next.
 5. **Veto: the commander-hero option ships without its `V` view** (spec §1.6 row 22): the start with a hero works;
    binding the first-person view to a unit's body is a mechanism of its own, proposed for after M14.
 
@@ -198,6 +204,16 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-08 · T4: an idle catapult acquires only targets within its range and beyond its minimum, unpacking in place;
   it never walks after one it merely sees (vision 44 > range 40). A move during unpacking aborts it and walks. Undo:
   `CatapultRules`.
+- 2026-12-09 · `perf/baseline-m4pro.json` re-taken on the quiet Mac from `main` 11376887 (34 rows, the full suite of
+  `main`) plus T10's two `AuraBench` rows from this branch: the owner's (a) of 2026-12-08 (M13 "For the owner"),
+  the drift is the machine's (`MatchBusBench.publish1000` +12 %, `IdleBench.step300` +16 % with their code unchanged;
+  `TerrainEditBench.rebuildOnePage` −35 % and `NodeDiscoveryBench.provingGround` −94 % are M12–M13's own gains). The
+  home path in the `jvm` field is written as `~`. `perf/baseline-m4pro.proposed.json` (M9–M10's proposed rows, STATE
+  item 29) is removed: every row of it is in the new baseline. Undo: restore both files from 62b7cd80.
+- 2026-12-09 · The quiet-Mac batch closes T1, T2, T4, T7, T9 and T10: this branch's full JMH run against `main`'s, the
+  same session, shows no regression over 15 % and no hot-path allocation (`AuraBench.steadyState121` re-run alone
+  after its set-up check was fixed: the hero is Infantry and its own aura covers it, 122 targets, not 121). CMB-14,
+  CMB-15, BLD-14 and PERF-13 are `done` with their evidence. Undo: set them back to `in_progress`.
 - 2026-12-09 · T10: heroes are templates with the `Hero` class token (≤ 64, a lint error past it); `HERO_ALIVE` 22,
   `HERO_USED` 23, `HERO_QUEUED` 24 (one queued anywhere blocks another; a hero batch of more than one is `LIMIT`).
   Admin `SpawnUnits` may still make a second living hero (the roster keeps the newest); player rules hold. Undo:
