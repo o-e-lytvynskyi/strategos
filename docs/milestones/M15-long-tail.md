@@ -326,7 +326,12 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
 `:mod:smoke` 5, plus Spotless, ErrorProne `-Werror` and NullAway). Client scenarios `m15_replay_ui` on the same
 snapshot: default [48422305545](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48422305545) and Sodium
 [48420888591](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48420888591), both **SUCCESS** including the
-altered-golden negative controls.
+altered-golden negative controls. PERF-15 (`perf.yml m8=true`, run
+[48420892745](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48420892745) on `f3bc7f2a`): **SUCCESS** —
+budgets A p50 0.96 ms / A p99 3.29 ms, B p95 2.55 ms, C p95 5.35 ms, D p99 0.12 ms, 2x-stress C p95 7.92 ms, all
+inside their gates. The first two PR `verify` attempts on the hand-in commit failed in dependency resolution
+(Maven Central HTTP 429 for `spotless-lib`) before any project code compiled; the third passed on the identical
+tree.
 - Cloud `perf.yml` standard (run `48131266956` on `23060600`): `:core:jmh`, `:core:jmhSpeedRatio`,
   `:core:replaySeekPerf` (`< 5 s`) and 27 of 28 GameTests passed; `perftests.prewarm_512_generated` timed out
   on the 2-vCPU CI runner (recorded honestly, see `STATE.md` #40).
