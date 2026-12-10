@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 18 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 19 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T18 · MATCH-11 · Relations and tribute (2026-12-10).
-- **Next task:** T19 · MATCH-11 · Shared vision by technology.
+- **Last finished task:** T19 · MATCH-11 · Shared vision by technology (2026-12-10).
+- **Next task:** T20 · PATH-14 · The water grid.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -234,7 +234,14 @@ Newest first; one entry per session in the worklog's shape.
   320×240 screen, a silent refused tribute, an unbounded varint read), one Claude review. Gates: `verifySlow` green
   16 min 50 s (49 slow game tests) and `:core:openingBalance` every criterion holds (12 min 55 s) on round 2's tree;
   `verify` green on the final tree (round 3 touched only the client panel, the news feed, a wire read and tests).
-- **Next:** T19.
+- **M14 T19 · MATCH-11 · Shared vision by technology** — the `sharedVision` setup option (`techVision` in
+  `PlayRules`, hashed only when on), `cartography` at the market, `SharedSight` gating the team projection, building
+  memories and the client's territory on the pair's research. Claude Sonnet in two rounds, one Claude review (an
+  unhashed-option gap in the tests, no save/replay test, hand-stamped vision in the memory test, an ally's territory
+  unmasked before the tech). `SharedVisionTest`, `TechVisionMemoryTest`, `TechVisionSetupTest`,
+  `AlliedTerritoryFogTest`, `SharedVisionTests.onlyAfterTechnology` (L3). MATCH-11 `done`. Gates: `verify` green,
+  `verifySlow` green 17 min (49 slow game tests).
+- **Next:** T20.
 
 ### 2026-12-08 — M14 spec
 
@@ -273,9 +280,19 @@ Newest first; one entry per session in the worklog's shape.
    it is next.
 5. **Veto: the commander-hero option ships without its `V` view** (spec §1.6 row 22): the start with a hero works;
    binding the first-person view to a unit's body is a mechanism of its own, proposed for after M14.
+6. **Quiet-Mac: T20's `jmhCompare`.** The water grid's spec asks for a JMH comparison; it waits for your go and joins
+   T25's expansion scene in one quiet-Mac batch. T20 lands on `verify verifySlow verifySoak` meanwhile.
 
 ## Decisions taken
 
+- 2026-12-10 · T19: in a `technology` match one side's `cartography` shares sight both ways (as AoE's), for locked
+  teammates and open-match mutual allies alike; the option rides in `PlayRules` (`techVision`, hashed only when on)
+  rather than a journal tag; building memories and the territory sent to the client follow the same rule; a viewer
+  inherits its ally's explored ground when sharing starts. `cartography` costs food 100, wood 100, iron 50, 40 s,
+  Town. Undo: `SharedSight`.
+- 2026-12-10 · T19: `coexistencetests.mobs_follow_match_rules` ("the unit walked through the zombie") failed once in
+  a worker's `runGameTestServer` and passed on the next run with no change; not marked flaky, watched: a second
+  failure gets a look of its own.
 - 2026-12-10 · T18: a tribute takes no fee and answers a hostile pair or an ended match with `NOT_PERMITTED`
   (`NOT_HOSTILE` stays the attack's); the diplomacy panel opens on Shift+T (T alone is the all clear), and a refused
   tribute within 2 s of its click gets its own news line, since its reply codes are shared with other commands. Undo:

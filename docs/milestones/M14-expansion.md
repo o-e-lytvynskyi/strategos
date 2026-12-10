@@ -470,6 +470,14 @@ relation, the viewer's stance (buttons in open matches, read-only when locked) a
 500, capped to stock); the news feed words relation changes, tributes and refusals from the viewer's side. The tests
 are `TributeTest`, `TributeWireTest`, `OpenAuthorityWireTest`, `DiplomacyPanelTest` and `DiplomacyNewsTest`.
 
+As built (T19): the setup option `sharedVision` (`start`, the default and today's; `technology`) rides in `PlayRules`
+as an optional `techVision` (a setup flag bit, a preset key, hashed only when on), so no journal tag was needed. In a
+`technology` match an ally's sight (a locked teammate, or a mutual ally in an open match) is projected only once
+either of the pair has researched `cartography` at the market (food 100, wood 100, iron 50, 40 s, Town): one side's
+research shares both ways. Building memories and the territory sent to the client follow the same rule; explored
+ground seen before is kept, and a viewer inherits its ally's explored ground when sharing starts. The tests are
+`SharedVisionTest`, `TechVisionMemoryTest`, `TechVisionSetupTest` and `SharedVisionTests.onlyAfterTechnology` (L3).
+
 ### 2.12 Water navigation (PATH-14; T20, T21)
 
 - `MobilityClass.NAVAL` (code 2); `MobilityClass.code()` stops assuming two values. `sim.nav.WaterNavigation` mirrors
@@ -679,7 +687,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T16
 - [x] T17
 - [x] T18
-- [ ] T19
+- [x] T19
 - [ ] T20
 - [ ] T21
 - [ ] T22

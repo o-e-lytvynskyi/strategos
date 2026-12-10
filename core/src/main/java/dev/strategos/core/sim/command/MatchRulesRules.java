@@ -133,7 +133,8 @@ final class MatchRulesRules {
                             play.dayNight(),
                             play.commanderHero(),
                             play.victoryRules(),
-                            play.territoryRules()));
+                            play.territoryRules(),
+                            play.techVision()));
                 } catch (IllegalArgumentException e) {
                     yield null;
                 }
@@ -154,7 +155,8 @@ final class MatchRulesRules {
                                         play.dayNight(),
                                         play.commanderHero(),
                                         play.victoryRules(),
-                                        play.territoryRules());
+                                        play.territoryRules(),
+                                        play.techVision());
                             case "explored" ->
                                 new PlayRules(
                                         play.victory(),
@@ -164,7 +166,8 @@ final class MatchRulesRules {
                                         play.dayNight(),
                                         play.commanderHero(),
                                         play.victoryRules(),
-                                        play.territoryRules());
+                                        play.territoryRules(),
+                                        play.techVision());
                             case "dayNight" -> play.withDayNight(on);
                             case "commanderHero" -> play.withCommanderHero(on);
                             default ->
@@ -176,7 +179,8 @@ final class MatchRulesRules {
                                         play.dayNight(),
                                         play.commanderHero(),
                                         play.victoryRules(),
-                                        play.territoryRules());
+                                        play.territoryRules(),
+                                        play.techVision());
                         });
             }
             case "residentPages" -> {

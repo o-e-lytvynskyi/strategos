@@ -260,15 +260,29 @@ public final class SkirmishScreen extends Screen {
                         20,
                         label(sixthRowFits ? "commander_hero" : "commander_hero.short"),
                         (button, value) -> edit.commanderHero = value));
+        // the diplomacy and shared-vision options share a row side by side unless a seventh row fits
+        boolean seventhRowFits = sixthRowFits && row(6) + 20 <= height - 41;
+        int optionRow = sixthRowFits ? 5 : 4;
+        int optionWidth = seventhRowFits ? w : (w - 4) / 2;
+        String suffix = seventhRowFits ? "" : ".short";
         cycle(
                 x,
-                sixthRowFits ? row(5) : row(4),
-                w,
-                "diplomacy",
+                row(optionRow),
+                optionWidth,
+                "diplomacy" + (seventhRowFits ? "" : ".short"),
                 List.of(false, true),
                 edit.openDiplomacy,
-                open -> label("diplomacy." + (open ? "open" : "locked")),
+                open -> label("diplomacy." + (open ? "open" : "locked") + suffix),
                 value -> edit.openDiplomacy = value);
+        cycle(
+                seventhRowFits ? x : x + optionWidth + 4,
+                row(seventhRowFits ? 6 : optionRow),
+                optionWidth,
+                "sharedvision" + (seventhRowFits ? "" : ".short"),
+                List.of(false, true),
+                edit.techVision,
+                tech -> label("sharedvision." + (tech ? "technology" : "start") + suffix),
+                value -> edit.techVision = value);
     }
 
     private void slotsPage(int x, int w, int half) {

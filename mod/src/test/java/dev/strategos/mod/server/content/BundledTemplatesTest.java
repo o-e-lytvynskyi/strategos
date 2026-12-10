@@ -117,6 +117,7 @@ class BundledTemplatesTest {
                         "strategos:carry_1",
                         "strategos:carry_2",
                         "strategos:carry_3",
+                        "strategos:cartography",
                         "strategos:chainmail",
                         "strategos:diamond_armour",
                         "strategos:diamond_weapons",
@@ -192,7 +193,7 @@ class BundledTemplatesTest {
                 .isTrue();
         assertThat(server.techTable().indexOf(new TechId("strategos:gather_wood_1")))
                 .isZero();
-        assertThat(server.techTable().indexOf(new TechId("aaa:early"))).isEqualTo(32);
+        assertThat(server.techTable().indexOf(new TechId("aaa:early"))).isEqualTo(33);
         assertThat(server.set().tech(new TechId("strategos:gather_wood_1")).netIndex())
                 .isZero();
     }

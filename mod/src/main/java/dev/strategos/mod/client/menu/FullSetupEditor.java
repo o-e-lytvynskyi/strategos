@@ -26,6 +26,7 @@ final class FullSetupEditor {
     boolean dayNight;
     boolean commanderHero;
     boolean openDiplomacy;
+    boolean techVision;
     private String generatedBaseMap = "";
     private int generatorVersion;
     private int players;
@@ -53,6 +54,7 @@ final class FullSetupEditor {
         dayNight = base.dayNight();
         commanderHero = base.commanderHero();
         openDiplomacy = base.openDiplomacy();
+        techVision = base.techVision();
         players = selection.players();
         civs = base.civs();
         if (civs.size() > 1) {
@@ -195,7 +197,8 @@ final class FullSetupEditor {
                 civs.size() <= 1 ? civs : civs.subList(0, players),
                 dayNight,
                 commanderHero,
-                openDiplomacy);
+                openDiplomacy,
+                techVision);
         return new FullSetup(
                 base,
                 mapKind,

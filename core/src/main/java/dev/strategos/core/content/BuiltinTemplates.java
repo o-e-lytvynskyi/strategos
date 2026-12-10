@@ -93,7 +93,8 @@ final class BuiltinTemplates {
             new TechId("strategos:guild_lumber"),
             new TechId("strategos:guild_mining"),
             new TechId("strategos:phalanx"),
-            new TechId("strategos:skirmish_drill"))); // M10 T16
+            new TechId("strategos:skirmish_drill"), // M10 T16
+            new TechId("strategos:cartography"))); // M14 T19
 
     /**
      * The default civilisation (CIV-01, ADR-0028): today's content and behaviour. The mod ships the same definition as
@@ -262,6 +263,7 @@ final class BuiltinTemplates {
                                 tech("strategos:guild_mining", BuiltinTechs.GUILD_MINING),
                                 tech("strategos:phalanx", BuiltinTechs.PHALANX),
                                 tech("strategos:skirmish_drill", BuiltinTechs.SKIRMISH_DRILL),
+                                tech("strategos:cartography", BuiltinTechs.CARTOGRAPHY),
                                 tech("strategos:phase_city", BuiltinTechs.PHASE_CITY),
                                 tech("strategos:phase_village", BuiltinTechs.PHASE_VILLAGE))
                         : List.of(),

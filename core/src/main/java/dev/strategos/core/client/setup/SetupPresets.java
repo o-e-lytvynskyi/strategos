@@ -191,6 +191,7 @@ public final class SetupPresets {
         JsonObject check = object.deepCopy();
         check.remove("commanderHero");
         check.remove("diplomacy");
+        check.remove("sharedVision");
         requireKeys(
                 check,
                 "map",
@@ -232,6 +233,14 @@ public final class SetupPresets {
             }
             openDiplomacy = mode.equals("open");
         }
+        boolean techVision = false; // absent in a preset saved before the option: allies share sight from the start
+        if (object.has("sharedVision")) {
+            String mode = string(object.get("sharedVision"));
+            if (!mode.equals("technology") && !mode.equals("start")) {
+                throw new IllegalArgumentException("expected sharedVision start or technology");
+            }
+            techVision = mode.equals("technology");
+        }
         SkirmishSetup base = new SkirmishSetup(
                 string(field(object, "map")),
                 byId(Level.values(), SetupPresets::enumId, field(object, "level")),
@@ -241,7 +250,8 @@ public final class SetupPresets {
                 civs,
                 primitive.getAsBoolean(),
                 commanderHero,
-                openDiplomacy);
+                openDiplomacy,
+                techVision);
         List<Integer> teams = new ArrayList<>();
         for (JsonElement team : field(object, "teams").getAsJsonArray()) {
             teams.add(integer(team));
@@ -282,6 +292,9 @@ public final class SetupPresets {
         object.addProperty("commanderHero", base.commanderHero());
         if (base.openDiplomacy()) { // written only when not the default, so a locked preset stays as it was
             object.addProperty("diplomacy", "open");
+        }
+        if (base.techVision()) { // likewise: a start preset stays as it was
+            object.addProperty("sharedVision", "technology");
         }
         object.addProperty("mapKind", setup.mapKind().id());
         object.addProperty("size", setup.size());

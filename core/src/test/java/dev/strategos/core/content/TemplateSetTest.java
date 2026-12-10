@@ -111,7 +111,8 @@ class TemplateSetTest {
                         "strategos:guild_lumber",
                         "strategos:guild_mining",
                         "strategos:phalanx",
-                        "strategos:skirmish_drill"); // M10 T16's, appended
+                        "strategos:skirmish_drill", // M10 T16's, appended
+                        "strategos:cartography"); // M14 T19's, appended
         assertThat(set.techByIndex(0)).isSameAs(tech);
         assertThat(tech.cost()).isEqualTo(java.util.Map.of("food", 100.0, "wood", 50.0));
         assertThat(tech.ticks()).isEqualTo(600);
@@ -227,7 +228,8 @@ class TemplateSetTest {
     // ECO-12 T15: the corral appended and on the Village worker's list, sheep and pig priced, the rider's meat rate.
     // ECO-13 T16: the market appended, in the Town phase's build list after the temple.
     // ECO-13 T17: the trader appended, trained at the market.
-    private static final String BUILTIN_VERSION = "88a38a0476e92735f96b132c5f256e4774eb520752eb123108b6fe21718758e4";
+    // MATCH-11 T19: the cartography tech appended, researched at the market.
+    private static final String BUILTIN_VERSION = "b15d120e11e82ab60b691f9361cfe33c865c5732b36b932c34e98598dfb607ac";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

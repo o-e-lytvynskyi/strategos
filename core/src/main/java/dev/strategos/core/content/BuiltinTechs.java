@@ -361,6 +361,17 @@ final class BuiltinTechs {
             }
             """;
 
+    static final String CARTOGRAPHY = """
+            {
+              "name": "strategos.tech.cartography",
+              "icon": "minecraft:map",
+              "cost": { "food": 100, "wood": 100, "iron": 50 },
+              "time": 40,
+              "requires": { "phase": "town" },
+              "effects": []
+            }
+            """;
+
     static final String GUILD_LUMBER = """
             {
               "name": "strategos.tech.guild_lumber",

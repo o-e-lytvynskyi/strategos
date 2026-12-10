@@ -13,7 +13,8 @@ import java.util.Objects;
  * is revealed; whether every cell starts explored; whether AI players see through fog; whether the match has day and
  * night (MATCH-16: vision shrinks at night, lights keep their radius); whether each faction starts with a commander
  * hero (CMB-14); the victory durations/counts ({@link VictoryRules}); and the territory decay rates ({@link
- * TerritoryRules}, TERR-04). Copied into the match's rules at creation and changed only by a journaled {@code
+ * TerritoryRules}, TERR-04); and whether allies share sight only once one of them has researched cartography ({@code
+ * techVision}, MATCH-11; off: from the start, as before). Copied into the match's rules at creation and changed only by a journaled {@code
  * RuleChange}.
  *
  * <p>Setup visibility options: Fog (default: neither flag), Explored ({@code explored}), Revealed ({@code revealMap}).
@@ -27,11 +28,25 @@ public record PlayRules(
         boolean dayNight,
         boolean commanderHero,
         VictoryRules victoryRules,
-        TerritoryRules territoryRules) {
+        TerritoryRules territoryRules,
+        boolean techVision) {
     public PlayRules {
         Objects.requireNonNull(victory);
         Objects.requireNonNull(victoryRules);
         Objects.requireNonNull(territoryRules);
+    }
+
+    /** Rules whose allies share sight from the start, as every match played before MATCH-11's technology option. */
+    public PlayRules(
+            Victory victory,
+            boolean revealMap,
+            boolean explored,
+            boolean aiVision,
+            boolean dayNight,
+            boolean commanderHero,
+            VictoryRules victoryRules,
+            TerritoryRules territoryRules) {
+        this(victory, revealMap, explored, aiVision, dayNight, commanderHero, victoryRules, territoryRules, false);
     }
 
     /** Rules with the default territory decay, as every match played before TERR-04. */
@@ -71,22 +86,32 @@ public record PlayRules(
 
     /** These rules with day and night {@code on} or off. */
     public PlayRules withDayNight(boolean on) {
-        return new PlayRules(victory, revealMap, explored, aiVision, on, commanderHero, victoryRules, territoryRules);
+        return new PlayRules(
+                victory, revealMap, explored, aiVision, on, commanderHero, victoryRules, territoryRules, techVision);
     }
 
     /** These rules with commander hero {@code on} or off (CMB-14). */
     public PlayRules withCommanderHero(boolean on) {
-        return new PlayRules(victory, revealMap, explored, aiVision, dayNight, on, victoryRules, territoryRules);
+        return new PlayRules(
+                victory, revealMap, explored, aiVision, dayNight, on, victoryRules, territoryRules, techVision);
     }
 
     /** These rules with data-driven victory rules {@code rules} (MATCH-10). */
     public PlayRules withVictoryRules(VictoryRules rules) {
-        return new PlayRules(victory, revealMap, explored, aiVision, dayNight, commanderHero, rules, territoryRules);
+        return new PlayRules(
+                victory, revealMap, explored, aiVision, dayNight, commanderHero, rules, territoryRules, techVision);
     }
 
     /** These rules with territory decay rates {@code rules} (TERR-04). */
     public PlayRules withTerritoryRules(TerritoryRules rules) {
-        return new PlayRules(victory, revealMap, explored, aiVision, dayNight, commanderHero, victoryRules, rules);
+        return new PlayRules(
+                victory, revealMap, explored, aiVision, dayNight, commanderHero, victoryRules, rules, techVision);
+    }
+
+    /** These rules with shared vision by technology {@code on} (MATCH-11): allies see each other only after cartography. */
+    public PlayRules withTechVision(boolean on) {
+        return new PlayRules(
+                victory, revealMap, explored, aiVision, dayNight, commanderHero, victoryRules, territoryRules, on);
     }
 
     public static final Codec<PlayRules> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -104,6 +129,7 @@ public record PlayRules(
                             .forGetter(PlayRules::victoryRules),
                     TerritoryRules.CODEC
                             .optionalFieldOf("territoryRules", TerritoryRules.DEFAULTS)
-                            .forGetter(PlayRules::territoryRules))
+                            .forGetter(PlayRules::territoryRules),
+                    Codec.BOOL.optionalFieldOf("techVision", false).forGetter(PlayRules::techVision))
             .apply(i, PlayRules::new));
 }

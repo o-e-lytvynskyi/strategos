@@ -132,7 +132,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Tribute moves resources exactly, and conservation holds (L1).
   2. Shared vision reveals allies' sight only after the technology (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** MATCH-06, FOW-02 · **Size:** M · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-10 — criterion 1: `TributeTest` (L1: whole units moved exactly for each resource, `Treasury.broken()` false with the tribute blocks, every refusal; allowed to a locked teammate and to an open match's neutral); criterion 2: `SharedVisionTests.onlyAfterTechnology` (L3, a `technology` match where an ally's scout is unseen until `cartography` is researched at the market, then seen) with `SharedVisionTest` (L1); neutral relations in `RelationTest`; green in `verify verifySlow`; spec M14 T18, T19.
 
 #### MATCH-15 · Sacred sites as beacons
 - **Value:** A fast game mode with a landmark every Minecraft player knows, visible across the

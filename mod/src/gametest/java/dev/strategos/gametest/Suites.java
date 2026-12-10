@@ -77,6 +77,7 @@ import dev.strategos.gametest.suites.RetryNoReasonSelfTest;
 import dev.strategos.gametest.suites.SacredSiteTests;
 import dev.strategos.gametest.suites.SelfTests;
 import dev.strategos.gametest.suites.SharedBatchSelfTest;
+import dev.strategos.gametest.suites.SharedVisionTests;
 import dev.strategos.gametest.suites.SkirmishTests;
 import dev.strategos.gametest.suites.StoneWallTests;
 import dev.strategos.gametest.suites.TeamPingTests;
@@ -142,6 +143,7 @@ public final class Suites {
                         CountdownTests.class,
                         RelicTests.class,
                         SacredSiteTests.class,
+                        SharedVisionTests.class,
                         TerritoryTests.class,
                         TowerTests.class,
                         ProdTests.class,

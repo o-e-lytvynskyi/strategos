@@ -281,6 +281,9 @@ public final class StateHasher {
             if (rules.play().commanderHero()) { // appended only when true (CMB-14)
                 h = Hasher.mix(h, 0x4845524F4D4F4445L);
             }
+            if (rules.play().techVision()) { // appended only when true (MATCH-11): shared sight by technology
+                h = Hasher.mix(h, 0x5445434856495349L);
+            }
             h = rules.play().victoryRules().mix(h);
             h = rules.play().territoryRules().mix(h); // TERR-04: only once a decay rate is tuned
             h = Hasher.mix(h, rules.economy().populationMax());

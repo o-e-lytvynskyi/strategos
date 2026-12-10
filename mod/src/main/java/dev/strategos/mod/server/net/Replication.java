@@ -20,6 +20,7 @@ import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.replicate.HudMemory;
 import dev.strategos.core.sim.replicate.ReplicationService;
 import dev.strategos.core.sim.replicate.Visibility;
+import dev.strategos.core.sim.vision.SharedSight;
 import dev.strategos.core.sim.vision.VisionDeltaTracker;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -335,7 +336,7 @@ public final class Replication {
         int alliedMask = 1 << viewer.value();
         if (diplomacy.teamPlay()) {
             for (int f = 0; f < diplomacy.factions(); f++) {
-                if (diplomacy.allied(viewer, new FactionSlot(f))) {
+                if (diplomacy.allied(viewer, new FactionSlot(f)) && SharedSight.shares(queries, viewer.value(), f)) {
                     alliedMask |= 1 << f;
                 }
             }

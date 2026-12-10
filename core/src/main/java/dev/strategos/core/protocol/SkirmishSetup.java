@@ -26,7 +26,8 @@ public record SkirmishSetup(
         List<CivId> civs,
         boolean dayNight,
         boolean commanderHero,
-        boolean openDiplomacy) {
+        boolean openDiplomacy,
+        boolean techVision) {
     public static final String FIRST_SKIRMISH = "strategos:first_skirmish";
     public static final String TEAM_SKIRMISH = "strategos:team_skirmish";
     public static final int MIN_POPULATION = 50;
@@ -149,7 +150,21 @@ public record SkirmishSetup(
             List<CivId> civs,
             boolean dayNight,
             boolean commanderHero) {
-        this(map, level, resources, populationCap, visibility, civs, dayNight, commanderHero, false);
+        this(map, level, resources, populationCap, visibility, civs, dayNight, commanderHero, false, false);
+    }
+
+    /** A setup whose allies share sight from the start (the shared-vision option {@code start}, today's behaviour). */
+    public SkirmishSetup(
+            String map,
+            Level level,
+            StartResources resources,
+            int populationCap,
+            Visibility visibility,
+            List<CivId> civs,
+            boolean dayNight,
+            boolean commanderHero,
+            boolean openDiplomacy) {
+        this(map, level, resources, populationCap, visibility, civs, dayNight, commanderHero, openDiplomacy, false);
     }
 
     public SkirmishSetup {
@@ -193,15 +208,17 @@ public record SkirmishSetup(
             if (custom
                     || s.dayNight()
                     || s.commanderHero()
-                    || s.openDiplomacy()) { // appended: a setup without them is as it was
+                    || s.openDiplomacy()
+                    || s.techVision()) { // appended: a setup without them is as it was
                 out.writeVarInt(custom ? s.civs().size() : 0);
                 if (custom) {
                     s.civs().forEach(c -> out.writeString(c.value(), CivId.MAX_BYTES));
                 }
                 if (s.dayNight()
                         || s.commanderHero()
-                        || s.openDiplomacy()) { // after the civilisations, whose count may be 0 only before this byte
-                    out.writeByte((s.dayNight() ? 1 : 0) | (s.commanderHero() ? 2 : 0) | (s.openDiplomacy() ? 4 : 0));
+                        || s.openDiplomacy()
+                        || s.techVision()) { // after the civilisations, whose count may be 0 only before this byte
+                    out.writeByte(flags(s));
                 }
             }
         }
@@ -219,6 +236,7 @@ public record SkirmishSetup(
                 boolean dayNight = (flags & 1) != 0;
                 boolean commanderHero = (flags & 2) != 0;
                 boolean openDiplomacy = (flags & 4) != 0;
+                boolean techVision = (flags & 8) != 0;
                 return new SkirmishSetup(
                         map,
                         pick(Level.values(), level, Level::code, "level"),
@@ -228,7 +246,8 @@ public record SkirmishSetup(
                         civs,
                         dayNight,
                         commanderHero,
-                        openDiplomacy);
+                        openDiplomacy,
+                        techVision);
             } catch (IllegalArgumentException e) { // client input: a wire fault, not a bug
                 throw new WireException(String.valueOf(e.getMessage()));
             }
@@ -262,9 +281,17 @@ public record SkirmishSetup(
         return out;
     }
 
-    /** The option flags byte: written only when non-zero, so bit 1 (dayNight), 2 (commanderHero) or 4 (open diplomacy) must be set. */
+    /** The option flags byte of {@code s}: 1 day and night, 2 commander hero, 4 open diplomacy, 8 shared vision by technology. */
+    static int flags(SkirmishSetup s) {
+        return (s.dayNight() ? 1 : 0)
+                | (s.commanderHero() ? 2 : 0)
+                | (s.openDiplomacy() ? 4 : 0)
+                | (s.techVision() ? 8 : 0);
+    }
+
+    /** The option flags byte: written only when non-zero, so at least one of the four option bits must be set. */
     private static int flagByte(int b) {
-        if (b < 1 || b > 7) {
+        if (b < 1 || b > 15) {
             throw new IllegalArgumentException("an option flags byte of " + b);
         }
         return b;

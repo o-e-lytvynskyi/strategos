@@ -469,15 +469,16 @@ public final class Skirmishes {
         return def == null ? CivDef.DEFAULT_AI_PROFILE : def.aiProfile();
     }
 
-    /** Conquest under the setup's visibility (MATCH-07), day and night (MATCH-16) and commander hero (CMB-14); the computer does not see through fog. */
+    /** Conquest under the setup's visibility (MATCH-07), day and night (MATCH-16), commander hero (CMB-14) and shared vision (MATCH-11); the computer does not see through fog. */
     static PlayRules play(SkirmishSetup setup) {
         return new PlayRules(
-                Victory.CONQUEST,
-                setup.visibility() == SkirmishSetup.Visibility.REVEALED,
-                setup.visibility() == SkirmishSetup.Visibility.EXPLORED,
-                false,
-                setup.dayNight(),
-                setup.commanderHero());
+                        Victory.CONQUEST,
+                        setup.visibility() == SkirmishSetup.Visibility.REVEALED,
+                        setup.visibility() == SkirmishSetup.Visibility.EXPLORED,
+                        false,
+                        setup.dayNight(),
+                        setup.commanderHero())
+                .withTechVision(setup.techVision());
     }
 
     /** Each server tick, before the matches step: those imported are set up. */

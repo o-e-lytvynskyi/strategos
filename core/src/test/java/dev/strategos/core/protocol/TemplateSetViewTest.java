@@ -21,7 +21,7 @@ class TemplateSetViewTest {
         TemplateSet set = TemplateSet.builtin();
         TemplateSetView view = TemplateSetView.of(set, TemplateIdTable.EMPTY);
 
-        assertThat(view.techs()).hasSize(32); // TECH-05: ten before, twenty-two techs in T16
+        assertThat(view.techs()).hasSize(33); // TECH-05: ten before, twenty-two techs in T16, cartography in M14 T19
         assertThat(view.techs().get(0).id().value()).isEqualTo("strategos:gather_wood_1");
         TemplateSet back = view.toSet();
         assertThat(back.version()).isEqualTo(set.version());
