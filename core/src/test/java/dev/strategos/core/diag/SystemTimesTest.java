@@ -41,6 +41,24 @@ final class SystemTimesTest {
     }
 
     @Test
+    void theSplashNavalAndTradeTimesAddUpApart() {
+        ManualClock clock = new ManualClock();
+        SystemTimes times = new SystemTimes();
+        times.clock(clock);
+        long start = times.start();
+        clock.advance(5);
+        times.splash(start);
+        start = times.start();
+        clock.advance(7);
+        times.naval(start);
+        start = times.start();
+        clock.advance(11);
+        times.trade(start);
+        times.trade(times.start());
+        assertThat(times.stats()).isEqualTo(new SystemTimes.Stats(0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 7, 11));
+    }
+
+    @Test
     void untilAClockIsSetEverythingReadsZero() {
         SystemTimes times = new SystemTimes();
         times.territory(times.start());

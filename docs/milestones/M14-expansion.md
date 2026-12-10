@@ -575,6 +575,19 @@ only for hulls. The tests are `NavalCombatTest`, `TransportTest`, `GarrisonCarri
   at 4 × 300 for 6,000 ticks gates C p95 ≤ 50 ms. `SoakCosts` gains `splash`, `naval`, `trade` timers for the report.
   The scene and its verdicts live in `M14Perf` (mod gametest), not in `PerfTests`/`PerfVerdicts`.
 
+As built (T24): T24 builds T25's scene, so T25 is the measurement alone. `M14Scene` (testFixtures, played by admin
+commands, refilling what dies): catapult batteries firing splash into waves of 16 spearmen every 200 ticks, two
+fishing boats on shoals by the docks, two transports shuttling a squad by `LOAD`/`UNLOAD`, two warships duelling in
+the north of the lake, six traders over eight markets, faction 0's hero in a fight, and a pier (a second dock) built
+and demolished every 600 ticks so the water grid is updated inside the window. `perftests.m_14_expansion` gates A, C,
+D and E as the default gates list does (D also for this scene, unlike the M10–M11 scenes: it holds ship pathing);
+the stress pass gates C p95 ≤ 50 ms. `SystemTimes` gains `splash`, `naval` (the water grid's build, update and
+eviction) and `trade` (banking and the market's healing). The report counts given-up orders per template and state.
+The dry runs, unjudged on a loaded Mac: `m_14_expansion` at 3,600 ticks C p95 8.1 ms, D p99 0.17 ms, naval max 2.8 ms,
+splash p99 38 µs, trade p99 40 µs; the stress pass at 1,200 ticks C p95 10.2 ms. The water grid's first build (about
+35–95 ms cold on 384², 576 pages) stays one synchronous build at the first dock's placement: `Placing` asks for the
+grid then, and no earlier signal exists short of building it in every match with ship content.
+
 ### 2.15 Civilisations (Part E; T26–T31)
 
 - **T26** (no owner decision): the lobby picks M10's `CivId` (`MatchLobby`, `LobbyLaunchPlan`, `FactionPresentation`
@@ -752,7 +765,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T21
 - [x] T22
 - [x] T23
-- [ ] T24
+- [x] T24
 - [ ] T25
 - [ ] T26
 - [ ] T27

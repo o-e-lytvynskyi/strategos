@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 23 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 24 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T23 · UNIT-08 · Warships and transports (2026-12-10).
-- **Next task:** T24 · PERF-18 · Dry run and fixes.
+- **Last finished task:** T24 · PERF-18 · Dry run and fixes (2026-12-10).
+- **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go); meanwhile T32 · the windows.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -293,7 +293,16 @@ Newest first; one entry per session in the worklog's shape.
   `QueriesImpl` at 799 lines, tautological L3 checks). UNIT-08 `done`. Gates: `verify` green; `verify verifySlow` on
   slice B before its review fixes: 411 game tests and all 54 slow tests passed (T21–T23's included); after them the
   transport, fishing and naval suites through the slow filter (5 passed).
-- **Next:** T24.
+- **M14 T24 · PERF-18 · Dry run and fixes** — T25's scene built here so T25 is only the measurement: `M14Scene`
+  (catapult splash into waves, two fishing boats, two transports shuttling, two warships duelling, six traders, the
+  hero in a fight, a pier built and demolished so the water grid works inside the window), `M14Perf` with
+  `m_14_expansion` (A, C, D, E) and `_stress` (C p95 ≤ 50 ms), `splash`/`naval`/`trade` timers, given-up orders
+  counted per template. The dry run found one scene bug (the hero and guards standing among oaks gave up about 200
+  orders; moved); the 34–49 left are crowded melee at the batteries, and `noElementGivesUpItsOrders` guards every
+  other element. Dry runs unjudged on a loaded Mac: C p95 8.1 ms (stress 10.2 ms), D p99 0.17 ms, naval max 2.8 ms.
+  Claude Sonnet in two rounds, one Claude review (D not gated for ship pathing, a naval row always zero, undiagnosed
+  give-ups, weak scene tests). Gates: `verify` green; `M14SceneTest` (11, slow tag) green.
+- **Next:** T25 on the owner's go; T32 meanwhile.
 
 ### 2026-12-08 — M14 spec
 
@@ -334,9 +343,22 @@ Newest first; one entry per session in the worklog's shape.
    binding the first-person view to a unit's body is a mechanism of its own, proposed for after M14.
 6. **Quiet-Mac: T20's `jmhCompare`.** The water grid's spec asks for a JMH comparison; it waits for your go and joins
    T25's expansion scene in one quiet-Mac batch. T20 lands on `verify verifySlow verifySoak` meanwhile.
+7. **The quiet-Mac batch is ready (T25 + T20's `jmhCompare`).** `perftests.m_14_expansion` (15 game minutes) and
+   `m_14_expansion_stress` (5), about 23 minutes with their preflights, then `:core:jmhCompare` — about 45 minutes of
+   an untouched Mac in all. It starts on your word.
+8. **CI time.** The two M14 scenes add about 23–24 minutes to `perf.yml`'s perfLong half (a 180-minute job); the
+   workflow is unchanged (not a developer's file to tune). Shorten them there with `-Pm14.ticks`/`-Pm14.stressTicks`
+   if the job runs out.
+9. **Dependabot.** GitHub reports 36 vulnerable dependencies on `main` (1 critical, 16 high); not looked at in this
+   session — a dependency decision.
 
 ## Decisions taken
 
+- 2026-12-10 · T24: the water grid's first build stays one synchronous build, now at the first dock's placement
+  (`Placing` asks for the grid); about 35–95 ms cold on 384² once a match. A paced build has no earlier trigger short
+  of building the grid in every match with ship content (every builtin match). Undo: a match-start paced build for
+  maps with water, if the owner prefers the memory to the hitch.
+- 2026-12-10 · T24: budget D gates the M14 scene (ship pathing), unlike the M10–M11 scenes where it only reports.
 - 2026-12-10 · T23: the cargo count reaches the client as a fifth `unit_detail` trailer sent only when a queried unit
   is a hull (frames without one byte-identical); it reads the template's base `GarrisonHolder/capacity`, so a
   technology that would add capacity to a ship is not shown (none exists). The server answers BLOCKED for both a full

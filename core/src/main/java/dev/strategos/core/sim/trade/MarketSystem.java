@@ -21,9 +21,11 @@ public final class MarketSystem implements MatchSystem {
         if (!book.active()) {
             return;
         }
+        long start = state.scratch().systemTimes().start();
         MarketRules rules = book.rules(state.templates());
         if (rules != null && state.tick() % rules.recoverTicks() == 0) {
             book.recover(rules.recover());
         }
+        state.scratch().systemTimes().trade(start); // PERF-18
     }
 }

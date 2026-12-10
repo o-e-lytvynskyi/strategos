@@ -1314,6 +1314,16 @@ public final class MapTests {
         return skirmish(h, TEAM_SKIRMISH, lane, persistent, 4);
     }
 
+    /** The lake map with its four seats (PERF-18), under a skirmish's rules as above. */
+    static MatchRuntime lakeside(GameTestHelper h, int lane, boolean persistent) {
+        return skirmish(h, NavalPathTests.LAKESIDE, lane, persistent, 4);
+    }
+
+    static MapManifest lakesideManifest(GameTestHelper h) {
+        return MapPackageLoader.load(h.getLevel().getServer(), NavalPathTests.LAKESIDE)
+                .manifest();
+    }
+
     private static MatchRuntime skirmish(
             GameTestHelper h, ResourceLocation map, int lane, boolean persistent, int factions) {
         MapManifest m = MapPackageLoader.load(h.getLevel().getServer(), map).manifest();

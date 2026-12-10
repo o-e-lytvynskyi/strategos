@@ -384,7 +384,10 @@ final class MatchTerrain {
         WaterNavigation w = water;
         if (w == null) {
             w = new WaterNavigation(
-                    state.config().bounds(), navInputs, residency == null ? List.of() : residency.waterSummaries());
+                    state.config().bounds(),
+                    navInputs,
+                    residency == null ? List.of() : residency.waterSummaries(),
+                    state.scratch().systemTimes());
             water = w;
         }
         return w;

@@ -1,5 +1,6 @@
 package dev.strategos.core.sim;
 
+import dev.strategos.core.diag.SystemTimes;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
@@ -42,10 +43,12 @@ final class WaterNavigation {
     /** The pages of the publications skipped while no naval unit lived. */
     private final BitSet skipped = new BitSet();
 
+    private final SystemTimes times;
     private boolean stale;
 
     /** Builds the grid from every page that has a slice now, and from {@code summaries} of the evicted ones. */
-    WaterNavigation(MatchBounds bounds, LargeNavigation.Inputs inputs, List<PageSummary> summaries) {
+    WaterNavigation(MatchBounds bounds, LargeNavigation.Inputs inputs, List<PageSummary> summaries, SystemTimes times) {
+        this.times = times;
         this.inputs = inputs;
         this.bounds = bounds;
         this.grid = empty();
@@ -132,6 +135,7 @@ final class WaterNavigation {
      */
     @Nullable PageSummary[] evict(int[] victims) {
         refresh(); // even with no ship alive: a ship that comes later paths over these pages
+        long start = times.start();
         BitSet gone = new BitSet(inputs.slices().length);
         IntArrayList resident = new IntArrayList(victims.length);
         @Nullable PageSummary[] out = new PageSummary[victims.length];
@@ -147,6 +151,7 @@ final class WaterNavigation {
         if (!resident.isEmpty()) {
             grid = grid.evict(resident.toIntArray());
         }
+        times.naval(start); // PERF-18
         return out;
     }
 
@@ -176,6 +181,12 @@ final class WaterNavigation {
     }
 
     private void rebuild(BitSet indices, @Nullable VoxelSlice[] decoded) {
+        long start = times.start();
+        build(indices, decoded);
+        times.naval(start); // PERF-18: the first build and every update
+    }
+
+    private void build(BitSet indices, @Nullable VoxelSlice[] decoded) {
         byte[][] slices = inputs.slices();
         TerrainEdits edits = inputs.edits();
         FootprintOverlay footprints = inputs.footprints();

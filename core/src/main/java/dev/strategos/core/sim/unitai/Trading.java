@@ -88,6 +88,7 @@ final class Trading {
         int i = ctx.unit();
         TradeRoutes routes = s.play().trade();
         int handle = ctx.handle();
+        long timed = s.scratch().systemTimes().start();
         int faction = s.identity().faction(i);
         int iron = Markets.paysIn(s);
         long cargo = routes.cargo(handle);
@@ -106,6 +107,7 @@ final class Trading {
             load = Gains.gain(rules, s.footprintOf(home), s.footprintOf(far), allied) * Amount.UNIT;
         }
         routes.turn(handle, load);
+        s.scratch().systemTimes().trade(timed); // PERF-18: the bank and the gain, not the walk's path request
         walkTo(ctx, routes.leg(handle) == TradeRoutes.OUT ? far : home);
     }
 

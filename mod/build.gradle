@@ -78,8 +78,9 @@ neoForge {
 
     def s11Native = providers.gradleProperty('s11.live').map { it == 'true' }.getOrElse(false)
     // The perf batch's two halves (M11 T18): the long scenes (the 30- and 15-minute soaks of the MVP, territory, M10 and
-    // M11 matches and their stress passes) run in perfLong, every other scene in perf; m_7_ is left to its own workflow.
-    def PERF_LONG = 'mvp_|territory_|m_10_|m_11_|m_13_'
+    // M11 matches and their stress passes, M13's open-world scene and cap variant, M14's expansion scene and its stress
+    // pass) run in perfLong, every other scene in perf; m_7_ and m_12_ are left to their own workflows.
+    def PERF_LONG = 'mvp_|territory_|m_10_|m_11_|m_13_|m_14_expansion'
     def PERF_FILTER = "(?!m_7_|m_12_|${PERF_LONG})"
     def PERF_LONG_FILTER = "(${PERF_LONG})"
     def perfRun = { String dir, String reportDir, String defaultFilter ->
@@ -111,6 +112,9 @@ neoForge {
             // [M13 T16] PERF-13's scene (15 game minutes) and its cap variant (5), shortened for a trial run
             systemProperty 'strategos.m13.ticks', providers.gradleProperty('m13.ticks').getOrElse('18000')
             systemProperty 'strategos.m13.capTicks', providers.gradleProperty('m13.capTicks').getOrElse('6000')
+            // [M14 T24] PERF-18's scene (15 game minutes) and its stress pass (5), shortened for a trial run
+            systemProperty 'strategos.m14.ticks', providers.gradleProperty('m14.ticks').getOrElse('18000')
+            systemProperty 'strategos.m14.stressTicks', providers.gradleProperty('m14.stressTicks').getOrElse('6000')
             // gates that fail on a breach; the others only report (QA-07: enabled after 5 stable runs)
             systemProperty 'strategos.perf.gates', providers.gradleProperty('perf.gates').getOrElse('a,c,d,e,g') // d from M1 T27 (QA-07: 4.7 % over five runs); c and e by the owner, 2026-10-23
             // dev only: replaces the measured foreign CPU load, for the invalid-run check (QA-07.3)

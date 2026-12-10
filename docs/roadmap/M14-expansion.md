@@ -222,7 +222,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. The stress pass holds C p95 ≤ 50 ms (L6).
   3. The report lists splash, naval and trade costs (R).
 - **Tests:** L6, R · **Depends on:** CMB-15, UNIT-08, ECO-13, PERF-17 · **Size:** S · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### MAP-08 · Map import lit per chunk
 - **Value:** An imported map is lit when the import says it is done, and imports stop flooding the light engine.

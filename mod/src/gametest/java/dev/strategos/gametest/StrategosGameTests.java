@@ -343,6 +343,16 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_m14_auras");
     }
 
+    @AfterBatch(batch = "perf_m14_expansion")
+    public static void afterPerfM14Expansion(ServerLevel level) {
+        afterBatch(level, "perf_m14_expansion");
+    }
+
+    @AfterBatch(batch = "perf_m14_expansion_stress")
+    public static void afterPerfM14ExpansionStress(ServerLevel level) {
+        afterBatch(level, "perf_m14_expansion_stress");
+    }
+
     @AfterBatch(batch = "perf_first_loop_fast")
     public static void afterPerfFirstLoopFast(ServerLevel level) {
         afterBatch(level, "perf_first_loop_fast");

@@ -116,7 +116,9 @@ public final class ShotSystem implements MatchSystem {
                         d.siege()));
             }
             if (shot.splashRadius() > 0) {
+                long start = state.scratch().systemTimes().start();
                 splash.applySplash(state, shot, selected);
+                state.scratch().systemTimes().splash(start); // PERF-18
             }
         }
         queryShot = null;

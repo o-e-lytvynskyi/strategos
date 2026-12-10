@@ -1164,6 +1164,28 @@ public final class PerfTests {
     }
 
     /**
+     * PERF-18 (M14 spec §2.14): four factions at 150 units on {@code strategos:lakeside}, each with 8 catapults
+     * bombarding a wave of spearmen, six ships (two fishing boats on a shoal, two transports shuttling a squad, two
+     * warships duelling), six traders on their markets' route and one hero with its aura in a fight, for 18,000 ticks,
+     * 15 game minutes paced at 20 a second, two viewers seated. Budgets A (p50 and p99), C, D and E gate under the default
+     * {@code perf.gates}; B and G are reported. The
+     * report adds {@code systems}: the splash, naval grid and trade timers. Writes {@code m_14_expansion.json}.
+     */
+    @StrategosTest(batch = "perf_m14_expansion", arena = "arena_flat_48", timeoutTicks = 60_000)
+    public static void m14Expansion(GameTestHelper h) {
+        M14Perf.expansion(h);
+    }
+
+    /**
+     * PERF-18, the stress pass: the same scene at 300 units a faction for 6,000 ticks (five game minutes); budget C's
+     * p95 at most 50 ms gates. Writes {@code m_14_expansion_stress.json}.
+     */
+    @StrategosTest(batch = "perf_m14_expansion_stress", arena = "arena_flat_48", timeoutTicks = 60_000)
+    public static void m14ExpansionStress(GameTestHelper h) {
+        M14Perf.stress(h);
+    }
+
+    /**
      * MATCH-05.4: the first loop played at 1.5 times its speed, 30 ticks a second, for 6,000
      * ticks: budget C's p95 at most 15.3 ms, so a tick still fits a 20-a-second budget's share, gates under {@code c};
      * the rest is reported. Writes {@code first_loop_fast.json}.
