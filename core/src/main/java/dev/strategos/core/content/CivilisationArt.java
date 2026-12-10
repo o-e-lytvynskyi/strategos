@@ -30,7 +30,8 @@ public final class CivilisationArt {
                     PlaceholderBlueprints.ARSENAL,
                     PlaceholderBlueprints.WONDER,
                     PlaceholderBlueprints.CORRAL,
-                    PlaceholderBlueprints.MARKET -> romanMasonry(state);
+                    PlaceholderBlueprints.MARKET,
+                    PlaceholderBlueprints.DOCK -> romanMasonry(state);
             default -> state;
         };
     }

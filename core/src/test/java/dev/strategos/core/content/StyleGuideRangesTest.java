@@ -30,7 +30,8 @@ class StyleGuideRangesTest {
             new Range("Wall", 4, 4, 3, 4, 12, 16), // M9 T13: a palisade segment and its gate (BLD-13)
             new Range("Wonder", 11, 15, 9, 14, 500, 1000), // M14 T11: monumental Roman wonder (MATCH-10)
             new Range("Corral", 5, 8, 2, 4, 45, 180), // M14 T15: a fenced pen (ECO-12)
-            new Range("Market", 5, 9, 4, 6, 90, 250)); // M14 T16: an open hall of stalls (ECO-13)
+            new Range("Market", 5, 9, 4, 6, 90, 250), // M14 T16: an open hall of stalls (ECO-13)
+            new Range("Dock", 5, 8, 3, 5, 60, 140)); // M14 T22: a timber jetty with a landing (UNIT-08)
 
     static final double RISE_MIN = 1.5;
     static final double RISE_MAX = 6;
@@ -63,6 +64,6 @@ class StyleGuideRangesTest {
             }
             checked++;
         }
-        assertThat(checked).isEqualTo(22);
+        assertThat(checked).isEqualTo(23);
     }
 }

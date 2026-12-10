@@ -24,6 +24,7 @@ public final class MatchScratch {
     private final dev.strategos.core.diag.AiTimers aiTimers = new dev.strategos.core.diag.AiTimers();
     private final DamageRankCache damageRanks = new DamageRankCache();
     private boolean nightApplied;
+    private dev.strategos.core.sim.nav.@org.jspecify.annotations.Nullable GridAStar gridSearch;
 
     MatchScratch() {}
 
@@ -32,6 +33,30 @@ public final class MatchScratch {
         agents.clear();
         leaders.clear();
         deliveries.clear();
+    }
+
+    private final int[] cell = new int[2];
+    private final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap shoalsShown =
+            new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+
+    /** What the shoals' pictures last written show, by node: the bed's height doubled, plus 1 for a pickle; never saved or hashed. */
+    public it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap shoalsShown() {
+        return shoalsShown;
+    }
+
+    /** A column's {x, z} to fill in, for a query that must not allocate (UNIT-08's dock choice); never saved or hashed. */
+    public int[] cell() {
+        return cell;
+    }
+
+    /** The grid search a ship's choice of dropsite uses (UNIT-08), made on first use and kept; never saved or hashed. */
+    public dev.strategos.core.sim.nav.GridAStar gridSearch() {
+        dev.strategos.core.sim.nav.GridAStar search = gridSearch;
+        if (search == null) {
+            search = new dev.strategos.core.sim.nav.GridAStar();
+            gridSearch = search;
+        }
+        return search;
     }
 
     /** PERF-07.4's times of the node index and the dropsite queries; measured, never saved or hashed. */

@@ -443,7 +443,7 @@ narrow mixin with a compatibility test ([01-feasibility.md §7](01-feasibility.m
 | Mixin | `dev.strategos.mod.client.mixin.GameRendererMixin#getProjectionMatrix` (config `strategos.client.mixins.json`, client only): HEAD of `GameRenderer#getProjectionMatrix(double)` (GameRenderer.java:980) | Returns an orthographic matrix while the optional orthographic RTS view is on and RTS mode is active (CAM-06, D-09); vanilla runs untouched otherwise | M10 |
 | Mixin | `dev.strategos.mod.client.mixin.FrustumMixin#offsetToFullyIncludeCameraCube` (config `strategos.client.mixins.json`, client only): HEAD of `Frustum#offsetToFullyIncludeCameraCube(int)` (Frustum.java:33; caller LevelRenderer.java:875) | Skips the widening loop that never ends under an orthographic matrix, only while the orthographic view is active (CAM-06) | M10 |
 | Access transformer | `public net.minecraft.server.level.ChunkMap entityMap` (ChunkMap.java:150) and `public net.minecraft.server.level.ChunkMap$TrackedEntity` (1278) | Targeted `TrackedEntity#updatePlayer` (1327) for flipped pairs and chunk-sent re-pairs | M8 |
-| Entity types | `strategos:unit_humanoid` (M0), `strategos:unit_fauna` (M4, ECO-16's animals), `strategos:unit_mount` (M5), `strategos:unit_large` (M6); reserve: `*_streamed` variants | Unit bodies (§6.1) | M0–M6 |
+| Entity types | `strategos:unit_humanoid` (M0), `strategos:unit_fauna` (M4, ECO-16's animals), `strategos:unit_mount` (M5), `strategos:unit_large` (M6), `strategos:unit_ship` (M14, UNIT-08's ships); reserve: `*_streamed` variants | Unit bodies (§6.1) | M0–M6, M14 |
 | Damage types (data) | `strategos:unit_hack`, `unit_pierce`, `unit_crush`, tagged `minecraft:bypasses_cooldown` | Units hitting players and vanilla mobs (§6.7) | Deferred with CMB-08 (D-08 chose the observer avatar) |
 | Data maps on `minecraft:block` | `strategos:nav_class`, `strategos:resource_yield` | Navigation overrides; resource yield, including other mods' blocks | M1, M3 |
 | World generation data | World preset `strategos:arena` in `#minecraft:normal`; biome `strategos:arena` | The arena world (§3.2) | M1 |
@@ -993,6 +993,7 @@ is fixed at startup (fact 23), so units map onto a few types by body size and ki
 | `strategos:unit_fauna` | 0.9 × 1.3 | 10 chunks | 3 | Gaia's animals: sheep, pigs, chickens, each drawn by its `Body/model` (ADR-0011 amended) | M4 |
 | `strategos:unit_mount` | 1.4 × 2.0 | 10 chunks | 3 | cavalry (horse and rider in one entity) | M5 |
 | `strategos:unit_large` | 2.0 × 2.0 | 12 chunks | 3 | rams, siege | M6 |
+| `strategos:unit_ship` | 3.0 × 1.5 | 12 chunks | 3 | fishing boats, transports, warships, each drawn by its `Body/model` | M14 |
 
 - **The builder.** Every type is built with `EntityType.Builder.of(…, MobCategory.MISC)`,
   `noSave()`, `noSummon()`, `fireImmune()` and `setShouldReceiveVelocityUpdates(false)`

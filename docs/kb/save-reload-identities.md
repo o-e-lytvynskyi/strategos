@@ -128,3 +128,12 @@ a paused re-save and journal segment boundaries; even an available shared slice
 must not publish a pending page early. Published references still require their
 actual journal slice. Schema 7 references migrate as published, regardless of an
 unknown extra pending field. Test both unchanged and genuinely changed captures.
+
+## Save the paced rebuild set with the snapshot
+
+A footprint committed between two paced rebuild ticks (`rebuildEdited` runs every `pageK` ticks) leaves its page in
+the pending `rebuild` set. A snapshot that dropped the set restored without the `pageChanged(t)` the live match made a
+few ticks later, so `paths.lastPageChange` (hashed, and the trigger of `PathInvalidated`) diverged: a path in flight
+was invalidated live and not after a reload. The set is now the snapshot's optional `pendingRebuild` field, written only
+when non-empty, so snapshots taken outside that window keep their bytes. Test a save 1–3 ticks after a commit, with
+the hash compared on every tick, never position-only. (M14 T22, 2026-12-10.)

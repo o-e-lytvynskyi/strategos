@@ -343,6 +343,9 @@ public final class PageResidency {
      * Restores residency from {@code saved} and {@code summaries}; returns the count of summary pages whose summaries
      * were missing or mismatched (those pages fall back to {@link #UNPUBLISHED}). With {@code naval} content a page's
      * water summary must be the saved one too (or absent when none was saved), so none is planned over a stale slot.
+     * An empty water list on a naval-content match is a save from before water summaries (PATH-14): its land summaries
+     * restore as ever and its pages have no water summary, computed again when a page next becomes resident and is
+     * evicted.
      */
     int restore(Saved saved, SummarySource summaries, boolean naval) {
         Arrays.fill(infantrySummaries, null);
@@ -350,6 +353,7 @@ public final class PageResidency {
         waterSummaries = null;
         int summaryIndex = 0;
         int missing = 0;
+        boolean predatesWater = naval && saved.waterHashes().isEmpty();
         for (int p = 0; p < total; p++) {
             lastOccupied[p] = saved.lastOccupied().get(p);
             if (state[p] == OUTSIDE) {
@@ -372,7 +376,9 @@ public final class PageResidency {
                 if (wtr != null && (wtr.coord().x() != px || wtr.coord().z() != pz)) {
                     wtr = null;
                 }
-                boolean waterOk = !naval || (wtr == null ? expectedWtrHash == 0L : wtr.hash() == expectedWtrHash);
+                boolean waterOk = !naval
+                        || predatesWater
+                        || (wtr == null ? expectedWtrHash == 0L : wtr.hash() == expectedWtrHash);
                 if (waterOk
                         && inf != null
                         && lrg != null
@@ -385,7 +391,7 @@ public final class PageResidency {
                     state[p] = SUMMARY;
                     infantrySummaries[p] = inf;
                     largeSummaries[p] = lrg;
-                    setWater(p, wtr);
+                    setWater(p, predatesWater ? null : wtr);
                 } else {
                     state[p] = UNPUBLISHED;
                     missing++;

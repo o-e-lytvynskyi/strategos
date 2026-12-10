@@ -99,8 +99,10 @@ final class MaskedDiscoveryAndEditTest {
         int summaryPage = evicted;
         PageSummary inf = h.queries().pageSummary(summaryPage, MobilityClass.INFANTRY);
         PageSummary lrg = h.queries().pageSummary(summaryPage, MobilityClass.LARGE);
-        SummarySource summaries =
-                (page, mob) -> page == summaryPage ? (mob == MobilityClass.INFANTRY ? inf : lrg) : null;
+        PageSummary wtr = h.queries().pageSummary(summaryPage, MobilityClass.NAVAL);
+        SummarySource summaries = (page, mob) -> page == summaryPage
+                ? (mob == MobilityClass.INFANTRY ? inf : mob == MobilityClass.NAVAL ? wtr : lrg)
+                : null;
         SimHarness restored = SimHarness.restore(decoded, TemplateSet.builtin(), slices::get, summaries);
         MatchState restoredState = KernelAccess.state(restored.core());
         assertThat(restoredState.terrain().residency().isSummary(summaryPage)).isTrue();

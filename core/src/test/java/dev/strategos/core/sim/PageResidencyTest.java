@@ -376,6 +376,7 @@ final class PageResidencyTest {
         Map<Long, byte[]> residentSlices = new TreeMap<>();
         Map<Integer, PageSummary> infSummaries = new TreeMap<>();
         Map<Integer, PageSummary> lrgSummaries = new TreeMap<>();
+        Map<Integer, PageSummary> wtrSummaries = new TreeMap<>();
         MatchQueries liveQueries = live.queries();
         for (int p = 0; p < CHUNKS * CHUNKS; p++) {
             MatchQueries.PageState st = liveQueries.pageState(p);
@@ -386,10 +387,13 @@ final class PageResidencyTest {
             } else if (st == MatchQueries.PageState.SUMMARY) {
                 infSummaries.put(p, liveQueries.pageSummary(p, MobilityClass.INFANTRY));
                 lrgSummaries.put(p, liveQueries.pageSummary(p, MobilityClass.LARGE));
+                wtrSummaries.put(p, liveQueries.pageSummary(p, MobilityClass.NAVAL));
             }
         }
-        SummarySource summarySource = (page, mobility) ->
-                mobility == MobilityClass.INFANTRY ? infSummaries.get(page) : lrgSummaries.get(page);
+        SummarySource summarySource = (page, mobility) -> (mobility == MobilityClass.INFANTRY
+                        ? infSummaries
+                        : mobility == MobilityClass.NAVAL ? wtrSummaries : lrgSummaries)
+                .get(page);
 
         SimHarness restored = SimHarness.restore(decoded, TemplateSet.builtin(), residentSlices::get, summarySource);
         assertThat(restored.stateHash()).isEqualTo(live.stateHash());
@@ -870,15 +874,18 @@ final class PageResidencyTest {
         Map<Long, byte[]> slices = new TreeMap<>();
         Map<Integer, PageSummary> inf = new TreeMap<>();
         Map<Integer, PageSummary> lrg = new TreeMap<>();
+        Map<Integer, PageSummary> wtr = new TreeMap<>();
         for (int p = 0; p < CHUNKS * CHUNKS; p++) {
             if (q.pageState(p) == MatchQueries.PageState.RESIDENT) {
                 slices.put(q.pageSliceHash(p), q.pageSlice(p));
             } else if (q.pageState(p) == MatchQueries.PageState.SUMMARY) {
                 inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
                 lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                wtr.put(p, q.pageSummary(p, MobilityClass.NAVAL));
             }
         }
-        SummarySource stripSource = (p, m) -> (m == MobilityClass.INFANTRY ? inf : lrg).get(p);
+        SummarySource stripSource =
+                (p, m) -> (m == MobilityClass.INFANTRY ? inf : m == MobilityClass.NAVAL ? wtr : lrg).get(p);
         SimHarness stripRestored = SimHarness.restore(snap, templates, slices::get, stripSource);
 
         // No-strip case: simulate a pre-strip summary for (1, 0) (halo == null, saved hash matches halo-less summary).
@@ -1009,6 +1016,7 @@ final class PageResidencyTest {
         Map<Long, byte[]> slices = new TreeMap<>();
         Map<Integer, PageSummary> inf = new TreeMap<>();
         Map<Integer, PageSummary> lrg = new TreeMap<>();
+        Map<Integer, PageSummary> wtr = new TreeMap<>();
         int targetSummary = -1;
         int otherSummary = -1;
         int sampleResident = -1;
@@ -1025,6 +1033,7 @@ final class PageResidencyTest {
                     else if (otherSummary < 0) otherSummary = p;
                     inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
                     lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                    wtr.put(p, q.pageSummary(p, MobilityClass.NAVAL));
                 }
                 default -> {}
             }
@@ -1047,7 +1056,11 @@ final class PageResidencyTest {
                 TemplateSet.builtin(),
                 new MatchLog(recordingLogger(missingWarnings), snapshot.config().id()),
                 slices::get,
-                (p, m) -> p == missingPage ? null : (m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p)));
+                (p, m) -> p == missingPage
+                        ? null
+                        : (m == MobilityClass.INFANTRY
+                                ? inf.get(p)
+                                : m == MobilityClass.NAVAL ? wtr.get(p) : lrg.get(p)));
         assertThat(missingWarnings).hasSize(1);
         assertThat(missingState.terrain().pageState(missingPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
         assertThat(missingState.terrain().residency().isSummary(missingPage)).isFalse();
@@ -1063,7 +1076,11 @@ final class PageResidencyTest {
                 snapshot,
                 TemplateSet.builtin(),
                 slices::get,
-                (p, m) -> p == missingPage ? null : (m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p)));
+                (p, m) -> p == missingPage
+                        ? null
+                        : (m == MobilityClass.INFANTRY
+                                ? inf.get(p)
+                                : m == MobilityClass.NAVAL ? wtr.get(p) : lrg.get(p)));
         assertThat(reCaptured.queries().pageState(missingPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
         reCaptured.publish(buildPage(world, missingPage % CHUNKS, missingPage / CHUNKS));
         reCaptured.step();
@@ -1081,7 +1098,9 @@ final class PageResidencyTest {
                 slices::get,
                 (p, m) -> {
                     int lookup = p == mismatchedPage ? wrongPage : p;
-                    return m == MobilityClass.INFANTRY ? inf.get(lookup) : lrg.get(lookup);
+                    return m == MobilityClass.INFANTRY
+                            ? inf.get(lookup)
+                            : m == MobilityClass.NAVAL ? wtr.get(lookup) : lrg.get(lookup);
                 });
         assertThat(mismatchWarnings).hasSize(1);
         assertThat(mismatchState.terrain().pageState(mismatchedPage)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);
@@ -1099,6 +1118,7 @@ final class PageResidencyTest {
         Map<Long, byte[]> slices = new TreeMap<>();
         Map<Integer, PageSummary> inf = new TreeMap<>();
         Map<Integer, PageSummary> lrg = new TreeMap<>();
+        Map<Integer, PageSummary> wtr = new TreeMap<>();
         int targetSummary = -1;
         int otherSummary = -1;
         for (int p = 0; p < CHUNKS * CHUNKS; p++) {
@@ -1109,6 +1129,7 @@ final class PageResidencyTest {
                     else if (otherSummary < 0) otherSummary = p;
                     inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
                     lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                    wtr.put(p, q.pageSummary(p, MobilityClass.NAVAL));
                 }
                 default -> {}
             }
@@ -1139,7 +1160,9 @@ final class PageResidencyTest {
                     if (p == target && m == MobilityClass.LARGE) {
                         return haloLessCopy;
                     }
-                    return m == MobilityClass.INFANTRY ? inf.get(p) : lrg.get(p);
+                    return m == MobilityClass.INFANTRY
+                            ? inf.get(p)
+                            : m == MobilityClass.NAVAL ? wtr.get(p) : lrg.get(p);
                 });
         assertThat(warnings).hasSize(1);
         assertThat(restoredState.terrain().pageState(targetSummary)).isEqualTo(MatchQueries.PageState.UNPUBLISHED);

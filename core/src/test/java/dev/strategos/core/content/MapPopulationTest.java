@@ -67,6 +67,32 @@ final class MapPopulationTest {
     }
 
     @Test
+    void shoalsAreTheNumberedShoalWaypointsInOrderOfTheirNumber() {
+        MapWaypoint a = new MapWaypoint(10, 3, 10);
+        MapWaypoint b = new MapWaypoint(20, 3, 20);
+        MapWaypoint c = new MapWaypoint(30, 3, 30);
+        assertThat(MapPopulation.shoalSites(Map.of(
+                        "shoal_10",
+                        c,
+                        "shoal_2",
+                        b,
+                        "shoal_1",
+                        a,
+                        "dock_1",
+                        c,
+                        "shoal_",
+                        c,
+                        "shoal_x",
+                        c,
+                        "start_1",
+                        c)))
+                .containsExactly(a, b, c);
+        assertThat(MapPopulation.shoalSites(Map.of())).isEmpty();
+        MapPopulation withShoals = MapPopulation.EMPTY.withShoals(List.of(a));
+        assertThat(withShoals.shoals()).containsExactly(a);
+    }
+
+    @Test
     void invalidCoordinatesPositionsAndMetadataAreRejected() {
         assertThatIllegalArgumentException().isThrownBy(() -> new MapObject(QUARRY, -1, 5, 16));
         assertThatIllegalArgumentException()

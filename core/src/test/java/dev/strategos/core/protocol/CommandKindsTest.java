@@ -65,7 +65,8 @@ class CommandKindsTest {
                         "strategos:barter",
                         "strategos:trade",
                         "strategos:set_relation",
-                        "strategos:tribute");
+                        "strategos:tribute",
+                        "strategos:spawn_shoals");
     }
 
     @Test
@@ -102,7 +103,8 @@ class CommandKindsTest {
                         CommandKinds.SPAWN_DEPOSIT,
                         CommandKinds.SPAWN_TREASURE,
                         CommandKinds.SPAWN_RELICS,
-                        CommandKinds.SPAWN_SITES);
+                        CommandKinds.SPAWN_SITES,
+                        CommandKinds.SPAWN_SHOALS);
     }
 
     @Test

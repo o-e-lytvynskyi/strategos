@@ -25,12 +25,15 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.AbstractTravel;
+import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.TerrainEdits;
+import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
@@ -359,6 +362,43 @@ public final class MatchState {
 
     MatchTerrain terrain() {
         return terrain;
+    }
+
+    /** Whether column ({@code x}, {@code z}) holds a naval cell on the page's last slice; true for a page with none. */
+    public boolean openWaterAt(int x, int z) {
+        byte[] bytes = terrain.pageSlice(((z >> 4) * ((config.bounds().sizeX() + 15) >> 4)) + (x >> 4));
+        return bytes == null || PageBuilder.hasNavalCell(VoxelSlice.decode(bytes), x & 15, z & 15);
+    }
+
+    /**
+     * The absolute height of the lowest water voxel of the run directly under height {@code y} at column ({@code x},
+     * {@code z}) (a fish shoal's bed, UNIT-08), or {@link Integer#MIN_VALUE} when the column's page is not resident or
+     * the voxel under {@code y} is no water, the run reaches the band's floor, or the voxel under the run is not solid.
+     */
+    public int waterBedAt(int x, int y, int z) {
+        byte[] bytes = terrain.pageSlice(((z >> 4) * ((config.bounds().sizeX() + 15) >> 4)) + (x >> 4));
+        if (bytes == null) {
+            return Integer.MIN_VALUE;
+        }
+        VoxelSlice slice = VoxelSlice.decode(bytes);
+        int base = config.bounds().minY() + slice.base();
+        int level = y - 1 - base;
+        if (level < 0
+                || level >= slice.height()
+                || !BlockClass.is(slice.get(x & 15, level, z & 15), BlockClass.WATER)) {
+            return Integer.MIN_VALUE;
+        }
+        while (level > 0 && BlockClass.is(slice.get(x & 15, level - 1, z & 15), BlockClass.WATER)) {
+            level--;
+        }
+        if (level == 0) {
+            return Integer.MIN_VALUE; // the band's floor, and no bed found: nothing is known to hold a pickle up
+        }
+        short below = slice.get(x & 15, level - 1, z & 15);
+        if (BlockClass.is(below, BlockClass.PASSABLE) || BlockClass.is(below, BlockClass.HAZARD)) {
+            return Integer.MIN_VALUE; // a bed that is not solid ground
+        }
+        return base + level;
     }
 
     /** Marks a non-resident page as wanted this tick (at most one {@link PageWanted} per tick). */

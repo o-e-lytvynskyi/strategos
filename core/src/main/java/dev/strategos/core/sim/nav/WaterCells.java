@@ -22,7 +22,51 @@ public final class WaterCells {
     /** The land cell's distance from the water's surface, in sixteenths, for a shore. */
     public static final int SHORE_RISE = 16;
 
+    /**
+     * The voxel classes of a block of columns: a page's slice, or what a client reads of its loaded blocks. Columns
+     * {@code x}, {@code z} and levels {@code y} from 0 to {@code height()} - 1 above the view's floor.
+     */
+    public interface Voxels {
+        int height();
+
+        short get(int x, int y, int z);
+    }
+
     private WaterCells() {}
+
+    /**
+     * The level of the top water voxel of the topmost naval run of column ({@code x}, {@code z}): at least {@value
+     * #MIN_DEPTH} water voxels with headroom for a ship over them (no footprint is read); -1 for none. One definition
+     * for the page builder, the checks and a client's placement ghost.
+     */
+    public static int navalTop(Voxels v, int x, int z) {
+        int height = v.height();
+        int y = height - 1;
+        while (y >= 0) {
+            if (!BlockClass.is(v.get(x, y, z), BlockClass.WATER)) {
+                y--;
+                continue;
+            }
+            int top = y;
+            while (y >= 0 && BlockClass.is(v.get(x, y, z), BlockClass.WATER)) {
+                y--;
+            }
+            if (top - y < MIN_DEPTH) {
+                continue;
+            }
+            int ceiling = (height + 4) * 16;
+            for (int above = top + 1; above < height; above++) {
+                if (!overheadClear(v.get(x, above, z))) {
+                    ceiling = above * 16;
+                    break;
+                }
+            }
+            if (ceiling - (top + 1) * 16 >= MobilityClass.NAVAL.clearance()) {
+                return top;
+            }
+        }
+        return -1;
+    }
 
     /** Whether a voxel above the water leaves the space free: it has no collision, no water and is no hazard. */
     public static boolean overheadClear(short c) {
@@ -36,7 +80,7 @@ public final class WaterCells {
      * #SHORE_RISE} of {@code waterFloor}, the highest such; -1 for none. Dry: a standable voxel with a collision top
      * and no hazard whose {@value #CLEAR_ABOVE} voxels above are {@link #overheadClear}.
      */
-    public static int landFloor(VoxelSlice slice, int x, int z, int waterFloor) {
+    public static int landFloor(Voxels slice, int x, int z, int waterFloor) {
         int height = slice.height();
         for (int y = height - 1; y >= 0; y--) {
             short c = slice.get(x, y, z);

@@ -233,6 +233,14 @@ public final class PageBuilder {
         return dropped;
     }
 
+    /**
+     * Whether column ({@code x}, {@code z}) of {@code slice} holds a naval cell as the water mode builds one: a run of
+     * at least {@value WaterCells#MIN_DEPTH} water voxels with headroom for a ship above it (no footprint is read).
+     */
+    public static boolean hasNavalCell(VoxelSlice slice, int x, int z) {
+        return WaterCells.navalTop(slice, x, z) >= 0;
+    }
+
     /** Whether an orthogonal neighbour of ({@code x}, {@code z}) is land within a rise of 1 of {@code floor}. */
     private static boolean shore(
             VoxelSlice slice, NavOverlay overlay, PageCoord coord, int x, int z, int floor, Shore shore) {

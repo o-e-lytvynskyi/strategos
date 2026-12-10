@@ -13,6 +13,7 @@ import dev.strategos.core.sim.PlaceMoved;
 import dev.strategos.core.sim.civ.DeliveryRule;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.Deposits;
+import dev.strategos.core.sim.econ.Docks;
 import dev.strategos.core.sim.econ.Dropsites;
 import dev.strategos.core.sim.econ.Felling;
 import dev.strategos.core.sim.econ.Fields;
@@ -22,7 +23,9 @@ import dev.strategos.core.sim.econ.GatherSlots;
 import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Quarrying;
+import dev.strategos.core.sim.econ.Shoals;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.unitai.Hfsm.Context;
 import java.util.function.IntPredicate;
@@ -164,6 +167,7 @@ final class Gathering {
                 case STONE -> Quarrying.take(s, node, want);
                 case DEPOSIT -> Deposits.take(s, node, want);
                 case CARCASS -> Livestock.take(s, node, want);
+                case FISH -> Shoals.take(s, node, want);
                 case CROP -> Fields.take(s, node, want);
                 default -> Forage.take(s, node, want);
             };
@@ -208,13 +212,16 @@ final class Gathering {
         }
         int faction = s.identity().faction(i);
         MotionStore m = s.motion();
-        int drop = Dropsites.nearest(s, faction, resource, m.x(i), m.z(i));
+        MobilityClass mobility = s.mobility(i);
+        int drop = mobility == MobilityClass.NAVAL
+                ? Docks.nearest(s, faction, resource, i) // a ship's nearest dock is by water (UNIT-08)
+                : Dropsites.nearest(s, faction, resource, m.x(i), m.z(i));
         if (drop == 0) {
             idle(ctx, "no dropsite");
             return;
         }
         ctx.setData(drop, 0);
-        double[] at = Dropsites.dropPoint(s, drop, m.x(i), m.z(i));
+        double[] at = Dropsites.dropPoint(s, drop, m.x(i), m.z(i), mobility);
         MatchBounds b = s.config().bounds();
         s.orders().setPlace(i, clamp(at[0], b.sizeX()), clamp(at[1], b.sizeZ()));
         s.bus().publish(new PlaceMoved(ctx.handle()));
@@ -330,6 +337,7 @@ final class Gathering {
             return false;
         }
         return s.canGather(i, nodes.resource(node), nodes.subtype(node))
+                && Shoals.mayWork(s, i, node)
                 && Livestock.mayWork(s, node, s.identity().faction(i)) // another faction's herd is not ours (ECO-12)
                 && nodes.hasRoom(node, handle, standable(s, node));
     }

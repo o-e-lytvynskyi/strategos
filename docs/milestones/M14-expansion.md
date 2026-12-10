@@ -536,6 +536,22 @@ scenario slots as the match has seats. The tests are `LandingsTest`, `ShorePlace
   `UNLOAD` (kind 49) at a landing point releases them onto the land cells. Capacity 10. A sunk transport kills its
   cargo.
 
+As built (T22): `dock` (Village, `Placement/shore`, food dropsite, wood 150, 40 s) trains `fishing_boat` (naval,
+`unit_ship` body 2 × 1, gathers `food/fish`, carries 20). A boat steps out at the dock's water door (it waits while the
+door is taken), and returns to the nearest dock **by water** (an A* over the naval grid bounded by the best so far).
+`MaterialKind.FISH` shoals of 400 food with four water slots come from a map's `shoal_<n>` waypoints through the
+startup command `SPAWN_SHOALS` (wire 50, admin-only, skipping land and duplicate columns rather than refusing); only
+naval gatherers work them and the AI ignores them; a sea pickle bed (waterlogged, so the column stays naval) is
+kept as a world claim (as T13's site glass) while a shoal has food, water after. `strategos:unit_ship` is kinematic like every unit body, its hull
+chosen from `Body/model` by `ShipRenderer`. `ClientPlacement` knows the shore rule (both sides count a 1-deep shallow
+as neither land nor water; the server's verdict stands where the client's view differs). With a naval template in the builtin set, every open-world match keeps
+water summaries; a save from before them restores its land summaries and gains water ones at the next eviction.
+Snapshots also keep the pending paced-rebuild set (a determinism hole that predated M14). The tests are `FishingTest`,
+`WaterSummariesTest`'s migration case, `PendingRebuildRestoreTest`, `ShoalBlocksTest`, `ClientShoreParityTest`,
+`UnitShipTypeTest`, `ShoreViewTest` and `FishingTests` (L3: a boat works a shoal; map shoals show and are repaired;
+a second match imports over the first's pickles). One `unit_ship` type serves every hull, sized for the largest
+(3 × 1.5). Placement refusals now reach the news feed as text.
+
 ### 2.14 The perf gate (PERF-18; T24, T25)
 
 - **T24** fixes what T25's dry run shows, if anything, before the gated run — a placeholder task, removed if empty.
@@ -720,7 +736,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T19
 - [x] T20
 - [x] T21
-- [ ] T22
+- [x] T22
 - [ ] T23
 - [ ] T24
 - [ ] T25

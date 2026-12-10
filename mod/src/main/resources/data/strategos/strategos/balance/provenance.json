@@ -629,6 +629,37 @@
     "Capturable/garrisonRegen": "Each unit inside adds its own capture strength to the regeneration, 0 A.D.'s rate of 1 (BLD-10)",
     "Trainer/batchExponent": "0.8, the batch exponent every trainer uses (PROD-02)"
   },
+  "strategos:building/dock": {
+    "Loot/resources/wood": "30 wood: a fifth of its cost, as the farmstead's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Health/max": "Twelve hundred, as the barracks': a timber jetty with a landing is a harbour worth a raid, and it is the only way onto the water (UNIT-08); our own starting value, to be tuned against QA-16",
+    "Cost/resources/wood": "A hundred and fifty wood: the food side's third building, a little over a farmstead's and a corral's hundred, as the water is a second source of food and a way to the far shore (UNIT-08); our own starting value, to be tuned against QA-16",
+    "Cost/time": "Forty seconds for one builder: its 74 blocks rise at about 1.9 blocks a second, inside the style guide's 1.5 to 6 (ART-01, UNIT-08); our own starting value, to be tuned against QA-16",
+    "Resistance/fire": "None: timber, as the barracks' wood, burns",
+    "Placement/shore": "On the shore: land at one end of its footprint and water a ship can sail at the other, so a dock cannot stand inland or in open water (PATH-14, ADR-0035)",
+    "TerritoryInfluence/weight": "A building's weight: below a centre's, above a quarry's (TERR-01)",
+    "TerritoryInfluence/radius": "Twenty blocks: as the farmstead's (TERR-01)",
+    "TerritoryInfluence/root": "Not a root: its land is connected only through a centre's (TERR-01)",
+    "Capturable/points": "Four hundred: as a house and a storehouse (CMB-10)",
+    "Capturable/regen": "Five a second, 0 A.D.'s default (CMB-10)",
+    "Capturable/garrisonRegen": "Each unit inside adds its own capture strength to the regeneration, 0 A.D.'s rate of 1 (BLD-10)",
+    "Trainer/batchExponent": "0.8, the batch exponent every trainer uses (PROD-02)"
+  },
+  "strategos:unit/fishing_boat": {
+    "Loot/resources/wood": "Five wood: a tenth of its fifty (research mechanics 1.21, CMB-13)",
+    "Health/max": "A hundred and fifty: three workers' worth, as a boat is a costly civilian that cannot flee ashore and must outlast a raiding ship's first pass (UNIT-08); our own starting value, to be tuned against QA-16",
+    "Behaviour/flee": "Eight blocks from a blow, as a worker: a boat sails off rather than fights (UNIT-08)",
+    "Behaviour/stance": "Passive: a fishing boat never picks a fight; hit, it runs from the blow (CMB-05, UNIT-08)",
+    "Cost/resources/wood": "Fifty wood: a boat is a hull and a net, paid in the wood a shoreline economy has most of, and about a worker's price in food (UNIT-08); our own starting value, to be tuned against QA-16",
+    "Cost/population": "One house's room for one boat, as for a worker",
+    "Cost/time": "Twenty seconds: two workers' training, as a hull takes longer to launch than a villager to hire (UNIT-08); our own starting value, to be tuned against QA-16",
+    "Promotion/value": "Fifty: its wood cost, what it costs to replace: the sum of its resource cost, so a kill is worth the price of the fallen (CMB-11)",
+    "ResourceGatherer/rates/food/fish": "Six tenths of a food a second, a fifth above a farmer's half: a boat has no field to sow and no crowd to thin its returns, but a shoal is finite and the sea is far from the centre, so it is a second steady food and no better than a field (ECO-09, UNIT-08); our own starting value, to be tuned against QA-16",
+    "ResourceGatherer/capacities/food": "Twenty food a trip, a horseman's load: a boat is slow and the shoal is far, so it carries more than a worker's ten and makes fewer trips (UNIT-08)",
+    "UnitMotion/walkSpeed": "A quarter block a tick, five blocks a second: a third faster than a worker walks, as sails beat feet on open water, and slower than a rider (UNIT-08); our own starting value, to be tuned against QA-16",
+    "Body/width": "Two blocks: a small boat's beam, 2 x 1 as the entity's size (ADR-0035)",
+    "Body/height": "One block: a hull low in the water (ADR-0035)",
+    "Body/radius": "Its half width: its body stays clear of a shore (ADR-0035)"
+  },
   "strategos:building/market": {
     "Loot/resources/wood": "60 wood: a fifth of its cost, as the temple's and the corral's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
     "Health/max": "Fifteen hundred: an open hall of stone and tile, above the temple's twelve hundred as the Town's trading house is worth a raid (ECO-13); our own starting value, to be tuned against QA-16",

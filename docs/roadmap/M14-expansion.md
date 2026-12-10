@@ -187,7 +187,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Fishing yields match the data, and boats return to the nearest dock (L1).
   3. A transport loads, crosses and unloads 10 units (L3).
 - **Tests:** L0, L1, L2, L3 · **Depends on:** PATH-14, CMB-04, BLD-08 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### CIV-03 · Civilisations 3 and 4
 - **Value:** More peoples to play, each with its own style (P4).

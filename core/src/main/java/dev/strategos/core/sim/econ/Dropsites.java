@@ -7,6 +7,7 @@ import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.nav.MobilityClass;
 import java.util.List;
 
 /**
@@ -30,6 +31,21 @@ public final class Dropsites {
         int found = search(s, faction, resource, x, z);
         s.scratch().economyTimes().dropsite(start);
         return found;
+    }
+
+    /** The token path of the resources a dropsite takes, or -1. */
+    static int tokenPath(MatchState s) {
+        return s.stats().tokenPath(RESOURCES);
+    }
+
+    /** Whether finished building {@code handle} of {@code faction} takes the resource named {@code id}; {@code path} is the token path. */
+    static boolean takes(MatchState s, int handle, int faction, String id, int path) {
+        BuildingStore b = s.buildings();
+        if (b.faction(handle) != faction || b.state(handle) != BuildingStore.COMPLETE) {
+            return false;
+        }
+        List<String> takes = s.stats().blockTokens(b.template(handle), faction, path);
+        return takes != null && takes.contains(id);
     }
 
     private static int search(MatchState s, int faction, int resource, double x, double z) {
@@ -119,6 +135,18 @@ public final class Dropsites {
      * and then Z on a tie; the plain point when none has one.
      */
     public static double[] dropPoint(MatchState s, int building, double x, double z) {
+        return dropPoint(s, building, x, z, MobilityClass.INFANTRY);
+    }
+
+    /**
+     * As {@link #dropPoint(MatchState, int, double, double)} for a unit of {@code mobility}: a ship's is the building's
+     * water side ({@link Docks#waterSide}), the plain point when it has none.
+     */
+    public static double[] dropPoint(MatchState s, int building, double x, double z, MobilityClass mobility) {
+        if (mobility == MobilityClass.NAVAL) {
+            double[] side = Docks.waterSide(s, building, x, z);
+            return side != null ? side : dropPoint(s.footprintOf(building), x, z);
+        }
         Footprint at = s.footprintOf(building);
         double base = s.buildings().baseY(building) + 1;
         double[] plain = dropPoint(at, x, z);

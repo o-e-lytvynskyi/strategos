@@ -544,6 +544,21 @@ public final class StrategosGameTests {
         }
     }
 
+    @AfterBatch(batch = "map_lakeside_fishing")
+    public static void afterMapLakesideFishing(ServerLevel level) {
+        afterBatch(level, "map_lakeside_fishing");
+    }
+
+    @AfterBatch(batch = "map_lakeside_shoals")
+    public static void afterMapLakesideShoals(ServerLevel level) {
+        afterBatch(level, "map_lakeside_shoals");
+    }
+
+    @AfterBatch(batch = "map_lakeside_again")
+    public static void afterMapLakesideAgain(ServerLevel level) {
+        afterBatch(level, "map_lakeside_again");
+    }
+
     @AfterBatch(batch = "map_team_skirmish")
     public static void afterMapTeamSkirmish(ServerLevel level) {
         afterBatch(level, "map_team_skirmish");

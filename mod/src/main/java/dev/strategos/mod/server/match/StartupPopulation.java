@@ -4,11 +4,13 @@ import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.MapObject;
 import dev.strategos.core.content.MapPopulation;
+import dev.strategos.core.content.MapWaypoint;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SpawnDeposit;
 import dev.strategos.core.protocol.SpawnRelics;
+import dev.strategos.core.protocol.SpawnShoals;
 import dev.strategos.core.protocol.SpawnSites;
 import dev.strategos.core.protocol.SpawnTreasure;
 import dev.strategos.core.shared.PlayerSlot;
@@ -16,6 +18,7 @@ import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.TerrainPage;
+import dev.strategos.core.sim.econ.Shoals;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.nav.VoxelSlice;
@@ -40,6 +43,7 @@ final class StartupPopulation {
         return !population.nodes().isEmpty()
                 || !population.treasures().isEmpty()
                 || !population.relics().isEmpty()
+                || !population.shoals().isEmpty()
                 || relicsWanted(core, inbox)
                 || sitesWanted(core, inbox, population);
     }
@@ -116,6 +120,14 @@ final class StartupPopulation {
                     : 0;
             populationCommands.add(
                     new CommandEnvelope(PlayerSlot.ADMIN, seq.getAsInt(), 0, new SpawnRelics(cells, seeded)));
+        }
+        if (!population.shoals().isEmpty()) { // UNIT-08: the map's own shoal_<n> sites, after the others' numbers
+            List<SpawnShoals.Cell> cells = new ArrayList<>();
+            for (MapWaypoint shoal : population.shoals()) {
+                cells.add(new SpawnShoals.Cell(shoal.x(), shoal.y(), shoal.z()));
+            }
+            populationCommands.add(new CommandEnvelope(
+                    PlayerSlot.ADMIN, seq.getAsInt(), 0, new SpawnShoals(cells, Shoals.DEFAULT_AMOUNT)));
         }
         return populationCommands;
     }

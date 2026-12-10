@@ -20,6 +20,7 @@ import dev.strategos.core.protocol.PlaceWall;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.TerritoryGrid;
+import dev.strategos.core.sim.nav.WaterCells;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.net.ClientPayloads;
 import dev.strategos.mod.registry.ModDataMaps;
@@ -31,13 +32,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.SectionPos;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jspecify.annotations.Nullable;
 
@@ -434,30 +430,41 @@ final class RtsPlacement {
         q.addVertex(p, dx, dy, dz).setColor(argb);
     }
 
-    /** The client's columns: the top standing floor of its loaded blocks, leaves skipped, water no land. */
-    private record Columns(ClientLevel level, MatchJoin join) implements ClientPlacement.Columns {
+    /** The client's columns: its loaded blocks as {@link ClientColumns} reads them, nodes by data map, fog and territory. */
+    private record Columns(ClientColumns terrain, MatchJoin join, ClientLevel level)
+            implements ClientPlacement.Columns {
+        Columns(ClientLevel level, MatchJoin join) {
+            this(
+                    new ClientColumns(
+                            level,
+                            (cx, cz) -> level.hasChunk(cx, cz),
+                            StrategosClient.blockClasses(),
+                            join.originX(),
+                            join.originZ(),
+                            join.minY(),
+                            join.maxY()),
+                    join,
+                    level);
+        }
+
         @Override
         public double floor(int x, int z) {
-            int wx = join.originX() + x;
-            int wz = join.originZ() + z;
-            if (!level.hasChunk(SectionPos.blockToSectionCoord(wx), SectionPos.blockToSectionCoord(wz))) {
-                return PlacementRules.NO_LAND;
-            }
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-            for (int y = join.maxY(); y >= join.minY(); y--) {
-                BlockState state = level.getBlockState(pos.set(wx, y, wz));
-                if (state.getFluidState().is(FluidTags.WATER)) {
-                    return PlacementRules.NO_LAND;
-                }
-                if (state.isAir() || state.is(BlockTags.LEAVES)) {
-                    continue;
-                }
-                VoxelShape shape = state.getCollisionShape(level, pos);
-                if (!shape.isEmpty()) {
-                    return y + shape.max(Direction.Axis.Y);
-                }
-            }
-            return PlacementRules.NO_LAND;
+            return terrain.floor(x, z);
+        }
+
+        @Override
+        public int navalTop(int x, int z) {
+            return WaterCells.navalTop(terrain, x, z);
+        }
+
+        @Override
+        public int landFloor(int x, int z, int waterFloor) {
+            return WaterCells.landFloor(terrain, x, z, waterFloor);
+        }
+
+        @Override
+        public int minY() {
+            return terrain.minY();
         }
 
         @Override

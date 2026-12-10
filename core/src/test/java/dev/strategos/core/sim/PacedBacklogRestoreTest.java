@@ -98,6 +98,7 @@ final class PacedBacklogRestoreTest {
         Map<Long, byte[]> slices = new TreeMap<>();
         Map<Integer, PageSummary> infantry = new TreeMap<>();
         Map<Integer, PageSummary> large = new TreeMap<>();
+        Map<Integer, PageSummary> water = new TreeMap<>();
         MatchQueries q = live.queries();
         int total = (state(live).config().bounds().sizeX() / 16)
                 * (state(live).config().bounds().sizeZ() / 16);
@@ -108,9 +109,13 @@ final class PacedBacklogRestoreTest {
             } else if (st == MatchQueries.PageState.SUMMARY) {
                 infantry.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
                 large.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                water.put(p, q.pageSummary(p, MobilityClass.NAVAL));
             }
         }
-        SummarySource source = (page, mobility) -> (mobility == MobilityClass.INFANTRY ? infantry : large).get(page);
+        SummarySource source = (page, mobility) -> (mobility == MobilityClass.INFANTRY
+                        ? infantry
+                        : mobility == MobilityClass.NAVAL ? water : large)
+                .get(page);
         return SimHarness.restore(decoded, TemplateSet.builtin(), slices::get, source);
     }
 

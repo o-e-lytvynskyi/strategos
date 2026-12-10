@@ -430,7 +430,8 @@ final class BuildManager implements AiModule {
             if (!n.resource().equals(resource)
                     || n.amount() <= 0
                     || n.kind() == MaterialKind.CROP
-                    || n.kind() == MaterialKind.CARCASS) {
+                    || n.kind() == MaterialKind.CARCASS
+                    || n.kind() == MaterialKind.FISH) {
                 continue;
             }
             if (toDropsite(view, resource, n.anchorX(), n.anchorZ()) <= FAR) {

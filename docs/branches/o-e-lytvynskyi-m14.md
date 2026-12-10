@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 21 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 22 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T21 · PATH-14 · Landings and the lake map (2026-12-10).
-- **Next task:** T22 · UNIT-08 · Ships, docks and fishing.
+- **Last finished task:** T22 · UNIT-08 · Ships, docks and fishing (2026-12-10).
+- **Next task:** the open restore hole (a Move just before a footprint commit), then T23 · UNIT-08 · Warships and transports.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -261,7 +261,17 @@ Newest first; one entry per session in the worklog's shape.
   three rounds (the build file's map lists, the demo's command and the setup screen; then the review's minors and one
   regression: the setup screen had lost typed map ids), one Claude review. PATH-14 `done`. Gates: `verify` green
   1 min 26 s; `NavalPathTests` run alone in the slow batch (498 ticks); the full `verifySlow` at T23.
-- **Next:** T22.
+- **M14 T22 · UNIT-08 · Ships, docks and fishing** — slice A (core): the dock, `fishing_boat`, FISH shoals from
+  `shoal_<n>` through `SPAWN_SHOALS` (wire 50), boats spawning at the dock's water door and returning by water, the
+  soft migration of open-world saves without water summaries, and the pre-existing paced-rebuild restore hole fixed
+  (`pendingRebuild`); slice B (mod): `unit_ship` (one type, 3 × 1.5), `ShipRenderer`, shoal pickles as world claims
+  repaired by `WorldReconciler`, `ClientPlacement`'s shore rule on the same `WaterCells` code as the server, feed
+  lines for placement refusals. Claude Sonnet, slice A in two rounds and slice B in three, two Claude reviews (slice
+  A: old saves re-capturing every page, the restore hole, an unbounded dock search; slice B: shoals outside the world
+  claims, a pickle floating past the band floor, a parity test of a copy, an uncached water scan). Gates: `verify`
+  green 1 min 26 s; the naval and fishing game tests through the slow filter (4 passed); the full `verifySlow` at
+  T23.
+- **Next:** the Move-before-commit restore hole, then T23.
 
 ### 2026-12-08 — M14 spec
 
@@ -305,6 +315,19 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T22: with `fishing_boat` in the builtin set every builtin match "has naval content", so every
+  open-world match keeps water summaries (about 21 µs an evicted page; the memory waits for T24's measure); a save
+  from before them restores its land summaries and gains water ones at the next eviction, instead of re-capturing
+  every page. Undo: narrow `MatchState.hasNavalContent`.
+- 2026-12-10 · T22: shoals are 400 food with four water slots from `shoal_<n>` waypoints (seeded maps get none yet);
+  `SPAWN_SHOALS` (wire 50) skips land and duplicate columns instead of refusing; the cosmetic is a waterlogged sea
+  pickle bed (kelp would not keep the column naval); a boat returns to the nearest dock by water; the dock's ghost follows
+  the server's shore rule from the client's loaded blocks, and the server's verdict stands where they differ. Undo: `Shoals`, `Docks`,
+  `ClientPlacement`.
+- 2026-12-10 · T22: a pre-existing determinism hole fixed on the way: the paced rebuild set is now saved
+  (`pendingRebuild`), so a save 1–3 ticks after a footprint commit restores the same `paths.lastPageChange`
+  (kb save-reload-identities). A second one found, still open: a Move submitted within about 4 ticks before a
+  footprint commit restores with its walker one tick behind; it gets its own fix before T23.
 - 2026-12-10 · T21: a map declares water by its `dock_<n>` waypoints, and `shoal_<n>` waypoints mark T22's shoals; a
   landing is the SHORE cell of the ship's water whose land neighbour (in the goal's land component, within a rise of
   1) is nearest the goal in a straight line, found ring by ring up to a cap — so the nearest landing may lie past an

@@ -98,6 +98,16 @@ final class MatchTerrain {
         if (water != null) water.beginTick();
     }
 
+    /** The pages whose rebuild waits for the next paced tick, ascending; a restore calls their change on time. */
+    List<Integer> savePendingRebuild() {
+        return rebuild.stream().boxed().toList();
+    }
+
+    /** Marks {@code pages} as waiting for their rebuild, once the restored pages are published. */
+    void restorePendingRebuild(List<Integer> pages) {
+        pages.stream().filter(p -> p >= 0 && p < pageSlices.length).forEach(rebuild::set);
+    }
+
     /** The residency as saved, with the paced rebuilding's backlog while there is one (M13 T16b). */
     PageResidency.@Nullable Saved saveResidency() {
         if (residency == null) {

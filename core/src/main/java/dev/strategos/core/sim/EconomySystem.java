@@ -4,6 +4,7 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.econ.Fields;
 import dev.strategos.core.sim.econ.Forage;
+import dev.strategos.core.sim.econ.Shoals;
 import dev.strategos.core.sim.prod.Production;
 
 /**
@@ -20,6 +21,7 @@ final class EconomySystem implements MatchSystem {
     public void run(MatchState state) {
         if (state.nodes().count() > 0) {
             Forage.regrow(state);
+            Shoals.settle(state);
         }
         if (state.play().treasures().active()) {
             state.play().treasures().collect(state);

@@ -109,8 +109,8 @@ public final class BaseManager implements AiModule {
         int[] gatherers = view.gatherers();
         List<NodeView> everyNode = new java.util.ArrayList<>();
         for (NodeView n : view.nodes()) {
-            if (view.uses(
-                    n.resource())) { // the AI plays the rules it is given: no node of a resource its faction lacks
+            // the AI plays the rules it is given: no node of a resource its faction lacks, no shoal (UNIT-08)
+            if (view.uses(n.resource()) && n.kind() != MaterialKind.FISH) {
                 everyNode.add(n);
             }
         }
@@ -318,6 +318,7 @@ public final class BaseManager implements AiModule {
                     || n.amount() <= 0
                     || n.kind() == MaterialKind.CROP
                     || n.kind() == MaterialKind.CARCASS
+                    || n.kind() == MaterialKind.FISH
                     || DetMath.length(n.anchorX() - a.x(), n.anchorZ() - a.z()) > DROPSITE_REACH
                     || BaseRoster.toDropsite(view, n.resource(), n.anchorX(), n.anchorZ()) <= COVERED) {
                 continue;

@@ -158,7 +158,11 @@ public final class BaseRoster {
 
     /** Whether there is work at {@code n} now: something left, ripe, a block to stand at, and no animal unless {@code livestock}. */
     public static boolean workable(NodeView n, boolean livestock) {
-        return n.amount() > 0 && n.ripening() <= 0 && n.hasBlock() && (n.kind() != MaterialKind.CARCASS || livestock);
+        return n.amount() > 0
+                && n.ripening() <= 0
+                && n.hasBlock()
+                && n.kind() != MaterialKind.FISH // a shoal is a ship's (UNIT-08)
+                && (n.kind() != MaterialKind.CARCASS || livestock);
     }
 
     /** Whether {@code n} is the enemy's, to be left alone (AI-02's balance): within the enemy's home of {@code home}. */

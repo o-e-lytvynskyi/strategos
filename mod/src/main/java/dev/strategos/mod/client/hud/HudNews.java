@@ -5,6 +5,7 @@ import dev.strategos.core.client.hud.DiplomacyPanel;
 import dev.strategos.core.client.hud.EconomyNotices;
 import dev.strategos.core.client.hud.NotificationFeed;
 import dev.strategos.core.client.hud.PhasePanel;
+import dev.strategos.core.client.hud.PlacementNews;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
@@ -13,6 +14,7 @@ import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.NoticeMsg;
+import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
@@ -129,14 +131,16 @@ final class HudNews {
                     s.cause() + s.detail());
         }
         if (msg instanceof Feedback f && f.reason() != null) {
-            String refusalKey = switch (f.reason()) {
+            RejectReason reason = f.reason(); // non-null by the test above
+            String refusalKey = switch (reason) {
                 case BELOW_MIN_RANGE -> "strategos.feed.below_min_range";
                 case HERO_ALIVE -> "strategos.feed.hero_alive";
                 case HERO_USED -> "strategos.feed.hero_used";
                 case HERO_QUEUED -> "strategos.feed.hero_queued";
                 default ->
-                    DiplomacyNews.refusal(f.reason(), clientTicks - tributeAt < TRIBUTE_ANSWER)
-                            .orElse(null); // MATCH-11
+                    DiplomacyNews.refusal(reason, clientTicks - tributeAt < TRIBUTE_ANSWER)
+                            .or(() -> PlacementNews.refusal(reason)) // MATCH-11, then a placement's (BLD-02)
+                            .orElse(null);
             };
             if (refusalKey != null) {
                 offer(clientTicks, NotificationFeed.Kind.REFUSAL, refusalKey, List.of(), null, refusalKey);

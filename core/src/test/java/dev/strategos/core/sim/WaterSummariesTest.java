@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
@@ -83,7 +84,8 @@ final class WaterSummariesTest {
                 .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(cap);
         SimHarness.Builder builder = SimHarness.builder().bounds(bounds).rules(rules);
-        SimHarness h = (naval ? builder.templates(NavalMobilityTest.ships()) : builder).build();
+        SimHarness h = builder.templates(naval ? NavalMobilityTest.ships() : landOnly())
+                .build();
         h.publishAll(world);
         h.step();
         if (!naval) {
@@ -96,6 +98,13 @@ final class WaterSummariesTest {
         }
         h.runTicks(10);
         return h;
+    }
+
+    /** The built-in set without its naval templates: a match that can never put a ship on the water. */
+    private static TemplateSet landOnly() {
+        return new TemplateSet(TemplateSet.builtin().all().stream()
+                .filter(u -> !"naval".equals(u.mobility()))
+                .toList());
     }
 
     private static MatchState state(SimHarness h) {
@@ -153,6 +162,34 @@ final class WaterSummariesTest {
                                         > 0,
                         200))
                 .isTrue();
+    }
+
+    @Test
+    void aMatchOnTheBuiltInSetWithNoShipNoDockAndNoShoalHashesAsOneOnItsLandOnlyUnits() {
+        SimHarness[] both = new SimHarness[2];
+        TemplateSet[] sets = {TemplateSet.builtin(), landOnly()};
+        for (int k = 0; k < 2; k++) {
+            MatchBounds bounds = new MatchBounds(SIZE_X, SIZE_Z, 0, 16, 1.0, ChunkMask.full(PAGES_X, PAGES_Z));
+            MatchRules rules = MatchRules.DEFAULTS
+                    .withPlay(new PlayRules(Victory.NONE, false, true, false))
+                    .withResidentPages(64);
+            both[k] = SimHarness.builder()
+                    .bounds(bounds)
+                    .rules(rules)
+                    .templates(sets[k])
+                    .build();
+            both[k].publishAll(lake());
+            both[k].spawn(F0, new Vec2d(6.5, 30.5), 3, 1);
+        }
+        assertThat(sets[0].all().size()).isGreaterThan(sets[1].all().size());
+        for (int t = 0; t < 40; t++) {
+            both[0].step();
+            both[1].step();
+            assertThat(both[0].stateHash()).as("hash at %d", t).isEqualTo(both[1].stateHash());
+        }
+        assertThat(channelSummaries(both[0]))
+                .as("the one with naval content kept water summaries all the same")
+                .isGreaterThan(30);
     }
 
     @Test
@@ -234,7 +271,8 @@ final class WaterSummariesTest {
                 .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(64);
         SimHarness.Builder builder = SimHarness.builder().bounds(bounds).rules(rules);
-        SimHarness h = (naval ? builder.templates(NavalMobilityTest.ships()) : builder).build();
+        SimHarness h = builder.templates(naval ? NavalMobilityTest.ships() : landOnly())
+                .build();
         h.publishAll(lake());
         h.spawn(F0, new Vec2d(6.5, 30.5), 1, 0);
         if (naval) {
@@ -330,6 +368,46 @@ final class WaterSummariesTest {
         assertCoarseNavalPathAfterRegenerating(restored);
     }
 
+    @Test
+    void aSaveFromBeforeWaterSummariesRestoresItsLandSummariesAndGainsWaterOnTheNextEviction() {
+        SimHarness live = scene(64, true, true);
+        SimHarness restored = restoreOf(live, Map.of(), true);
+        int summaries = 0;
+        for (int p = 0; p < PAGES_X * PAGES_Z; p++) {
+            assertThat(restored.queries().pageState(p))
+                    .as("page %d: nothing goes unpublished for want of water", p)
+                    .isEqualTo(live.queries().pageState(p));
+            if (live.queries().pageState(p) == MatchQueries.PageState.SUMMARY) {
+                summaries++;
+                assertThat(restored.queries().pageSummary(p, MobilityClass.INFANTRY))
+                        .isEqualTo(live.queries().pageSummary(p, MobilityClass.INFANTRY));
+                assertThat(restored.queries().pageSummary(p, MobilityClass.NAVAL))
+                        .as("page %d has no water summary yet", p)
+                        .isNull();
+            }
+        }
+        assertThat(summaries).isGreaterThan(30);
+        int page = PAGES_X + 20;
+        var coord = new dev.strategos.core.sim.nav.PageCoord(20, 1);
+        restored.publish(TerrainPage.build(
+                coord, lake().slice(coord), new dev.strategos.core.sim.nav.PageBuilder(MobilityClass.INFANTRY)));
+        restored.runTicks(3);
+        assertThat(restored.queries().pageState(page)).isEqualTo(MatchQueries.PageState.RESIDENT);
+        for (int p = 0;
+                p < PAGES_X * PAGES_Z && restored.queries().pageSummary(page, MobilityClass.NAVAL) == null;
+                p++) {
+            if (p != page && restored.queries().pageState(p) == MatchQueries.PageState.SUMMARY) {
+                var c = new dev.strategos.core.sim.nav.PageCoord(p % PAGES_X, p / PAGES_X);
+                restored.publish(TerrainPage.build(
+                        c, lake().slice(c), new dev.strategos.core.sim.nav.PageBuilder(MobilityClass.INFANTRY)));
+                restored.runTicks(30);
+            }
+        }
+        assertThat(channelSummaries(restored))
+                .as("a page evicted after the restore gains its water summary")
+                .isGreaterThan(0);
+    }
+
     /** The adapter publishes the pages the restore lost; a ship then plans over the summaries as the live one does. */
     private static void assertCoarseNavalPathAfterRegenerating(SimHarness restored) {
         for (int p = 0; p < PAGES_X * PAGES_Z; p++) {
@@ -356,8 +434,16 @@ final class WaterSummariesTest {
 
     /** As the adapter would restore {@code live}, with {@code water} for the NAVAL summaries when given. */
     private static SimHarness restoreOf(SimHarness live, @Nullable Map<Integer, PageSummary> water) {
+        return restoreOf(live, water, false);
+    }
+
+    /** As above; with {@code legacy} the snapshot is as a save from before water summaries wrote it. */
+    private static SimHarness restoreOf(SimHarness live, @Nullable Map<Integer, PageSummary> water, boolean legacy) {
         MatchSnapshot raw = live.core().snapshot();
         JsonElement json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, raw);
+        if (legacy) {
+            dropKey(json, "waterHashes");
+        }
         MatchSnapshot decoded = MatchSnapshotCodec.decode(
                         new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
                 .getOrThrow();
@@ -385,5 +471,14 @@ final class WaterSummariesTest {
         }
         SummarySource source = (page, mobility) -> summaries.get(mobility).get(page);
         return SimHarness.restore(decoded, NavalMobilityTest.ships(), slices::get, source);
+    }
+
+    private static void dropKey(JsonElement json, String key) {
+        if (json.isJsonObject()) {
+            json.getAsJsonObject().remove(key);
+            json.getAsJsonObject().asMap().values().forEach(v -> dropKey(v, key));
+        } else if (json.isJsonArray()) {
+            json.getAsJsonArray().forEach(v -> dropKey(v, key));
+        }
     }
 }

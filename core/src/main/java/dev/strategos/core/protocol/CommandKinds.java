@@ -112,6 +112,8 @@ public final class CommandKinds {
 
     public static final CommandKind<Tribute> TRIBUTE =
             new CommandKind<>("strategos:tribute", 49, Tribute.class, Tribute.CODEC, Tribute.WIRE, false);
+    public static final CommandKind<SpawnShoals> SPAWN_SHOALS = new CommandKind<>(
+            "strategos:spawn_shoals", 50, SpawnShoals.class, SpawnShoals.CODEC, SpawnShoals.WIRE, true);
 
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
@@ -162,7 +164,8 @@ public final class CommandKinds {
             BARTER,
             TRADE,
             SET_RELATION,
-            TRIBUTE));
+            TRIBUTE,
+            SPAWN_SHOALS));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

@@ -28,11 +28,12 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class TemplateLint {
     private TemplateLint() {}
 
-    /** The models the renderer of body type {@code type} draws: the humanoid, the animals' (ECO-16) the ram (CMB-09) or the catapult (CMB-15). */
-    static List<String> models(String type) {
+    /** The models the renderer of body type {@code type} draws: the humanoid, the animals' (ECO-16) the ram (CMB-09), the catapult (CMB-15) or the ships' (UNIT-08). */
+    public static List<String> models(String type) {
         return switch (type) {
             case "strategos:unit_fauna" -> List.of("chicken", "pig", "sheep");
             case "strategos:unit_large" -> List.of("ram", "catapult");
+            case "strategos:unit_ship" -> List.of("fishing_boat");
             default -> List.of("humanoid");
         };
     }

@@ -127,7 +127,8 @@ final class Snapshots {
                         : s.templates().all().stream()
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
                                 .toList(),
-                s.terrain().saveResidency());
+                s.terrain().saveResidency(),
+                s.terrain().savePendingRebuild());
     }
 
     /** The economy ledger's counters, or none while nothing was found or taken (ECO-05). */
@@ -376,6 +377,7 @@ final class Snapshots {
             pages.add(page);
         }
         state.publishAll(pages);
+        state.terrain().restorePendingRebuild(snapshot.pendingRebuild());
         if (snapshot.residency() != null) {
             state.terrain().restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt
         }

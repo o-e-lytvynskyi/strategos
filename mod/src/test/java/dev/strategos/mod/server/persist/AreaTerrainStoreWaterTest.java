@@ -64,6 +64,13 @@ class AreaTerrainStoreWaterTest {
                 0.4)));
     }
 
+    /** The built-in units without the naval ones: a match with no content that can put a ship on the water. */
+    private static TemplateSet landOnly() {
+        return new TemplateSet(TemplateSet.builtin().all().stream()
+                .filter(u -> !"naval".equals(u.mobility()))
+                .toList());
+    }
+
     private static VoxelWorld lake() {
         VoxelWorld w = VoxelFixtures.flat(PAGES_X * 16, PAGES_Z * 16, 16, 4);
         for (int x = 4; x < PAGES_X * 16 - 4; x++) {
@@ -82,7 +89,7 @@ class AreaTerrainStoreWaterTest {
                 .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(64);
         SimHarness.Builder builder = SimHarness.builder().bounds(BOUNDS).rules(rules);
-        SimHarness h = (ships ? builder.templates(ships()) : builder).build();
+        SimHarness h = builder.templates(ships ? ships() : landOnly()).build();
         h.publishAll(lake());
         if (ships) {
             int[] west = h.spawn(F0, new Vec2d(6.5, 30.5), 1, 0);

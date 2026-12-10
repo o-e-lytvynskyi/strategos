@@ -80,7 +80,8 @@ class CommandCodecTest {
                 new Barter(new FactionSlot(1), 2, 0, 5),
                 Trade.replace(UnitSet.of(0x100005, 0x100007), 0x200003),
                 new SetRelation(new FactionSlot(1), new FactionSlot(0), SetRelation.NEUTRAL),
-                new Tribute(new FactionSlot(1), new FactionSlot(0), 3, 500));
+                new Tribute(new FactionSlot(1), new FactionSlot(0), 3, 500),
+                new SpawnShoals(List.of(new SpawnShoals.Cell(25, 1, 33), new SpawnShoals.Cell(70, 0, 4)), 400));
     }
 
     @Test

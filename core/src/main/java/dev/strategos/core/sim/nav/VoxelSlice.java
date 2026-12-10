@@ -13,7 +13,7 @@ import java.util.Arrays;
  * then z then y. Immutable. Its canonical form, for the journal and the hash, is run-length per column.
  */
 @CoreApi
-public final class VoxelSlice {
+public final class VoxelSlice implements WaterCells.Voxels {
     public static final int SIDE = 16;
     public static final int MAX_HEIGHT = 128;
 
@@ -66,6 +66,7 @@ public final class VoxelSlice {
         this.materials = materials;
     }
 
+    @Override
     public int height() {
         return height;
     }
@@ -81,6 +82,7 @@ public final class VoxelSlice {
     }
 
     /** The class at column (x, z), 0–15 each, and band level y, 0 to height - 1. */
+    @Override
     public short get(int x, int y, int z) {
         return voxels[index(x, y, z, height)];
     }

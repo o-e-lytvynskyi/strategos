@@ -81,6 +81,7 @@ public record MapManifest(
         waypoints = Collections.unmodifiableMap(new TreeMap<>(waypoints));
         terrainJobs = List.copyOf(terrainJobs);
         herds = List.copyOf(herds);
+        population = population.withShoals(MapPopulation.shoalSites(waypoints)); // UNIT-08: the map's shoal_<n> sites
         if (sizeX < 1
                 || sizeX > 4_096
                 || sizeZ < 1

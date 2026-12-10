@@ -36,7 +36,7 @@ class TemplateSetTest {
                 .as("ids sort the worker after the infantry: M2's indices stay")
                 .isEqualTo(2);
         assertThat(worker.classes()).containsExactly("Builder", "Gatherer", "Organic", "Unit", "Worker");
-        assertThat(set.all()).hasSize(39);
+        assertThat(set.all()).hasSize(41);
         assertThat(set.all().subList(0, 3)).containsExactly(walker, infantry, worker);
         assertThat(set.all().subList(3, 7))
                 .as("the buildings, appended after M2's pinned units, in id order")
@@ -199,7 +199,7 @@ class TemplateSetTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> set(new UnitTemplate(walker.id(), 0, walker.bodyType(), 0, 0.6f, 1.8f)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(39)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(41)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher - pin after M5+M6 merge;
@@ -229,7 +229,8 @@ class TemplateSetTest {
     // ECO-13 T16: the market appended, in the Town phase's build list after the temple.
     // ECO-13 T17: the trader appended, trained at the market.
     // MATCH-11 T19: the cartography tech appended, researched at the market.
-    private static final String BUILTIN_VERSION = "b15d120e11e82ab60b691f9361cfe33c865c5732b36b932c34e98598dfb607ac";
+    // UNIT-08 T22: the dock and the fishing boat appended, the dock on the Village worker's list after the corral.
+    private static final String BUILTIN_VERSION = "819e5067e8f0fd4fceece4458560b2d0103a11924a3b42cb0b0cdf2ed88ac032";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

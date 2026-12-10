@@ -628,7 +628,7 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 | MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | in_progress |
 | ORD-08 | Special formations | M | ORD-06 | done |
 | PATH-14 | Water navigation | L | PATH-11 | done |
-| UNIT-08 | Ships, docks and fishing | L | PATH-14, CMB-04, BLD-08 | specified |
+| UNIT-08 | Ships, docks and fishing | L | PATH-14, CMB-04, BLD-08 | in_progress |
 | CIV-03 | Civilisations 3 and 4 | L | CIV-02 | proposed |
 | ART-05 | Civilisations 3 and 4 art | L | CIV-03, ART-04 | proposed |
 | PERF-18 | Expansion perf gate | S | CMB-15, UNIT-08, ECO-13, PERF-17 | specified |

@@ -36,7 +36,8 @@ public record MatchSnapshot(
         List<CarryStore.Saved> carried,
         PlaySnapshot play,
         List<TemplateBinding> templateBindings,
-        PageResidency.@Nullable Saved residency) {
+        PageResidency.@Nullable Saved residency,
+        List<Integer> pendingRebuild) {
     /** Saved session indices, resolved by stable id on restore; absent in legacy snapshots. */
     @CoreApi
     public record TemplateBinding(int index, TemplateId id) {}
@@ -78,6 +79,52 @@ public record MatchSnapshot(
         nodes = List.copyOf(nodes);
         pendingCommands = List.copyOf(pendingCommands);
         pages = List.copyOf(pages);
+        pendingRebuild = List.copyOf(pendingRebuild);
+    }
+
+    /**
+     * Snapshot without the pages whose rebuild still waited for the paced tick: the restored match calls no page
+     * change for them (a save from before this section, or one taken with nothing waiting).
+     */
+    public MatchSnapshot(
+            MatchConfig config,
+            long tick,
+            long templateSetHash,
+            EntitySlots slots,
+            List<UnitRecord> units,
+            List<CommandEnvelope> pendingCommands,
+            List<PageRef> pages,
+            PathStore.Queue paths,
+            int nextGroup,
+            List<Long> treasury,
+            List<Long> terrainEdits,
+            List<NodeStore.Saved> nodes,
+            List<BuildingStore.Saved> buildings,
+            List<Long> ledger,
+            List<CarryStore.Saved> carried,
+            PlaySnapshot play,
+            List<TemplateBinding> templateBindings,
+            PageResidency.@Nullable Saved residency) {
+        this(
+                config,
+                tick,
+                templateSetHash,
+                slots,
+                units,
+                pendingCommands,
+                pages,
+                paths,
+                nextGroup,
+                treasury,
+                terrainEdits,
+                nodes,
+                buildings,
+                ledger,
+                carried,
+                play,
+                templateBindings,
+                residency,
+                List.of());
     }
 
     /** Snapshot from before open-world page residency (M13 §2.3): no residency section. */

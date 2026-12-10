@@ -34,6 +34,7 @@ public final class CommandRules {
                 .register(new TradeRule())
                 .register(new SetRelationRule())
                 .register(new TributeRule())
+                .register(new SpawnShoalsRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

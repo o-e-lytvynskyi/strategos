@@ -21,6 +21,7 @@ import dev.strategos.core.sim.civ.PopulationRule;
 import dev.strategos.core.sim.econ.Dropsites;
 import dev.strategos.core.sim.econ.Fields;
 import dev.strategos.core.sim.econ.Livestock;
+import dev.strategos.core.sim.econ.Shoals;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.order.OrderKind;
 import java.util.List;
@@ -235,6 +236,7 @@ public final class Production {
                 if (target >= 1
                         && target <= s.nodes().count()
                         && s.canGather(i, s.nodes().resource(target), s.nodes().subtype(target))
+                        && Shoals.mayWork(s, i, target)
                         && Livestock.mayWork(s, target, s.identity().faction(i))) { // not a rival's live herd (ECO-12)
                     s.orders().replace(i, OrderKind.GATHER, x, z, 0, 0, target);
                 } else {
@@ -252,7 +254,7 @@ public final class Production {
                     break;
                 }
                 double[] edge = Dropsites.dropPoint(
-                        s, target, s.motion().x(i), s.motion().z(i));
+                        s, target, s.motion().x(i), s.motion().z(i), s.mobility(i));
                 MatchBounds bounds = s.config().bounds();
                 s.orders()
                         .replace(

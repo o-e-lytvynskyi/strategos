@@ -154,7 +154,7 @@ final class BuiltinUnits {
               "Health": { "max": 50 },
               "Behaviour": { "flee": 8, "stance": "passive" },
               "Cost": { "resources": { "food": 60 }, "population": 1, "time": 10 },
-              "Builder": { "rate": 1, "buildings": "strategos:building/civic_centre strategos:building/house strategos:building/barracks strategos:building/storehouse strategos:building/farmstead strategos:building/field strategos:building/corral strategos:building/sentry_tower strategos:building/palisade strategos:building/palisade_gate" },
+              "Builder": { "rate": 1, "buildings": "strategos:building/civic_centre strategos:building/house strategos:building/barracks strategos:building/storehouse strategos:building/farmstead strategos:building/field strategos:building/corral strategos:building/dock strategos:building/sentry_tower strategos:building/palisade strategos:building/palisade_gate" },
               "ResourceGatherer": {
                 "rates": { "food": { "fruit": 1, "grain": 0.5, "meat": 1, "hunt": 1 }, "wood": { "tree": 0.6 }, "stone": { "rock": 0.4 }, "iron": { "ore": 0.35 } },
                 "capacities": { "food": 10, "wood": 10, "stone": 10, "iron": 10 },
@@ -230,6 +230,20 @@ final class BuiltinUnits {
                 "time": { "$derive": { "from": "strategos:unit/worker", "path": "Cost/time", "factor": 2.5 }, "note": "Training a trader takes two and a half workers' time" }
               },
               "Body": { "skin": "strategos:units/worker" }
+            }
+            """;
+    static final String FISHING_BOAT = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.fishing_boat", "icon": "minecraft:oak_boat", "classes": "+Ship +Gatherer" },
+              "Promotion": { "value": 50 },
+              "Loot": { "resources": { "wood": 5 } },
+              "Health": { "max": 150 },
+              "Behaviour": { "flee": 8, "stance": "passive" },
+              "ResourceGatherer": { "rates": { "food": { "fish": 0.6 } }, "capacities": { "food": 20 } },
+              "UnitMotion": { "walkSpeed": 0.25, "mobility": "naval" },
+              "Cost": { "resources": { "wood": 50 }, "population": 1, "time": 20 },
+              "Body": { "entityType": "strategos:unit_ship", "model": "fishing_boat", "width": 2.0, "height": 1.0, "radius": 1.0 }
             }
             """;
     static final String CATAPULT = """

@@ -18,6 +18,7 @@ import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.nav.PathStore;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A match snapshot as data. Seeds and hashes travel as {@code Hex64} strings, ticks as longs, slot arrays as int streams
@@ -66,14 +67,21 @@ public final class MatchSnapshotCodec {
                             new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null), wtr)));
 
     private record Tail(
-            PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings, Optional<PageResidency.Saved> residency) {}
+            PlaySnapshot play,
+            List<MatchSnapshot.TemplateBinding> bindings,
+            Optional<PageResidency.Saved> residency,
+            List<Integer> pendingRebuild) {}
 
     private static final MapCodec<Tail> TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
                     PlaySection.PLAY.optionalFieldOf("play", PlaySnapshot.EMPTY).forGetter(Tail::play),
                     BINDING.listOf()
                             .optionalFieldOf("templateBindings", List.of())
                             .forGetter(Tail::bindings),
-                    RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency))
+                    RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("pendingRebuild", List.of())
+                            .forGetter(Tail::pendingRebuild))
             .apply(i, Tail::new));
 
     /** The fields, without {@code "v"}. */
@@ -109,7 +117,8 @@ public final class MatchSnapshotCodec {
                             .listOf()
                             .optionalFieldOf("carried", List.of())
                             .forGetter(MatchSnapshot::carried),
-                    TAIL.forGetter(s -> new Tail(s.play(), s.templateBindings(), Optional.ofNullable(s.residency()))))
+                    TAIL.forGetter(s -> new Tail(
+                            s.play(), s.templateBindings(), Optional.ofNullable(s.residency()), s.pendingRebuild())))
             .apply(
                     i,
                     (config,
@@ -133,6 +142,7 @@ public final class MatchSnapshotCodec {
 
     private MatchSnapshotCodec() {}
 
+    @SuppressWarnings("NullAway") // the snapshot's residency component is nullable: a match without open-world paging
     private static MatchSnapshot fromTail(
             MatchConfig config,
             long tick,
@@ -150,27 +160,8 @@ public final class MatchSnapshotCodec {
             List<Long> ledger,
             List<dev.strategos.core.sim.econ.CarryStore.Saved> carried,
             Tail tail) {
-        if (tail.residency().isPresent()) {
-            return new MatchSnapshot(
-                    config,
-                    tick,
-                    hash,
-                    slots,
-                    units,
-                    commands,
-                    pages,
-                    paths,
-                    group,
-                    treasury,
-                    edits,
-                    nodes,
-                    buildings,
-                    ledger,
-                    carried,
-                    tail.play(),
-                    tail.bindings(),
-                    tail.residency().get());
-        }
+        PageResidency.@Nullable Saved saved =
+                tail.residency().isPresent() ? tail.residency().get() : null;
         return new MatchSnapshot(
                 config,
                 tick,
@@ -188,7 +179,9 @@ public final class MatchSnapshotCodec {
                 ledger,
                 carried,
                 tail.play(),
-                tail.bindings());
+                tail.bindings(),
+                saved,
+                tail.pendingRebuild());
     }
 
     /** The snapshot with {@code "v": CURRENT}; an encoding error is a bug and throws. */

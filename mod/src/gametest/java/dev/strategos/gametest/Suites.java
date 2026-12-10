@@ -30,6 +30,7 @@ import dev.strategos.gametest.suites.ExpiryPolicyTests;
 import dev.strategos.gametest.suites.FaultTests;
 import dev.strategos.gametest.suites.FidelityTests;
 import dev.strategos.gametest.suites.FirstPersonTests;
+import dev.strategos.gametest.suites.FishingTests;
 import dev.strategos.gametest.suites.FogTests;
 import dev.strategos.gametest.suites.FormationTests;
 import dev.strategos.gametest.suites.GarrisonTests;
@@ -164,6 +165,7 @@ public final class Suites {
                         TutorialTests.class,
                         NavTests.class,
                         NavalPathTests.class,
+                        FishingTests.class,
                         NetTests.class,
                         MultiplayerKitTests.class,
                         CoopReplicationTests.class,

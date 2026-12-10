@@ -690,6 +690,7 @@ class HaloStripTest {
         Map<Long, byte[]> slices = new TreeMap<>();
         Map<Integer, PageSummary> inf = new TreeMap<>();
         Map<Integer, PageSummary> lrg = new TreeMap<>();
+        Map<Integer, PageSummary> water = new TreeMap<>();
         MatchQueries q = live.queries();
         for (int p = 0; p < PAGES_X * PAGES_Z; p++) {
             MatchQueries.PageState st = q.pageState(p);
@@ -698,9 +699,11 @@ class HaloStripTest {
             } else if (st == MatchQueries.PageState.SUMMARY) {
                 inf.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
                 lrg.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                water.put(p, q.pageSummary(p, MobilityClass.NAVAL));
             }
         }
-        SummarySource source = (page, mobility) -> (mobility == MobilityClass.INFANTRY ? inf : lrg).get(page);
+        SummarySource source = (page, mobility) ->
+                (mobility == MobilityClass.INFANTRY ? inf : mobility == MobilityClass.NAVAL ? water : lrg).get(page);
         return SimHarness.restore(decoded, TemplateSet.builtin(), slices::get, source);
     }
 

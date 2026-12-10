@@ -1,6 +1,8 @@
 package dev.strategos.core.sim.econ;
 
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import java.util.function.IntPredicate;
@@ -20,7 +22,9 @@ public final class GatherSlots {
      * base, and no building there. A match without terrain stands everywhere.
      */
     public static IntPredicate standable(MatchState s, int node) {
-        SurfaceGrid grid = s.surfaces();
+        SurfaceGrid grid = s.nodes().kind(node) == MaterialKind.FISH
+                ? s.surfaces(MobilityClass.NAVAL) // a shoal's slots are water a ship floats on (UNIT-08)
+                : s.surfaces();
         if (grid.version() == 0) {
             return cell -> true;
         }

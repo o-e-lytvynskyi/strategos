@@ -26,6 +26,7 @@ public final class PlaceholderBlueprints {
     public static final String WONDER = "strategos:wonder";
     public static final String CORRAL = "strategos:corral";
     public static final String MARKET = "strategos:market";
+    public static final String DOCK = "strategos:dock";
     public static final String PALISADE = "strategos:palisade";
     public static final String PALISADE_GATE = "strategos:palisade_gate";
     public static final String STONE_WALL = "strategos:stone_wall";
@@ -59,6 +60,7 @@ public final class PlaceholderBlueprints {
                 wonder(),
                 corral(),
                 market(),
+                dock(),
                 deposit(QUARRY, 3, "minecraft:stone", "minecraft:andesite"),
                 deposit(QUARRY_LARGE, 5, "minecraft:stone", "minecraft:andesite"),
                 deposit(IRON_MINE, 3, "minecraft:iron_ore", "minecraft:deepslate_iron_ore"),
@@ -175,6 +177,40 @@ public final class PlaceholderBlueprints {
         }
         g.clear(3, 1, 0, 3, 2, 0); // the gate
         return g.blueprint(CORRAL, 3, 1, 0);
+    }
+
+    /**
+     * 5 x 4 x 8 (UNIT-08): a timber jetty of crimson wood, which never burns: a deck of planks over the water on piles
+     * with a rail either side, its door, the berth ships leave from, at the water end of the middle, and a cobblestone
+     * landing under a plank roof on four posts at the land end.
+     */
+    public static Blueprint dock() {
+        Grid g = new Grid(
+                5,
+                4,
+                8,
+                List.of(
+                        "minecraft:crimson_planks",
+                        "minecraft:stripped_crimson_stem[axis=y]",
+                        "minecraft:cobblestone"));
+        g.fill(0, 0, 0, 4, 0, 5, 0); // the deck
+        g.fill(0, 0, 6, 4, 0, 7, 2); // the landing
+        for (int y = 1; y <= 2; y++) { // a pile at each corner of the water end's deck, and a post at the landing's
+            g.set(0, y, 0, 1);
+            g.set(4, y, 0, 1);
+            g.set(0, y, 3, 1);
+            g.set(4, y, 3, 1);
+            g.set(0, y, 6, 1);
+            g.set(4, y, 6, 1);
+            g.set(0, y, 7, 1);
+            g.set(4, y, 7, 1);
+        }
+        for (int z : new int[] {1, 2, 4, 5}) { // the rails
+            g.set(0, 1, z, 0);
+            g.set(4, 1, z, 0);
+        }
+        g.fill(0, 3, 6, 4, 3, 7, 0); // the landing's roof
+        return g.blueprint(DOCK, 2, 1, 0);
     }
 
     /**

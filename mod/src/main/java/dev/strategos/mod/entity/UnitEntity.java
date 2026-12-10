@@ -175,11 +175,14 @@ public final class UnitEntity extends LivingEntity implements IEntityWithComplex
 
     /**
      * A ram's culling box is its hit box grown a block each way (CMB-09): its log swings out past the 2 x 2 box, and a
-     * frame culled while its log is still in view would blink at the screen's edge. Other bodies' are their hit boxes.
+     * frame culled while its log is still in view would blink at the screen's edge. A ship's is grown up for its mast. Other bodies' are their hit boxes.
      */
     @Override
     public AABB getBoundingBoxForCulling() {
         AABB box = super.getBoundingBoxForCulling();
+        if (getType().equals(ModEntityTypes.UNIT_SHIP.get())) {
+            return box.expandTowards(0.0, 1.0, 0.0); // a mast stands a block above the 1-high hit box
+        }
         return getType().equals(ModEntityTypes.UNIT_LARGE.get()) ? box.inflate(1.0, 0.5, 1.0) : box;
     }
 
