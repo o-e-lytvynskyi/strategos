@@ -187,6 +187,9 @@ public final class StateHasher {
         if (!s.play().sites().empty()) { // only once a sacred site was placed (MATCH-15)
             h = s.play().sites().mix(h);
         }
+        if (!s.play().herds().empty()) { // only once a corral trained an animal (ECO-12)
+            h = s.play().herds().mix(h);
+        }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
         }

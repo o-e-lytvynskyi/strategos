@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 14 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 15 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T14 · TERR-04 · Territory decay (2026-12-10).
-- **Next task:** T15 · ECO-12 · Corrals.
+- **Last finished task:** T15 · ECO-12 · Corrals (2026-12-10).
+- **Next task:** T16 · ECO-13 · Markets and barter.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -191,7 +191,20 @@ Newest first; one entry per session in the worklog's shape.
   DeepSeek did the bar and left the game test red; Claude Sonnet wrote the game test. `MatchCreation` no longer
   overwrites the options' territory rules with the data pack's (as victory rules). TERR-04 `done`. Gates: `verify`
   green 1 min 26 s, `verifySlow` green 16 min 39 s (49 slow game tests, `decaytests` among them).
-- **Next:** T15.
+- **Routing:** the DeepSeek trial ended after three tasks (see "Decisions taken"); implementers are Claude Sonnet
+  again from T15 on.
+- **M14 T15 · ECO-12 · Corrals** — `corral` (Village, on the worker's list, a 7×3×7 fenced pen) trains sheep and
+  pigs at population 0; a trained animal steps out as Gaia's, clamped to `MatchBounds`, with its meat node, and
+  `HerdStore` (saved and hashed only once a herd exists) records its herd owner. Only the owner's units slaughter or
+  gather a live herd animal — `GatherRule`, `AttackRule`'s slaughter branch, `Gathering.usable`, a node rally, and the
+  AI through a `NodeView.herd` column — its carcass is anyone's; horsemen gather `food/meat` at 3. Animals ignore
+  rallies (their meat node does not move). `NodeStore.setUnit` touches the node's stamp, so the AI's cached view
+  follows the animal (a restored run saw a fresher view than a continuous one). `BaseManager` 801 → 779 lines
+  (`NodeEligibility`, a pure move). Claude Sonnet in three rounds, one Claude review (the stale view, the line limit,
+  the node rally, the rallied animal leaving its node, weak test controls). `CorralTest` (L1), `RivalHerdTest` (L1),
+  `CorralTests.animalsStayInArea` (L3). Gates: `verify` green 1 min 52 s, `verifySlow` green 17 min 9 s (49 slow game
+  tests), `:core:openingBalance` every criterion holds (12 min 43 s).
+- **Next:** T16.
 
 ### 2026-12-08 — M14 spec
 
@@ -233,6 +246,22 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · DeepSeek trial ended after three tasks (T14 slices A, B, C): none passed without the orchestrator's
+  fixes, each took two or three rounds, two reports claimed work that was not there, one round broke legacy bytes
+  behind a test saying they were kept. On the owner's word («ок, продолжай» to the proposal) implementers go back to
+  Claude Sonnet from T15 on. Undo: route implementers to `opencode` / `packet/deepseek-ai-deepseek-v4-1-flash-1017`.
+- 2026-12-10 · T15: a trained animal is Gaia's with a herd owner (`HerdStore`), as the spec says; only its owner's
+  units slaughter or gather it while it lives (a refused order answers `UNSUPPORTED`, no new reply code); its carcass
+  is open to anyone and an enemy may kill it, so a herd can be denied but not stolen. Undo: `Livestock.mayWork`.
+- 2026-12-10 · T15: the spec's "ECO-16 already wanders them" is not so: no wandering exists, and an animal's meat
+  node stays where it was made, so a trained animal ignores its corral's rally and stays by the door (a rallied one
+  would leave its node behind); the L3 test samples a standing sheep until it is gathered. Wandering is not added.
+  Undo: `Production.spawnAnimal`.
+- 2026-12-10 · T15: a horseman's `food/meat` rate lets it slaughter and gather any animal it may work, the map's
+  livestock too, not only its own herd. Undo: drop the rate and give the slaughter order to herds only.
+- 2026-12-10 · T15: values — corral wood 100, 30 s, 500 health, capture and territory as the farmstead's; sheep food
+  50, 10 s (100 meat); pig food 75, 15 s (150 meat); a horseman gathers `food/meat` at 3 (below its hunt 5). Recorded
+  in `balance/provenance.json`. Undo: the templates.
 - 2026-12-08 · The thirteen non-civilisation M14 cards approved as the spec specifies them and `specified`, on the
   owner's word «все автономно, решения принимай сам рекомендуемые» (as M11 and M13). Undo: set them back to `proposed`
   in ROADMAP.md and the card file.

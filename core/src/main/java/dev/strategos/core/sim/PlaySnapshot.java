@@ -6,6 +6,7 @@ import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
@@ -59,7 +60,31 @@ public record PlaySnapshot(
             HeroRoster.Saved heroes,
             VictoryState.Saved victory,
             RelicStore.Saved relics,
-            SiteStore.Saved sites) {
+            SiteStore.Saved sites,
+            HerdStore.Saved herds) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics,
+                SiteStore.Saved sites) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    auras,
+                    heroes,
+                    victory,
+                    relics,
+                    sites,
+                    HerdStore.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
@@ -188,6 +213,10 @@ public record PlaySnapshot(
 
     public SiteStore.Saved sites() {
         return depth.sites();
+    }
+
+    public HerdStore.Saved herds() {
+        return depth.herds();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

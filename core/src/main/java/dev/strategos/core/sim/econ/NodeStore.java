@@ -147,6 +147,7 @@ public final class NodeStore {
 
     public void setUnit(int id, int handle) {
         unit[at(id)] = handle;
+        touch(at(id)); // the herd the node shows follows the animal (ECO-12)
     }
 
     /** Whether discovery ran: it runs once, when every page of the match space is first published. */

@@ -118,7 +118,7 @@ final class BuiltinUnits {
               "Loot": { "resources": { "food": 13, "wood": 4, "iron": 3 } },
               "Capture": { "strength": 1.75 },
               "Health": { "max": 200 },
-              "ResourceGatherer": { "rates": { "food": { "hunt": 5 } }, "capacities": { "food": 20 } },
+              "ResourceGatherer": { "rates": { "food": { "hunt": 5, "meat": 3 } }, "capacities": { "food": 20 } },
               "UnitMotion": { "walkSpeed": 0.34, "mobility": "large" },
               "Attack": { "Melee": { "hack": 10, "reach": 1.5, "prepare": 8, "repeat": 18 } },
               "Resistance": { "hack": 3, "pierce": 2, "crush": 2 },
@@ -154,7 +154,7 @@ final class BuiltinUnits {
               "Health": { "max": 50 },
               "Behaviour": { "flee": 8, "stance": "passive" },
               "Cost": { "resources": { "food": 60 }, "population": 1, "time": 10 },
-              "Builder": { "rate": 1, "buildings": "strategos:building/civic_centre strategos:building/house strategos:building/barracks strategos:building/storehouse strategos:building/farmstead strategos:building/field strategos:building/sentry_tower strategos:building/palisade strategos:building/palisade_gate" },
+              "Builder": { "rate": 1, "buildings": "strategos:building/civic_centre strategos:building/house strategos:building/barracks strategos:building/storehouse strategos:building/farmstead strategos:building/field strategos:building/corral strategos:building/sentry_tower strategos:building/palisade strategos:building/palisade_gate" },
               "ResourceGatherer": {
                 "rates": { "food": { "fruit": 1, "grain": 0.5, "meat": 1, "hunt": 1 }, "wood": { "tree": 0.6 }, "stone": { "rock": 0.4 }, "iron": { "ore": 0.35 } },
                 "capacities": { "food": 10, "wood": 10, "stone": 10, "iron": 10 },
@@ -179,6 +179,7 @@ final class BuiltinUnits {
               "Identity": { "name": "strategos.unit.sheep", "icon": "minecraft:white_wool" },
               "Health": { "max": 8 },
               "Fauna": { "meat": 100, "slots": 3 },
+              "Cost": { "resources": { "food": 50 }, "time": 10 },
               "Body": { "model": "sheep", "width": 0.9, "height": 1.3, "radius": 0.45 }
             }
             """;
@@ -188,6 +189,7 @@ final class BuiltinUnits {
               "Identity": { "name": "strategos.unit.pig", "icon": "minecraft:porkchop" },
               "Health": { "max": 10 },
               "Fauna": { "meat": 150, "slots": 3 },
+              "Cost": { "resources": { "food": 75 }, "time": 15 },
               "Body": { "model": "pig", "width": 0.9, "height": 0.9, "radius": 0.45 }
             }
             """;

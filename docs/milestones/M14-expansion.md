@@ -393,6 +393,15 @@ on the fauna row), zero population. Workers slaughter it with today's gather rou
 `AttackRule` lets them slaughter their own domestic animals. Animals are clamped to `MatchBounds` on spawn and on every
 move order (§2 of ECO-16 already wanders them inside it).
 
+As built (T15): `corral` (Village, on the worker's list, wood 100, 30 s, a 7×3×7 fenced pen) trains sheep (food 50,
+10 s) and pigs (food 75, 15 s), population 0. A trained animal steps out as Gaia's, clamped to `MatchBounds`, with
+its meat node, and `HerdStore` records its trainer's faction as its herd owner (saved and hashed only once a herd
+exists; a match without one saves and hashes as before). While it lives only its owner's workers and horsemen
+(`food/meat` 3) slaughter or gather it, the AI's pickers included; its carcass is anyone's; an enemy may still kill it.
+ECO-16 has no wandering and a meat node does not move, so a trained animal ignores its corral's rally and stays by
+the door, moved only by the crowd as map animals are. The tests are
+`CorralTest` (L1) and `CorralTests.animalsStayInArea` (L3).
+
 ### 2.10 Trade and barter (ECO-13; T16, T17)
 
 - **Market** (T16): `templates/building/market.json` (Town), `sim.trade.MarketBook` (prices per resource, §1.6 row
@@ -621,7 +630,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T12
 - [x] T13
 - [x] T14
-- [ ] T15
+- [x] T15
 - [ ] T16
 - [ ] T17
 - [ ] T18

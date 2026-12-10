@@ -55,7 +55,8 @@ final class BuiltinTemplates {
             new TemplateId("strategos:unit/hero_strategos"), // M14 T10
             new TemplateId("strategos:unit/hero_quartermaster"),
             new TemplateId("strategos:unit/hero_shieldbearer"),
-            new TemplateId("strategos:building/wonder"))); // M14 T11
+            new TemplateId("strategos:building/wonder"), // M14 T11
+            new TemplateId("strategos:building/corral"))); // M14 T15
 
     /** The indices the built-in techs were given, kept as {@link #PINNED} keeps the templates' (row 20). */
     private static final TechIdTable PINNED_TECHS = new TechIdTable(List.of(
@@ -186,8 +187,8 @@ final class BuiltinTemplates {
                 raw("strategos:unit/archer", BuiltinUnits.ARCHER, withTechs),
                 raw("strategos:unit/horseman", BuiltinUnits.HORSEMAN, withTechs),
                 raw("strategos:unit/worker", BuiltinUnits.WORKER, withTechs),
-                raw("strategos:unit/sheep", BuiltinUnits.SHEEP),
-                raw("strategos:unit/pig", BuiltinUnits.PIG),
+                raw("strategos:unit/sheep", BuiltinUnits.SHEEP, withTechs),
+                raw("strategos:unit/pig", BuiltinUnits.PIG, withTechs),
                 raw("strategos:unit/chicken", BuiltinUnits.CHICKEN),
                 raw("strategos:building/civic_centre", BuiltinBuildings.CIVIC_CENTRE, withTechs),
                 raw("strategos:building/field", BuiltinBuildings.FIELD, withTechs),
@@ -221,6 +222,7 @@ final class BuiltinTemplates {
             templates.add(raw("strategos:unit/hero_quartermaster", BuiltinUnits.HERO_QUARTERMASTER));
             templates.add(raw("strategos:unit/hero_shieldbearer", BuiltinUnits.HERO_SHIELDBEARER));
             templates.add(raw("strategos:building/wonder", BuiltinBuildings.WONDER)); // MATCH-10
+            templates.add(raw("strategos:building/corral", BuiltinBuildings.CORRAL)); // ECO-12
         }
         TemplateCompiler.Result result = TemplateCompiler.compile(
                 templates,
@@ -303,6 +305,9 @@ final class BuiltinTemplates {
                     object.remove("Vision");
                 }
             }
+            if (id.equals("strategos:unit/sheep") || id.equals("strategos:unit/pig")) {
+                object.remove("Cost"); // ECO-12's: an animal is bought at a corral, which the techs' set has
+            }
             if (id.equals("strategos:building/quarry")) { // AI-09's deeper small quarry: the pin keeps its 1000
                 object.getAsJsonObject("Deposit").addProperty("amount", 1000);
             }
@@ -310,7 +315,7 @@ final class BuiltinTemplates {
                 object.getAsJsonObject("Builder").remove("buildings"); // the build list the phases add to (BLD-17)
             }
             JsonObject identity = object.getAsJsonObject("Identity");
-            if (identity != null) { // the soldier base (CMB-11) names no classes
+            if (identity != null && identity.has("classes")) { // the soldier base (CMB-11) names no classes
                 identity.addProperty(
                         "classes",
                         identity.get("classes")
@@ -323,6 +328,9 @@ final class BuiltinTemplates {
                 JsonObject gatherer = object.getAsJsonObject("ResourceGatherer");
                 JsonObject food = gatherer.getAsJsonObject("rates").getAsJsonObject("food");
                 food.remove("hunt");
+                if (id.equals("strategos:unit/horseman")) {
+                    food.remove("meat"); // ECO-12's rate for a rider's own herd
+                }
                 if (food.size() == 0) {
                     object.remove("ResourceGatherer");
                 }

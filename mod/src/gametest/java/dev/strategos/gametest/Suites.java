@@ -21,6 +21,7 @@ import dev.strategos.gametest.suites.ConstructionTests;
 import dev.strategos.gametest.suites.ContentTests;
 import dev.strategos.gametest.suites.CoopAuthorityTransportTests;
 import dev.strategos.gametest.suites.CoopReplicationTests;
+import dev.strategos.gametest.suites.CorralTests;
 import dev.strategos.gametest.suites.CountdownTests;
 import dev.strategos.gametest.suites.DebugTests;
 import dev.strategos.gametest.suites.DecayTests;
@@ -135,6 +136,7 @@ public final class Suites {
                         CommandTests.class,
                         ContentTests.class,
                         ConstructionTests.class,
+                        CorralTests.class,
                         CountdownTests.class,
                         RelicTests.class,
                         SacredSiteTests.class,

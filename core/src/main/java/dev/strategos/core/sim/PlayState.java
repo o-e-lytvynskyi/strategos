@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.sim.ability.AbilityStore;
 import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.capture.CaptureStore;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.hero.HeroRoster;
@@ -35,6 +36,7 @@ public final class PlayState {
     private final VictoryState victory = new VictoryState(); // saved and hashed while a countdown runs (MATCH-10)
     private final RelicStore relics = new RelicStore(); // saved and hashed once a relic was placed (MATCH-10)
     private final SiteStore sites; // saved and hashed once a sacred site was placed (MATCH-15)
+    private final HerdStore herds = new HerdStore(); // saved and hashed once a corral trained an animal (ECO-12)
     private @Nullable TerritorySystem territorySystem;
 
     PlayState(MatchState owner, MatchConfig config) {
@@ -88,6 +90,11 @@ public final class PlayState {
     /** The sacred sites and who holds each (MATCH-15, T13). */
     public SiteStore sites() {
         return sites;
+    }
+
+    /** The domestic animals and whose herd each is (ECO-12, T15). */
+    public HerdStore herds() {
+        return herds;
     }
 
     /** What the units have breached lately (BLD-13). */

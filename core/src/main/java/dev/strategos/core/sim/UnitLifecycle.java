@@ -23,6 +23,7 @@ final class UnitLifecycle {
         if (!m.play().relics().empty()) {
             Relics.onUnitRemoved(m, handle); // a carried relic lies where its carrier fell (MATCH-10)
         }
+        m.play().herds().remove(handle); // a domestic animal leaves its herd (ECO-12)
         m.health().reset(i);
         m.play().experience().reset(i);
         m.stances().clear(i);

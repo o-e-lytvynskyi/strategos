@@ -14,6 +14,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.econ.Felling;
+import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
@@ -65,7 +66,8 @@ final class GatherRule implements CommandRule<Gather> {
                 continue;
             }
             int i = Handle.index(handle);
-            if (!state.canGather(i, resource, subtype)) {
+            if (!state.canGather(i, resource, subtype)
+                    || !Livestock.mayWork(state, node, state.identity().faction(i))) { // another's herd (ECO-12)
                 tally.reject(RejectReason.UNSUPPORTED);
                 continue;
             }

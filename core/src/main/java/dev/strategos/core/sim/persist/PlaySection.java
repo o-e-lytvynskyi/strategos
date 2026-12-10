@@ -21,6 +21,7 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
@@ -253,6 +254,14 @@ final class PlaySection {
     private static final Codec<SiteStore.Saved> SITES =
             SITE_ROW.listOf().xmap(SiteStore.Saved::new, SiteStore.Saved::rows);
 
+    private static final Codec<HerdStore.Row> HERD_ROW = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("handle").forGetter(HerdStore.Row::handle),
+                    Codec.INT.fieldOf("owner").forGetter(HerdStore.Row::owner))
+            .apply(i, HerdStore.Row::new));
+
+    private static final Codec<HerdStore.Saved> HERDS =
+            HERD_ROW.listOf().xmap(HerdStore.Saved::new, HerdStore.Saved::rows);
+
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
@@ -271,7 +280,8 @@ final class PlaySection {
                     HEROES.optionalFieldOf("heroes", HeroRoster.Saved.EMPTY).forGetter(PlaySnapshot.Depth::heroes),
                     VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory),
                     RELICS.optionalFieldOf("relics", RelicStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::relics),
-                    SITES.optionalFieldOf("sites", SiteStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::sites))
+                    SITES.optionalFieldOf("sites", SiteStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::sites),
+                    HERDS.optionalFieldOf("herds", HerdStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::herds))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

@@ -150,7 +150,10 @@ public final class BaseRoster {
      * {@code livestock}. The one predicate a base's slots ({@link #reach}) and a worker's pick (the base manager) share.
      */
     public static boolean live(AiView view, Rules rules, NodeView n) {
-        return view.uses(n.resource()) && workable(n, rules.livestock()) && view.explored(n.anchorX(), n.anchorZ());
+        return view.uses(n.resource())
+                && workable(n, rules.livestock())
+                && n.mayWork(view.faction()) // never a rival's live herd (ECO-12)
+                && view.explored(n.anchorX(), n.anchorZ());
     }
 
     /** Whether there is work at {@code n} now: something left, ripe, a block to stand at, and no animal unless {@code livestock}. */

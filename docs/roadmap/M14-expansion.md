@@ -40,7 +40,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Training and yields match the data (L1).
   2. Animals stay inside their match area (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-16, BLD-08 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-10 — criterion 1: `CorralTest` (L1: a corral trains a sheep and a pig in the data's time and cost with no population, even at the cap, as Gaia animals with their template's meat and a herd owner; the owner's workers gather exactly the meat, another faction's are refused, the carcass is open to anyone, the owner's horseman slaughters it; `HerdStore` saved and restored strictly, a match without a herd hashing as before); criterion 2: `CorralTests.animalsStayInArea` (L3, a corral at the match area's edge, the sheep inside `MatchBounds` every tick until gathered); green in `verify verifySlow`; spec M14 T15.
 
 #### ECO-13 · Trade routes and barter
 - **Value:** Long, risky trade routes that pay more the farther they reach, and a market that turns

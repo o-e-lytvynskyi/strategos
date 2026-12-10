@@ -68,6 +68,7 @@ public final class BaseManager implements AiModule {
     private final AiMemory memory;
     private final Blackboard board;
     private final int ordinal;
+    private int faction = -1; // the faction thought for, set at each think
     private final BaseRoster.Rules rules;
     private final Placement placement;
     private final Map<String, Long> stocks = new TreeMap<>(); // this think's, by resource
@@ -93,6 +94,7 @@ public final class BaseManager implements AiModule {
 
     @Override
     public void think(AiView view, AiBudget budget, CommandSink sink) {
+        faction = view.faction();
         Base base = Base.of(view);
         List<BaseRoster.Active> bases = BaseRoster.finished(view, board.state());
         owners = BaseRoster.sync(view, board.state(), bases);
@@ -772,27 +774,6 @@ public final class BaseManager implements AiModule {
 
     /** Whether node {@code n} is one a worker of the script may gather {@code resource} at. */
     private boolean usable(NodeView n, String resource, @Nullable Base base, Map<Integer, Integer> free) {
-        if (!n.resource().equals(resource)
-                || !BaseRoster.workable(n, script.livestock()) // M3's bot leaves the animals
-                || n.freeSlots() + free.getOrDefault(n.id(), 0) <= 0) {
-            return false;
-        }
-        if (centres.length > 0 && farFromEveryCentre(n.anchorX(), n.anchorZ())) { // AI-08: a second centre reaches too
-            return false;
-        }
-        if (n.kind() == MaterialKind.CROP
-                && (base == null || DetMath.length(n.anchorX() - base.x(), n.anchorZ() - base.z()) > OWN_FIELD)) {
-            return false;
-        }
-        return !BaseRoster.enemyHome(rules, base, n); // AI-02 leaves it
-    }
-
-    private boolean farFromEveryCentre(double x, double z) {
-        for (int i = 0; i < centres.length; i += 2) {
-            if (DetMath.length(x - centres[i], z - centres[i + 1]) <= FAR_NODE) {
-                return false;
-            }
-        }
-        return true;
+        return NodeEligibility.usable(script, rules, faction, centres, n, resource, base, free);
     }
 }

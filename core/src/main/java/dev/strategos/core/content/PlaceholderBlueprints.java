@@ -24,6 +24,7 @@ public final class PlaceholderBlueprints {
     public static final String ARSENAL = "strategos:arsenal";
     public static final String TEMPLE = "strategos:temple";
     public static final String WONDER = "strategos:wonder";
+    public static final String CORRAL = "strategos:corral";
     public static final String PALISADE = "strategos:palisade";
     public static final String PALISADE_GATE = "strategos:palisade_gate";
     public static final String STONE_WALL = "strategos:stone_wall";
@@ -55,6 +56,7 @@ public final class PlaceholderBlueprints {
                 arsenal(),
                 temple(),
                 wonder(),
+                corral(),
                 deposit(QUARRY, 3, "minecraft:stone", "minecraft:andesite"),
                 deposit(QUARRY_LARGE, 5, "minecraft:stone", "minecraft:andesite"),
                 deposit(IRON_MINE, 3, "minecraft:iron_ore", "minecraft:deepslate_iron_ore"),
@@ -151,6 +153,26 @@ public final class PlaceholderBlueprints {
         g.fill(5, 10, 5, 7, 10, 7, 3);
         g.set(6, 11, 6, 5);
         return g.blueprint(WONDER, 6, 1, 0);
+    }
+
+    /**
+     * 7 x 3 x 7 (ECO-12): a pen of packed mud inside a crimson fence two blocks high, its gate a gap in the north
+     * fence, where the animals step out.
+     */
+    public static Blueprint corral() {
+        Grid g = new Grid(
+                7,
+                3,
+                7,
+                List.of(
+                        "minecraft:packed_mud",
+                        "minecraft:crimson_fence[east=false,north=false,south=false,waterlogged=false,west=false]"));
+        g.fill(0, 0, 0, 6, 0, 6, 0);
+        for (int y = 1; y <= 2; y++) {
+            g.ring(0, y, 0, 6, 6, 1);
+        }
+        g.clear(3, 1, 0, 3, 2, 0); // the gate
+        return g.blueprint(CORRAL, 3, 1, 0);
     }
 
     /** 5 x 2 x 5: farmland, moist, under young wheat (ECO-09); its door the south edge's middle, for the lint. */

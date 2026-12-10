@@ -9,6 +9,7 @@ import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.QueueEntry;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.Notice;
@@ -19,6 +20,7 @@ import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.civ.PopulationRule;
 import dev.strategos.core.sim.econ.Dropsites;
 import dev.strategos.core.sim.econ.Fields;
+import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.order.OrderKind;
 import java.util.List;
@@ -129,7 +131,8 @@ public final class Production {
         if (!b.queues().reserved(handle)) {
             int need = s.templatePopulation(template, faction) * count;
             PopulationRule rule = s.civs().rules(faction).population();
-            if (!rule.fits(pop, faction, need)) {
+            boolean free = need == 0 && Livestock.isFauna(s.templates(), template); // an animal takes no room (ECO-12)
+            if (!free && !rule.fits(pop, faction, need)) {
                 if (!b.queues().waiting(handle)) {
                     b.queues().setWaiting(handle, true);
                     s.outputs().add(new Notice(new FactionSlot(faction), rule.refusal(), handle, ""));
@@ -155,7 +158,12 @@ public final class Production {
         b.queues().dequeue(handle, 0);
         double floor = Placing.floor(s.surfaces(mobility), s.config().bounds(), door[0], door[1]);
         double y = Double.isNaN(floor) ? s.config().bounds().flatFloorY() : floor;
+        boolean animal = Livestock.isFauna(s.templates(), template);
         for (int n = 0; n < count; n++) { // a batch steps out together, the crowd spreading it
+            if (animal) {
+                spawnAnimal(s, handle, template, door, y);
+                continue;
+            }
             int unit = s.spawnUnit(template, faction, door[0] + 0.5, y, door[1] + 0.5, 0f);
             rally(s, handle, unit);
         }
@@ -165,6 +173,19 @@ public final class Production {
                         NoticeKind.TRAINED,
                         handle,
                         s.templates().byIndex(template).id().value()));
+    }
+
+    /**
+     * A trained animal (ECO-12) steps out as Gaia's, kept inside the match, with its meat node; a domestic one is
+     * recorded in its trainer's owner's herd. It ignores every rally kind: it stays at the door, where its meat node is.
+     */
+    private static void spawnAnimal(MatchState s, int building, int template, int[] door, double y) {
+        MatchBounds bounds = s.config().bounds();
+        Vec2d at = bounds.clamp(new Vec2d(door[0] + 0.5, door[1] + 0.5), 0.5);
+        int animal = s.spawnUnit(template, s.gaia(), at.x(), y, at.z(), 0f);
+        if (Livestock.spawn(s, animal) != 0) {
+            s.play().herds().set(animal, s.buildings().faction(building));
+        }
     }
 
     /** A tech at the head (TECH-01) needs no population and no door: it takes its time, then the faction has it. */
@@ -213,7 +234,8 @@ public final class Production {
             case BuildingStore.RALLY_NODE -> {
                 if (target >= 1
                         && target <= s.nodes().count()
-                        && s.canGather(i, s.nodes().resource(target), s.nodes().subtype(target))) {
+                        && s.canGather(i, s.nodes().resource(target), s.nodes().subtype(target))
+                        && Livestock.mayWork(s, target, s.identity().faction(i))) { // not a rival's live herd (ECO-12)
                     s.orders().replace(i, OrderKind.GATHER, x, z, 0, 0, target);
                 } else {
                     s.orders().replace(i, OrderKind.MOVE, x, z, 0, 0);

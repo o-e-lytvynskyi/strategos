@@ -15,6 +15,7 @@ import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Engagement;
 import dev.strategos.core.sim.combat.Siege;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.order.OrderKind;
@@ -78,8 +79,13 @@ final class AttackRule implements CommandRule<Attack> {
                 tally.reject(RejectReason.UNSUPPORTED); // a ram's blows are for buildings (CMB-09)
                 continue;
             }
-            boolean slaughter = !state.stats().canAttack(i)
-                    && meat != 0
+            // a domestic animal (ECO-12) is its herd owner's to slaughter: a fighter of the owner's that gathers meat
+            // slaughters it too, and nobody else's gatherer may
+            int herd = meat == 0 ? HerdStore.NONE : state.play().herds().owner(target);
+            boolean foreign = herd != HerdStore.NONE && herd != state.identity().faction(i);
+            boolean slaughter = meat != 0
+                    && !foreign
+                    && (!state.stats().canAttack(i) || herd != HerdStore.NONE)
                     && state.canGather(i, nodes.resource(meat), nodes.subtype(meat));
             if (!state.stats().canAttack(i) && !slaughter) {
                 tally.reject(RejectReason.UNSUPPORTED);

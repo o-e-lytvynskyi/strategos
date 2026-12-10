@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.GatherSlots;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.econ.ResourceDef;
@@ -113,6 +114,14 @@ final class NodeViews {
                 standing ? NodeStore.x(blocks[gone]) : -1,
                 standing ? NodeStore.y(blocks[gone]) : -1,
                 standing ? NodeStore.z(blocks[gone]) : -1,
-                n.template(id));
+                n.template(id),
+                herdOf(n, id));
+    }
+
+    /** The herd owner of node {@code id}'s live animal, or none. */
+    private int herdOf(NodeStore n, int id) {
+        HerdStore herds = state.play().herds();
+        int unit = herds.empty() ? 0 : n.unit(id);
+        return unit != 0 && state.entities().isAlive(unit) ? herds.owner(unit) : HerdStore.NONE;
     }
 }

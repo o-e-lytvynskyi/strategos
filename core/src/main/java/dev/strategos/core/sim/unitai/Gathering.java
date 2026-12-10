@@ -330,6 +330,7 @@ final class Gathering {
             return false;
         }
         return s.canGather(i, nodes.resource(node), nodes.subtype(node))
+                && Livestock.mayWork(s, node, s.identity().faction(i)) // another faction's herd is not ours (ECO-12)
                 && nodes.hasRoom(node, handle, standable(s, node));
     }
 
