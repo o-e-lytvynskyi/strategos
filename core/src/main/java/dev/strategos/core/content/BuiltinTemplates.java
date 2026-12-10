@@ -141,7 +141,8 @@ final class BuiltinTemplates {
           },
           "bonuses": [],
           "rules": {},
-          "ai": { "profile": "skirmish" }
+          "ai": { "profile": "skirmish" },
+          "art": { "palette": "strategos:roman" }
         }
         """;
 

@@ -599,6 +599,15 @@ grid then, and no earlier signal exists short of building it in every match with
   and QA-16's matrix over the 16 ordered pairs (in `verifySlow`; its run time is measured and, if over an hour,
   sharded as M10's soak was). Each civilisation's distinct rules use `RuleCatalogue` entries; new entries get new ids.
 
+As built (T26): the lobby's civilisation button picks M10's `CivId` per seat through the existing `SkirmishSetup.civs`
+(CIV-01 already carried it on the wire, empty when all default), so no wire field or pin changed. `CivDef` gains an
+optional `art` (palette, skins, banner; written only when not plain, so set hashes hold), the default civilisation
+declaring `strategos:roman`; `UnitRenderer`, `CivilisationArt.material`, `TemplateLint` and `LobbyLaunchPlan` read it.
+Row 20 holds in part: a non-default civilisation's art follows its record, while the default civilisation keeps M7's
+seat look (plain or Roman), so default lobbies and every golden are unchanged; M7's pick goes with the second
+civilisation (T27). Tests: `CivArtTest`, `LobbyCivChainTest`, `LobbyCivChoicesTest`, `LobbyCivWireTest`,
+`CivArtLintTest`.
+
 ## 3. Build changes
 
 None expected. A new runtime library is a "Decisions taken" line with its licence (MIT/Apache-2.0 compatible only).
@@ -767,7 +776,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T23
 - [x] T24
 - [ ] T25
-- [ ] T26
+- [x] T26
 - [ ] T27
 - [ ] T28
 - [ ] T29

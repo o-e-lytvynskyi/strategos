@@ -6,9 +6,9 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 24 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 25 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T24 · PERF-18 · Dry run and fixes (2026-12-10).
+- **Last finished task:** T26 · The lobby's civilisation (2026-12-10).
 - **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go); meanwhile T32 · the windows.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
@@ -302,6 +302,11 @@ Newest first; one entry per session in the worklog's shape.
   other element. Dry runs unjudged on a loaded Mac: C p95 8.1 ms (stress 10.2 ms), D p99 0.17 ms, naval max 2.8 ms.
   Claude Sonnet in two rounds, one Claude review (D not gated for ship pathing, a naval row always zero, undiagnosed
   give-ups, weak scene tests). Gates: `verify` green; `M14SceneTest` (11, slow tag) green.
+- **M14 T26 · The lobby's civilisation** — the lobby picks M10's `CivId` per seat (on the existing
+  `SkirmishSetup.civs`, no wire change), `CivDef.art` (palette, skins, banner; the default civilisation Roman) read by
+  the renderer, the material lookup, the lint and the launch plan; M7's seat look kept for the default civilisation
+  until T27. Claude Sonnet in one round; read by the orchestrator (no wire, hash or golden change; the review
+  checkpoint is Part E's). Gates: `verify` green 1 min 44 s; the lobby goldens in T32.
 - **Next:** T25 on the owner's go; T32 meanwhile.
 
 ### 2026-12-08 — M14 spec
@@ -354,6 +359,10 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T26: spec row 20 in part — the default civilisation keeps M7's seat look (plain or Roman) instead of
+  its `art`, so default lobby matches and their goldens stay as they are; other civilisations wear their `art`. M7's
+  pick goes when the second civilisation lands (T27). Undo: `LobbyLaunchPlan.art` returns `civ.art().palette()`
+  always, and `LobbyCivChoices.of` drops the plain entry.
 - 2026-12-10 · T24: the water grid's first build stays one synchronous build, now at the first dock's placement
   (`Placing` asks for the grid); about 35–95 ms cold on 384² once a match. A paced build has no earlier trigger short
   of building the grid in every match with ship content (every builtin match). Undo: a match-start paced build for

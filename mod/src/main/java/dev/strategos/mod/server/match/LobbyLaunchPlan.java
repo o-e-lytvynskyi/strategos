@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.match;
 
+import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
@@ -96,15 +97,16 @@ public final class LobbyLaunchPlan {
                 continue;
             }
             if (f >= source.slots().size()) throw new IllegalArgumentException("scenario has too few faction slots");
-            styles.add(new FactionPresentation.Style(first.civilisation(), first.colour()));
             authority = authority.withTeam(new FactionSlot(f), first.team());
             boolean ai = first.kind() == MatchLobby.Kind.AI;
             needsAi |= ai;
             Scenario.Slot base = source.slots().get(f);
             CivId civ = setup.civs().isEmpty() ? base.civ() : setup.civ(f);
-            if (templates.civ(civ) == null) {
+            CivDef def = templates.civ(civ);
+            if (def == null) {
                 throw new IllegalArgumentException("no civilisation " + civ.value());
             }
+            styles.add(new FactionPresentation.Style(art(def, first), first.colour()));
             slotCivs.add(civ);
             slots.add(new Scenario.Slot(
                     ai ? ScenarioSetup.AI + Levels.PROFILE : "human",
@@ -145,6 +147,15 @@ public final class LobbyLaunchPlan {
                         (setup.openDiplomacy() ? authority.openRelations() : authority.lockTeams()).snapshot()),
                 new PresentationSetup(new FactionPresentation(styles)),
                 commands);
+    }
+
+    /**
+     * The art a faction wears, derived from its civilisation (T26): a civilisation other than the default brings its
+     * own {@code art}; the default civilisation keeps the seat's look (plain or Roman, M7's pick), so a lobby that
+     * chooses no civilisation presents exactly as before.
+     */
+    static String art(CivDef civ, MatchLobby.Seat seat) {
+        return civ.id().equals(CivId.DEFAULT) ? seat.civilisation() : civ.art().palette();
     }
 
     public int factions() {

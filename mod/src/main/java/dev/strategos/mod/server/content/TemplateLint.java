@@ -2,6 +2,7 @@ package dev.strategos.mod.server.content;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.CivilisationArt;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateProblem;
@@ -38,9 +39,23 @@ public final class TemplateLint {
         };
     }
 
-    /** The skins M1 ships, and none. */
+    /** The skins M1 ships, and none: the default civilisation's art. */
     static List<String> skins() {
-        return List.of("", "strategos:units/debug_walker", "strategos:units/infantry", "strategos:units/worker");
+        return skins(CivDef.Art.ROMAN);
+    }
+
+    private static List<String> skins(CivDef.Art art) {
+        List<String> out = new ArrayList<>();
+        out.add("");
+        out.addAll(art.skins());
+        return out;
+    }
+
+    /** The skins {@code set}'s civilisations offer (T26: each civilisation's {@code art}), and none. */
+    static List<String> skins(TemplateSet set) {
+        java.util.SortedSet<String> out = new java.util.TreeSet<>();
+        set.civs().forEach(civ -> out.addAll(civ.art().skins()));
+        return skins(new CivDef.Art(CivilisationArt.PLACEHOLDER, List.copyOf(out), ""));
     }
 
     /** The problems of {@code set} against the server's registries; {@code files} gives each template's file. */
@@ -66,12 +81,14 @@ public final class TemplateLint {
     private static List<TemplateProblem> templates(TemplateSet set, RegistryAccess registries, FileOf files) {
         List<TemplateProblem> problems = new ArrayList<>();
         var entities = registries.registryOrThrow(Registries.ENTITY_TYPE);
+        List<String> skins = skins(set);
+        List<CivDef.Art> arts = set.civs().stream().map(CivDef::art).toList();
         for (UnitTemplate t : set.all()) {
             String file = files.of(t);
             if (t.isBuilding()) {
                 Blueprint bp = set.blueprint(t.netIndex());
                 if (bp != null) {
-                    problems.addAll(palette(bp, file));
+                    problems.addAll(palette(bp, file, arts));
                 }
                 continue;
             }
@@ -86,7 +103,7 @@ public final class TemplateLint {
                         "/Body/model",
                         "unknown model '" + t.model() + "'; " + t.bodyType() + " draws " + models(t.bodyType())));
             }
-            if (!skins().contains(t.skin())) {
+            if (!skins.contains(t.skin())) {
                 problems.add(TemplateProblem.error(file, "/Body/skin", "unknown skin '" + t.skin() + "'"));
             }
         }
@@ -99,10 +116,17 @@ public final class TemplateLint {
      * nothing the core keeps and the world creates it with the block.
      */
     static List<TemplateProblem> palette(Blueprint bp, String file) {
+        return palette(bp, file, List.of(CivDef.Art.ROMAN));
+    }
+
+    /** As above, and each of {@code arts} (the civilisations') remap of the blueprint's states as well. */
+    static List<TemplateProblem> palette(Blueprint bp, String file, List<CivDef.Art> arts) {
         List<TemplateProblem> problems = new ArrayList<>();
         var materials = new java.util.LinkedHashSet<>(bp.palette());
-        for (String text : bp.palette()) {
-            materials.add(CivilisationArt.material(CivilisationArt.ROMAN, bp.id(), text));
+        for (CivDef.Art art : arts) {
+            for (String text : bp.palette()) {
+                materials.add(CivilisationArt.material(art, bp.id(), text));
+            }
         }
         for (String text : materials) {
             BlockState state;
