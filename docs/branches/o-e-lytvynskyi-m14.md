@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 25 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 26 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T26 · The lobby's civilisation (2026-12-10).
-- **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go); meanwhile T32 · the windows.
+- **Last finished task:** T32 · The windows (2026-12-10).
+- **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go), then T33 · Close.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -307,7 +307,17 @@ Newest first; one entry per session in the worklog's shape.
   the renderer, the material lookup, the lint and the launch plan; M7's seat look kept for the default civilisation
   until T27. Claude Sonnet in one round; read by the orchestrator (no wire, hash or golden change; the review
   checkpoint is Part E's). Gates: `verify` green 1 min 44 s; the lobby goldens in T32.
-- **Next:** T25 on the owner's go; T32 meanwhile.
+- **M14 T32 · The windows** — `m14_goldens` (`m14_countdown`, `m14_sacred_site`, each with a `_2` frame) and the
+  seven `m14` demo chapters (lakeside boats, transport and warships; the wonder countdown; markets, traders, barter
+  and a corral; catapults and splash; walls with a gate and units on the top; the hero's aura; a sacred site), each
+  with its own check, `M14ChaptersTest` and `M14GoldensScenarioTest` at L1. Claude Sonnet in one round, the windows
+  run by the orchestrator in one batch: the goldens three times — the countdown frames agree within the threshold
+  (24 quiet pixels), the sacred site's frames differ only in the beacon beam's column (animated), masked in
+  `goldens.json`; the frames looked at and proposed under `goldens-proposed/macos/m14_goldens/` for the owner; the
+  demo `m14` passed, 7 shown, 0 failed, in about 5 minutes. Seen in its log: 65 `STUCK` notices of five squad units
+  while boarding in the lakeside chapter (the chapter's landing check still passed) — left for the Part D review.
+  Gates: `verify` green. ART-04/05's goldens follow with Part E.
+- **Next:** T25 on the owner's go, then T33.
 
 ### 2026-12-08 — M14 spec
 
@@ -354,6 +364,9 @@ Newest first; one entry per session in the worklog's shape.
 8. **CI time.** The two M14 scenes add about 23–24 minutes to `perf.yml`'s perfLong half (a 180-minute job); the
    workflow is unchanged (not a developer's file to tune). Shorten them there with `-Pm14.ticks`/`-Pm14.stressTicks`
    if the job runs out.
+10. **Goldens to approve: `m14_goldens` on macOS** (`mod/src/devtools/goldens-proposed/macos/m14_goldens/`): the
+   wonder countdown banner seen by both players, and a captured sacred site (glass in the capturer's colour; the
+   beam's column is masked because it animates). On a yes they move to `goldens/` (devtools README).
 9. **Dependabot.** GitHub reports 36 vulnerable dependencies on `main` (1 critical, 16 high); not looked at in this
    session — a dependency decision.
 

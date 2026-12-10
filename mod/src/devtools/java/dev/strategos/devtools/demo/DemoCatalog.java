@@ -68,7 +68,14 @@ public final class DemoCatalog {
             new OpenWorldChapter(),
             new MarchChapter(),
             new VisitorChapter(),
-            new RiverChapter());
+            new RiverChapter(),
+            new LakesideChapter(),
+            new WonderChapter(),
+            new MarketChapter(),
+            new CatapultsChapter(),
+            new WallsChapter(),
+            new HeroChapter(),
+            new SacredSiteChapter());
 
     private DemoCatalog() {}
 

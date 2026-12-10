@@ -35,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +49,9 @@ import org.jspecify.annotations.Nullable;
 final class FakeStage implements Stage {
     /** The ground's height in the harness: the first free block above it. */
     static final int FLOOR = 1;
+
+    /** The ground's height when the script dug a pond: deep enough for water two blocks down, as a naval cell needs. */
+    static final int LAKE_GROUND = 4;
 
     private static final Map<String, Short> RIVER_CLASSES = Map.of(
             "minecraft:air", VoxelFixtures.AIR,
@@ -67,6 +71,9 @@ final class FakeStage implements Stage {
     private final List<Consumer<TickOutputs>> listeners = new ArrayList<>();
     private final List<String> commands = new ArrayList<>();
     private final List<int[]> trees = new ArrayList<>();
+    /** The water the script placed, plot (dx, dy, dz): a pond dug below the plot's floor needs ground to dig in. */
+    private final List<int[]> water = new ArrayList<>();
+
     private int blocks;
     private int size = DemoStage.SIZE;
     private int floorY = FLOOR;
@@ -146,11 +153,23 @@ final class FakeStage implements Stage {
     @Override
     public void block(int dx, int dy, int dz, BlockState state) {
         blocks++;
+        if (state.is(Blocks.WATER)) {
+            water.add(new int[] {dx, dy, dz});
+        }
     }
 
     @Override
     public void fill(int x0, int y0, int z0, int x1, int y1, int z1, BlockState state) {
         blocks += (Math.abs(x1 - x0) + 1) * (Math.abs(y1 - y0) + 1) * (Math.abs(z1 - z0) + 1);
+        if (state.is(Blocks.WATER)) {
+            for (int x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
+                for (int y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) {
+                    for (int z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) {
+                        water.add(new int[] {x, y, z});
+                    }
+                }
+            }
+        }
     }
 
     @Override
@@ -248,18 +267,23 @@ final class FakeStage implements Stage {
             throw new IllegalStateException("the chapter made its match twice");
         }
         size = side;
+        int ground = water.isEmpty() ? FLOOR : LAKE_GROUND;
+        floorY = ground;
         SimHarness h = SimHarness.builder()
                 .size(side, side)
-                .yBand(0, 31, FLOOR)
+                .yBand(0, 31, ground)
                 .factions(2)
                 .templates(templates)
                 .rules(MatchRules.DEFAULTS.withPlay(DemoStage.rules(fog)))
                 .build();
-        VoxelWorld ground = VoxelFixtures.flat(side, side, 32, FLOOR);
+        VoxelWorld land = VoxelFixtures.flat(side, side, 32, ground);
         for (int[] tree : trees) { // the oaks the script stood before its match: real wood for the computer to find
-            TreeFixtures.draw(ground, TreeFixtures.Species.OAK, (int) x(tree[0]), FLOOR, (int) z(tree[1]));
+            TreeFixtures.draw(land, TreeFixtures.Species.OAK, (int) x(tree[0]), ground, (int) z(tree[1]));
         }
-        h.publishAll(ground);
+        for (int[] w : water) {
+            land.set((int) x(w[0]), ground + w[1], (int) z(w[2]), VoxelFixtures.WATER);
+        }
+        h.publishAll(land);
         harness = h;
     }
 

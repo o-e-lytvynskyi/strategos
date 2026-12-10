@@ -782,7 +782,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [ ] T29
 - [ ] T30
 - [ ] T31
-- [ ] T32
+- [x] T32
 - [ ] T33
 
 ## 8. Acceptance checklist (M14 exit)
