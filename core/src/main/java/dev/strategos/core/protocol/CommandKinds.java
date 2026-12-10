@@ -105,6 +105,8 @@ public final class CommandKinds {
             new CommandKind<>("strategos:spawn_sites", 45, SpawnSites.class, SpawnSites.CODEC, SpawnSites.WIRE, true);
     public static final CommandKind<Barter> BARTER =
             new CommandKind<>("strategos:barter", 46, Barter.class, Barter.CODEC, Barter.WIRE, false);
+    public static final CommandKind<Trade> TRADE =
+            new CommandKind<>("strategos:trade", 47, Trade.class, Trade.CODEC, Trade.WIRE, false);
 
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
@@ -152,7 +154,8 @@ public final class CommandKinds {
             PICK_UP,
             SPAWN_RELICS,
             SPAWN_SITES,
-            BARTER));
+            BARTER,
+            TRADE));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

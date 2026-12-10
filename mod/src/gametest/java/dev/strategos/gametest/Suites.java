@@ -84,6 +84,7 @@ import dev.strategos.gametest.suites.TechTests;
 import dev.strategos.gametest.suites.TerritoryTests;
 import dev.strategos.gametest.suites.TicketLeakSelfTest;
 import dev.strategos.gametest.suites.TowerTests;
+import dev.strategos.gametest.suites.TradeTests;
 import dev.strategos.gametest.suites.TutorialTests;
 import dev.strategos.gametest.suites.WallTests;
 import dev.strategos.gametest.suites.WriterTests;
@@ -137,6 +138,7 @@ public final class Suites {
                         ContentTests.class,
                         ConstructionTests.class,
                         CorralTests.class,
+                        TradeTests.class,
                         CountdownTests.class,
                         RelicTests.class,
                         SacredSiteTests.class,

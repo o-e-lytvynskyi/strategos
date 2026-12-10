@@ -190,7 +190,7 @@ class WireCodecSizeTest {
                 new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.FLANK, QueueMode.QUEUE);
         assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(39);
         assertThat(CommandKinds.DEFAULT.of(box).adminOnly()).isFalse();
-        assertThat(CommandKinds.DEFAULT.byWireId(47)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(48)).isNull();
         assertThat(size(FormationMove.WIRE, box))
                 .as("count and handle 2, point 16, shape 1, mode 1")
                 .isEqualTo(20);
@@ -363,7 +363,7 @@ class WireCodecSizeTest {
                         "strategos:move=1,strategos:stop=2,strategos:spawn_units=3,"
                                 + "strategos:attack=4,strategos:attack_move=5,strategos:follow=6,strategos:grant=7,"
                                 + "strategos:spawn_building=8,strategos:gather=9,strategos:place_building=10,strategos:train=11,"
-                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41,strategos:attack_ground=42,strategos:pick_up=43,strategos:spawn_relics=44,strategos:spawn_sites=45,strategos:barter=46");
+                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41,strategos:attack_ground=42,strategos:pick_up=43,strategos:spawn_relics=44,strategos:spawn_sites=45,strategos:barter=46,strategos:trade=47");
         assertThat(CommandKinds.DEFAULT.reads("strategos:move=1,strategos:stop=2,strategos:spawn_units=3"))
                 .as("M1's journals read")
                 .isTrue();

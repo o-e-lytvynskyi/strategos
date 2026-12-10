@@ -11,6 +11,7 @@ import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.trade.MarketBook;
+import dev.strategos.core.sim.trade.TradeRoutes;
 import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
@@ -39,6 +40,7 @@ public final class PlayState {
     private final SiteStore sites; // saved and hashed once a sacred site was placed (MATCH-15)
     private final HerdStore herds = new HerdStore(); // saved and hashed once a corral trained an animal (ECO-12)
     private final MarketBook market; // saved and hashed once a barter was struck (ECO-13)
+    private final TradeRoutes trade = new TradeRoutes(); // saved and hashed while a trader runs a route (ECO-13)
     private @Nullable TerritorySystem territorySystem;
 
     PlayState(MatchState owner, MatchConfig config) {
@@ -103,6 +105,11 @@ public final class PlayState {
     /** Each faction's barter prices (ECO-13, T16). */
     public MarketBook market() {
         return market;
+    }
+
+    /** The trade routes the traders run (ECO-13, T17). */
+    public TradeRoutes trade() {
+        return trade;
     }
 
     /** What the units have breached lately (BLD-13). */

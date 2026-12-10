@@ -530,6 +530,18 @@
     "Abilities/heal/cooldown": "Forty ticks, two seconds: 0 A.D.'s healer heals every 2 s (research mechanics, healing); one healer mends one unit at a time, so a squad needs several (CMB-12)",
     "Abilities/heal/effects": "Five hit points a pulse, two and a half a second: 0 A.D.'s healer restores 5 HP every 2 s (research mechanics, healing), so a healer tops a squad up between fights and does not undo a fight in progress; the temple's garrison heal (3 a second a unit) is the faster cure, which asks the unit to leave the field (CMB-12)"
   },
+  "strategos:unit/trader": {
+    "Loot/resources/food": "Fifteen food: five food plus a tenth of its hundred (research mechanics 1.21, CMB-13)",
+    "Loot/resources/iron": "Eight iron: a tenth of its eighty (research mechanics 1.21, CMB-13)",
+    "Health/max": "A hundred and fifty: three workers' worth, as a trader is a costly civilian that walks the roads between towns and must survive a raider long enough to run (ECO-13); our own starting value, to be tuned against QA-16",
+    "Behaviour/flee": "Eight blocks from a blow, as a worker: a trader runs rather than fights (ECO-13)",
+    "Behaviour/stance": "Passive: a trader never picks a fight; hit, it runs from the blow and takes up its route again (CMB-05, ECO-13)",
+    "Cost/resources/food": "A hundred food: as the healer's, the cost of a civilian worth keeping alive (ECO-13); our own starting value, to be tuned against QA-16",
+    "Cost/resources/iron": "Eighty iron: 0 A.D.'s trader costs 100 food and 80 metal (research mechanics 1.20), paid in the scarcest resource, so traders are a deliberate buy (ECO-13)",
+    "Cost/population": "One house's room for one trader, as for a foot soldier",
+    "Capture/strength": "One a second, as a worker: a trader helps to take an empty house, slowly, and no more (CMB-10)",
+    "Promotion/value": "A hundred and eighty: food 100 plus iron 80, what it costs to replace: the sum of its resource cost, so a kill is worth the price of the fallen (CMB-11)"
+  },
   "strategos:building/quarry": {
     "Deposit/amount": "Two thousand stone: a small quarry pays a civic centre five times over and lasts a match; the first skirmish map gives each start one, and Town (300), two barracks and three storehouses (350), the tower, the arsenal and the temple (400) and City (300) together ask for about 1,350 before the soldiers' own stone, which a thousand could not carry, so the City phase was out of every start's reach (M10 T25, AI-09)",
     "Deposit/slots": "Three workers at a small quarry: a third of a field's, so stone comes slower than food",
@@ -635,6 +647,7 @@
     "Market/priceMin": "Two hundred and fifty thousandths, a quarter of the base: the floor of a flooded resource, so the ratio of two prices is at most sixteen to one and a payout never runs away (ECO-13); our own starting value, to be tuned against QA-16",
     "Market/priceMax": "Four thousand thousandths, four times the base: the ceiling of a drained resource, the mirror of the floor (ECO-13); our own starting value, to be tuned against QA-16",
     "Market/tradeGain": "Five: a trip's gain is five thousandths of the squared distance in blocks, so a hundred blocks earns fifty; quadratic in distance, as 0 A.D.'s gain is (research mechanics 1.20, ECO-13); read by T17's traders, not by barter; our own starting value, to be tuned against QA-16",
+    "Trainer/batchExponent": "0.8, the batch exponent every trainer uses (PROD-02)",
     "Market/alliedBonus": "Two hundred and fifty thousandths, a quarter: a trade between allied markets earns a quarter more, as 0 A.D.'s international bonus raises a trade between players (a fifth there; ECO-13, spec 1.6 row 11); read by T17's traders, not by barter"
   },
   "strategos:building/storehouse": {

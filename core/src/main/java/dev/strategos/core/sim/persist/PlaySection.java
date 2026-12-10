@@ -30,6 +30,7 @@ import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.trade.MarketBook;
+import dev.strategos.core.sim.trade.TradeRoutes;
 import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
@@ -266,6 +267,17 @@ final class PlaySection {
     private static final Codec<MarketBook.Saved> MARKET =
             Codec.INT.listOf().xmap(MarketBook.Saved::new, MarketBook.Saved::prices);
 
+    private static final Codec<TradeRoutes.Row> TRADE_ROW = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("handle").forGetter(TradeRoutes.Row::handle),
+                    Codec.INT.fieldOf("home").forGetter(TradeRoutes.Row::home),
+                    Codec.INT.fieldOf("far").forGetter(TradeRoutes.Row::far),
+                    Codec.INT.optionalFieldOf("leg", TradeRoutes.OUT).forGetter(TradeRoutes.Row::leg),
+                    Codec.LONG.optionalFieldOf("cargo", 0L).forGetter(TradeRoutes.Row::cargo))
+            .apply(i, TradeRoutes.Row::new));
+
+    private static final Codec<TradeRoutes.Saved> TRADE =
+            TRADE_ROW.listOf().xmap(TradeRoutes.Saved::new, TradeRoutes.Saved::rows);
+
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
@@ -286,7 +298,8 @@ final class PlaySection {
                     RELICS.optionalFieldOf("relics", RelicStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::relics),
                     SITES.optionalFieldOf("sites", SiteStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::sites),
                     HERDS.optionalFieldOf("herds", HerdStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::herds),
-                    MARKET.optionalFieldOf("market", MarketBook.Saved.EMPTY).forGetter(PlaySnapshot.Depth::market))
+                    MARKET.optionalFieldOf("market", MarketBook.Saved.EMPTY).forGetter(PlaySnapshot.Depth::market),
+                    TRADE.optionalFieldOf("trade", TradeRoutes.Saved.EMPTY).forGetter(PlaySnapshot.Depth::trade))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

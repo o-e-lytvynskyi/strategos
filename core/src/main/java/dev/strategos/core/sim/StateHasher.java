@@ -193,6 +193,9 @@ public final class StateHasher {
         if (!s.play().market().empty()) { // only once a barter was struck (ECO-13)
             h = s.play().market().mix(h);
         }
+        if (!s.play().trade().empty()) { // only while a trader runs a route (ECO-13)
+            h = s.play().trade().mix(h);
+        }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
         }

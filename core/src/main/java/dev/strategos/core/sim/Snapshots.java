@@ -113,7 +113,8 @@ final class Snapshots {
                                 s.play().relics().save(),
                                 s.play().sites().save(),
                                 s.play().herds().save(),
-                                s.play().market().save()),
+                                s.play().market().save(),
+                                s.play().trade().save()),
                         s.diplomacy(),
                         s.presentation(),
                         new FogSnapshot(
@@ -322,6 +323,9 @@ final class Snapshots {
                         state.identity(),
                         state.config().factions());
         state.play().market().restore(snapshot.play().market());
+        state.play()
+                .trade()
+                .restore(snapshot.play().trade(), state); // after the units' states and orders and the buildings
         Ranks.restore(state, snapshot.play().experience());
         state.play().formations().restore(snapshot.play().formations());
         state.play()

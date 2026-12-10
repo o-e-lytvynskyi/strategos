@@ -68,6 +68,9 @@ import org.jspecify.annotations.Nullable;
  *   UNPACKED (35)        every 10  the arm is up: think: an enemy within range is engaged; an order that is not a shot in
  *                                  range packs first
  *   UNPACKING (36)       every 1   enter: the arm goes up; done: fire, or UNPACKED; a move aborts it and walks
+ *   TRADING (37)         every 5   enter: the route starts, the far market's door walked to; leave: the route and its cargo
+ *                                  are dropped; think and Arrived: at the door, bank the cargo, load the next, turn round;
+ *                                  a market lost ends the order; Attacked: run from the blow
  * </pre>
  *
  * A patrol (ORD-07) is carried out in WALKING_AND_FIGHTING, as an attack-move: where the walk ends, the order's next
@@ -124,6 +127,7 @@ public final class UnitAi {
     public static final StateId PACKING = new StateId(34, "packing", UnitState.IDLE);
     public static final StateId UNPACKED = new StateId(35, "unpacked", UnitState.IDLE);
     public static final StateId UNPACKING = new StateId(36, "unpacking", UnitState.IDLE);
+    public static final StateId TRADING = new StateId(37, "trading", UnitState.WALKING);
 
     private UnitAi() {}
 
@@ -374,6 +378,17 @@ public final class UnitAi {
                                 .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
                                 .transitions(next())
                                 .build(),
+                        StateDef.<MatchState>child(TRADING, INDIVIDUAL)
+                                .thinkEvery(5)
+                                .enter(Trading::enter)
+                                .leave(Trading::leave)
+                                .think(Trading::think)
+                                .on(Arrived.class, Trading::arrived)
+                                .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
+                                .on(Stuck.class, UnitAi::giveUp)
+                                .on(PathInvalidated.class, UnitAi::repath)
+                                .transitions(next())
+                                .build(),
                         StateDef.<MatchState>child(PACKING, INDIVIDUAL)
                                 .thinkEvery(1)
                                 .enter(CatapultRules::beginPacking)
@@ -424,7 +439,8 @@ public final class UnitAi {
                 CAPTURE,
                 ABILITY,
                 FORMATION_MEMBER,
-                GUARDING));
+                GUARDING,
+                TRADING));
         all.addAll(List.of(more));
         return all.toArray(StateId[]::new);
     }
@@ -533,6 +549,7 @@ public final class UnitAi {
                 FORMATION_HOLDING,
                 GUARDING,
                 GUARD_STANDING,
+                TRADING,
                 PACKING,
                 UNPACKED,
                 UNPACKING);
@@ -574,6 +591,7 @@ public final class UnitAi {
             case OrderKind.CAPTURE -> CAPTURE;
             case OrderKind.ABILITY -> ABILITY;
             case OrderKind.FORMATION -> FORMATION_MEMBER;
+            case OrderKind.TRADE -> TRADING;
             default -> throw new IllegalStateException("no unit state carries out order kind " + kind);
         };
     }

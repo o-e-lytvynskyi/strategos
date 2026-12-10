@@ -424,6 +424,17 @@ them); the ledger needs nothing, as barter moves only stock. Prices reach the cl
 market's card has a sell row and a buy row (Shift: up to five lots). The tests are `BarterTest`, `BarterCardTest` and
 `BarterWireTest`.
 
+As built (T17): `trader` (a civilian, food 100 iron 80, population 1) is trained at the market. `TRADE` (wire 47; order
+kind 18, unit state `TRADING` 37) names a far market, own or allied, finished; the home is the nearest own finished
+market at least 32 blocks from it. The trader walks out, and on each arrival banks its cargo as iron into its owner's
+`traded` flow and loads the next leg's: `round(g · d² / 1000)` (half up, integer on doubled centres; `g` the market
+data's `tradeGain` 5, +25 % between different allied owners), so the first leg out banks nothing. Cargo lives only in
+`sim.trade.TradeRoutes` (saved and hashed only while a route exists), never in stock, so a killed trader's cargo
+needs no `lost` counter. A route ends on another order, death, its market's destruction (at once, so no save names a
+dead market) or its capture by a non-ally (at the trader's next think); a hit trader flees and starts again empty on the outward leg. A
+right-click on a friendly market sends TRADE for the selected traders, the others keeping their usual order. The tests
+are `TradeGainTest`, `TradeWireTest`, `TradeOrdersTest` and `TradeTests.tradersRunUnattended`.
+
 ### 2.11 Diplomacy, tribute and shared vision (MATCH-11; T18, T19)
 
 - **Relations** (T18): `DiplomacyState` gains a relation matrix when teams are not locked (absent otherwise, so locked
@@ -644,7 +655,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T14
 - [x] T15
 - [x] T16
-- [ ] T17
+- [x] T17
 - [ ] T18
 - [ ] T19
 - [ ] T20

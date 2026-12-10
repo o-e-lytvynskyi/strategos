@@ -9,6 +9,7 @@ import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.prod.Production;
+import dev.strategos.core.sim.trade.Markets;
 import dev.strategos.core.sim.victory.Relics;
 import dev.strategos.core.sim.world.WritePriority;
 
@@ -99,6 +100,7 @@ public final class BuildingLife {
         if (!s.garrison().empty()) {
             Garrisons.ejectAll(s, handle); // the units inside come out alive at the door (BLD-16)
         }
+        Markets.lost(s, handle); // the trade routes that name it end (ECO-13)
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
         WallTops.lower(s, handle); // so is its top (BLD-14)

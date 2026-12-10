@@ -7,6 +7,7 @@ import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.order.AbilityIntents;
 import dev.strategos.core.client.order.OrderIntents;
 import dev.strategos.core.client.order.SlotPreview;
+import dev.strategos.core.client.order.TradeOrders;
 import dev.strategos.core.client.pick.CrosshairPick;
 import dev.strategos.core.client.pick.Picking;
 import dev.strategos.core.client.select.FocusTargets;
@@ -25,6 +26,7 @@ import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.SetRally;
 import dev.strategos.core.protocol.Stop;
 import dev.strategos.core.protocol.Target;
+import dev.strategos.core.protocol.Trade;
 import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.protocol.UseAbility;
@@ -484,36 +486,45 @@ final class RtsOrders {
                         && !join.alliedFaction(struck.faction()) // never one's own or an ally's (CMB-10)
                 ? struck
                 : null;
+        Trade trade = struck == null || armed || taken != null || modified
+                ? null
+                : TradeOrders.at(
+                        StrategosClient.templates(),
+                        mode.selection().handles(),
+                        StrategosClient.model()::unit,
+                        struck,
+                        join.alliedFaction(struck.faction()),
+                        shift); // traders run a route to a market (ECO-13)
+        List<Integer> rest = mode.selection().handles();
+        if (trade != null && send(trade)) { // the traders trade; the others take the click's ordinary order
+            markers.add(new double[] {wx, pick.entityId() < 0 ? pick.y() + 1 : pick.y(), wz, shift ? 200 : 40, 0});
+        }
+        if (trade != null) {
+            rest = TradeOrders.others(rest, trade);
+            if (rest.isEmpty()) {
+                return;
+            }
+        }
         Command command = taken != null
-                ? OrderIntents.capture(mode.selection().handles(), taken.handle())
+                ? OrderIntents.capture(rest, taken.handle())
                 : modified
-                        ? OrderIntents.attack(
-                                mode.selection().handles(),
-                                ownTarget != 0 ? ownTarget : enemy,
-                                shift,
-                                ownTarget != 0,
-                                spread)
+                        ? OrderIntents.attack(rest, ownTarget != 0 ? ownTarget : enemy, shift, ownTarget != 0, spread)
                         : site != null
                                 ? new Build(
-                                        UnitSet.of(mode.selection().handles().stream()
+                                        UnitSet.of(rest.stream()
                                                 .mapToInt(Integer::intValue)
                                                 .toArray()),
                                         site.handle(),
                                         shift ? QueueMode.QUEUE : QueueMode.REPLACE)
                                 : resource
                                         ? OrderIntents.gather(
-                                                mode.selection().handles(),
+                                                rest,
                                                 (int) Math.floor(pick.x()) - join.originX(),
                                                 (int) Math.floor(pick.y()),
                                                 (int) Math.floor(pick.z()) - join.originZ(),
                                                 shift)
                                         : OrderIntents.context(
-                                                mode.selection().handles(),
-                                                enemy,
-                                                wx - join.originX(),
-                                                wz - join.originZ(),
-                                                shift,
-                                                armed);
+                                                rest, enemy, wx - join.originX(), wz - join.originZ(), shift, armed);
         if (command == null) {
             return;
         }
@@ -521,9 +532,7 @@ final class RtsOrders {
                 new CommandsPayload(new CommandBatch(mode.nextCommandSequence(), List.of(command)), ""))) {
             ordersSent++;
             lastCommand = command;
-            int[] ordered = mode.selection().handles().stream()
-                    .mapToInt(Integer::intValue)
-                    .toArray();
+            int[] ordered = rest.stream().mapToInt(Integer::intValue).toArray();
             if (command instanceof Attack attack) {
                 focus.focus(ordered, attack.target(), shift);
             } else if (!shift) {

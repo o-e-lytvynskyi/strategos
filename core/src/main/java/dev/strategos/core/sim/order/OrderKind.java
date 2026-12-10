@@ -64,6 +64,11 @@ public final class OrderKind {
      * done (failed when it could not).
      */
     public static final int PICK_UP = 17;
+    /**
+     * Running a trade route between two markets (ECO-13): the queue's target holds the far market's handle, its slot
+     * the home market's. Never done by itself: it goes on until another order, a death or a market's loss ends it.
+     */
+    public static final int TRADE = 18;
 
     private OrderKind() {}
 
@@ -87,6 +92,7 @@ public final class OrderKind {
             case GUARD -> "guard";
             case ATTACK_GROUND -> "attack_ground";
             case PICK_UP -> "pick_up";
+            case TRADE -> "trade";
             default -> throw new IllegalArgumentException("no order kind " + kind);
         };
     }
@@ -111,6 +117,7 @@ public final class OrderKind {
             case "guard" -> GUARD;
             case "attack_ground" -> ATTACK_GROUND;
             case "pick_up" -> PICK_UP;
+            case "trade" -> TRADE;
             default -> null;
         };
     }
@@ -122,7 +129,7 @@ public final class OrderKind {
 
     /**
      * Whether an order of {@code kind} holds a target: the unit it attacks, the player slot it follows, the unit it
-     * flees from, the node it gathers at, the building it builds, burns, captures or goes into, the formation it keeps a place in, or the charge it guards.
+     * flees from, the node it gathers at, the building it builds, burns, captures or goes into, the formation it keeps a place in, the charge it guards, or the far market it trades with.
      */
     public static boolean targets(int kind) {
         return attacks(kind)
@@ -135,6 +142,7 @@ public final class OrderKind {
                 || kind == CAPTURE
                 || kind == ABILITY
                 || kind == FORMATION
-                || kind == GUARD;
+                || kind == GUARD
+                || kind == TRADE;
     }
 }

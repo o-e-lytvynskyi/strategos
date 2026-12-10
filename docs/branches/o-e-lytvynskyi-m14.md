@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 16 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 17 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T16 · ECO-13 · Markets and barter (2026-12-10).
-- **Next task:** T17 · ECO-13 · Traders.
+- **Last finished task:** T17 · ECO-13 · Traders (2026-12-10).
+- **Next task:** T18 · MATCH-11 · Relations and tribute.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -211,7 +211,16 @@ Newest first; one entry per session in the worklog's shape.
   1,000 would have made a payout negative and failed the tick). Claude Sonnet in two rounds, one Claude review (the
   data clamp, a wire test passing on zero bytes, the lost market, Shift with under 500 in stock, a duplicated
   formula). `BarterTest`, `BarterCardTest`, `BarterWireTest`. Gate: `verify` green 2 min 11 s. ECO-13 `in_progress`.
-- **Next:** T17.
+- **M14 T17 · ECO-13 · Traders** — `trader` trained at the market; `TRADE` (wire 47, with a queue mode) sends it
+  between its home and a far own or allied market at least 32 blocks off; `Trading` (unit state 37) banks
+  `round(g · d² / 1000)` iron per arrival (+25 % allied) into `traded`, cargo kept only in `TradeRoutes` (saved and
+  hashed only while a route exists); a destroyed market ends its routes at once; a hit trader flees and starts again
+  empty. A right-click on a friendly market trades for the traders and gives the rest their usual order. Claude Sonnet
+  in two rounds, one Claude review (an unloadable save a few ticks after a market's death, `PlaySnapshot` 814 lines,
+  a mixed selection losing its repair order, weak L3 asserts). `TradeGainTest`, `TradeWireTest`, `TradeOrdersTest`,
+  `TradeTests.tradersRunUnattended` (default batch). ECO-13 `done`. Gates: `verify` green 2 min 15 s, `verifySlow`
+  green 16 min 39 s (49 slow game tests).
+- **Next:** T18.
 
 ### 2026-12-08 — M14 spec
 
@@ -253,6 +262,16 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T17: `TRADE` takes wire 47 (the spec's "kind 45" was taken); order kind 18 and unit state 37 are
+  appended. Undo: none needed.
+- 2026-12-10 · T17: a trader loads at a market and banks at the other, so the first leg out banks nothing (the spec:
+  "carry the gain from the first market"); its home is the nearest own finished market at least 32 blocks from the
+  target, so a trader standing at the far market still has one; the gain is iron, as sacred sites pay; `g` is the set's
+  first market's. Undo: `Trading`, `TradeRule`, `Markets.paysIn`.
+- 2026-12-10 · T17: no `lost` counter (the spec names one): cargo is never stock, only a number in the route row,
+  so a killed trader's cargo leaves no hole in the Treasury invariant. Undo: none needed.
+- 2026-12-10 · T17: a hit trader flees and then starts its route again empty on the outward leg; a destroyed market
+  ends its routes at once (no save may name a dead market), one captured by a non-ally at the trader's next think. Undo: `Trading`.
 - 2026-12-10 · T16: `BARTER` takes wire id 46, not the spec's 44 (43–45 went to T12–T13's commands); T17's `TRADE`
   takes the next free one. Undo: none needed.
 - 2026-12-10 · T16: barter prices are each faction's own (as 0 A.D.), so no player moves another's; the step is

@@ -107,6 +107,8 @@ class UnitTreeTransitionsTest {
                 FormationTransitionRows.start(this, from);
             } else if (from.equals(UnitAi.GUARDING) || from.equals(UnitAi.GUARD_STANDING)) {
                 GuardTransitionRows.start(this, from);
+            } else if (from.equals(UnitAi.TRADING)) {
+                TradeTransitionRows.start(this);
             } else if (from.equals(UnitAi.FLEEING)) {
                 FleeTransitionRows.start(this);
             } else if (from.equals(UnitAi.GARRISON_APPROACHING) || from.equals(UnitAi.GARRISONED)) {
@@ -272,6 +274,7 @@ class UnitTreeTransitionsTest {
                         AbilityTransitionRows.rows(),
                         FormationTransitionRows.rows(),
                         GuardTransitionRows.rows(),
+                        TradeTransitionRows.rows(),
                         CatapultTransitionRows.rows())
                 .flatMap(r -> r);
     }

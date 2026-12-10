@@ -55,7 +55,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Prices move and recover as specified, and conservation holds with trade and barter (L1).
   3. Traders run their route unattended until stopped or killed (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-05, MATCH-06, PATH-09 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-10 — criterion 1: `TradeGainTest` (L1: the gain per trip over eight test distances and unequal footprints follows `round(g · d² / 1000)`, +25 % between allied markets, banked exactly once per arrival); criterion 2: `BarterTest` (L1: prices move ±20 per lot and recover 10 per period to exactly 1,000; `Treasury.broken()` false over barters) and `TradeGainTest` (a killed trader's cargo never banked, the invariant holding); criterion 3: `TradeTests.tradersRunUnattended` (L3, two traders between two markets each banking at least twice, one killed and the other going on); green in `verify verifySlow`; spec M14 T16, T17.
 
 #### CMB-14 · Heroes and auras
 - **Value:** Unique leaders who change how a fight goes (P4).

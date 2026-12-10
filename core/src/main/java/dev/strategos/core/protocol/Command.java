@@ -52,4 +52,5 @@ public sealed interface Command extends Hashable
                 PickUp,
                 SpawnRelics,
                 SpawnSites,
-                Barter {}
+                Barter,
+                Trade {}

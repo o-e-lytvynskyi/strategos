@@ -7,5 +7,6 @@
   "Health": { "max": 1500 },
   "Loot": { "resources": { "wood": 60 } },
   "Cost": { "resources": { "wood": 300 }, "time": 50 },
-  "Market": { "barterFee": 100, "barterStep": 20, "barterRecover": 10, "barterRecoverTicks": 200, "priceMin": 250, "priceMax": 4000, "tradeGain": 5, "alliedBonus": 250 }
+  "Market": { "barterFee": 100, "barterStep": 20, "barterRecover": 10, "barterRecoverTicks": 200, "priceMin": 250, "priceMax": 4000, "tradeGain": 5, "alliedBonus": 250 },
+  "Trainer": { "units": "strategos:unit/trader", "batchExponent": 0.8 }
 }

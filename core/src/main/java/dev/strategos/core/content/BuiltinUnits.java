@@ -215,6 +215,23 @@ final class BuiltinUnits {
             }
             """;
 
+    static final String TRADER = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.trader", "icon": "minecraft:gold_ingot", "classes": "+Trader +Organic" },
+              "Promotion": { "value": 180 },
+              "Loot": { "resources": { "food": 15, "iron": 8 } },
+              "Capture": { "strength": 1.0 },
+              "Health": { "max": 150 },
+              "Behaviour": { "flee": 8, "stance": "passive" },
+              "Cost": {
+                "resources": { "food": 100, "iron": 80 },
+                "population": 1,
+                "time": { "$derive": { "from": "strategos:unit/worker", "path": "Cost/time", "factor": 2.5 }, "note": "Training a trader takes two and a half workers' time" }
+              },
+              "Body": { "skin": "strategos:units/worker" }
+            }
+            """;
     static final String CATAPULT = """
             {
               "parent": "strategos:template/unit_base",
