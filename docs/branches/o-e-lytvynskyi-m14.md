@@ -9,7 +9,13 @@
 - **Milestone:** M14 Expansion, 26 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
 - **Last finished task:** T32 · The windows (2026-12-10).
-- **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go), then T33 · Close.
+- **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go), then T33 · Close. Stopped 2026-12-10: nothing
+  else is ready — T25 waits for the quiet-Mac go ("For the owner" 7), T27–T31 for D-03 (1), T33 for T25's numbers.
+- **For T33's health check (taken 2026-12-10, `main` unmoved since 11376887):** no TODO/FIXME in main code; over 800
+  lines only `ai/StrategyScript` (866, untouched by M14) and `nav/Portals` at 800; nine more at 784–796 (`QueriesImpl`
+  796, `MatchTerrain` 791, `StatService` 790, `BalanceSheet` 790, `MatchState`/`AuraStore` 789, `PlaySnapshot` 788,
+  `RtsHud` 784) — splits for M15's first task; a pre-M14 `AFTER-M6` marker in `MatchLobby` (M6 merged long ago) to
+  resolve or reword; `verify` 1 min 26 s – 1 min 54 s, `verifySlow` 17 min.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
