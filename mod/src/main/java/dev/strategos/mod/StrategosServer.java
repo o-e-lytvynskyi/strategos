@@ -9,6 +9,7 @@ import dev.strategos.core.content.RawTemplate;
 import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.sim.econ.EconomyRules;
+import dev.strategos.core.sim.territory.TerritoryRules;
 import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.registry.ModDataMaps;
 import dev.strategos.mod.server.area.AreaRegistry;
@@ -21,6 +22,7 @@ import dev.strategos.mod.server.content.ServerTemplates;
 import dev.strategos.mod.server.content.TemplateFiles;
 import dev.strategos.mod.server.content.TemplateReloadListener;
 import dev.strategos.mod.server.content.TemplateSync;
+import dev.strategos.mod.server.content.TerritoryRuleFiles;
 import dev.strategos.mod.server.content.VictoryRuleFiles;
 import dev.strategos.mod.server.debug.DebugFeed;
 import dev.strategos.mod.server.debug.PerfDump;
@@ -129,7 +131,8 @@ public final class StrategosServer {
                 jobs,
                 () -> templates.set(),
                 this::economy,
-                this::victoryRules);
+                this::victoryRules,
+                this::territoryRules);
         this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
         this.matches.areas(this.areas);
         this.areas.onReleaseMatch(this.matches::disposeAreaMatch);
@@ -317,6 +320,17 @@ public final class StrategosServer {
         List<String> problems = new ArrayList<>();
         VictoryRules rules = VictoryRuleFiles.read(server.getResourceManager(), problems);
         problems.forEach(p -> LOG.error("Victory rules: {}", p));
+        return rules;
+    }
+
+    /**
+     * Territory decay rates of the loaded data packs ({@code rules/territory.json}, TERR-04), read when a match is
+     * created. A bad file is logged and {@link TerritoryRules#DEFAULTS} is used.
+     */
+    public TerritoryRules territoryRules() {
+        List<String> problems = new ArrayList<>();
+        TerritoryRules rules = TerritoryRuleFiles.read(server.getResourceManager(), problems);
+        problems.forEach(p -> LOG.error("Territory rules: {}", p));
         return rules;
     }
 

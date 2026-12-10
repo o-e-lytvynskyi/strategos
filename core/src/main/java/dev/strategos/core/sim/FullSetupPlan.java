@@ -79,7 +79,8 @@ public final class FullSetupPlan {
                 false,
                 base.dayNight(),
                 base.commanderHero(),
-                inherited.play().victoryRules());
+                inherited.play().victoryRules(),
+                inherited.play().territoryRules());
         MatchRules rules = inherited
                 .withEconomy(new EconomyRules(inherited.economy().resources(), base.populationCap()))
                 .withPlay(play);

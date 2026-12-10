@@ -24,6 +24,7 @@ import dev.strategos.core.sim.move.AbstractTravelSystem;
 import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.territory.Decay;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.unitai.UnitAiSystem;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -103,6 +104,7 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(new GarrisonSystem()); // BLD-10: heals and ejects, after the tick's blows
         scheduler.register(vision); // FOW-01: the grids and the visibility, before the terrain's edits
         scheduler.register(territory); // TERR-01: after vision, as 04 §10.6 orders the WORLD phase
+        scheduler.register(new Decay()); // TERR-04: after the land it judges, and before the tick ends
         scheduler.register(new TerrainSystem());
         scheduler.register(state.buildingMemories());
         scheduler.register(new GearSystem());

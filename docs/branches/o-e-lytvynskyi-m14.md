@@ -175,7 +175,17 @@ Newest first; one entry per session in the worklog's shape.
   Gaia credited more than the owner lost, a vacuous assertion, a decay test that proved nothing). Gates: `verify`
   green 2 min 11 s; `verifySlow` green 17 min 18 s before those four fixes (tests and `addPoints` only). Commit
   6ab481e4.
-- **Next:** T14 slice B (the decay system), then slice C (the game test).
+- **M14 T14 slice B · TERR-04 · Territory decay** — `sim.territory.Decay` after `TerritorySystem`, once a second in
+  handle order: a complete capturable building off its side's connected land (its anchor tile; an ally's connected
+  land counts) moves its rate (`rules/territory.json`: 1 %, 50 % slower per garrisoned unit to 90 %; a template's
+  `Capturable/decayRate` or `garrisonSlow` replaces it) of points to the tile's owner, or to Gaia, and its owner's
+  regeneration waits while the ground takes points; at zero it changes hands; back on connected land it heals. A
+  per-pass cache of each side's rooted land; a Gaia building takes no capture, fires no arrows. Nothing new saved.
+  DeepSeek V4.1 Flash (via OpenCode) in three rounds, three Claude reviews; the orchestrator made the last fixes (the
+  capture second's land check scanned the grid each time, a static test counter, two wrong numbers). Gates:
+  `:core:openingBalance` every criterion holds (12 min 28 s), `verifySlow` green 16 min 38 s on round 3, `verify`
+  green 2 min 6 s on the final tree.
+- **Next:** T14 slice C (the game test `DecayTests.inGame`, the Gaia capture bar's colour), then T15.
 
 ### 2026-12-08 — M14 spec
 
@@ -416,6 +426,16 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-09 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): pass with fixes, round
   2 — T14 slice A; closed all ten findings and pinned legacy bytes for real; four small findings left (fixed by the
   orchestrator). Two `runServerSmoke` reds during its edits, none on the final tree (`verify`, `verifySlow` green).
+- 2026-12-10 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): fail, round 1 — T14
+  slice B; gates green and the plumbing, cadence and guards sound, but its decay state was neither saved nor hashed,
+  a capture wiped it, it never healed, and two of its tests could not pass as written while it reported 13 passing.
+  Given one round on an orchestrator-decided model.
+- 2026-12-10 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): pass with fixes, round
+  2 — T14 slice B; the decided model is right and deterministic, but its report claimed a per-faction cache and a
+  garrison test that were not there (a write-only cache, a test garrisoning nobody). Given round 3.
+- 2026-12-10 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): pass with fixes, round
+  3 — T14 slice B; closed seven of eight for real, found and fixed a tile-coordinate bug, but skipped
+  `:core:openingBalance` after it (the orchestrator ran it: green) and left the capture path's land check uncached.
 - 2026-12-09 · T12: the pick-up key is Shift+P (`key.strategos.pick_up`); a plain letter collides with vanilla keys
   (kb). Undo: `DefaultBindings`.
 - 2026-12-09 · T12: relics are public, like territory: `relic_state` goes to every player of the match whatever the
@@ -474,6 +494,24 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-09 · T14: Gaia's capture points ride in the same rows: a row carrying Gaia's slot saves as kind 2 (points)
   with `factions + 1` values, rows without it keep kinds 0 and 1 and `factions` values, so older saves and every
   capture without Gaia are bit-identical. Undo: a separate Gaia map in `CaptureStore`.
+- 2026-12-10 · T14: decay as the spec words it — a building off its owner's connected land moves its rate of points a
+  second to the tile's owner or to Gaia — made to work by suspending the owner's regeneration there: with the shipped
+  values regeneration (barracks 10 a second, centre 30) outruns 1 % of the points (8, 20), so the literal model never
+  fired. Back on connected land regeneration heals the building; an ally's connected land counts as connected (no
+  decay), as in 0 A.D.; `decayRate` 0 disables it. Round 1's "points lost for good" (a new unsaved total) was rejected:
+  it never healed and lost its progress on a restore or a capture. Undo: `Decay`, the regeneration guard.
+- 2026-12-10 · T14: a Gaia-owned building cannot be captured (`CaptureRule` refuses it, `UNSUPPORTED`), fires no town
+  arrows and takes no orders; once decayed to Gaia it is lost for good in this milestone. Undo: open Gaia buildings to
+  capture in `CaptureSystem`.
+- 2026-12-10 · T14: a building on its own side's land that is not connected (the owner's or an ally's) loses its
+  points to Gaia, since a side cannot take from itself (the spec names only enemy and neutral tiles); a side with no
+  connected land at all (no root standing: a scenario without a centre) never decays, so such maps keep their
+  buildings. Undo: `Decay`'s target and its rooted check.
+- 2026-12-10 · T14: a building is judged by its footprint's anchor tile (the corner), where the territory seeds its
+  source at the centre: a building whose corner tile falls to a stronger neighbour is judged cut off. Rare, and one
+  tile is cheap to read. Undo: read the centre tile in `Decay.off`.
+- 2026-12-10 · T14: the legacy check compares nothing across rates by hash (the rules hash once they leave the
+  defaults); it asserts that a match cutting nothing off opens no capture row, saves none and hashes as before.
 - 2026-12-09 · T12: a dropped relic lies on its column's floor nearest the carrier, and a fallen building lowers the
   relics on its footprint to its base floor; seeded and authored relics skip treasure columns; the carrier class token
   lives in `content.RelicRules` so the client never reads `sim`. Undo: `Relics`, `RelicPlacement`, `RelicRules`.

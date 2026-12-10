@@ -7,14 +7,17 @@ import dev.strategos.core.sim.MatchSystem;
 import dev.strategos.core.sim.Phase;
 import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.territory.Decay;
 import dev.strategos.core.sim.victory.Sites;
 
 /**
  * Capture in the {@code COMBAT} phase (CMB-10, BLD-10's regeneration; M9 spec §2.6–2.7). Capturers add their strength
  * each tick ({@link CaptureStore#contribute}); once a second, at each building's own offset ({@code tick % 20 ==
  * index % 20}), the building's second is applied by {@link CaptureMaths}: its owner's regeneration is {@code
- * Capturable/regen} plus each occupant's {@code Capture/strength × Capturable/garrisonRegen}. A building whose owner's
- * points reach zero changes hands ({@link BuildingLife#transfer}) and its new owner holds every point.
+ * Capturable/regen} plus each occupant's {@code Capture/strength × Capturable/garrisonRegen}; a building the ground is
+ * taking points from, off its owner's connected land and with a rate to take them (TERR-04's decay), regenerates none of
+ * it. A building whose owner's points reach zero changes hands ({@link BuildingLife#transfer}) and its new owner holds
+ * every point.
  */
 @CoreApi
 public final class CaptureSystem implements MatchSystem {
@@ -86,7 +89,7 @@ public final class CaptureSystem implements MatchSystem {
                 }
                 points = store.open(handle, owner, total);
             }
-            int now = CaptureMaths.second(points, owner, effect, regen(s, handle, owner), s.allies());
+            int now = CaptureMaths.second(points, owner, effect, regeneration(s, handle, owner), s.allies());
             if (now != owner) {
                 BuildingLife.transfer(s, handle, now);
                 store.close(handle); // the new owner holds every point
@@ -94,6 +97,17 @@ public final class CaptureSystem implements MatchSystem {
                 store.close(handle);
             }
         }
+    }
+
+    /**
+     * The owner's regeneration of building {@code handle} a second, in thousandths, its garrison's included — none
+     * where the ground takes points from it, its owner's own unconnected land and an ally's included (TERR-04, M14 spec
+     * §2.8, {@link Decay#takesPoints}): there the land is taking its points away each second, and the owner only
+     * recovers them once none are taken — back on its owner's, or an ally's, connected land, or with the decay's rate at
+     * zero — where {@link #regen} runs as it always has and the row closes at the total as before.
+     */
+    static long regeneration(MatchState s, int handle, int owner) {
+        return Decay.takesPoints(s, handle) ? 0 : regen(s, handle, owner);
     }
 
     /** The owner's regeneration of building {@code handle} a second, in thousandths, its garrison's included. */

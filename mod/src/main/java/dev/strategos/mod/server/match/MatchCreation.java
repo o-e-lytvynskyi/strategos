@@ -329,12 +329,13 @@ final class MatchCreation {
                         options.factions(),
                         MatchRules.DEFAULTS
                                 .withEconomy(economyRules)
-                                .withPlay(
-                                        options.play().victoryRules().equals(VictoryRules.DEFAULTS)
+                                .withPlay((options.play().victoryRules().equals(VictoryRules.DEFAULTS)
                                                 ? options.play()
                                                         .withVictoryRules(registry.victoryRules()
                                                                 .get())
-                                                : options.play()),
+                                                : options.play())
+                                        .withTerritoryRules(
+                                                registry.territoryRules().get())),
                         map == null ? List.of() : map.manifest().startSlots(), // AI-18: the computer knows the starts
                         options.civs())
                 : new MatchConfig(

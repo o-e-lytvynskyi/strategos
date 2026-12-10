@@ -103,7 +103,9 @@ public final class FullSkirmishes {
                     setup,
                     MatchRules.DEFAULTS
                             .withEconomy(server.economy())
-                            .withPlay(PlayRules.DEFAULTS.withVictoryRules(server.victoryRules())),
+                            .withPlay(PlayRules.DEFAULTS
+                                    .withVictoryRules(server.victoryRules())
+                                    .withTerritoryRules(server.territoryRules())),
                     templates);
             ResourceLocation base = ResourceLocation.parse(setup.base().map());
             ResourceLocation scenarioId = Skirmishes.scenarioFor(server, base);

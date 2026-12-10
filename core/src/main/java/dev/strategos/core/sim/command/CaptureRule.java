@@ -21,6 +21,12 @@ import dev.strategos.core.sim.order.OrderKind;
  * template with no {@code Capturable/points} as unsupported; one of the unit's own faction or an ally's as an invalid
  * argument (as Attack refuses an own target); a unit with no strength as unsupported, so a selection of workers and
  * rams skips the rams and a selection of rams alone is refused.
+ *
+ * <p>A building of Gaia's is refused as unsupported, not captured (TERR-04): decay turns a cut-off building over to
+ * Gaia, which holds no board and has no population to house it, and no unit ever captures for Gaia — so an order on
+ * it would walk the units there and hold their points forever with nothing to reach. A building of a seat the match
+ * does not have is refused the same way. Giving players a hand-over is a change of balance for the owner, not this
+ * rule's.
  */
 final class CaptureRule implements CommandRule<Capture> {
     @Override
@@ -45,6 +51,9 @@ final class CaptureRule implements CommandRule<Capture> {
             return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNSUPPORTED);
         }
         int owner = state.buildings().faction(target);
+        if (owner >= state.gaia()) {
+            return Tally.rejectAll(envelope, kind(), units.size(), RejectReason.UNSUPPORTED); // Gaia's: see below
+        }
         Footprint at = state.footprintOf(target);
         double x = at.anchorX() + at.spanX() / 2.0;
         double z = at.anchorZ() + at.spanZ() / 2.0;

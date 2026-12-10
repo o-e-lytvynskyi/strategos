@@ -132,7 +132,8 @@ final class MatchRulesRules {
                             play.aiVision(),
                             play.dayNight(),
                             play.commanderHero(),
-                            play.victoryRules()));
+                            play.victoryRules(),
+                            play.territoryRules()));
                 } catch (IllegalArgumentException e) {
                     yield null;
                 }
@@ -152,7 +153,8 @@ final class MatchRulesRules {
                                         play.aiVision(),
                                         play.dayNight(),
                                         play.commanderHero(),
-                                        play.victoryRules());
+                                        play.victoryRules(),
+                                        play.territoryRules());
                             case "explored" ->
                                 new PlayRules(
                                         play.victory(),
@@ -161,7 +163,8 @@ final class MatchRulesRules {
                                         play.aiVision(),
                                         play.dayNight(),
                                         play.commanderHero(),
-                                        play.victoryRules());
+                                        play.victoryRules(),
+                                        play.territoryRules());
                             case "dayNight" -> play.withDayNight(on);
                             case "commanderHero" -> play.withCommanderHero(on);
                             default ->
@@ -172,7 +175,8 @@ final class MatchRulesRules {
                                         on,
                                         play.dayNight(),
                                         play.commanderHero(),
-                                        play.victoryRules());
+                                        play.victoryRules(),
+                                        play.territoryRules());
                         });
             }
             case "residentPages" -> {

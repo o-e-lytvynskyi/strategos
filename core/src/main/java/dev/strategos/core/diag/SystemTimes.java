@@ -18,11 +18,12 @@ public final class SystemTimes {
     private long abilityNanos;
     private long faunaNanos;
     private long visionNanos;
+    private long decayNanos; // TERR-04: kept apart from the territory system's own run
 
     /**
      * The nanoseconds so far: the territory system's whole run, its job joins, the garrison and capture systems, the
-     * formation system, the ability system (cooldowns, buffs and autocast), the wild animals' thinking, and the vision
-     * system (PERF-15).
+     * formation system, the ability system (cooldowns, buffs and autocast), the wild animals' thinking, the vision
+     * system (PERF-15), and the territory decay (TERR-04).
      */
     public record Stats(
             long territoryNanos,
@@ -32,7 +33,29 @@ public final class SystemTimes {
             long formationNanos,
             long abilityNanos,
             long faunaNanos,
-            long visionNanos) {
+            long visionNanos,
+            long decayNanos) {
+        public Stats(
+                long territoryNanos,
+                long joinNanos,
+                long garrisonNanos,
+                long captureNanos,
+                long formationNanos,
+                long abilityNanos,
+                long faunaNanos,
+                long visionNanos) {
+            this(
+                    territoryNanos,
+                    joinNanos,
+                    garrisonNanos,
+                    captureNanos,
+                    formationNanos,
+                    abilityNanos,
+                    faunaNanos,
+                    visionNanos,
+                    0);
+        }
+
         public Stats(
                 long territoryNanos,
                 long joinNanos,
@@ -94,6 +117,11 @@ public final class SystemTimes {
         visionNanos += clock.nanoTime() - start;
     }
 
+    /** The territory decay, run from {@code start} (TERR-04). */
+    public void decay(long start) {
+        decayNanos += clock.nanoTime() - start;
+    }
+
     public Stats stats() {
         return new Stats(
                 territoryNanos,
@@ -103,6 +131,7 @@ public final class SystemTimes {
                 formationNanos,
                 abilityNanos,
                 faunaNanos,
-                visionNanos);
+                visionNanos,
+                decayNanos);
     }
 }

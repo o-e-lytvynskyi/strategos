@@ -273,6 +273,7 @@ public final class StateHasher {
                 h = Hasher.mix(h, 0x4845524F4D4F4445L);
             }
             h = rules.play().victoryRules().mix(h);
+            h = rules.play().territoryRules().mix(h); // TERR-04: only once a decay rate is tuned
             h = Hasher.mix(h, rules.economy().populationMax());
         }
         if (rules.residentPages() != MatchRules.DEFAULT_RESIDENT_PAGES) { // M13 §2.3: hashed only off its default

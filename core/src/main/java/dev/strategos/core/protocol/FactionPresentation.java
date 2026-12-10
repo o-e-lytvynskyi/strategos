@@ -16,6 +16,9 @@ public final class FactionPresentation {
         }
     }
 
+    /** The plain style: no player has one, and so neither has Gaia (TERR-04). */
+    private static final Style PLAIN = new Style("strategos:placeholder", -1);
+
     private final List<Style> styles;
     private final boolean legacy;
     private final long hash;
@@ -37,15 +40,19 @@ public final class FactionPresentation {
 
     public static FactionPresentation legacy(int factions) {
         if (factions < 1 || factions > 16) throw new IllegalArgumentException("presentation needs 1..16 factions");
-        return new FactionPresentation(java.util.Collections.nCopies(factions, new Style("strategos:placeholder", -1)));
+        return new FactionPresentation(java.util.Collections.nCopies(factions, PLAIN));
     }
 
     public List<Style> styles() {
         return styles;
     }
 
+    /**
+     * Faction {@code faction}'s style; a faction past the players' — Gaia's, which a decayed building may belong to
+     * (TERR-04) — has none of its own, so it wears the players' plain one.
+     */
     public Style style(int faction) {
-        return styles.get(faction);
+        return faction >= 0 && faction < styles.size() ? styles.get(faction) : PLAIN;
     }
 
     public boolean hasCivilisation(int faction, String civilisation) {
