@@ -1,16 +1,13 @@
 package dev.strategos.core.sim.nav;
 
 import dev.strategos.core.port.JobExecutor;
-import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.DetMath;
-import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.Arrived;
 import dev.strategos.core.sim.EntityStore;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
-import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.PathInvalidated;
 import dev.strategos.core.sim.Stuck;
 import dev.strategos.core.sim.UnitState;
@@ -169,14 +166,8 @@ final class PathRequests {
             s.paths().decided(i, s.tick());
             return;
         }
-        s.scratch().countRung(Stuck.GIVE_UP);
-        s.outputs()
-                .add(new Notice(
-                        new FactionSlot(s.identity().faction(i)),
-                        NoticeKind.STUCK,
-                        handle,
-                        "no way nearer its place; the order failed"));
-        s.bus().publish(new Stuck(handle, Stuck.GIVE_UP));
+        Stuck.giveUp(s, i, handle, "no way nearer its place; the order failed"); // told by the order's finish
+
         s.paths().decided(i, s.tick()); // not asked for again at once
     }
 

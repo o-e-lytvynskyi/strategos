@@ -178,3 +178,33 @@ command first in the list changes nothing; when one must apply before another, g
 sequence number. Do not renumber envelopes already submitted: `CommandReplies` keys a reply by
 the envelope's identity, so a new envelope loses it and a lobby launch waiting for every reply
 fails (M14 T12, round 3; the fix let the rule accept the change during the start instead).
+
+## A cache keyed on a stamp needs the stamp touched at every mutation
+
+`NodeView`'s cache was keyed on the node store's stamp, but `NodeStore.setUnit` (an animal dying on its
+node) changed the store without touching it, so the AI's view kept a dead animal while a restored
+match, building its view fresh, did not: the two runs diverged. Every write to a store whose readers
+cache by stamp bumps the stamp, the rare writes included (M14 T15).
+
+## Drop references to a dead object at the source
+
+A save taken a few ticks after a market died still named it in a trader's route, and the strict
+restore check refused the save. Clearing references lazily (a trader noticing on its next leg)
+leaves a window in which the snapshot holds a dangling handle. Drop them where the object dies
+(`Markets.lost` from `BuildingLife.destroy`), so every snapshot is consistent (M14 T17).
+
+## Neutral is neither allied nor hostile
+
+With open diplomacy a third relation exists, and the old two-way test (`!allied` meaning enemy)
+turns neutrals into enemies. Each caller chooses: targeting, damage, captures and area effects use
+`hostile()`; sharing, healing and garrisons use `allied()`. An alliance's end must also release what
+it allowed (units garrisoned across it), or a save holds a garrison its owner may no longer use and
+fails to restore (M14 T18).
+
+## Check a spec's rate model against the shipped data
+
+TERR-04's literal model (1 % of capture points a second) never fired in a match, because the
+buildings' own regeneration outran it. Before building on a rate a spec gives, compute it against
+the data that ships (regeneration, garrison slowing, the other rates acting on the same value); a
+model that cannot move the value is a design problem for the spec, not a tuning detail (M14 T14).
+

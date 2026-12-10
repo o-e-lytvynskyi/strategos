@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * AttackGround (CMB-15): each owned ranged unit bombards the ground cell ({@code x}, {@code y}, {@code z}),
  * refusing non-ranged units as {@link RejectReason#UNSUPPORTED} and targets nearer than {@code minRange} as
- * {@link RejectReason#TOO_CLOSE}.
+ * {@link RejectReason#BELOW_MIN_RANGE}.
  */
 final class AttackGroundRule implements CommandRule<AttackGround> {
     @Override

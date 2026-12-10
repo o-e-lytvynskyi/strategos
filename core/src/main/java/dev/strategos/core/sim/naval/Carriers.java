@@ -218,11 +218,7 @@ public final class Carriers {
                                 s.motion().z(hull),
                                 s.motion().yaw(i));
             }
-            boolean voyage = s.orders().size(hull) > 0
-                    && s.orders().kind(hull) == OrderKind.MOVE
-                    && s.orders().slot(hull) == UNLOAD_SLOT
-                    && s.orders().anchorCount(hull) >= 2;
-            if (!voyage) {
+            if (!onVoyage(s, hull)) {
                 if (s.garrison().forgetUnloading(carrier)) {
                     stranded(s, carrier);
                 }
@@ -251,6 +247,32 @@ public final class Carriers {
         }
         if (released) {
             s.spatial().rebuild(s);
+        }
+    }
+
+    /** Whether hull index {@code hull}'s current order is a voyage to unload. */
+    private static boolean onVoyage(MatchState s, int hull) {
+        return s.orders().size(hull) > 0
+                && s.orders().kind(hull) == OrderKind.MOVE
+                && s.orders().slot(hull) == UNLOAD_SLOT
+                && s.orders().anchorCount(hull) >= 2;
+    }
+
+    /**
+     * After a restore: the voyages the saved orders hold are noted again (the note is never saved), so a voyage whose
+     * order is replaced on the first tick after it tells the faction as the match it was saved from does.
+     */
+    public static void reseed(MatchState s) {
+        for (int carrier : s.garrison().carriers()) {
+            int hull = Handle.index(carrier);
+            if (s.entities().isAlive(carrier)
+                    && onVoyage(s, hull)
+                    && DetMath.length(
+                                    s.motion().x(hull) - s.orders().targetX(hull),
+                                    s.motion().z(hull) - s.orders().targetZ(hull))
+                            > ARRIVE) {
+                s.garrison().noteUnloading(carrier);
+            }
         }
     }
 
@@ -291,7 +313,11 @@ public final class Carriers {
             s.frame().add(handle, cell[0] + 0.5, y, cell[1] + 0.5, s.motion().yaw(i), (byte) 0);
             s.motion().setLatch(i, false, 0, 0);
             s.paths().setRepath(i, true);
-            s.orders().replace(i, OrderKind.MOVE, goalX, goalZ, 0, 0);
+            // the short walk toward the goal comes first; the orders queued behind the boarding order resume after it,
+            // as a building garrison's do (a full queue drops them)
+            if (!s.orders().pushFront(i, OrderKind.MOVE, goalX, goalZ, 0, 0)) {
+                s.orders().replace(i, OrderKind.MOVE, goalX, goalZ, 0, 0);
+            }
             s.bus().publish(new OrderReceived(handle));
             any = true;
         }

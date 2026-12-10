@@ -198,6 +198,9 @@ public final class Garrisons {
                         "unit " + Handle.toString(s.entities().handleAt(i)) + " is GARRISONED with no garrison row");
             }
         }
+        if (s.garrison().anyCarried()) {
+            Carriers.reseed(s);
+        }
     }
 
     /**

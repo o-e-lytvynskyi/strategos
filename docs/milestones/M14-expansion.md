@@ -133,7 +133,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | MAP-08 | T3 | 1 `MapImportLightTests.importEndsLit` (L3: after `MapImporter` reports done, no light work is pending and sampled light equals a vanilla relight of the same chunks); 2 `MapImportLightTests.writesPerChunk` (L3: light tasks queued per imported chunk ≤ 1 + its sections) |
 | CMB-15 | T4, T5 | 1 `SplashTest` (L1: damage at 0, r/2, r and beyond follows the falloff); 2 `CatapultStateTest` (L1: a packed catapult refuses to fire, an unpacked one refuses to move, packing takes its time); 3 `CatapultTests.volley` (L3) |
 | BLD-14 | T6, T7 | 1 `FortificationTest` (L1: non-siege damage on a stone wall ≤ 1 % of siege damage per second at equal attack); 2 `StoneWallTests.followsTerrain` (L3: a drawn wall over a slope is one continuous chain with its gate); 3 `StoneWallTests.unitsWalkOnTop` (L3) |
-| ORD-08 | T8 | 1 `FormationSlotTest` extended (L1: STAGGERED and FLANK, slot error < 1 block on flat ground); 2 `FormationMarchTests.staggered`, `.flank` (L3) |
+| ORD-08 | T8 | 1 `FormationSlotTest` extended (L1: STAGGERED and FLANK, slot error < 1 block on flat ground); 2 `FormationTests.staggered`, `.flank` (L3) |
 | CMB-14 | T9, T10 | 1 `AuraTest` (L1: in range on the evaluation tick, out of range one period after leaving, never stacking with itself); 2 `HeroTests.auraInGame` (L3); 3 `perftests.m_14_auras` (L6: three heroes per faction at full population within A) |
 | MATCH-10 | T11, T12 | 1 `VictoryModesTest` (L1: wonder, regicide, relics each end the match exactly as specified, and cancel when broken); 2 `CountdownTests.everyPlayerSees` (L3); 3 golden `m14_countdown` (L4, consent, T32) |
 | MATCH-15 | T13 | 1 `SacredSiteTest` (L1: capture and income follow the data); 2 `SacredSiteTest.holdToWin` (L1); 3 `SacredSiteTests.glassFollowsOwner` (L3); 4 golden `m14_sacred_site` (L4, consent, T32) |
@@ -170,7 +170,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 7 | CMB-14, D-08 | The commander-hero option | A setup option `commanderHero`: each faction starts with its first hero, and the commander's first-person view (`V`) on it is the observer of D-08 with the hero's body. Off by default | D-08 chose the observer; the option adds no new avatar rules |
 | 8 | MATCH-10 | Wonder, regicide, relics, chosen in setup | `PlayRules.Victory` gains WONDER, REGICIDE, RELICS (codes 3–5), each combinable with CONQUEST as a flag set. Wonder: a City building held complete for 10 minutes. Regicide: each faction starts with a hero (as row 7); its death defeats the faction. Relics: 5 relics on the map, carried by infantry (one each), held in any own building with garrison room for 10 minutes | Defaults from AoE; data-driven in `rules/victory.json` |
 | 9 | MATCH-15 | Sacred sites on map-placed beacon bases | Sites are a map object (`sacred_site`) placed by the map (authored or seeded). A site is captured by presence: points flow toward the faction with the most units within 6 blocks, uncontested. It yields 1 iron per 2 s to its owner. Hold-to-win: owning every site for 5 minutes, if the setup option is on. The beacon (on a 3 × 3 iron base) gets the owner's stained glass above it; a neutral site has none | AoE IV's rules at our scale; iron is our scarcest resource (D-10) |
-| 10 | TERR-04 | Buildings cut off lose capture points to their neighbours | A capturable building on a tile that is not its owner's connected territory loses 1 % of its points per second (data), slowed by 50 % per garrisoned unit (at most 90 %). On an enemy tile the points go to that tile's owner; on a neutral tile to gaia, and at zero the building turns gaia (`CaptureStore` gains a gaia slot) | 0 A.D.'s behaviour; gaia keeps neutral tiles meaningful |
+| 10 | TERR-04 | Buildings cut off lose capture points to their neighbours | A capturable building on a tile that is not its owner's connected territory loses 1 % of its points per second (data), slowed by 50 % per garrisoned unit (at most 90 %). On an enemy tile the points go to that tile's owner; on a neutral tile to gaia, and at zero the building turns gaia (`CaptureStore` gains a gaia slot) | 0 A.D.'s behaviour; gaia keeps neutral tiles meaningful As built (T14): the owner's regeneration waits while the ground takes points, and an ally's connected land counts as the owner's, because the literal 1 % never outran regeneration |
 | 11 | ECO-13 | Gain faster than linear with distance; an international bonus | `gain = round(g · d² / 1000)` per trip, `d` the straight-line distance between the markets in blocks, `g` from the market's data; +25 % between allied markets. Traders carry the gain from the first market and deposit it at the second, both ways | Quadratic as AoE; one formula, eight test distances |
 | 12 | ECO-13 | Barter prices move with each deal and recover | Each resource has a price in thousandths around 1,000. Selling 100 lowers it by 2 %, buying 100 raises it by 2 %; prices recover toward 1,000 by 1 % every 10 s. A deal pays `100 · sell / buy` minus a 10 % fee | AoE's market at our resource counts |
 | 13 | MATCH-11 | Neutral relations | A third relation, NEUTRAL, between factions not on a locked team: no automatic targeting either way; an explicit attack on a neutral is refused (`NOT_HOSTILE`) until the attacker declares war. Locked teams keep today's relations, and their hashes | Explicit war keeps accidents out of team games; ADR-0028 note |
@@ -183,6 +183,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 20 | STATE item 36 | Two meanings of "civilisation" | The multiplayer lobby picks M10's `CivId`, and the art follows the civilisation's record (`CivDef.art`); M7's art pick goes | The recommendation of item 36, needed before a second civilisation |
 | 21 | BLD-14 (T7) | Tops on any wall; the stair a link only | A piece's top is laid only when it stands on flat ground (± 0 rise over its footprint, taken at placement and saved as `sloped` only when set); the tower's stair is real blocks (doorway +1, steps +2 and +3 in the shaft, the walk through its far row and side openings), one surface a column so it works both ways; a stone gate's bars are 3 layers under the cap | Surfaces the core invents must stand on the blueprint's blocks: units are drawn where the core puts them, and the first cut had them float in the shaft and over open gates |
 | 22 | CMB-14 (T10) | `commanderHero` puts the commander's first-person view on the hero | The option ships its start (each faction's first hero beside its civic centre); the `V` view on the hero's body is deferred (`AFTER-M14` in `CommanderService`) | D-08's observer has no way to bind to a unit's body yet; a camera-binding mechanism is its own design, and the option is useful without it |
+| 23 | BLD-14 | — | A wall tower's stair is open to every faction: an enemy can climb to the walk through an open doorway and drop inside. Closing it needs a per-faction passability check in path search and motion (as gates have); found at the part checkpoint, proposed for M15 | Recorded, not built in M14 |
 
 ### 1.7 Consent plan
 
@@ -204,6 +205,10 @@ No restriction stands. The windows of T32, back to back: the demo chapters `m14`
   the payload handlers by area (`MatchHandlers`, `LobbyHandlers`, `MapHandlers`).
 
 Each class ends under 800 lines. T1 is three commits (core, nav, mod), each green on its own.
+
+As built (T1): the lifecycle class is `MatchLifecycleOps` (the core has `sim.MatchLifecycle`), with `MatchCreation`
+beside it; the payload handlers went to `NetIngress` and `NetViews`, and the play accessors to `MatchPlay`.
+`ai/StrategyScript` (866) was outside T1's list and stays over 800 lines (a health item for M15).
 
 **T2 halo strips** (PERF-13; §1.6 row 19): an evicted page's LARGE `PageSummary` gains its own edge columns as a
 `HaloStrip` (`haloFloor`, `haloClear`, 2 bytes a column, about 120 bytes a page; run-length for complex columns).
@@ -296,7 +301,7 @@ keeps any shorter rank under a wider rank's wings a slot away.
   is destroyed or captured. **Regicide** (T11): the setup's hero (§1.6 row 7) is marked regicide; its death defeats the
   faction through `VictoryResolution`.
 
-  As built (T11): the victory rules are one value, `shared.Victory` (a record over a 5-bit mask: CONQUEST 0,
+  As built (T11): the victory rules are one value, `shared.Victory` (a record over a 6-bit mask since T13 added SITES 6, 5 bits at T11: CONQUEST 0,
   CIVIC_CENTRE 1, WONDER 3, REGICIDE 4, RELICS 5; NONE is the empty set, code 2), used by both `PlayRules` and
   `FullSetup`. A single flag keeps its id and wire code; a combination is the ids joined by `+` in saves, journals and
   `RuleChange` (whose strings may now be 64 bytes, from 32) and `0x80 | mask` in `FullSetup`'s byte. RELICS is defined
@@ -382,8 +387,9 @@ own side's unconnected land. The spec's literal model never fired (regeneration,
 % of 800), so the owner's regeneration waits while the ground takes points, and resumes back on connected land, where
 the building heals. A side with no connected land anywhere has nothing to be cut off from and never decays. At zero
 the building goes to the row's highest holder; a Gaia building cannot be captured, fires no arrows and takes no
-orders, and its share of the capture bar is grey. Nothing new is saved. The tests are `DecayTest` (L1) and
-`DecayTests.inGame` (L3).
+orders, and its share of the capture bar is grey. A relic held in a building that decays to Gaia stays inside it
+until the building is destroyed (attacking a Gaia building is allowed), so the relic victory slows but never
+locks. Nothing new is saved. The tests are `DecayTest` (L1) and `DecayTests.inGame` (L3).
 
 ### 2.9 Corrals (ECO-12; T15)
 
@@ -531,7 +537,7 @@ scenario slots as the match has seats. The tests are `LandingsTest`, `ShorePlace
 - **Fishing** (T22): `MaterialKind.FISH`, shoals as nodes (§1.6 row 17), `fishing_boat` gathers `food/fish` and returns
   to the nearest dock by water path.
 - **Combat** (T23): `warship` uses `Ranged` with CMB-04's rules; ships take damage as units.
-- **Transport** (T23): `sim.naval.CarrierStore` (the garrison store generalised: a holder is a building or a unit;
+- **Transport** (T23; as built below: no `CarrierStore` class, `LOAD`/`UNLOAD` are wire 51/52): `sim.naval.CarrierStore` (the garrison store generalised: a holder is a building or a unit;
   `Garrisons` keeps its API). `LOAD` (kind 48) walks units to the transport's landing point and stores them as records;
   `UNLOAD` (kind 49) at a landing point releases them onto the land cells. Capacity 10. A sunk transport kills its
   cargo.

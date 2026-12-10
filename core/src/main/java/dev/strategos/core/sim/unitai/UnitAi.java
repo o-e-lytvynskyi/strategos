@@ -1,10 +1,13 @@
 package dev.strategos.core.sim.unitai;
 
+import dev.strategos.core.protocol.NoticeKind;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.sim.Arrived;
 import dev.strategos.core.sim.Attacked;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OrderFinished;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.PathInvalidated;
@@ -622,6 +625,12 @@ public final class UnitAi {
         MatchState state = ctx.host();
         int i = ctx.unit();
         int finished = state.orders().kind(i);
+        String stuck = failed ? state.scratch().takeGiveUp(i) : null;
+        if (stuck != null) { // the stuck ladder's last rung, and the handler gave the order up (it may have kept it)
+            state.outputs()
+                    .add(new Notice(
+                            new FactionSlot(state.identity().faction(i)), NoticeKind.STUCK, ctx.handle(), stuck));
+        }
         state.orders().pop(i);
         state.bus().publish(new OrderFinished(ctx.handle(), failed));
         if (state.orders().size(i) == 0 && finished == OrderKind.ENGAGE) {

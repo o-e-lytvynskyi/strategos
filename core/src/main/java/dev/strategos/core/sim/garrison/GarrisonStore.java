@@ -198,6 +198,7 @@ public final class GarrisonStore {
             }
             if (list.isEmpty()) {
                 occupants.remove(handle);
+                unloading.remove(handle); // the last cargo is out: no voyage is left to note, however it left
             }
         }
         total--;

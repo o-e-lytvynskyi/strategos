@@ -317,6 +317,18 @@ Newest first; one entry per session in the worklog's shape.
   demo `m14` passed, 7 shown, 0 failed, in about 5 minutes. Seen in its log: 65 `STUCK` notices of five squad units
   while boarding in the lakeside chapter (the chapter's landing check still passed) — left for the Part D review.
   Gates: `verify` green. ART-04/05's goldens follow with Part E.
+- **M14 · the part checkpoints (spec §1.2), Parts 0–D** — three Claude reviews over the parts' commit ranges
+  (0 + A: 19184243..9654ace7; B + C: 9654ace7..4b7d0db6; D: 4b7d0db6..b3079066). Verdicts: Part 0 pass; Parts A, B,
+  C and D pass with fixes. Fixed in code: a `STUCK` notice and a GIVE_UP count were sent before the unit's own handler
+  decided, so units waiting for a sailing hull were told their order failed (the 65 notices of T32's demo) — now
+  only an order finished as failed tells; a transport's unload note outliving its cargo; released cargo dropping
+  the orders queued behind its boarding order; a javadoc's reject code. Fixed in the records: the victory mask's
+  width, §1.6 row 10 as built, the ORD-08 test names, an "As built (T1)" line, the plan text of T23's transport, the
+  gate's three layers of bars, four kb entries (T14, T15, T17, T18), the pitfalls list. Recorded, not fixed: an
+  enemy can climb a wall through a tower's open doorway ("For the owner" 11); `FormationLayout`'s flank clearance is
+  quadratic per rank (harmless for squads); `StrategyScript` stays over 800 lines (M15 health). New tests:
+  `CarrierPartFixTest` (5, each failing on the old behaviour). Gates: `verify verifySlow` green in 16 min 59 s —
+  411 game tests and all 54 slow tests passed (the retry self-test fails its first attempt by design).
 - **Next:** T25 on the owner's go, then T33.
 
 ### 2026-12-08 — M14 spec
@@ -364,14 +376,24 @@ Newest first; one entry per session in the worklog's shape.
 8. **CI time.** The two M14 scenes add about 23–24 minutes to `perf.yml`'s perfLong half (a 180-minute job); the
    workflow is unchanged (not a developer's file to tune). Shorten them there with `-Pm14.ticks`/`-Pm14.stressTicks`
    if the job runs out.
+9. **Dependabot.** GitHub reports 36 vulnerable dependencies on `main` (1 critical, 16 high); not looked at in this
+   session — a dependency decision.
 10. **Goldens to approve: `m14_goldens` on macOS** (`mod/src/devtools/goldens-proposed/macos/m14_goldens/`): the
    wonder countdown banner seen by both players, and a captured sacred site (glass in the capturer's colour; the
    beam's column is masked because it animates). On a yes they move to `goldens/` (devtools README).
-9. **Dependabot.** GitHub reports 36 vulnerable dependencies on `main` (1 critical, 16 high); not looked at in this
-   session — a dependency decision.
+11. **Veto or M15 card: wall towers let enemies onto the wall.** A tower's stair is open to every faction, so an
+   enemy can enter an open doorway, climb to the walk and drop inside (BLD-14 asks walls to resist all but siege).
+   Gates are closed per faction; a tower doorway needs the same per-faction check through path search and motion.
+   Recommended: an M15 card for it; until then a wall's towers are its weak points.
 
 ## Decisions taken
 
+- 2026-12-10 · part checkpoints: a stuck give-up tells the player (`STUCK` notice, GIVE_UP count) only when the
+  order really finishes as failed; a handler that keeps the order (a unit waiting for its hull, a patrol skipping a
+  leg, a follow, a guard halting, a breach) sends neither. Undo: `Stuck.giveUp` publishing the notice directly.
+- 2026-12-10 · part checkpoints: the wall tower's stair stays open to every faction — closing it to non-allies needs
+  a per-faction passability check through the whole path and motion stack, a mechanism of its own; recorded as a
+  deviation of BLD-14 and proposed for M15 ("For the owner" 11). Undo: none needed.
 - 2026-12-10 · T26: spec row 20 in part — the default civilisation keeps M7's seat look (plain or Roman) instead of
   its `art`, so default lobby matches and their goldens stay as they are; other civilisations wear their `art`. M7's
   pick goes when the second civilisation lands (T27). Undo: `LobbyLaunchPlan.art` returns `civ.art().palette()`
@@ -812,6 +834,11 @@ New pitfalls go straight into `docs/kb/` on the branch; list here which entries 
 - `minecraft-mod-data.md` — `MergeOps` rewrites every `.../classes` key as a token list (T9).
 - `rts-sim-perf.md` — an L1 allocation window flakes; allocation gates belong to JMH (T10).
 - `rts-sim.md` — a handle kept for a later check outlives its unit; one victory resolution per tick (T11).
+- `rts-sim.md` — a dropped object keeps its carrier's height; startup commands apply in canonical order (T12).
+- `minecraft-mod-client.md` — no plain-letter RTS key (T12).
+- `rts-sim.md` — a spec's rate model checked against the data (T14); a stamp touched at every mutation (T15);
+  references dropped where an object dies (T17); neutral is neither allied nor hostile (T18).
+- `save-reload-identities.md` — the paced rebuild set (T22); pending footprint changes and terrain edits (before T23).
 
 ## Review
 
