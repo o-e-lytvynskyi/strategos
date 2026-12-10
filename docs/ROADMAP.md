@@ -622,7 +622,7 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 | CMB-14 | Heroes and auras | L | DATA-02, CMB-11, UNIT-10 | done |
 | CMB-15 | Catapults and splash damage | L | CMB-04, CMB-09 | done |
 | BLD-14 | Stone walls and gates | L | BLD-13, CMB-15 | done |
-| TERR-04 | Territory decay | M | TERR-01, CMB-10 | specified |
+| TERR-04 | Territory decay | M | TERR-01, CMB-10 | done |
 | MATCH-10 | Wonder, regicide and relic victories | L | MATCH-03, CMB-14 | in_progress |
 | MATCH-11 | Neutral diplomacy, tribute and shared vision | M | MATCH-06, FOW-02 | specified |
 | MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | in_progress |

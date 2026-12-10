@@ -23,6 +23,7 @@ import dev.strategos.gametest.suites.CoopAuthorityTransportTests;
 import dev.strategos.gametest.suites.CoopReplicationTests;
 import dev.strategos.gametest.suites.CountdownTests;
 import dev.strategos.gametest.suites.DebugTests;
+import dev.strategos.gametest.suites.DecayTests;
 import dev.strategos.gametest.suites.EcoTests;
 import dev.strategos.gametest.suites.ExpiryPolicyTests;
 import dev.strategos.gametest.suites.FaultTests;
@@ -122,6 +123,7 @@ public final class Suites {
                         ReplicationTests.class,
                         CivTests.class,
                         CombatTests.class,
+                        DecayTests.class,
                         FirstPersonTests.class,
                         FollowTicketTests.class,
                         FormationTests.class,

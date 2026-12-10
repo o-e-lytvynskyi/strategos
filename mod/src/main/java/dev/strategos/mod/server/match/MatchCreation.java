@@ -17,11 +17,13 @@ import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.civ.CivBindException;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.TreasureTemplate;
 import dev.strategos.core.sim.map.GeneratedMap;
 import dev.strategos.core.sim.map.MapGenerationRequest;
+import dev.strategos.core.sim.territory.TerritoryRules;
 import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.server.area.AreaRecord;
 import dev.strategos.mod.server.area.AreaRegistry;
@@ -327,15 +329,7 @@ final class MatchCreation {
                         seed != null ? seed : level.getRandom().nextLong(),
                         bounds,
                         options.factions(),
-                        MatchRules.DEFAULTS
-                                .withEconomy(economyRules)
-                                .withPlay((options.play().victoryRules().equals(VictoryRules.DEFAULTS)
-                                                ? options.play()
-                                                        .withVictoryRules(registry.victoryRules()
-                                                                .get())
-                                                : options.play())
-                                        .withTerritoryRules(
-                                                registry.territoryRules().get())),
+                        MatchRules.DEFAULTS.withEconomy(economyRules).withPlay(serverRules(registry, options.play())),
                         map == null ? List.of() : map.manifest().startSlots(), // AI-18: the computer knows the starts
                         options.civs())
                 : new MatchConfig(
@@ -685,5 +679,20 @@ final class MatchCreation {
             throw new MatchRefusedException(
                     "match space overlaps area #" + area + " within " + MatchRegistry.MARGIN + " blocks");
         }
+    }
+
+    /**
+     * The match's play rules: the server's data rules (victory, territory) where the options leave a set at its
+     * defaults, the options' own where they set it (a scenario's or a test's rules win over the data pack's).
+     */
+    private static PlayRules serverRules(MatchRegistry registry, PlayRules play) {
+        PlayRules out = play;
+        if (out.victoryRules().equals(VictoryRules.DEFAULTS)) {
+            out = out.withVictoryRules(registry.victoryRules().get());
+        }
+        if (out.territoryRules().equals(TerritoryRules.DEFAULTS)) {
+            out = out.withTerritoryRules(registry.territoryRules().get());
+        }
+        return out;
     }
 }

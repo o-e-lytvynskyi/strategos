@@ -106,7 +106,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. A cut-off building changes hands in the expected time (L1).
   3. Decay runs in a GameTest (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** TERR-01, CMB-10 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-10 — criterion 1: `DecayTest` (L1: the rates on a true neutral tile, an enemy tile and the owner's unconnected land, an ally's connected land taking nothing, a garrison's 50 % per unit to 90 % through the real hand-over, a template's own rate and slow, a rate of 0 turning it off); criterion 2: `DecayTest.cutOffChangesHandsWithinASecondOfTheData` and the Gaia hand-over within ± 1 s of the data's time, a mid-decay restore hashing equal every tick (L1); criterion 3: `DecayTests.inGame` (L3, slow batch); `:core:openingBalance` every criterion holds; green in `verify verifySlow`; spec M14 T14. The owner's regeneration waits while the ground takes points (the literal model never fired; branch file, decisions).
 
 #### MATCH-10 · Wonder, regicide and relic victories
 - **Value:** Other ways to win than conquest (P4).

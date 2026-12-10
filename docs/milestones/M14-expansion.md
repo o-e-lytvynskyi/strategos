@@ -372,6 +372,19 @@ capturable buildings, sorted by handle, every 20 ticks (§1.6 row 10). `CaptureS
 `Capturable/decayRate` (template) with a default in `rules/territory.json`; fields and walls are not capturable and
 never decay.
 
+As built (T14): `CaptureStore` keeps Gaia's share in the capture rows (a row widens to Gaia's slot only while Gaia
+holds points, saved as kind 2; rows without it save and hash as before). `Decay` runs once a second after
+`TerritorySystem`: a complete capturable building whose anchor tile is not its side's connected land (an ally's
+connected land counts as its own) moves its rate of its points — 1 % (`rules/territory.json` `decayRate` 10 ‰), 50 %
+slower per garrisoned unit to at most 90 % (`garrisonSlow`, `maxSlow`), a template's `Capturable/decayRate` or
+`garrisonSlow` replacing them, 0 turning it off — to the tile's owner, or to Gaia on a tile that is nobody's or its
+own side's unconnected land. The spec's literal model never fired (regeneration, 10 a second for a barracks, outran 1
+% of 800), so the owner's regeneration waits while the ground takes points, and resumes back on connected land, where
+the building heals. A side with no connected land anywhere has nothing to be cut off from and never decays. At zero
+the building goes to the row's highest holder; a Gaia building cannot be captured, fires no arrows and takes no
+orders, and its share of the capture bar is grey. Nothing new is saved. The tests are `DecayTest` (L1) and
+`DecayTests.inGame` (L3).
+
 ### 2.9 Corrals (ECO-12; T15)
 
 `templates/building/corral.json` (Village, `Trainer/units`: sheep, pig). `Production` gains a `Domestic` hook: a
@@ -607,7 +620,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T11
 - [x] T12
 - [x] T13
-- [ ] T14
+- [x] T14
 - [ ] T15
 - [ ] T16
 - [ ] T17

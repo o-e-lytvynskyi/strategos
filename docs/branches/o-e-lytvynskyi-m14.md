@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 13 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 14 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T13 · MATCH-15 · Sacred sites (2026-12-09).
-- **Next task:** T14 · TERR-04 · Territory decay.
+- **Last finished task:** T14 · TERR-04 · Territory decay (2026-12-10).
+- **Next task:** T15 · ECO-12 · Corrals.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -185,7 +185,13 @@ Newest first; one entry per session in the worklog's shape.
   capture second's land check scanned the grid each time, a static test counter, two wrong numbers). Gates:
   `:core:openingBalance` every criterion holds (12 min 28 s), `verifySlow` green 16 min 38 s on round 3, `verify`
   green 2 min 6 s on the final tree.
-- **Next:** T14 slice C (the game test `DecayTests.inGame`, the Gaia capture bar's colour), then T15.
+- **M14 T14 slice C · TERR-04 · Decay in game** — `DecayTests.inGame` (slow batch: about 2,000 ticks at the data's
+  1 %): a barracks off its side's connected land decays to Gaia in a real match, its share growing each second and
+  the hand-over within a second of the data's time; Gaia's share of the capture bar is grey (`HudTheme.dimText`).
+  DeepSeek did the bar and left the game test red; Claude Sonnet wrote the game test. `MatchCreation` no longer
+  overwrites the options' territory rules with the data pack's (as victory rules). TERR-04 `done`. Gates: `verify`
+  green 1 min 26 s, `verifySlow` green 16 min 39 s (49 slow game tests, `decaytests` among them).
+- **Next:** T15.
 
 ### 2026-12-08 — M14 spec
 
@@ -436,6 +442,11 @@ Newest first; one entry per session in the worklog's shape.
 - 2026-12-10 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): pass with fixes, round
   3 — T14 slice B; closed seven of eight for real, found and fixed a tile-coordinate bug, but skipped
   `:core:openingBalance` after it (the orchestrator ran it: green) and left the capture path's land check uncached.
+- 2026-12-10 · trial implementer (packet.ai deepseek v4.1 flash via `opencode`, variant high): partial — T14 slice C;
+  the capture bar's grey Gaia share and its test done, the game test left red with debug prints and a reflection
+  hack on the false belief that game tests cannot advance a match (the existing suites do); the game test went to
+  Claude Sonnet. Tally after three tasks: none passed without the orchestrator's fixes, two reports claimed work that
+  was not there, every task needed two or three rounds.
 - 2026-12-09 · T12: the pick-up key is Shift+P (`key.strategos.pick_up`); a plain letter collides with vanilla keys
   (kb). Undo: `DefaultBindings`.
 - 2026-12-09 · T12: relics are public, like territory: `relic_state` goes to every player of the match whatever the
@@ -512,6 +523,8 @@ Newest first; one entry per session in the worklog's shape.
   tile is cheap to read. Undo: read the centre tile in `Decay.off`.
 - 2026-12-10 · T14: the legacy check compares nothing across rates by hash (the rules hash once they leave the
   defaults); it asserts that a match cutting nothing off opens no capture row, saves none and hashes as before.
+- 2026-12-10 · T14: a match's options keep their own territory rules; the data pack's `rules/territory.json` fills
+  them only when the options leave them at the defaults, as victory rules already did. Undo: `MatchCreation.serverRules`.
 - 2026-12-09 · T12: a dropped relic lies on its column's floor nearest the carrier, and a fallen building lowers the
   relics on its footprint to its base floor; seeded and authored relics skip treasure columns; the carrier class token
   lives in `content.RelicRules` so the client never reads `sim`. Undo: `Relics`, `RelicPlacement`, `RelicRules`.
