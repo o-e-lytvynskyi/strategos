@@ -86,6 +86,8 @@ public enum Action {
     CONTROLS(false),
     /** The technology tree screen (TECH-05): the phases, the lines, what is researched and what stands in the way. */
     TECH_TREE(false),
+    /** The diplomacy panel (MATCH-11): relations to the other factions, stances where the match has them, and tribute. */
+    DIPLOMACY(false),
     /** Singleplayer: the match paused, or resumed (MATCH-05). */
     PAUSE_MATCH(false),
     /** Singleplayer: the next slower game speed offered. */

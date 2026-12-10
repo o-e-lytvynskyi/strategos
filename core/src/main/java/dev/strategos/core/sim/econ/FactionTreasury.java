@@ -3,7 +3,7 @@ package dev.strategos.core.sim.econ;
 import dev.strategos.core.shared.CoreApi;
 import java.util.List;
 
-/** A copy of one faction's treasury (ECO-01, looted CMB-13, sited MATCH-15, traded and bartered ECO-13), per resource in the match's order and in thousandths. */
+/** A copy of one faction's treasury (ECO-01, looted CMB-13, sited MATCH-15, traded and bartered ECO-13, tribute MATCH-11), per resource in the match's order and in thousandths. */
 @CoreApi
 public record FactionTreasury(
         List<Long> stock,
@@ -16,6 +16,8 @@ public record FactionTreasury(
         List<Long> traded,
         List<Long> barteredIn,
         List<Long> barteredOut,
+        List<Long> tributeSent,
+        List<Long> tributeReceived,
         List<Integer> prices) {
     public FactionTreasury {
         stock = List.copyOf(stock);
@@ -28,6 +30,8 @@ public record FactionTreasury(
         traded = List.copyOf(traded);
         barteredIn = List.copyOf(barteredIn);
         barteredOut = List.copyOf(barteredOut);
+        tributeSent = List.copyOf(tributeSent);
+        tributeReceived = List.copyOf(tributeReceived);
         prices = List.copyOf(prices);
     }
 
@@ -42,13 +46,40 @@ public record FactionTreasury(
             List<Long> sited,
             List<Long> traded,
             List<Long> barteredIn,
-            List<Long> barteredOut) {
-        this(stock, granted, gathered, spent, refunded, looted, sited, traded, barteredIn, barteredOut, List.of());
+            List<Long> barteredOut,
+            List<Long> tributeSent,
+            List<Long> tributeReceived) {
+        this(
+                stock,
+                granted,
+                gathered,
+                spent,
+                refunded,
+                looted,
+                sited,
+                traded,
+                barteredIn,
+                barteredOut,
+                tributeSent,
+                tributeReceived,
+                List.of());
     }
 
     /** The same treasury with the faction's barter prices per resource, in thousandths (ECO-13). */
     public FactionTreasury withPrices(List<Integer> prices) {
         return new FactionTreasury(
-                stock, granted, gathered, spent, refunded, looted, sited, traded, barteredIn, barteredOut, prices);
+                stock,
+                granted,
+                gathered,
+                spent,
+                refunded,
+                looted,
+                sited,
+                traded,
+                barteredIn,
+                barteredOut,
+                tributeSent,
+                tributeReceived,
+                prices);
     }
 }

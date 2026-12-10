@@ -25,5 +25,7 @@ public enum NoticeKind {
     /** A building's training waits: its faction's fixed population cap is reached (CIV-05); more housing does not help. */
     POPULATION_CAP,
     /** A faction's stance toward another changed (MATCH-11); the detail is {@code from:to:stance}, {@code from}'s new stance toward {@code to}. */
-    RELATION
+    RELATION,
+    /** Tribute changed hands (MATCH-11); the detail is {@code from:to:resource:amount}, whole units, to both factions. */
+    TRIBUTE
 }

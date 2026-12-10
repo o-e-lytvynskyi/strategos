@@ -110,6 +110,9 @@ public final class CommandKinds {
     public static final CommandKind<SetRelation> SET_RELATION = new CommandKind<>(
             "strategos:set_relation", 48, SetRelation.class, SetRelation.CODEC, SetRelation.WIRE, false);
 
+    public static final CommandKind<Tribute> TRIBUTE =
+            new CommandKind<>("strategos:tribute", 49, Tribute.class, Tribute.CODEC, Tribute.WIRE, false);
+
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
             STOP,
@@ -158,7 +161,8 @@ public final class CommandKinds {
             SPAWN_SITES,
             BARTER,
             TRADE,
-            SET_RELATION));
+            SET_RELATION,
+            TRIBUTE));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

@@ -80,9 +80,28 @@ class PlayerAuthorityTest {
     }
 
     @Test
-    void bothWireFormsRoundTripAtTheActualMaximumWithoutRelaxingCaps() {
+    void aLockedAuthoritysWidestFormStaysAtItsOldSize() {
         var widest =
                 new PlayerAuthority(Integer.MAX_VALUE, new PlayerSlot(15), Long.MAX_VALUE, 15, 0xBFFF, 0xBFFF, 0x4000);
+        byte[] bytes = WireCodec.encode(PlayerAuthority.WIRE, widest);
+        assertThat(bytes).as("a locked authority cannot grow unnoticed").hasSize(25);
+        assertThat(bytes).hasSize(PlayerAuthority.WIRE.maxSize() - 6);
+        assertThat(WireCodec.decode(PlayerAuthority.WIRE, bytes)).isEqualTo(widest);
+    }
+
+    @Test
+    void bothWireFormsRoundTripAtTheActualMaximumWithoutRelaxingCaps() {
+        var widest = new PlayerAuthority(
+                Integer.MAX_VALUE,
+                new PlayerSlot(15),
+                Long.MAX_VALUE,
+                15,
+                0xBFFF,
+                0xBFFF,
+                0x4000,
+                true,
+                0x5555,
+                0xAAAA);
         byte[] bytes = WireCodec.encode(PlayerAuthority.WIRE, widest);
         assertThat(bytes).hasSize(PlayerAuthority.WIRE.maxSize());
         assertThat(WireCodec.decode(PlayerAuthority.WIRE, bytes)).isEqualTo(widest);

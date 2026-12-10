@@ -69,6 +69,7 @@ final class HudBanners {
             case PHASE -> 0xFFD040;
             case RESEARCH -> 0x60D0FF;
             case TRAINED, BUILT -> 0xA0FFA0;
+            case DIPLOMACY -> 0xC8B0FF;
             case ECONOMY -> 0xFFFFA0;
             case REFUSAL -> 0xFFA060;
         };

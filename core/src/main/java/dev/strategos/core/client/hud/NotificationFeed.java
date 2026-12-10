@@ -37,6 +37,8 @@ public final class NotificationFeed {
         RESEARCH(2, false),
         TRAINED(3, false),
         BUILT(3, false),
+        /** A faction's stance changed or tribute changed hands (MATCH-11). */
+        DIPLOMACY(3, false),
         ECONOMY(4, false),
         /** A command the server refused for a reason the player can mend, e.g. a target inside a catapult's minimum range. */
         REFUSAL(4, false);

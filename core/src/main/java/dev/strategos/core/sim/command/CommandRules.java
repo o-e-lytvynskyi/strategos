@@ -33,6 +33,7 @@ public final class CommandRules {
                 .register(new BarterRule())
                 .register(new TradeRule())
                 .register(new SetRelationRule())
+                .register(new TributeRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

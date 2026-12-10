@@ -330,6 +330,7 @@ public final class WireCodecs {
                         case RESEARCHED -> 7;
                         case POPULATION_CAP -> 8;
                         case RELATION -> 9;
+                        case TRIBUTE -> 10;
                     });
         }
 
@@ -347,6 +348,7 @@ public final class WireCodecs {
                 case 7 -> NoticeKind.RESEARCHED;
                 case 8 -> NoticeKind.POPULATION_CAP;
                 case 9 -> NoticeKind.RELATION;
+                case 10 -> NoticeKind.TRIBUTE;
                 default -> throw new WireException("unknown notice kind " + code);
             };
         }

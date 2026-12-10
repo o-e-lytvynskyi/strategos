@@ -5,6 +5,7 @@ import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.PlayerAuthority;
+import dev.strategos.core.protocol.SetRelation;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
@@ -370,15 +371,30 @@ public final class MatchRegistry {
             var primary = diplomacy.factionOf(slot);
             if (primary.isEmpty()) return Optional.empty();
             FactionSlot own = primary.orElseThrow();
-            int controls = 0, allies = 0, neutrals = 0;
+            int controls = 0, allies = 0, neutrals = 0, saysAlly = 0, saysEnemy = 0;
+            boolean open = diplomacy.hasRelations();
             for (int f = 0; f < diplomacy.factions(); f++) {
                 FactionSlot faction = new FactionSlot(f);
                 if (diplomacy.controls(slot, faction)) controls |= 1 << f;
                 if (diplomacy.allied(own, faction)) allies |= 1 << f;
                 if (diplomacy.neutral(own.value(), f)) neutrals |= 1 << f;
+                if (open && f != own.value()) {
+                    int stance = diplomacy.stance(own.value(), f);
+                    if (stance == SetRelation.ALLY) saysAlly |= 1 << f;
+                    else if (stance == SetRelation.ENEMY) saysEnemy |= 1 << f;
+                }
             }
-            return Optional.of(
-                    new PlayerAuthority(match.id().value(), slot, tick, own.value(), controls, allies, neutrals));
+            return Optional.of(new PlayerAuthority(
+                    match.id().value(),
+                    slot,
+                    tick,
+                    own.value(),
+                    controls,
+                    allies,
+                    neutrals,
+                    open,
+                    saysAlly,
+                    saysEnemy));
         }
 
         /** Only an explicit ADMIN seat is an observer; an unbound player is never promoted to one. */

@@ -460,6 +460,16 @@ taken only by the owner or its enemies; decay on a neutral's tile pays Gaia. ADR
 `RelationTest`, `DiplomacyRelationTest`, `OpenSiteTest`, `OpenDecayTest`, `SetRelationWireTest` and the open-setup
 codec tests.
 
+As built (T18 slice B): `TRIBUTE` (wire 49, not 47) gives whole units of one resource to another faction, no fee:
+refused to a hostile pair, self, Gaia, an absent or defeated faction, short of stock, after the end or by a
+non-controlling issuer; allowed to a locked teammate and to an open match's ally or neutral. `Treasury` gains
+`tributeSent` and `tributeReceived` as the last optional blocks (5, 6, 7, 8, 10 or 12 counters a cell; the invariant
+and `broken()` include them). `PlayerAuthority` tells the client whether the match is open and the viewer's own
+stances (no bytes added for locked matches). The diplomacy panel (Shift+T) lists the other factions with the
+relation, the viewer's stance (buttons in open matches, read-only when locked) and a tribute row (100 a click, Shift
+500, capped to stock); the news feed words relation changes, tributes and refusals from the viewer's side. The tests
+are `TributeTest`, `TributeWireTest`, `OpenAuthorityWireTest`, `DiplomacyPanelTest` and `DiplomacyNewsTest`.
+
 ### 2.12 Water navigation (PATH-14; T20, T21)
 
 - `MobilityClass.NAVAL` (code 2); `MobilityClass.code()` stops assuming two values. `sim.nav.WaterNavigation` mirrors
@@ -668,7 +678,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T15
 - [x] T16
 - [x] T17
-- [ ] T18
+- [x] T18
 - [ ] T19
 - [ ] T20
 - [ ] T21

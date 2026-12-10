@@ -24,11 +24,13 @@ import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
+import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
+import dev.strategos.core.protocol.Tribute;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -687,6 +689,20 @@ public final class RtsHud {
                 StrategosClient.model().buildings());
         Minecraft.getInstance()
                 .setScreen(new TechTreeScreen(tree, (key, scan) -> mode.isKey(Action.TECH_TREE, key, scan)));
+    }
+
+    private void sendDiplomacy(Command command) {
+        if (command instanceof Tribute) {
+            news.tributeSent(clientTicks);
+        }
+        mode.send(command);
+    }
+
+    /** The diplomacy panel over the HUD (MATCH-11); the screen closes with Esc or the key that opened it. */
+    public void openDiplomacy() {
+        Minecraft.getInstance()
+                .setScreen(new DiplomacyScreen(
+                        this::sendDiplomacy, (key, scan) -> mode.isKey(Action.DIPLOMACY, key, scan)));
     }
 
     /** UI-14's overlay on or off (its key, K by default). */

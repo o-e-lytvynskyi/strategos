@@ -38,7 +38,13 @@ public record MatchJoin(
         if (authority.matchId() != matchId
                 || !authority.player().equals(slot)
                 || authority.primaryFaction() >= factions
-                || ((authority.controlMask() | authority.alliedMask() | authority.neutralMask()) & ~allowed) != 0) {
+                || ((authority.controlMask()
+                                        | authority.alliedMask()
+                                        | authority.neutralMask()
+                                        | authority.allyStanceMask()
+                                        | authority.enemyStanceMask())
+                                & ~allowed)
+                        != 0) {
             throw new IllegalArgumentException("joined authority differs from its player, match or faction bounds");
         }
         civs = List.copyOf(civs);
@@ -153,7 +159,13 @@ public record MatchJoin(
                 || !next.player().equals(slot)
                 || next.tick() <= authority.tick()
                 || next.primaryFaction() != primaryFaction()
-                || ((next.controlMask() | next.alliedMask() | next.neutralMask()) & ~allowed) != 0) return this;
+                || ((next.controlMask()
+                                        | next.alliedMask()
+                                        | next.neutralMask()
+                                        | next.allyStanceMask()
+                                        | next.enemyStanceMask())
+                                & ~allowed)
+                        != 0) return this;
         return new MatchJoin(
                 matchId, originX, originY, originZ, sizeX, sizeZ, minY, maxY, factions, slot, rules, next, civs);
     }

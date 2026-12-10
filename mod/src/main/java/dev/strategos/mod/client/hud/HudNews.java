@@ -1,5 +1,7 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.DiplomacyNews;
+import dev.strategos.core.client.hud.DiplomacyPanel;
 import dev.strategos.core.client.hud.EconomyNotices;
 import dev.strategos.core.client.hud.NotificationFeed;
 import dev.strategos.core.client.hud.PhasePanel;
@@ -34,6 +36,15 @@ final class HudNews {
     private long economySeen = -1;
     private long alertAt = -1_000_000;
     private @Nullable AlertSounds alertSounds;
+    private long tributeAt = -1_000_000; // the tick the latest tribute was sent at (MATCH-11)
+
+    /** How long after sending a tribute its refusal is told as one: two seconds. */
+    private static final int TRIBUTE_ANSWER = 40;
+
+    /** A tribute went to the server at tick {@code clientTicks}: its refusal, if it comes, is worded as the tribute's. */
+    void tributeSent(long clientTicks) {
+        tributeAt = clientTicks;
+    }
 
     EconomyNotices notices() {
         return notices;
@@ -123,7 +134,9 @@ final class HudNews {
                 case HERO_ALIVE -> "strategos.feed.hero_alive";
                 case HERO_USED -> "strategos.feed.hero_used";
                 case HERO_QUEUED -> "strategos.feed.hero_queued";
-                default -> null;
+                default ->
+                    DiplomacyNews.refusal(f.reason(), clientTicks - tributeAt < TRIBUTE_ANSWER)
+                            .orElse(null); // MATCH-11
             };
             if (refusalKey != null) {
                 offer(clientTicks, NotificationFeed.Kind.REFUSAL, refusalKey, List.of(), null, refusalKey);
@@ -158,9 +171,24 @@ final class HudNews {
                             null,
                             n.detail());
                 }
+                case RELATION, TRIBUTE -> diplomacy(n, clientTicks);
                 default -> {}
             }
         }
+    }
+
+    /** A stance change or a tribute (MATCH-11), worded from the viewer's side. */
+    private void diplomacy(NoticeMsg n, long clientTicks) {
+        MatchJoin joined = StrategosClient.match();
+        if (joined == null || joined.slot().isAdmin()) {
+            return;
+        }
+        DiplomacyNews.of(
+                        n,
+                        joined.primaryFaction(),
+                        StrategosClient.resources(),
+                        faction -> DiplomacyPanel.nameOf(StrategosClient.presentation(), faction))
+                .ifPresent(line -> offer(clientTicks, line.kind(), line.key(), line.args(), null, line.limitKey()));
     }
 
     private void offer(

@@ -165,11 +165,13 @@ public final class DiplomacyState implements DiplomacyView {
     }
 
     /** Whether this match has a relation matrix (an open match). */
+    @Override
     public boolean hasRelations() {
         return stances != null;
     }
 
     /** {@code from}'s own stance toward {@code to} (ALLY, NEUTRAL or ENEMY); needs a matrix and two present factions. */
+    @Override
     public int stance(int from, int to) {
         int[] matrix = Objects.requireNonNull(stances, "no relation matrix");
         return matrix[requireIndex(from) * factions() + requireIndex(to)];

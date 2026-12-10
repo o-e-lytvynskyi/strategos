@@ -22,7 +22,7 @@ class SetRelationWireTest {
         assertThat(CommandKinds.DEFAULT.of(relation).id()).isEqualTo("strategos:set_relation");
         assertThat(CommandKinds.DEFAULT.of(relation).adminOnly()).isFalse();
         assertThat(CommandKinds.DEFAULT.byWireId(48)).isSameAs(CommandKinds.SET_RELATION);
-        assertThat(CommandKinds.DEFAULT.byWireId(49)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(50)).isNull();
         byte[] body = WireCodec.encode(SetRelation.WIRE, relation);
         assertThat(body).hasSize(3).hasSizeLessThanOrEqualTo(SetRelation.WIRE.maxSize());
         assertThat(SetRelation.WIRE.maxSize()).isEqualTo(3);
@@ -66,7 +66,7 @@ class SetRelationWireTest {
         assertThat(w.toByteArray()).containsExactly(25);
         assertThat(WireCodecs.readReason(new WireReader(w.toByteArray()))).isEqualTo(RejectReason.NOT_HOSTILE);
         NoticeKind[] kinds = NoticeKind.values();
-        assertThat(kinds[kinds.length - 1]).isEqualTo(NoticeKind.RELATION);
+        assertThat(kinds[kinds.length - 2]).isEqualTo(NoticeKind.RELATION); // TRIBUTE follows
         assertThat(WireCodec.encode(WireCodecs.NOTICE_KIND, NoticeKind.RELATION))
                 .containsExactly(9);
         assertThat(WireCodec.decode(WireCodecs.NOTICE_KIND, new byte[] {9})).isEqualTo(NoticeKind.RELATION);

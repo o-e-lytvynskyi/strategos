@@ -31,6 +31,12 @@ public interface DiplomacyView {
     /** Two present factions that are neither allied nor hostile: only an open match has them. */
     boolean neutral(int first, int second);
 
+    /** Whether this match has a stance matrix (an open match). */
+    boolean hasRelations();
+
+    /** {@code from}'s own stance toward {@code to} ({@code SetRelation}'s ALLY, NEUTRAL or ENEMY); needs a matrix and two present factions. */
+    int stance(int from, int to);
+
     /** Whether this match plays by teams or relations: locked teams or an open relation matrix, not the legacy free-for-all. */
     boolean teamPlay();
 

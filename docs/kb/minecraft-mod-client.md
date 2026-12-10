@@ -165,5 +165,5 @@ advancements, X and C are hotbar save and load), or a review rejects it as a con
 universal context fire in the RTS view as well; `DefaultBindings`' header lists who holds what.
 
 **Fix:** give a new action a modifier on a letter its meaning suggests (M14: attack ground on the apostrophe,
-staggered and flank formations Shift+M and Shift+U, pick up a relic Shift+P), and add it to `DefaultBindings`'
+staggered and flank formations Shift+M and Shift+U, pick up a relic Shift+P, the diplomacy panel Shift+T), and add it to `DefaultBindings`'
 header so the next one sees what is taken. (M14 T12, 2026-12-09.)

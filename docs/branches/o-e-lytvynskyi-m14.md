@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 17 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** T18 · MATCH-11 · Relations and tribute (slice A done).
-- **Last finished task:** T17 · ECO-13 · Traders (2026-12-10).
-- **Next task:** T18 · MATCH-11 · Relations and tribute.
+- **Milestone:** M14 Expansion, 18 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **In progress:** none.
+- **Last finished task:** T18 · MATCH-11 · Relations and tribute (2026-12-10).
+- **Next task:** T19 · MATCH-11 · Shared vision by technology.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -227,7 +227,14 @@ Newest first; one entry per session in the worklog's shape.
   each other, stray damage to neutrals, queued attacks surviving a ceasefire, the AI's teams-only hostility, a hidden
   setup toggle on short screens, sites and decay with neutrals). Gate: `verify` green 1 min 26 s; `verifySlow` and
   `:core:openingBalance` run at T18's close.
-- **Next:** T18 slice B (tribute and the diplomacy panel).
+- **M14 T18 slice B · MATCH-11 · Tribute and the diplomacy panel** — `TRIBUTE` (wire 49) moving whole units with
+  no fee, `Treasury`'s tribute blocks, `PlayerAuthority`'s open flag and own stances (locked bytes unchanged), the
+  diplomacy panel on Shift+T, news lines for relations, tributes and refusals. Claude Sonnet in three rounds (the
+  client could not tell a locked match; then the review's minors: the widest locked authority's pin, a panel off a
+  320×240 screen, a silent refused tribute, an unbounded varint read), one Claude review. Gates: `verifySlow` green
+  16 min 50 s (49 slow game tests) and `:core:openingBalance` every criterion holds (12 min 55 s) on round 2's tree;
+  `verify` green on the final tree (round 3 touched only the client panel, the news feed, a wire read and tests).
+- **Next:** T19.
 
 ### 2026-12-08 — M14 spec
 
@@ -269,6 +276,10 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T18: a tribute takes no fee and answers a hostile pair or an ended match with `NOT_PERMITTED`
+  (`NOT_HOSTILE` stays the attack's); the diplomacy panel opens on Shift+T (T alone is the all clear), and a refused
+  tribute within 2 s of its click gets its own news line, since its reply codes are shared with other commands. Undo:
+  `TributeRule`, `DefaultBindings`, `HudNews`.
 - 2026-12-10 · T18: relations live only in an **open** match, a new setup option `diplomacy` (`locked`, the default and
   today's; `open`): a lobby launch locks teams as before unless it is `open`, which starts a stance matrix from the
   lobby teams (same team ALLY, else ENEMY). Without it no lobby match could ever change relations, since every launch

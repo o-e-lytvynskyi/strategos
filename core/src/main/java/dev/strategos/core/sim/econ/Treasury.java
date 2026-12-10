@@ -7,11 +7,12 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Every faction's treasury (ECO-01, 04 §11.1): for each resource, in thousandths, the stock and nine counters: granted
+ * Every faction's treasury (ECO-01, 04 §11.1): for each resource, in thousandths, the stock and eleven counters: granted
  * (the starting resources and an administrator's grants), gathered, spent, refunded, looted (what kills paid, CMB-13),
  * sited (what sacred sites paid, MATCH-15), traded (what a trader's trip earned, ECO-13) and bartered in and out (what a
- * market's deals took and gave, ECO-13). Its invariant, checked after every step ({@link #broken}), is granted +
- * gathered + refunded + looted + sited + traded + bartered in = stock + spent + bartered out; a stock never goes below
+ * market's deals took and gave, ECO-13) and tribute sent and received (what one faction gave another, MATCH-11). Its
+ * invariant, checked after every step ({@link #broken}), is granted + gathered + refunded + looted + sited + traded +
+ * bartered in + tribute received = stock + spent + bartered out + tribute sent; a stock never goes below
  * 0, since a payment either covers every resource or changes nothing. Carried loads and node remainders join the check
  * with gathering (ECO-05).
  */
@@ -29,10 +30,13 @@ public final class Treasury {
     private final long[] traded;
     private final long[] barteredIn;
     private final long[] barteredOut;
+    private final long[] tributeSent;
+    private final long[] tributeReceived;
     private boolean anyLooted; // only then does the looted block hash and save, so older states keep their form
     private boolean anySited; // likewise the sited block, after the looted one (MATCH-15)
     private boolean anyTraded; // likewise the traded block, after the sited one (ECO-13)
     private boolean anyBartered; // likewise the two bartered blocks, after the traded one (ECO-13)
+    private boolean anyTribute; // likewise the two tribute blocks, after the bartered ones (MATCH-11)
 
     public Treasury(int factions, int resources) {
         if (factions < 1 || resources < 0) {
@@ -52,6 +56,8 @@ public final class Treasury {
         this.traded = new long[n];
         this.barteredIn = new long[n];
         this.barteredOut = new long[n];
+        this.tributeSent = new long[n];
+        this.tributeReceived = new long[n];
     }
 
     public int factions() {
@@ -109,6 +115,14 @@ public final class Treasury {
         return barteredOut[at(faction, resource)];
     }
 
+    public long tributeSent(int faction, int resource) {
+        return tributeSent[at(faction, resource)];
+    }
+
+    public long tributeReceived(int faction, int resource) {
+        return tributeReceived[at(faction, resource)];
+    }
+
     /** A copy of {@code faction}'s counters. */
     public FactionTreasury view(int faction) {
         List<Long> s = new ArrayList<>(resources);
@@ -121,6 +135,8 @@ public final class Treasury {
         List<Long> tr = new ArrayList<>(resources);
         List<Long> bi = new ArrayList<>(resources);
         List<Long> bo = new ArrayList<>(resources);
+        List<Long> ts = new ArrayList<>(resources);
+        List<Long> tre = new ArrayList<>(resources);
         for (int r = 0; r < resources; r++) {
             int k = at(faction, r);
             s.add(stock[k]);
@@ -133,8 +149,10 @@ public final class Treasury {
             tr.add(traded[k]);
             bi.add(barteredIn[k]);
             bo.add(barteredOut[k]);
+            ts.add(tributeSent[k]);
+            tre.add(tributeReceived[k]);
         }
-        return new FactionTreasury(s, g, ga, sp, re, lo, si, tr, bi, bo);
+        return new FactionTreasury(s, g, ga, sp, re, lo, si, tr, bi, bo, ts, tre);
     }
 
     /** What {@code faction} lacks to pay {@code cost} (per resource, in thousandths), or null when it can pay. */
@@ -232,6 +250,25 @@ public final class Treasury {
         return true;
     }
 
+    /**
+     * Tribute of {@code faction} to {@code to} (MATCH-11): {@code amount} of {@code resource} leaves one stock and joins
+     * the other, each counted in its own flow; false and no change when the stock falls short or the two are one.
+     */
+    public boolean tribute(int faction, int to, int resource, long amount) {
+        check(amount);
+        int out = at(faction, resource);
+        int in = at(to, resource);
+        if (out == in || stock[out] < amount) {
+            return false;
+        }
+        stock[out] -= amount;
+        tributeSent[out] += amount;
+        stock[in] += amount;
+        tributeReceived[in] += amount;
+        anyTribute |= amount != 0;
+        return true;
+    }
+
     /** The starting resources, or an administrator's grant. */
     public void grant(int faction, int resource, long amount) {
         check(amount);
@@ -240,7 +277,7 @@ public final class Treasury {
         granted[k] += amount;
     }
 
-    /** Whether nothing was ever granted, gathered, spent, refunded, looted, sited, traded or bartered: such a treasury hashes and saves as none. */
+    /** Whether nothing was ever granted, gathered, spent, refunded, looted, sited, traded, bartered or given as tribute: such a treasury hashes and saves as none. */
     public boolean empty() {
         for (int k = 0; k < stock.length; k++) {
             if (stock[k] != 0
@@ -252,7 +289,9 @@ public final class Treasury {
                     || sited[k] != 0
                     || traded[k] != 0
                     || barteredIn[k] != 0
-                    || barteredOut[k] != 0) {
+                    || barteredOut[k] != 0
+                    || tributeSent[k] != 0
+                    || tributeReceived[k] != 0) {
                 return false;
             }
         }
@@ -260,9 +299,9 @@ public final class Treasury {
     }
 
     /**
-     * The first broken invariant, or null: granted + gathered + refunded + looted + sited + traded + bartered in = stock
-     * + spent + bartered out, and no stock below 0. The message names the traded and bartered terms only when they are
-     * not 0.
+     * The first broken invariant, or null: granted + gathered + refunded + looted + sited + traded + bartered in + tribute
+     * received = stock + spent + bartered out + tribute sent, and no stock below 0. The message names the traded, bartered
+     * and tribute terms only when they are not 0.
      */
     public @Nullable String broken() {
         for (int f = 0; f < factions; f++) {
@@ -271,14 +310,23 @@ public final class Treasury {
                 if (stock[k] < 0) {
                     return "faction " + f + " resource " + r + ": stock " + stock[k] + " below 0";
                 }
-                if (granted[k] + gathered[k] + refunded[k] + looted[k] + sited[k] + traded[k] + barteredIn[k]
-                        != stock[k] + spent[k] + barteredOut[k]) {
+                if (granted[k]
+                                + gathered[k]
+                                + refunded[k]
+                                + looted[k]
+                                + sited[k]
+                                + traded[k]
+                                + barteredIn[k]
+                                + tributeReceived[k]
+                        != stock[k] + spent[k] + barteredOut[k] + tributeSent[k]) {
                     return "faction " + f + " resource " + r + ": granted " + granted[k] + " + gathered " + gathered[k]
                             + " + refunded " + refunded[k] + " + looted " + looted[k] + " + sited " + sited[k]
                             + (traded[k] != 0 ? " + traded " + traded[k] : "")
-                            + (barteredIn[k] != 0 ? " + bartered in " + barteredIn[k] : "") + " != stock " + stock[k]
-                            + " + spent " + spent[k]
-                            + (barteredOut[k] != 0 ? " + bartered out " + barteredOut[k] : "");
+                            + (barteredIn[k] != 0 ? " + bartered in " + barteredIn[k] : "")
+                            + (tributeReceived[k] != 0 ? " + tribute received " + tributeReceived[k] : "")
+                            + " != stock " + stock[k] + " + spent " + spent[k]
+                            + (barteredOut[k] != 0 ? " + bartered out " + barteredOut[k] : "")
+                            + (tributeSent[k] != 0 ? " + tribute sent " + tributeSent[k] : "");
                 }
             }
         }
@@ -316,6 +364,12 @@ public final class Treasury {
                 x = Hasher.mix(x, barteredOut[k]);
             }
         }
+        if (anyTribute) { // after the bartered blocks, and only once tribute was given (MATCH-11)
+            for (int k = 0; k < stock.length; k++) {
+                x = Hasher.mix(x, tributeSent[k]);
+                x = Hasher.mix(x, tributeReceived[k]);
+            }
+        }
         return x;
     }
 
@@ -323,11 +377,12 @@ public final class Treasury {
      * The counters of every faction and resource, for a snapshot: stock, granted, gathered, spent, refunded, and, only
      * once a kill has paid, every looted counter after them all (CMB-13), and, only once a sacred site has paid, every
      * sited counter after those (MATCH-15), and, only once a trader's trip has earned, every traded counter after those
-     * (ECO-13), and, only once a deal was struck, every bartered-in then every bartered-out counter (ECO-13). A block
-     * present brings the blocks before it, zeros where nothing ever flowed: 5, 6, 7, 8 or 10 counters a cell.
+     * (ECO-13), and, only once a deal was struck, every bartered-in then every bartered-out counter (ECO-13), and, only once tribute
+     * was given, every tribute-sent then every tribute-received counter (MATCH-11). A block present brings the blocks
+     * before it, zeros where nothing ever flowed: 5, 6, 7, 8, 10 or 12 counters a cell.
      */
     public long[] save() {
-        int blocks = anyBartered ? 10 : anyTraded ? 8 : anySited ? 7 : anyLooted ? 6 : 5;
+        int blocks = anyTribute ? 12 : anyBartered ? 10 : anyTraded ? 8 : anySited ? 7 : anyLooted ? 6 : 5;
         long[] out = new long[stock.length * blocks];
         for (int k = 0; k < stock.length; k++) {
             out[k * 5] = stock[k];
@@ -348,6 +403,10 @@ public final class Treasury {
                 out[stock.length * 8 + k] = barteredIn[k];
                 out[stock.length * 9 + k] = barteredOut[k];
             }
+            if (blocks > 10) {
+                out[stock.length * 10 + k] = tributeSent[k];
+                out[stock.length * 11 + k] = tributeReceived[k];
+            }
         }
         return out;
     }
@@ -358,7 +417,7 @@ public final class Treasury {
             return size == 0 ? 5 : -1;
         }
         int blocks = size / cells;
-        boolean form = blocks == 5 || blocks == 6 || blocks == 7 || blocks == 8 || blocks == 10;
+        boolean form = blocks == 5 || blocks == 6 || blocks == 7 || blocks == 8 || blocks == 10 || blocks == 12;
         return form && size == blocks * cells ? blocks : -1;
     }
 
@@ -376,6 +435,7 @@ public final class Treasury {
         anySited = false;
         anyTraded = false;
         anyBartered = false;
+        anyTribute = false;
         for (int k = 0; k < stock.length; k++) {
             stock[k] = saved[k * 5];
             granted[k] = saved[k * 5 + 1];
@@ -387,10 +447,13 @@ public final class Treasury {
             traded[k] = blocks > 7 ? saved[stock.length * 7 + k] : 0;
             barteredIn[k] = blocks > 8 ? saved[stock.length * 8 + k] : 0;
             barteredOut[k] = blocks > 8 ? saved[stock.length * 9 + k] : 0;
+            tributeSent[k] = blocks > 10 ? saved[stock.length * 10 + k] : 0;
+            tributeReceived[k] = blocks > 10 ? saved[stock.length * 11 + k] : 0;
             anyLooted |= looted[k] != 0;
             anySited |= sited[k] != 0;
             anyTraded |= traded[k] != 0;
             anyBartered |= barteredIn[k] != 0 || barteredOut[k] != 0;
+            anyTribute |= tributeSent[k] != 0 || tributeReceived[k] != 0;
         }
     }
 

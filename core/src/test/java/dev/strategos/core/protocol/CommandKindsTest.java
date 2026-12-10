@@ -64,7 +64,8 @@ class CommandKindsTest {
                         "strategos:spawn_sites",
                         "strategos:barter",
                         "strategos:trade",
-                        "strategos:set_relation");
+                        "strategos:set_relation",
+                        "strategos:tribute");
     }
 
     @Test

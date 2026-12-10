@@ -38,7 +38,7 @@ public final class AlertSoundPlan {
             case RESEARCH -> new Cue("minecraft:entity.player.levelup", Category.NEUTRAL, 0.6F, 1.0F);
             case TRAINED -> new Cue("minecraft:entity.villager.celebrate", Category.NEUTRAL, 0.6F, 1.0F);
             case BUILT -> new Cue("minecraft:block.anvil.use", Category.NEUTRAL, 0.4F, 1.2F);
-            case ECONOMY, REFUSAL -> null; // a refusal has the order sound's
+            case ECONOMY, REFUSAL, DIPLOMACY -> null; // a refusal has the order sound's
         };
     }
 
