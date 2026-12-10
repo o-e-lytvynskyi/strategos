@@ -286,7 +286,7 @@ neoForge {
             gameDirectory = file('build/mapgen')
             programArgument('--nogui')
             systemProperty 'strategos.mapgen', mapgenName
-            systemProperty 'strategos.mapgen.out', file(mapgenName in ['first_skirmish', 'team_skirmish'] ? 'src/main/resources' : 'src/devtools/resources').absolutePath
+            systemProperty 'strategos.mapgen.out', file(mapgenName in ['first_skirmish', 'team_skirmish', 'lakeside'] ? 'src/main/resources' : 'src/devtools/resources').absolutePath
             systemProperty 'strategos.mapgen.marker', file('build/mapgen/mapgen-result.json').absolutePath
         }
         // [M6 T28] QA-13.4: the dedicated server with only the built production jar, in mods/: no source set of the
@@ -488,7 +488,7 @@ tasks.register('checkJarContents') {
         // [M1 T6] the proving ground's package lives in the devtools resources: dev runs load it, the jar never does
         // [M3 T7] building blueprints (data/strategos/structure/strategos/buildings/) ship
         // Only the solo, team and open skirmish packages ship. The proving ground remains dev-only.
-        def shippedMaps = ['first_skirmish', 'team_skirmish', 'open_skirmish']
+        def shippedMaps = ['first_skirmish', 'team_skirmish', 'open_skirmish', 'lakeside']
         def shipped = { String n ->
             n.endsWith('/') || shippedMaps.any { map ->
                 n == "data/strategos/strategos/maps/${map}.json" ||
@@ -659,7 +659,7 @@ def prepareMapgen = tasks.register('prepareMapgen', Sync) {
 }
 neoForge.runs.mapgen.taskBefore prepareMapgen
 def mapgenMarker = file('build/mapgen/mapgen-result.json')
-def mapgenResources = mapgenName in ['first_skirmish', 'team_skirmish'] ? 'src/main/resources' : 'src/devtools/resources'
+def mapgenResources = mapgenName in ['first_skirmish', 'team_skirmish', 'lakeside'] ? 'src/main/resources' : 'src/devtools/resources'
 def mapgenManifest = file("${mapgenResources}/data/strategos/strategos/maps/${mapgenName}.json")
 tasks.matching { it.name == 'runMapgen' }.configureEach {
     timeout = Duration.ofMinutes(5)

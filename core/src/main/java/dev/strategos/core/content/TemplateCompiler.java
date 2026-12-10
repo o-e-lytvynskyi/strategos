@@ -605,9 +605,11 @@ public final class TemplateCompiler {
         double turnRate =
                 motion == null ? 0 : f.positive(motion, "/UnitMotion", "turnRate", UnitTemplate.DEFAULT_TURN_RATE);
         String mobility = motion == null ? "" : f.string(motion, "/UnitMotion", "mobility", "infantry");
-        if (motion != null && !mobility.equals("infantry") && !mobility.equals("large")) {
+        if (motion != null && !mobility.equals("infantry") && !mobility.equals("large") && !mobility.equals("naval")) {
             problems.add(TemplateProblem.error(
-                    file, "/UnitMotion/mobility", "unknown mobility '" + mobility + "'; expected infantry or large"));
+                    file,
+                    "/UnitMotion/mobility",
+                    "unknown mobility '" + mobility + "'; expected infantry, large or naval"));
         }
         String entityType = body == null ? "" : f.string(body, "/Body", "entityType", null);
         String model = body == null ? "" : f.string(body, "/Body", "model", "humanoid");

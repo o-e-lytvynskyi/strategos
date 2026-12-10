@@ -16,6 +16,8 @@ import java.util.UUID;
 /** A setup draft. Raw input survives page changes; only a validated, immutable selection can launch or be saved. */
 final class FullSetupEditor {
     String authoredMap = "";
+    private String customId = "";
+    private boolean customMap;
     String seed = "";
     FullSetup.MapKind mapKind = FullSetup.DEFAULTS.mapKind();
     Victory victory = FullSetup.DEFAULTS.victory();
@@ -42,6 +44,10 @@ final class FullSetupEditor {
     void load(FullSetup selection) {
         SkirmishSetup base = selection.base();
         authoredMap = base.map();
+        String normalised =
+                authoredMap.equals(SkirmishSetup.TEAM_SKIRMISH) ? SkirmishSetup.FIRST_SKIRMISH : authoredMap;
+        customMap = !knownMaps().contains(normalised);
+        customId = customMap ? authoredMap : "";
         generatedBaseMap = base.map();
         seed = Long.toString(selection.seed());
         mapKind = selection.mapKind();
@@ -88,6 +94,57 @@ final class FullSetupEditor {
         players = count;
         authoredMap = resizedMap(authoredMap, count);
         generatedBaseMap = resizedMap(generatedBaseMap, count);
+    }
+
+    /** The choice that shows the free-text map id: any exported, imported or data-pack map. */
+    static final String CUSTOM = "custom";
+
+    private static List<String> knownMaps() {
+        return List.of(SkirmishSetup.FIRST_SKIRMISH, SkirmishSetup.LAKESIDE);
+    }
+
+    /**
+     * The authored maps the setup screen offers: the first skirmish (which the player count turns into the team
+     * skirmish at four), the lake map (whose four starts serve two players or four), and {@link #CUSTOM}.
+     */
+    List<String> authoredChoices() {
+        List<String> choices = new ArrayList<>(knownMaps());
+        choices.add(CUSTOM);
+        return choices;
+    }
+
+    /** The current choice: a known map (the team skirmish is the first skirmish), or {@link #CUSTOM}. */
+    String authoredChoice() {
+        if (customMap) {
+            return CUSTOM;
+        }
+        return authoredMap.equals(SkirmishSetup.TEAM_SKIRMISH) ? SkirmishSetup.FIRST_SKIRMISH : authoredMap;
+    }
+
+    /** Picks a choice of {@link #authoredChoices}; custom brings back the last custom id typed or loaded. */
+    void chooseAuthored(String choice) {
+        if (choice.equals(CUSTOM)) {
+            customMap = true;
+            authoredMap = customId;
+            return;
+        }
+        customMap = false;
+        authoredMap = resizedMap(choice, players);
+    }
+
+    /** The custom id as typed: kept as it is, validated when the setup is built (the map id's pattern). */
+    void typeCustom(String id) {
+        customMap = true;
+        customId = id;
+        authoredMap = id;
+    }
+
+    String customId() {
+        return customId;
+    }
+
+    boolean custom() {
+        return customMap;
     }
 
     private static String resizedMap(String map, int count) {

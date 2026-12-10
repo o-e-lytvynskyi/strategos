@@ -10,6 +10,7 @@ import dev.strategos.core.content.MapWaypoint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TerrainJob;
 import dev.strategos.core.testkit.FirstSkirmish;
+import dev.strategos.core.testkit.Lakeside;
 import dev.strategos.core.testkit.ProvingGround;
 import dev.strategos.mod.Strategos;
 import dev.strategos.mod.server.content.MapTile;
@@ -39,7 +40,8 @@ import org.slf4j.LoggerFactory;
  * data/strategos/strategos/maps/<map>.json} and the tiles of 32 x 64 x 32 at {@code
  * data/strategos/structure/strategos/maps/<map>/}, each column storing its blocks from the lowest that is not stone.
  * {@code strategos.mapgen} names the map: {@code proving_ground} ({@link ProvingGround}, the devtools resources) or
- * {@code first_skirmish} and {@code team_skirmish} ({@link FirstSkirmish}, the mod's own resources). A server,
+ * {@code first_skirmish} and {@code team_skirmish} ({@link FirstSkirmish}) or {@code lakeside} ({@link Lakeside}), the
+ * mod's own resources. A server,
  * because the tiles hold vanilla
  * block states and the data version; its marker names the hash for the run's guard.
  */
@@ -143,9 +145,27 @@ public final class MapgenDriver {
                         g.terrainHash(),
                         g.terrainJobs());
             }
+            case "lakeside" -> {
+                Lakeside g = Lakeside.generate();
+                yield new Source(
+                        map,
+                        Lakeside.SIZE,
+                        Lakeside.SIZE,
+                        Lakeside.HEIGHT,
+                        Lakeside.TILE,
+                        FirstSkirmish.PALETTE,
+                        g::block,
+                        g::top,
+                        g::lowestStored,
+                        g.startSlots(),
+                        g.waypoints(),
+                        Lakeside.VERSION,
+                        g.terrainHash(),
+                        g.terrainJobs());
+            }
             default ->
                 throw new IllegalArgumentException(
-                        "mapgen knows proving_ground, first_skirmish and team_skirmish, not " + map);
+                        "mapgen knows proving_ground, first_skirmish, team_skirmish and lakeside, not " + map);
         };
     }
 

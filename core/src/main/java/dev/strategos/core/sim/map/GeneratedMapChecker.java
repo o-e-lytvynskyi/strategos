@@ -4,6 +4,7 @@ import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.MapObject;
+import dev.strategos.core.content.MapWaypoint;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.CoreApi;
@@ -23,6 +24,7 @@ import dev.strategos.core.sim.nav.SliceMaterials;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import dev.strategos.core.sim.nav.WaterCells;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -175,16 +177,30 @@ public final class GeneratedMapChecker {
 
         NavOverlay overlay = obstacles.build();
         Map<MobilityClass, SurfaceGrid> grids = new EnumMap<>(MobilityClass.class);
-        for (MobilityClass mobility : MobilityClass.land()) {
+        List<MapWaypoint> docks = MapChecker.docks(manifest.waypoints());
+        List<MobilityClass> built = new ArrayList<>(MobilityClass.land());
+        if (!docks.isEmpty()) {
+            built.add(MobilityClass.NAVAL); // a map that declares water has its water grid checked (PATH-14)
+        }
+        for (MobilityClass mobility : built) {
             PageBuilder builder = new PageBuilder(mobility);
             List<SurfacePage> pages = new ArrayList<>(pagesX * pagesZ);
             for (int px = 0; px < pagesX; px++) {
                 for (int pz = 0; pz < pagesZ; pz++) {
-                    pages.add(builder.build(
-                            slices[px][pz],
-                            overlay,
-                            new PageCoord(px, pz),
-                            (x, z, floor, clearance) -> support(manifest, slices, overlay, x, z, floor, clearance)));
+                    PageCoord coord = new PageCoord(px, pz);
+                    pages.add(
+                            mobility == MobilityClass.NAVAL
+                                    ? builder.buildWater(
+                                            slices[px][pz],
+                                            overlay,
+                                            coord,
+                                            (x, z, floor) -> shoreLand(manifest, slices, x, z, floor))
+                                    : builder.build(
+                                            slices[px][pz],
+                                            overlay,
+                                            coord,
+                                            (x, z, floor, clearance) ->
+                                                    support(manifest, slices, overlay, x, z, floor, clearance)));
                 }
             }
             grids.put(
@@ -204,8 +220,15 @@ public final class GeneratedMapChecker {
                 return !occupied.contains(x * manifest.sizeZ() + z) && emptyAboveGround(map, x, z);
             }
         };
-        return MapChecker.check(
-                new MapChecker.Input(manifest.startSlots(), grids, columns, sites, List.of(), manifest.terrainJobs()));
+        MapChecker.Report report = MapChecker.check(new MapChecker.Input(
+                manifest.startSlots(), grids, columns, sites, List.of(), manifest.terrainJobs(), docks));
+        List<String> dockProblems = MapChecker.dockProblems(manifest.waypoints());
+        if (dockProblems.isEmpty()) {
+            return report;
+        }
+        List<String> all = new ArrayList<>(report.problems());
+        all.addAll(dockProblems);
+        return new MapChecker.Report(all, report.measures());
     }
 
     private static boolean harvestable(Material material, EconomyRules economy) {
@@ -247,6 +270,16 @@ public final class GeneratedMapChecker {
             }
         }
         return true;
+    }
+
+    /** Whether land within a rise of the water floor stands at ({@code x}, {@code z}): the water mode's shore read. */
+    private static boolean shoreLand(MapManifest manifest, VoxelSlice[][] slices, int x, int z, int waterFloor) {
+        if (x < 0 || z < 0 || x >= manifest.sizeX() || z >= manifest.sizeZ()) {
+            return false;
+        }
+        return WaterCells.landFloor(
+                        slices[x >> 4][z >> 4], x & (VoxelSlice.SIDE - 1), z & (VoxelSlice.SIDE - 1), waterFloor)
+                >= 0;
     }
 
     private static int support(

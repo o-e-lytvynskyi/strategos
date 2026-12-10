@@ -29,6 +29,7 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -99,6 +100,15 @@ public final class SkirmishScreen extends Screen {
         validateDraft();
     }
 
+    /** An authored map's name: the lang key {@code strategos.map.<path>} when there is one, else its id. */
+    private static Component authoredName(String map) {
+        if (map.equals(FullSetupEditor.CUSTOM)) {
+            return label("map_custom");
+        }
+        String key = "strategos.map." + map.substring(map.indexOf(':') + 1);
+        return Language.getInstance().has(key) ? Component.translatable(key) : Component.literal(map);
+    }
+
     private void mapPage(int x, int w) {
         cycle(
                 x,
@@ -113,7 +123,31 @@ public final class SkirmishScreen extends Screen {
                     rebuildWidgets();
                 });
         if (edit.mapKind == FullSetup.MapKind.AUTHORED) {
-            field(x, row(1), w, "map_id", 128, edit.authoredMap, value -> edit.authoredMap = value);
+            boolean custom = edit.custom();
+            int half = (w - 4) / 2;
+            cycle(
+                    x,
+                    row(1),
+                    custom ? half : w,
+                    "map_id",
+                    edit.authoredChoices(),
+                    edit.authoredChoice(),
+                    SkirmishScreen::authoredName,
+                    value -> {
+                        edit.chooseAuthored(value);
+                        rebuildWidgets();
+                    });
+            if (custom) {
+                EditBox box = new EditBox(font, x + half + 4, row(1), w - half - 4, 20, label("map_custom"));
+                box.setMaxLength(128);
+                box.setValue(edit.customId());
+                box.setResponder(value -> {
+                    edit.typeCustom(value);
+                    status = Component.empty();
+                    validateDraft();
+                });
+                addRenderableWidget(box);
+            }
         } else {
             cycle(
                     x,
@@ -498,9 +532,6 @@ public final class SkirmishScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 9, 0xffffff);
         if (page == Page.MAP) {
-            if (edit.mapKind == FullSetup.MapKind.AUTHORED) {
-                graphics.drawString(font, label("map_id"), left(), row(1) + 6, 0xffffff);
-            }
             graphics.drawString(font, label("seed"), left(), row(2) + 6, 0xffffff);
         } else if (page == Page.PRESETS) {
             graphics.drawString(font, label("preset_name"), left(), row(1) + 6, 0xffffff);

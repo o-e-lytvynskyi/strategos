@@ -522,6 +522,18 @@ public final class Skirmishes {
         player.displayClientMessage(Component.translatable("strategos.skirmish.preparing", percent), true);
     }
 
+    /**
+     * The scenario's first {@code factions} slots: a map of four starts (the lake) watched in a match of two seats plays
+     * its first two, as a full setup of two players does, instead of setting up factions the match does not have.
+     */
+    static Scenario fitted(Scenario scenario, int factions) {
+        if (scenario.slots().size() <= factions) {
+            return scenario;
+        }
+        return new Scenario(
+                scenario.map(), scenario.victory(), List.copyOf(scenario.slots().subList(0, factions)));
+    }
+
     private static void watch(StrategosServer server, Pending p, MatchCore core) {
         Scenario scenario = Scenarios.load(server.server(), p.scenario());
         List<Scenario.Slot> computers = new ArrayList<>();
@@ -534,7 +546,14 @@ public final class Skirmishes {
             String player = slot.player().startsWith(ScenarioSetup.AI) ? slot.player() : human;
             computers.add(slot.with(player, slot.resources()));
         }
-        apply(server, p.match(), new Scenario(scenario.map(), scenario.victory(), computers), core, p.startsOverride());
+        apply(
+                server,
+                p.match(),
+                fitted(
+                        new Scenario(scenario.map(), scenario.victory(), computers),
+                        core.queries().config().factions()),
+                core,
+                p.startsOverride());
         seat(server, p.match(), p.player(), PlayerSlot.ADMIN);
     }
 

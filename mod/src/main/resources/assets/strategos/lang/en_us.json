@@ -244,6 +244,7 @@
   "strategos.skirmish.map_kind.highlands": "Highlands",
   "strategos.skirmish.map_kind.forest": "Forest",
   "strategos.skirmish.map_id": "Map ID",
+  "strategos.skirmish.map_custom": "Custom...",
   "strategos.skirmish.size": "Size",
   "strategos.skirmish.dimensions": "%s × %s",
   "strategos.skirmish.seed": "Seed",
@@ -474,5 +475,6 @@
   "strategos.area.error.overlaps_area": "Area mask comes within %s chunks of area #%s",
   "strategos.area.error.overlaps_match": "Area mask overlaps match %s",
   "strategos.area.error.refused": "Area command refused: %s",
-  "strategos.map.open_skirmish": "Open skirmish"
+  "strategos.map.open_skirmish": "Open skirmish",
+  "strategos.map.lakeside": "Lakeside"
 }

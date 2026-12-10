@@ -56,7 +56,8 @@ public final class MapChecker {
 
     /**
      * What the checker reads: the starts; a surface grid per mobility class; the ground; the resources; per start, its
-     * dropsite sites by kind (the same kinds at every start); the terrain's jobs.
+     * dropsite sites by kind (the same kinds at every start); the terrain's jobs; and the dock sites of a map that
+     * declares water ({@link #docks}): where a dock's water side lies, each to be reached by water from every other.
      */
     public record Input(
             List<StartSlot> starts,
@@ -64,8 +65,21 @@ public final class MapChecker {
             Columns columns,
             List<Site> resources,
             List<Map<String, MapWaypoint>> dropsites,
-            List<TerrainJob> jobs) {
+            List<TerrainJob> jobs,
+            List<MapWaypoint> docks) {
+        /** A map without water: no dock sites. */
+        public Input(
+                List<StartSlot> starts,
+                Map<MobilityClass, SurfaceGrid> grids,
+                Columns columns,
+                List<Site> resources,
+                List<Map<String, MapWaypoint>> dropsites,
+                List<TerrainJob> jobs) {
+            this(starts, grids, columns, resources, dropsites, jobs, List.of());
+        }
+
         public Input {
+            docks = List.copyOf(docks);
             starts = List.copyOf(starts);
             EnumMap<MobilityClass, SurfaceGrid> byClass = new EnumMap<>(MobilityClass.class);
             byClass.putAll(grids);
@@ -101,6 +115,7 @@ public final class MapChecker {
         }
         resources(in, problems, measures);
         reach(in, problems, measures);
+        docks(in, problems, measures);
         dropsites(in, problems, measures);
         for (TerrainJob job : in.jobs()) {
             switch (job.kind()) {
@@ -204,6 +219,95 @@ public final class MapChecker {
             measures.add("reach " + mobility + ": " + connected + " of " + (nodes.length * (nodes.length - 1))
                     + " directed start pairs");
         }
+    }
+
+    /** The prefix of a map's dock sites among its waypoints: {@code dock_0}, {@code dock_1}, ... */
+    public static final String DOCK_PREFIX = "dock_";
+
+    /**
+     * A map's dock sites, its well-formed {@code dock_<n>} waypoints in the order of {@code n}; a malformed name or a
+     * number given twice is left out here and reported by {@link #dockProblems}.
+     */
+    public static List<MapWaypoint> docks(Map<String, MapWaypoint> waypoints) {
+        TreeMap<Integer, MapWaypoint> sorted = new TreeMap<>();
+        new TreeMap<>(waypoints).forEach((name, at) -> {
+            int number = dockNumber(name);
+            if (number >= 0) {
+                sorted.putIfAbsent(number, at);
+            }
+        });
+        return List.copyOf(sorted.values());
+    }
+
+    /** The mistakes in a map's {@code dock_} waypoints: a suffix that is no number, and a number named twice. */
+    public static List<String> dockProblems(Map<String, MapWaypoint> waypoints) {
+        List<String> problems = new ArrayList<>();
+        TreeMap<Integer, String> seen = new TreeMap<>();
+        new TreeMap<>(waypoints).forEach((name, at) -> {
+            if (!name.startsWith(DOCK_PREFIX)) {
+                return;
+            }
+            int number = dockNumber(name);
+            if (number < 0) {
+                problems.add("waypoint '" + name + "' is no dock site: the name after " + DOCK_PREFIX
+                        + " must be a whole number");
+            } else if (seen.putIfAbsent(number, name) != null) {
+                problems.add("waypoints '" + seen.get(number) + "' and '" + name + "' name dock site " + number);
+            }
+        });
+        return problems;
+    }
+
+    /** The number of a {@code dock_<n>} name, or -1 when the name has no digits-only suffix that fits an int. */
+    private static int dockNumber(String name) {
+        if (!name.startsWith(DOCK_PREFIX)) {
+            return -1;
+        }
+        String suffix = name.substring(DOCK_PREFIX.length());
+        if (suffix.isEmpty() || suffix.length() > 6 || !suffix.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return -1;
+        }
+        return Integer.parseInt(suffix);
+    }
+
+    /**
+     * A map that declares water: every dock site lies on a naval surface and reaches every other by water, as the starts
+     * reach each other by land.
+     */
+    private static void docks(Input in, List<String> problems, List<String> measures) {
+        if (in.docks().isEmpty()) {
+            return;
+        }
+        SurfaceGrid grid = in.grids().get(MobilityClass.NAVAL);
+        if (grid == null) {
+            problems.add("no surface grid for " + MobilityClass.NAVAL);
+            return;
+        }
+        int[] nodes = in.docks().stream()
+                .mapToInt(dock -> node(grid, dock.x(), dock.y(), dock.z()))
+                .toArray();
+        int connected = 0;
+        for (int from = 0; from < nodes.length; from++) {
+            if (nodes[from] < 0) {
+                problems.add("dock site " + from + " lies on no water surface at ("
+                        + in.docks().get(from).x() + ", " + in.docks().get(from).z() + ")");
+                continue;
+            }
+            BitSet reached = grid.reachableFrom(nodes[from]);
+            for (int to = 0; to < nodes.length; to++) {
+                if (from == to || nodes[to] < 0) {
+                    continue;
+                }
+                if (reached.get(grid.component(nodes[to]))) {
+                    connected++;
+                } else {
+                    problems.add("dock site " + to + " is not reached from dock site " + from + " by "
+                            + MobilityClass.NAVAL);
+                }
+            }
+        }
+        measures.add("reach " + MobilityClass.NAVAL + ": " + connected + " of " + (nodes.length * (nodes.length - 1))
+                + " directed dock site pairs");
     }
 
     private static void dropsites(Input in, List<String> problems, List<String> measures) {

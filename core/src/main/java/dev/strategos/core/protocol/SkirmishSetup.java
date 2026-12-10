@@ -30,6 +30,9 @@ public record SkirmishSetup(
         boolean techVision) {
     public static final String FIRST_SKIRMISH = "strategos:first_skirmish";
     public static final String TEAM_SKIRMISH = "strategos:team_skirmish";
+    /** The lake map (PATH-14): four starts, a two-player match takes starts 0 and 1. */
+    public static final String LAKESIDE = "strategos:lakeside";
+
     public static final int MIN_POPULATION = 50;
     public static final int MAX_POPULATION = 200;
     public static final int DEFAULT_POPULATION = 150;

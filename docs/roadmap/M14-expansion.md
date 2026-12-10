@@ -173,7 +173,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Water reachability equals a flood fill (L1).
   2. A ship paths around islands to a landing point (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** PATH-11 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-10 — criterion 1: `WaterReachTest` (L1: naval reachability on 20 seeded lakes equals an independent flood fill, SHORE marks as defined, land grids unchanged, incremental equal to fresh); criterion 2: `NavalPathTests.aroundIslands` (L3 on `strategos:lakeside`: a naval unit crosses behind an island on water only, longer than the straight line); also `WaterNavigationTest`, `WaterSummariesTest`, `LandingsTest`, `LakesideTest`; green in `verify verifySlow verifySoak` (T20; `jmhCompare` waits for the owner's quiet-Mac go); spec M14 T20, T21.
 
 #### UNIT-08 · Ships, docks and fishing
 - **Value:** Naval skirmishes, transports and an economy of their own on water maps.

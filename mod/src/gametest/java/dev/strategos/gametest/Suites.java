@@ -55,6 +55,7 @@ import dev.strategos.gametest.suites.MatchEpochTests;
 import dev.strategos.gametest.suites.MatchTests;
 import dev.strategos.gametest.suites.MultiplayerKitTests;
 import dev.strategos.gametest.suites.NavTests;
+import dev.strategos.gametest.suites.NavalPathTests;
 import dev.strategos.gametest.suites.NetTests;
 import dev.strategos.gametest.suites.OrderTests;
 import dev.strategos.gametest.suites.PacingTests;
@@ -162,6 +163,7 @@ public final class Suites {
                         MapSeedSmokeTests.class,
                         TutorialTests.class,
                         NavTests.class,
+                        NavalPathTests.class,
                         NetTests.class,
                         MultiplayerKitTests.class,
                         CoopReplicationTests.class,

@@ -3,6 +3,7 @@ package dev.strategos.gametest;
 import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
+import dev.strategos.gametest.suites.NavalPathTests;
 import dev.strategos.gametest.suites.OpenWorldPerf;
 import dev.strategos.gametest.suites.PerfTests;
 import java.lang.reflect.InvocationTargetException;
@@ -532,6 +533,15 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "map_lobby_coop")
     public static void afterMapLobbyCoop(ServerLevel level) {
         afterBatch(level, "map_lobby_coop");
+    }
+
+    @AfterBatch(batch = "map_lakeside")
+    public static void afterMapLakeside(ServerLevel level) {
+        try {
+            afterBatch(level, "map_lakeside");
+        } finally {
+            NavalPathTests.unloadShip();
+        }
     }
 
     @AfterBatch(batch = "map_team_skirmish")
