@@ -212,7 +212,7 @@ final class PathRequests {
 
     /** A mixed selection shares paths only among members with the same clearance. */
     private static long groupKey(MatchState s, int i) {
-        return ((long) s.orders().group(i) << 1) | s.mobility(i).code();
+        return ((long) s.orders().group(i) << 2) | s.mobility(i).code();
     }
 
     /** One request for a group's members: they drop their paths and wait for its id, as one in the queue. */

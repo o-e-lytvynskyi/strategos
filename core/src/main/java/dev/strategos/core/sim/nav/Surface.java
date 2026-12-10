@@ -22,6 +22,13 @@ public final class Surface {
     /** Impassable. */
     public static final int HAZARD = 5;
 
+    /**
+     * On a naval grid (PATH-14), a water surface next to standable land within a rise of 1: docks are placed on it and
+     * transports load there. Its own value, free on land grids, so no reader mistakes it for a door; it is passable and
+     * costs a ship nothing extra.
+     */
+    public static final int SHORE = 6;
+
     public static final int MAX_FLOOR = 0xFFF;
     public static final int MAX_HEADROOM = 0x7F;
     public static final int MAX_COST = 3;

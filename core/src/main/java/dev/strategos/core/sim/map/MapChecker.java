@@ -174,7 +174,7 @@ public final class MapChecker {
     }
 
     private static void reach(Input in, List<String> problems, List<String> measures) {
-        for (MobilityClass mobility : MobilityClass.values()) {
+        for (MobilityClass mobility : MobilityClass.land()) {
             SurfaceGrid grid = in.grids().get(mobility);
             if (grid == null) {
                 problems.add("no surface grid for " + mobility);

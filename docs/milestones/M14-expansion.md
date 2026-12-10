@@ -491,6 +491,16 @@ ground seen before is kept, and a viewer inherits its ally's explored ground whe
   checked by `MapChecker`; two to four starts on its shores.
 - Open-world areas: the water grid is a third summary slot in `AreaTerrainStore` (format 3, after T2's 2).
 
+As built (T20 slice A): `MobilityClass.NAVAL` (code 2; `MobilityClass.land()` for the land-only loops). A naval cell
+is a water run at least 2 deep with 2 passable, dry, harmless voxels above; its floor is the water's surface; naval
+links need equal floors. Open water is GROUND and SHORE is surface kind **6**, not 3 (3 was already DOOR, which costs
+1.5); it costs ships nothing extra. `sim.WaterNavigation` mirrors `LargeNavigation` on the shared `SurfaceGrid`
+machinery, built lazily by the first naval request (a ship's), not by the content; while no ship lives it only
+remembers publications and rebuilds them at the next read; evicted open-world pages leave it. A match without a ship
+allocates nothing and hashes and saves as before. The first build of a 384² terrain took 34–40 ms in a test (T24
+looks at it). The tests are `WaterReachTest` (20 seeded lakes against an independent flood fill), `WaterNavigationTest`
+and `NavalMobilityTest`.
+
 ### 2.13 Ships, docks and fishing (UNIT-08; T22, T23) — ADR-0035
 
 - **Bodies.** `strategos:unit_ship` (`ModEntityTypes`), kinematic, `EntityDimensions` 2 × 1 for the fishing boat,

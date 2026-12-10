@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M14 Expansion, 19 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** none.
+- **In progress:** T20 · PATH-14 · The water grid (slice A done).
 - **Last finished task:** T19 · MATCH-11 · Shared vision by technology (2026-12-10).
 - **Next task:** T20 · PATH-14 · The water grid.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
@@ -241,7 +241,12 @@ Newest first; one entry per session in the worklog's shape.
   unmasked before the tech). `SharedVisionTest`, `TechVisionMemoryTest`, `TechVisionSetupTest`,
   `AlliedTerritoryFogTest`, `SharedVisionTests.onlyAfterTechnology` (L3). MATCH-11 `done`. Gates: `verify` green,
   `verifySlow` green 17 min (49 slow game tests).
-- **Next:** T20.
+- **M14 T20 slice A · PATH-14 · The water grid** — `MobilityClass.NAVAL`, `WaterCells`, `PageBuilder`'s water mode,
+  `WaterNavigation` (lazy, skipping while no ship lives, evicting with open-world pages), `Surface.SHORE` 6. Claude
+  Sonnet in two rounds, one Claude review (evicted pages kept in the water grid, SHORE sharing DOOR's value and cost,
+  every page edge marked SHORE outside the navigation, republishing with no ship, untested request routing). Gate:
+  `verify` green 2 min 9 s.
+- **Next:** T20 slice B (water summaries in open-world areas).
 
 ### 2026-12-08 — M14 spec
 
@@ -285,6 +290,16 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T20: SHORE is surface kind 6, not the spec's 3 (DOOR's, priced 1.5 by `GridAStar`); the water grid is
+  built by the first ship's request rather than by the content's naval templates or docks (cheaper, and exact: no
+  ship, no grid); open water is GROUND, since DEEP_WATER is impassable by `Surface.passable`. Undo: `Surface.SHORE`,
+  `MatchTerrain.water()`.
+- 2026-12-10 · T20, to check at T22: a water grid built or refreshed mid-tick may see core edits the WORLD phase has
+  not yet laid over the infantry grid (`LargeNavigation` guards this with synced copies); harmless while no ship
+  exists, but with ships a live and a restored match must give the same ship paths — T22 tests that and adds the
+  guard if they differ.
+- 2026-12-10 · T20: T20's `jmhCompare` waits for the owner's quiet-Mac go (with T25's scene); T20 lands on `verify
+  verifySlow verifySoak`. Undo: none needed.
 - 2026-12-10 · T19: in a `technology` match one side's `cartography` shares sight both ways (as AoE's), for locked
   teammates and open-match mutual allies alike; the option rides in `PlayRules` (`techVision`, hashed only when on)
   rather than a journal tag; building memories and the territory sent to the client follow the same rule; a viewer

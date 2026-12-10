@@ -135,6 +135,11 @@ public final class MatchState {
         return mobilityCache.hasLiveLarge();
     }
 
+    /** Whether any live unit is of the naval class: what asks for the water grid. */
+    public boolean hasLiveNavalUnits() {
+        return mobilityCache.hasLiveNaval();
+    }
+
     public boolean hasFootprints() {
         return terrain.hasFootprints();
     }

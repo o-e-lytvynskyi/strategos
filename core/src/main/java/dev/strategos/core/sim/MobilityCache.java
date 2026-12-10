@@ -13,8 +13,10 @@ final class MobilityCache {
     private final MatchState state;
     private @Nullable MobilityClass[] byTemplate = new MobilityClass[0];
     private boolean hasLarge;
+    private boolean hasNaval;
     private int liveLarge; // live units of the large class; valid unless liveLargeStale
-    private boolean liveLargeStale = true; // after a build, restore or template swap: recounted on demand
+    private int liveNaval; // likewise of the naval class (PATH-14)
+    private boolean liveLargeStale = true; // after a build, restore or template swap: both recounted on demand
 
     MobilityCache(MatchState state) {
         this.state = state;
@@ -25,15 +27,18 @@ final class MobilityCache {
         TemplateSet templates = state.templates();
         byTemplate = new MobilityClass[templates.indexCount()];
         hasLarge = false;
+        hasNaval = false;
         liveLargeStale = true;
         for (UnitTemplate template : templates.all()) {
             MobilityClass mobility = switch (template.mobility()) {
                 case "infantry" -> MobilityClass.INFANTRY;
                 case "large" -> MobilityClass.LARGE;
+                case "naval" -> MobilityClass.NAVAL;
                 default -> null; // Preserve the original error when an unsupported mobility is queried.
             };
             byTemplate[template.netIndex()] = mobility;
             hasLarge |= mobility == MobilityClass.LARGE;
+            hasNaval |= mobility == MobilityClass.NAVAL;
         }
     }
 
@@ -54,30 +59,50 @@ final class MobilityCache {
         if (!hasLarge) {
             return false;
         }
-        if (liveLargeStale) {
-            liveLarge = 0;
-            EntityStore entities = state.entities();
-            for (int i = 0; i < entities.highWater(); i++) {
-                if (entities.aliveAt(i) && of(i) == MobilityClass.LARGE) {
-                    liveLarge++;
-                }
-            }
-            liveLargeStale = false;
-        }
+        recount();
         return liveLarge > 0;
+    }
+
+    boolean hasLiveNaval() {
+        if (!hasNaval) {
+            return false;
+        }
+        recount();
+        return liveNaval > 0;
+    }
+
+    private void recount() {
+        if (!liveLargeStale) {
+            return;
+        }
+        liveLarge = 0;
+        liveNaval = 0;
+        EntityStore entities = state.entities();
+        for (int i = 0; i < entities.highWater(); i++) {
+            if (entities.aliveAt(i)) {
+                MobilityClass mobility = of(i);
+                liveLarge += mobility == MobilityClass.LARGE ? 1 : 0;
+                liveNaval += mobility == MobilityClass.NAVAL ? 1 : 0;
+            }
+        }
+        liveLargeStale = false;
     }
 
     /** A unit of index {@code index} came into being. */
     void spawned(int index) {
-        if (!liveLargeStale && of(index) == MobilityClass.LARGE) {
-            liveLarge++;
+        if (!liveLargeStale) {
+            MobilityClass mobility = of(index);
+            liveLarge += mobility == MobilityClass.LARGE ? 1 : 0;
+            liveNaval += mobility == MobilityClass.NAVAL ? 1 : 0;
         }
     }
 
     /** The unit at {@code index} is about to be removed. */
     void removing(int index) {
-        if (!liveLargeStale && of(index) == MobilityClass.LARGE) {
-            liveLarge--;
+        if (!liveLargeStale) {
+            MobilityClass mobility = of(index);
+            liveLarge -= mobility == MobilityClass.LARGE ? 1 : 0;
+            liveNaval -= mobility == MobilityClass.NAVAL ? 1 : 0;
         }
     }
 }

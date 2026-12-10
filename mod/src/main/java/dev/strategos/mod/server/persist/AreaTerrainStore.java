@@ -244,7 +244,11 @@ public final class AreaTerrainStore {
             if (page < 0 || page >= infantrySummaries.length) {
                 return null;
             }
-            return mobility == MobilityClass.INFANTRY ? infantrySummaries[page] : largeSummaries[page];
+            return switch (mobility) {
+                case INFANTRY -> infantrySummaries[page];
+                case LARGE -> largeSummaries[page];
+                case NAVAL -> null; // the water grid's summaries are AreaTerrainStore format 3 (PATH-14)
+            };
         };
     }
 

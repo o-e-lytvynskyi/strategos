@@ -23,6 +23,8 @@ import org.jspecify.annotations.Nullable;
 final class MatchTerrain {
     private final MatchState state;
     private final LargeNavigation large;
+    private final LargeNavigation.Inputs navInputs;
+    private @Nullable WaterNavigation water; // PATH-14: built when a naval unit first asks for it
     private SurfaceGrid surfaces;
     private final long[] pageSlices;
     private final BitSet published;
@@ -82,30 +84,8 @@ final class MatchTerrain {
         this.summaryFootprintDirs = clustered ? new byte[pageSlices.length] : null;
         this.materials = new TerrainMaterials(
                 state.config().bounds(), surfaces.pagesX(), surfaces.pagesZ(), sliceBytes, terrainEdits);
-        this.large = new LargeNavigation(
-                state.config().bounds(),
-                new LargeNavigation.Inputs() {
-                    @Override
-                    public SurfaceGrid infantry() {
-                        return surfaces;
-                    }
-
-                    @Override
-                    public byte[][] slices() {
-                        return sliceBytes;
-                    }
-
-                    @Override
-                    public TerrainEdits edits() {
-                        return terrainEdits;
-                    }
-
-                    @Override
-                    public FootprintOverlay footprints() {
-                        return footprints;
-                    }
-                },
-                clustered ? NAVIGATION_PACING : null);
+        this.navInputs = new NavInputs(() -> surfaces, sliceBytes, terrainEdits, footprints);
+        this.large = new LargeNavigation(state.config().bounds(), navInputs, clustered ? NAVIGATION_PACING : null);
     }
 
     void beginTick() {
@@ -113,6 +93,7 @@ final class MatchTerrain {
         wantedPages.clear();
         restoringResidency = false;
         large.beginTick();
+        if (water != null) water.beginTick();
     }
 
     /** The residency as saved, with the paced rebuilding's backlog while there is one (M13 T16b). */
@@ -309,6 +290,7 @@ final class MatchTerrain {
             clearSlice(v);
             rebuild.clear(v);
         }
+        if (water != null) water.evict(victims);
     }
 
     @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
@@ -373,7 +355,11 @@ final class MatchTerrain {
         if (residency == null || page < 0 || page >= pageSlices.length || !residency.isSummary(page)) {
             return null;
         }
-        return mobility == MobilityClass.INFANTRY ? residency.infantrySummary(page) : residency.largeSummary(page);
+        return switch (mobility) {
+            case INFANTRY -> residency.infantrySummary(page);
+            case LARGE -> residency.largeSummary(page);
+            case NAVAL -> null; // the water grid keeps no summaries yet (PATH-14)
+        };
     }
 
     TerrainMaterials materials() {
@@ -381,11 +367,24 @@ final class MatchTerrain {
     }
 
     SurfaceGrid surfaces(MobilityClass mobility) {
-        return mobility == MobilityClass.INFANTRY ? surfaces : large.grid();
+        return switch (mobility) {
+            case INFANTRY -> surfaces;
+            case LARGE -> large.grid();
+            case NAVAL -> water().grid();
+        };
+    }
+
+    private WaterNavigation water() {
+        WaterNavigation w = water;
+        if (w == null) {
+            w = new WaterNavigation(state.config().bounds(), navInputs);
+            water = w;
+        }
+        return w;
     }
 
     long navigationBytes() {
-        return surfaces.bytes() + large.bytes();
+        return surfaces.bytes() + large.bytes() + (water == null ? 0 : water.bytes());
     }
 
     boolean hasFootprints() {
@@ -393,11 +392,19 @@ final class MatchTerrain {
     }
 
     int changedPageCount(MobilityClass mobility) {
-        return mobility == MobilityClass.INFANTRY ? changedCount : large.changedCount();
+        return switch (mobility) {
+            case INFANTRY -> changedCount;
+            case LARGE -> large.changedCount();
+            case NAVAL -> water == null ? 0 : water.changedCount();
+        };
     }
 
     int changedPage(int k, MobilityClass mobility) {
-        return mobility == MobilityClass.INFANTRY ? changedPage(k) : large.changedPage(k);
+        return switch (mobility) {
+            case INFANTRY -> changedPage(k);
+            case LARGE -> large.changedPage(k);
+            case NAVAL -> water().changedPage(k);
+        };
     }
 
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */
@@ -514,6 +521,7 @@ final class MatchTerrain {
             } else {
                 large.skip(built);
             }
+            if (water != null) water.publish(built, decoded, state.hasLiveNavalUnits());
         }
         if (!state.nodes().discovered() && allExpectedPagesKnown()) {
             MatchStateIo.discoverNodes(state, sliceBytes);
@@ -731,6 +739,7 @@ final class MatchTerrain {
             } else {
                 large.skip(built, summaryNeighbours, summaryPages);
             }
+            if (water != null) water.publish(built, decoded, state.hasLiveNavalUnits());
         }
     }
 
