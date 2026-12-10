@@ -95,6 +95,13 @@ public final class FootprintOverlay {
         return false;
     }
 
+    /** The lowest of column (x, z)'s tops when it holds {@value NavOverlay#TOPS}, the one a raise above it evicts; else 0. */
+    public int fullColumnLowest(int x, int z) {
+        short[] page = tops[pageOf(x, z)];
+        int at = SurfacePage.column(x & 15, z & 15) * NavOverlay.TOPS;
+        return page != null && page[at + NavOverlay.TOPS - 1] != 0 ? page[at + NavOverlay.TOPS - 1] : 0;
+    }
+
     private void recount(int page) {
         int n = 0;
         for (short y : tops[page]) {

@@ -16,6 +16,7 @@ import dev.strategos.core.sim.econ.EconomyChecks;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.TerrainEdits;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.prod.Production;
@@ -25,6 +26,7 @@ import dev.strategos.core.sim.rank.Ranks;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 /** Takes a match state's snapshot and rebuilds a state from one. */
@@ -61,8 +63,10 @@ final class Snapshots {
                     s.health().damage(i),
                     s.abstractTravel().save(i, entities.handleAt(i))));
         }
+        PageResidency.Saved residency = s.terrain().saveResidency();
         ExperienceStore.Saved ranked = s.play().experience().save(entities);
-        return new MatchSnapshot(
+        @SuppressWarnings("NullAway") // residency is a nullable record component, which NullAway reads as non-null here
+        MatchSnapshot taken = new MatchSnapshot(
                 s.config(),
                 s.tick(),
                 s.templates().hash(),
@@ -127,8 +131,82 @@ final class Snapshots {
                         : s.templates().all().stream()
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
                                 .toList(),
-                s.terrain().saveResidency(),
-                s.terrain().savePendingRebuild());
+                residency,
+                pendingRebuild(s),
+                s.savePendingFootprints(),
+                pendingEdits(s));
+        return taken;
+    }
+
+    /** The pages whose rebuild waits for the next paced tick, ascending; a restore calls their change on time. */
+    private static List<Integer> pendingRebuild(MatchState s) {
+        BitSet pages = new BitSet();
+        s.terrain().markPendingRebuilds(pages);
+        return pages.stream().boxed().toList();
+    }
+
+    /** The resident pages' terrain edits no rebuild has laid over their slice yet, as {page, count} pairs. */
+    private static List<Integer> pendingEdits(MatchState s) {
+        List<Integer> out = new ArrayList<>();
+        PageResidency residency = s.terrain().residency();
+        TerrainEdits edits = s.terrainEdits();
+        for (int p = 0; p < edits.pageCount(); p++) {
+            if (edits.pending(p) > 0 && (residency == null || !residency.isSummary(p))) {
+                out.add(p);
+                out.add(edits.pending(p));
+            }
+        }
+        return out;
+    }
+
+    /** Refuses a saved list of waiting footprint changes ({kind, x, z, y}) that names a kind or column that is none. */
+    private static void checkPendingFootprints(MatchState state, List<Integer> ops) {
+        MatchBounds bounds = state.config().bounds();
+        for (int i = 0; i < ops.size(); i += 4) {
+            int kind = ops.get(i);
+            int x = ops.get(i + 1);
+            int z = ops.get(i + 2);
+            if (kind < PendingFootprints.BLOCK
+                    || kind > PendingFootprints.LOWER
+                    || x < 0
+                    || z < 0
+                    || x >= bounds.sizeX()
+                    || z >= bounds.sizeZ()) {
+                throw new IllegalArgumentException("a saved footprint change of kind " + kind + " at column (" + x
+                        + ", " + z + ") is none in a match of " + bounds.sizeX() + " by " + bounds.sizeZ());
+            }
+        }
+    }
+
+    /** Takes the saved pending edits ({page, count} pairs) off the restored ones, refusing a page or count that is none. */
+    private static List<Long> holdBackEdits(MatchState state, List<Integer> pending) {
+        TerrainEdits edits = state.terrainEdits();
+        List<Long> held = new ArrayList<>();
+        for (int k = 0; k < pending.size(); k += 2) {
+            int page = pending.get(k);
+            int n = pending.get(k + 1);
+            if (page < 0 || page >= edits.pageCount() || n < 0 || n > edits.count(page)) {
+                throw new IllegalArgumentException("a saved " + n + " pending terrain edits of page " + page
+                        + ", which holds " + (page < 0 || page >= edits.pageCount() ? "none" : edits.count(page)));
+            }
+            held.addAll(edits.holdBack(page, n));
+        }
+        return held;
+    }
+
+    /** Makes the footprint changes a snapshot kept waiting again, as the live match made them. */
+    private static void redoFootprints(MatchState state, List<Integer> ops) {
+        for (int i = 0; i + 3 < ops.size(); i += 4) {
+            int x = ops.get(i + 1);
+            int z = ops.get(i + 2);
+            int y = ops.get(i + 3);
+            switch (ops.get(i)) {
+                case PendingFootprints.BLOCK -> state.blockColumn(x, z);
+                case PendingFootprints.RELEASE -> state.releaseColumn(x, z);
+                case PendingFootprints.RAISE -> state.raiseTop(x, z, y, false);
+                default -> state.lowerTop(x, z, y);
+            }
+        }
     }
 
     /** The economy ledger's counters, or none while nothing was found or taken (ECO-05). */
@@ -271,6 +349,9 @@ final class Snapshots {
         }
         state.pendingCommands().addAll(snapshot.pendingCommands());
         state.terrainEdits().restore(snapshot.terrainEdits()); // before the pages, whose publication applies them
+        for (int p = 0; p < state.terrainEdits().pageCount(); p++) {
+            state.terrainEdits().markApplied(p); // what no page is built from is as published as the live one's was
+        }
         if (!snapshot.nodes().isEmpty()) {
             state.nodes()
                     .restore(
@@ -376,7 +457,19 @@ final class Snapshots {
             }
             pages.add(page);
         }
+        checkPendingFootprints(state, snapshot.pendingFootprints());
+        state.undoPendingFootprints(snapshot.pendingFootprints()); // the pages are as the live ones stood
+        List<Long> held = holdBackEdits(state, snapshot.pendingEdits());
         state.publishAll(pages);
+        redoFootprints(state, snapshot.pendingFootprints());
+        for (int k = 0; k < held.size(); k += 4) {
+            state.terrain()
+                    .restoreEdit(
+                            Math.toIntExact(held.get(k)),
+                            Math.toIntExact(held.get(k + 1)),
+                            (short) (long) held.get(k + 2),
+                            held.get(k + 3));
+        }
         state.terrain().restorePendingRebuild(snapshot.pendingRebuild());
         if (snapshot.residency() != null) {
             state.terrain().restorePace(snapshot.residency().nav()); // the backlog as it stood, not rebuilt

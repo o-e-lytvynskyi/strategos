@@ -98,9 +98,15 @@ final class MatchTerrain {
         if (water != null) water.beginTick();
     }
 
-    /** The pages whose rebuild waits for the next paced tick, ascending; a restore calls their change on time. */
-    List<Integer> savePendingRebuild() {
-        return rebuild.stream().boxed().toList();
+    FootprintOverlay footprints() {
+        return footprints;
+    }
+
+    /** Makes a terrain edit a snapshot held back again, as the live match made it: its page waits for a rebuild. */
+    void restoreEdit(int page, int voxel, short cls, long tick) {
+        large.beforeChange();
+        terrainEdits.add(page, voxel, cls, tick);
+        rebuild.set(page);
     }
 
     /** Marks {@code pages} as waiting for their rebuild, once the restored pages are published. */
@@ -288,6 +294,7 @@ final class MatchTerrain {
             published.clear(v);
             clearSlice(v);
             rebuild.clear(v);
+            state.pendingFootprints().dropPage(v);
         }
         if (water != null) water.rebuildAround(victims);
     }
@@ -547,6 +554,8 @@ final class MatchTerrain {
 
     private SurfacePage rebuilt(int index, PageCoord coord, @Nullable VoxelSlice[] decoded) {
         VoxelSlice slice = Objects.requireNonNull(LargeNavigation.slice(index, sliceBytes, terrainEdits, decoded));
+        state.pendingFootprints().dropPage(index); // what it is built from is published now
+        terrainEdits.markApplied(index);
         return rebuilder.build(slice, footprints.of(coord), coord);
     }
 
@@ -662,26 +671,6 @@ final class MatchTerrain {
         summaryFootprintDirs[page] = (byte) mask;
     }
 
-    private void collectSummaryNeighbours(int page, byte dirs, BitSet out) {
-        int px = page % surfaces.pagesX();
-        int pz = page / surfaces.pagesX();
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) {
-                    continue;
-                }
-                if ((dirs & (1 << LargeNavigation.direction(dx, dz))) == 0) {
-                    continue;
-                }
-                int nx = px + dx;
-                int nz = pz + dz;
-                if (nx >= 0 && nz >= 0 && nx < surfaces.pagesX() && nz < surfaces.pagesZ()) {
-                    out.set(nz * surfaces.pagesX() + nx);
-                }
-            }
-        }
-    }
-
     /**
      * WORLD: rebuilds every page the core edited this tick, from its last slice, and publishes them as changed. A page
      * not captured yet gets its edits when it is first published.
@@ -704,7 +693,8 @@ final class MatchTerrain {
                         summaryNeighbours = new BitSet(sliceBytes.length);
                         summaryPages = new BitSet(sliceBytes.length);
                     }
-                    collectSummaryNeighbours(i, summaryFootprintDirs[i], summaryNeighbours);
+                    SummaryNeighbours.collect(
+                            i, summaryFootprintDirs[i], surfaces.pagesX(), surfaces.pagesZ(), summaryNeighbours);
                     summaryPages.set(i);
                     summaryFootprintDirs[i] = 0;
                 }

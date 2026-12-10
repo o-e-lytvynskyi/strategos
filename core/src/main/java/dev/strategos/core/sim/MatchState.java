@@ -55,6 +55,7 @@ public final class MatchState {
     public static final int FIRST_GROUP = 1;
 
     private long tick;
+    private final PendingFootprints pendingFootprints = new PendingFootprints();
     private MatchConfig config;
     private final PlayState play;
     private final MatchPlay matchPlay;
@@ -304,6 +305,7 @@ public final class MatchState {
 
     /** Blocks a footprint column (BLD-01); its page is rebuilt in this tick's WORLD phase. */
     public void blockColumn(int x, int z) {
+        pendingFootprints.note(this, PendingFootprints.BLOCK, x, z, 0);
         terrain.blockColumn(x, z);
     }
 
@@ -314,17 +316,45 @@ public final class MatchState {
 
     /** Releases a footprint column; its page is rebuilt in this tick's WORLD phase. */
     public void releaseColumn(int x, int z) {
+        if (terrain.footprintAt(x, z)) pendingFootprints.note(this, PendingFootprints.RELEASE, x, z, 0);
         terrain.releaseColumn(x, z);
     }
 
-    /** Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14), infantry only. */
+    /**
+     * Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14), infantry only. A top
+     * already there, or none that fits, changes nothing; one that evicts the lowest of a full column's tops is kept as
+     * that top's lowering and then the raise, so that undoing both gives the column back exactly.
+     */
     public void raiseTop(int x, int z, int y, boolean restored) {
+        boolean had = terrain.topAt(x, z, y * 16);
+        int lowest = terrain.footprints().fullColumnLowest(x, z);
         terrain.raiseTop(x, z, y, restored);
+        if (!restored && !had && terrain.topAt(x, z, y * 16)) {
+            if (lowest != 0 && !terrain.topAt(x, z, lowest * 16)) {
+                pendingFootprints.note(this, PendingFootprints.LOWER, x, z, lowest);
+            }
+            pendingFootprints.note(this, PendingFootprints.RAISE, x, z, y);
+        }
     }
 
     /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
     public void lowerTop(int x, int z, int y) {
+        if (terrain.topAt(x, z, y * 16)) pendingFootprints.note(this, PendingFootprints.LOWER, x, z, y);
         terrain.lowerTop(x, z, y);
+    }
+
+    /** The footprint changes still waiting for a rebuild of their page, as a snapshot keeps them. */
+    List<Integer> savePendingFootprints() {
+        return pendingFootprints.save();
+    }
+
+    /** Takes a snapshot's waiting footprint changes off the overlay, before the pages are published. */
+    void undoPendingFootprints(List<Integer> ops) {
+        PendingFootprints.undo(terrain.footprints(), ops);
+    }
+
+    PendingFootprints pendingFootprints() {
+        return pendingFootprints;
     }
 
     /** Whether footprint column (x, z) has a walkable top at floor {@code floor}, in 1/16 block above the match's floor. */

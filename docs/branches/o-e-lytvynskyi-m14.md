@@ -9,7 +9,7 @@
 - **Milestone:** M14 Expansion, 22 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
 - **Last finished task:** T22 · UNIT-08 · Ships, docks and fishing (2026-12-10).
-- **Next task:** the open restore hole (a Move just before a footprint commit), then T23 · UNIT-08 · Warships and transports.
+- **Next task:** T23 · UNIT-08 · Warships and transports.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -271,7 +271,18 @@ Newest first; one entry per session in the worklog's shape.
   claims, a pickle floating past the band floor, a parity test of a copy, an uncached water scan). Gates: `verify`
   green 1 min 26 s; the naval and fishing game tests through the slow filter (4 passed); the full `verifySlow` at
   T23.
-- **Next:** the Move-before-commit restore hole, then T23.
+- **M14 · the restore holes of pending footprints and terrain edits** (before T23) — a footprint change (block,
+  release, raised or lowered top) or a voxel edit made between two paced rebuilds is in the overlay or `TerrainEdits`
+  at once but in its page's surfaces only at the next rebuild; a restore built the pages with it, so a path planned in
+  between differed (a straight line live, a detour after a reload). The snapshot now keeps them (`pendingFootprints`,
+  `pendingEdits`, optional, written only when non-empty), and a restore builds the pages without them, publishes, and
+  makes them again; the saved lists are range-checked. Claude Sonnet in three rounds, one Claude review (an
+  unconditional release log, tests not proving the window existed, an evicted top on a full column, unchecked lists,
+  a blanket NullAway suppression, large units and ships, a page not rebuilt saving all its edits as pending the
+  second time). `PendingRebuildRestoreTest` covers gaps 0–6, snapshot offsets 0–5, three tops on one column, a house
+  on a page edge with a horseman and a fishing boat alive, and save → restore → save with a page's slice missing,
+  the hash compared every tick; the house and edit tests fail with the fix disabled. Gate: `verify` green 1 min 53 s.
+- **Next:** T23.
 
 ### 2026-12-08 — M14 spec
 
@@ -315,6 +326,11 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · before T23: footprint changes and terrain edits waiting for their page's paced rebuild are saved as
+  `pendingFootprints` ({kind, x, z, y}, in order) and `pendingEdits` ({page, count}) and held back on restore until
+  the pages are published; a raise that evicts the lowest top of a full column is kept as that lowering then the
+  raise, and a release of a column no footprint held is no change. Saves without them are unchanged (both optional).
+  Undo: drop the two fields and `PendingFootprints`; the holes come back.
 - 2026-12-10 · T22: with `fishing_boat` in the builtin set every builtin match "has naval content", so every
   open-world match keeps water summaries (about 21 µs an evicted page; the memory waits for T24's measure); a save
   from before them restores its land summaries and gains water ones at the next eviction, instead of re-capturing

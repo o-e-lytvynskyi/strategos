@@ -137,3 +137,20 @@ few ticks later, so `paths.lastPageChange` (hashed, and the trigger of `PathInva
 was invalidated live and not after a reload. The set is now the snapshot's optional `pendingRebuild` field, written only
 when non-empty, so snapshots taken outside that window keep their bytes. Test a save 1–3 ticks after a commit, with
 the hash compared on every tick, never position-only. (M14 T22, 2026-12-10.)
+
+The same window holds two more changes a live page does not yet show: footprint overlay changes (a block, a release,
+a raised or lowered top) and core voxel edits (a log felled, a quarry cell cleared). Both are in the overlay or
+`TerrainEdits` at once, but in the page's surfaces only at the next paced rebuild. A restore must build such a page
+without them, publish it, then make them again with the page marked for rebuild, or a path planned in between differs
+(a straight line live, a detour after a reload). The snapshot keeps them as `pendingFootprints` (the changes, in
+order, each logged only when it really changed the column, an evicted top included) and `pendingEdits` (per page,
+how many trailing edits are not yet applied). Both fields are written only when non-empty. Test every gap between an
+order and the change, and every snapshot offset inside the window, with the hash compared each tick. (M14, before
+T23, 2026-12-10.)
+
+Three traps in that log. A release of a column no footprint held, and a raise that changes nothing, are not changes
+to keep: undone, they invent a state the live match never had. A raise that evicts the lowest top of a full column
+is kept as that lowering and then the raise, or the undo cannot give the evicted top back. And a restore must mark
+every restored edit as applied before it holds the pending ones back; otherwise a page that is not rebuilt (its
+slice missing) saves all of its edits as pending the second time. The saved lists are untrusted input and are
+range-checked on restore.

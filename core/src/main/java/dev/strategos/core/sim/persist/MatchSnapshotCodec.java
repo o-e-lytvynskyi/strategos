@@ -70,7 +70,9 @@ public final class MatchSnapshotCodec {
             PlaySnapshot play,
             List<MatchSnapshot.TemplateBinding> bindings,
             Optional<PageResidency.Saved> residency,
-            List<Integer> pendingRebuild) {}
+            List<Integer> pendingRebuild,
+            List<Integer> pendingFootprints,
+            List<Integer> pendingEdits) {}
 
     private static final MapCodec<Tail> TAIL = RecordCodecBuilder.mapCodec(i -> i.group(
                     PlaySection.PLAY.optionalFieldOf("play", PlaySnapshot.EMPTY).forGetter(Tail::play),
@@ -81,7 +83,15 @@ public final class MatchSnapshotCodec {
                     Codec.INT
                             .listOf()
                             .optionalFieldOf("pendingRebuild", List.of())
-                            .forGetter(Tail::pendingRebuild))
+                            .forGetter(Tail::pendingRebuild),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("pendingFootprints", List.of())
+                            .forGetter(Tail::pendingFootprints),
+                    Codec.INT
+                            .listOf()
+                            .optionalFieldOf("pendingEdits", List.of())
+                            .forGetter(Tail::pendingEdits))
             .apply(i, Tail::new));
 
     /** The fields, without {@code "v"}. */
@@ -118,7 +128,12 @@ public final class MatchSnapshotCodec {
                             .optionalFieldOf("carried", List.of())
                             .forGetter(MatchSnapshot::carried),
                     TAIL.forGetter(s -> new Tail(
-                            s.play(), s.templateBindings(), Optional.ofNullable(s.residency()), s.pendingRebuild())))
+                            s.play(),
+                            s.templateBindings(),
+                            Optional.ofNullable(s.residency()),
+                            s.pendingRebuild(),
+                            s.pendingFootprints(),
+                            s.pendingEdits())))
             .apply(
                     i,
                     (config,
@@ -142,7 +157,6 @@ public final class MatchSnapshotCodec {
 
     private MatchSnapshotCodec() {}
 
-    @SuppressWarnings("NullAway") // the snapshot's residency component is nullable: a match without open-world paging
     private static MatchSnapshot fromTail(
             MatchConfig config,
             long tick,
@@ -162,7 +176,8 @@ public final class MatchSnapshotCodec {
             Tail tail) {
         PageResidency.@Nullable Saved saved =
                 tail.residency().isPresent() ? tail.residency().get() : null;
-        return new MatchSnapshot(
+        @SuppressWarnings("NullAway") // residency is a nullable record component, which NullAway reads as non-null here
+        MatchSnapshot built = new MatchSnapshot(
                 config,
                 tick,
                 hash,
@@ -181,7 +196,10 @@ public final class MatchSnapshotCodec {
                 tail.play(),
                 tail.bindings(),
                 saved,
-                tail.pendingRebuild());
+                tail.pendingRebuild(),
+                tail.pendingFootprints(),
+                tail.pendingEdits());
+        return built;
     }
 
     /** The snapshot with {@code "v": CURRENT}; an encoding error is a bug and throws. */
