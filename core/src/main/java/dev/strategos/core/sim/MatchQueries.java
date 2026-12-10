@@ -368,7 +368,10 @@ public interface MatchQueries {
         return new int[0];
     }
 
-    /** The live units inside building {@code building}, as handles; none for a dead building (AI-09's healing). */
+    /**
+     * The live units inside building {@code building} or aboard transport {@code building}, as handles; none for a dead
+     * one (AI-09's healing, UNIT-08's cargo).
+     */
     default int[] garrisonOccupants(int building) {
         return new int[0];
     }

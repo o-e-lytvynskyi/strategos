@@ -187,7 +187,8 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Fishing yields match the data, and boats return to the nearest dock (L1).
   3. A transport loads, crosses and unloads 10 units (L3).
 - **Tests:** L0, L1, L2, L3 · **Depends on:** PATH-14, CMB-04, BLD-08 · **Size:** L · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-10 — criterion 1: `NavalCombatTest` (L1: a warship's arrows follow CMB-04's ranged rules against units and ships, a melee unit cannot reach a hull in deep water, buildings refused as for an archer); criterion 2: `FishingTest` (L1: shoal yields follow the data, boats return to the nearest dock by water); criterion 3: `TransportTests.tenAcross` (L3 on `strategos:lakeside`: ten units load, cross, and stand alive on the island); also `TransportTest`, `GarrisonCarrierRowsTest`, `CarrierOrdersTest`, `CarrierCardTest`, `CargoReplicationTest`, `ShipModelTest`, `FishingTests` (L3); ADR-0035 Accepted
 
 #### CIV-03 · Civilisations 3 and 4
 - **Value:** More peoples to play, each with its own style (P4).

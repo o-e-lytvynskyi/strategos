@@ -88,6 +88,7 @@ import dev.strategos.gametest.suites.TerritoryTests;
 import dev.strategos.gametest.suites.TicketLeakSelfTest;
 import dev.strategos.gametest.suites.TowerTests;
 import dev.strategos.gametest.suites.TradeTests;
+import dev.strategos.gametest.suites.TransportTests;
 import dev.strategos.gametest.suites.TutorialTests;
 import dev.strategos.gametest.suites.WallTests;
 import dev.strategos.gametest.suites.WriterTests;
@@ -166,6 +167,7 @@ public final class Suites {
                         NavTests.class,
                         NavalPathTests.class,
                         FishingTests.class,
+                        TransportTests.class,
                         NetTests.class,
                         MultiplayerKitTests.class,
                         CoopReplicationTests.class,

@@ -128,6 +128,7 @@ final class HudCommandCard {
                     }
                 }
                 case PICK_UP -> paint.item(g, "minecraft:gilded_blackstone", cell);
+                case UNLOAD -> paint.item(g, "minecraft:oak_chest_boat", cell);
                 case BARTER_SELL, BARTER_BUY -> {
                     List<String> resources = StrategosClient.resources();
                     String resource = b.template() < resources.size() ? resources.get(b.template()) : "?";

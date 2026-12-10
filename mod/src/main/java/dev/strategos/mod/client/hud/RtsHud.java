@@ -3,6 +3,7 @@ package dev.strategos.mod.client.hud;
 import dev.strategos.core.client.HintBook;
 import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CardController;
+import dev.strategos.core.client.hud.CarrierCard;
 import dev.strategos.core.client.hud.ClientFactionView;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.EconomyNotices;
@@ -298,6 +299,7 @@ public final class RtsHud {
             case PATROL -> mode.standing().armPatrol(); // the next ground clicks are its points (ORD-07)
             case GROUND -> mode.armAttackGround(); // the next click picks the cell (CMB-15)
             case PICK_UP -> mode.pickUp(); // the nearest relic on the ground (MATCH-10)
+            case UNLOAD -> mode.unloadHere(); // each loaded transport at the landing nearest it (UNIT-08)
             case GUARD -> mode.standing().armGuard(); // the next click on a friendly unit or building is the charge
             default -> {}
         }
@@ -318,7 +320,7 @@ public final class RtsHud {
 
     /** A feedback message from the server: the economy's become notices (UI-10). */
     public void feedback(FeedbackMsg msg) {
-        news.feedback(msg, clientTicks);
+        news.feedback(msg, clientTicks, mode::takeCarrierSent);
         tutorial.feedback(msg);
     }
 
@@ -379,7 +381,9 @@ public final class RtsHud {
         List<Stance> stances = new ArrayList<>();
         Map<Integer, Stance> received = new HashMap<>();
         Map<Integer, List<UnitDetail.Cooldown>> resting = new HashMap<>();
+        Map<Integer, Integer> aboard = new HashMap<>(); // the transports' cargo (UNIT-08)
         for (UnitDetail.Unit u : StrategosClient.model().details()) {
+            aboard.put(u.handle(), u.cargo());
             Stance sent = u.stance() == UnitDetail.NO_STANCE ? null : Stance.of(u.stance());
             if (sent != null) {
                 received.put(u.handle(), sent);
@@ -426,6 +430,12 @@ public final class RtsHud {
                 StrategosClient.model().faction(),
                 StrategosClient.resources(),
                 controller.barterSell());
+        card = CarrierCard.with(
+                card,
+                templates,
+                selection.handles(),
+                h -> templateOf.getOrDefault(h, -1),
+                h -> aboard.getOrDefault(h, -1));
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(

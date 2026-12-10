@@ -4,6 +4,7 @@ import dev.strategos.core.client.camera.CameraInput;
 import dev.strategos.core.client.camera.CameraLimits;
 import dev.strategos.core.client.camera.CameraPose;
 import dev.strategos.core.client.camera.CameraRig;
+import dev.strategos.core.client.hud.CarrierNews;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.input.InputState;
 import dev.strategos.core.client.model.ClientResume;
@@ -69,6 +70,7 @@ public final class RtsMode {
     private final ClientResumeSession resume = new ClientResumeSession();
     private int groupsMatch = -1; // the match the groups are of
     private long commandSequence = 1;
+    private final java.util.TreeMap<Integer, CarrierNews.Sent> carriersSent = new java.util.TreeMap<>();
     private final RtsOrders orders = new RtsOrders(this);
     private final RtsPlacement placement = new RtsPlacement(this);
     private final RallyMarker rally = new RallyMarker(this);
@@ -152,6 +154,24 @@ public final class RtsMode {
     /** The command card's pick-up button (MATCH-10): the selected infantry take the nearest relic on the ground. */
     public void pickUp() {
         orders.pickUp();
+    }
+
+    /** Remembers that command number {@code seq} was a transport's (UNIT-08), for the wording of its refusal. */
+    void carrierSent(int seq, CarrierNews.Sent sent) {
+        carriersSent.put(seq, sent);
+        while (carriersSent.size() > 16) { // a few in flight at most: older ones were answered or lost
+            carriersSent.remove(carriersSent.firstKey());
+        }
+    }
+
+    /** The transport command numbered {@code seq}, once: null for any other command's result. */
+    public CarrierNews.@Nullable Sent takeCarrierSent(int seq) {
+        return carriersSent.remove(seq);
+    }
+
+    /** The command card's unload button (UNIT-08): each loaded transport unloads at the landing nearest it. */
+    public void unloadHere() {
+        orders.unloadHere();
     }
 
     /** Whether attack-ground targeting is armed (CMB-15), for the card's frame. */

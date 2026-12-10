@@ -629,7 +629,8 @@ class WireCodecSizeTest {
                 Integer.MAX_VALUE,
                 255,
                 resting,
-                new UnitDetail.Standing(Integer.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE));
+                new UnitDetail.Standing(Integer.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE),
+                UnitDetail.MAX_CARGO);
         UnitDetail full = new UnitDetail(
                 Integer.MAX_VALUE, Long.MAX_VALUE, java.util.Collections.nCopies(UiQuery.MAX_HANDLES, widest));
         assertThat(size(UnitDetail.WIRE, full)).isLessThanOrEqualTo(UnitDetail.WIRE.maxSize());

@@ -702,7 +702,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public int[] garrisonOccupants(int building) {
-        return state.buildings().alive(building) ? state.garrison().occupants(building) : new int[0];
+        return Garrisons.occupantsOf(state, building);
     }
 
     @Override

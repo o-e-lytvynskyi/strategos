@@ -6,6 +6,8 @@ import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.PromotionDef;
 import dev.strategos.core.content.TechDef;
+import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
@@ -235,6 +237,7 @@ public final class ReplicationService {
     public static UnitDetail detail(
             MatchQueries q, int matchId, @Nullable FactionSlot viewer, List<Integer> handles, Visibility visibility) {
         List<UnitDetail.Unit> units = new ArrayList<>();
+        ValuePath room = q.templates().valuePaths().byPath(CorePaths.GARRISON_CAPACITY);
         for (int handle : handles) {
             UnitView unit = q.unit(handle);
             if (unit == null
@@ -278,9 +281,20 @@ public final class ReplicationService {
                     target,
                     stance == null ? UnitDetail.NO_STANCE : stance.code(),
                     resting,
-                    standing(q, handle, unit.templateIndex())));
+                    standing(q, handle, unit.templateIndex()),
+                    holds(q.templates(), room, unit.templateIndex())
+                            ? q.garrisonOccupants(handle).length
+                            : UnitDetail.NO_CARGO));
         }
         return new UnitDetail(matchId, q.tick(), units);
+    }
+
+    /**
+     * Whether a unit of {@code template} is a hull that holds units (UNIT-08): its template's own capacity is above 0. A
+     * cheap table read, no allocation, for the units that are not (every one of the frame but a transport).
+     */
+    private static boolean holds(TemplateSet templates, @Nullable ValuePath capacity, int template) {
+        return capacity != null && templates.value(template, capacity.id()) > 0;
     }
 
     /** A unit's rank and what the next needs (CMB-11), none for a unit that has earned nothing. */

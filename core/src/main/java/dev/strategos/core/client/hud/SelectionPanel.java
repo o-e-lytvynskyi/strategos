@@ -54,7 +54,34 @@ public record SelectionPanel(
             int carried,
             long load,
             boolean own,
-            UnitDetail.Standing standing) {
+            UnitDetail.Standing standing,
+            int cargo) {
+        /** A unit that is no transport, or whose cargo is not known. */
+        public Unit(
+                int handle,
+                int template,
+                int faction,
+                float health,
+                float maxHealth,
+                int state,
+                int carried,
+                long load,
+                boolean own,
+                UnitDetail.Standing standing) {
+            this(
+                    handle,
+                    template,
+                    faction,
+                    health,
+                    maxHealth,
+                    state,
+                    carried,
+                    load,
+                    own,
+                    standing,
+                    UnitDetail.NO_CARGO);
+        }
+
         /** An own unit's, from its {@code unit_detail}. */
         public static Unit of(UnitDetail.Unit d, int faction) {
             return new Unit(
@@ -67,7 +94,8 @@ public record SelectionPanel(
                     d.carried(),
                     d.load(),
                     true,
-                    d.standing());
+                    d.standing(),
+                    d.cargo());
         }
     }
 

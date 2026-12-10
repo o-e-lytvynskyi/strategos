@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 22 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** T23 · UNIT-08 · Warships and transports — slice A (core) committed, slice B (client, L3, ADR-0035) next.
-- **Last finished task:** T22 · UNIT-08 · Ships, docks and fishing (2026-12-10).
-- **Next task:** T23 · UNIT-08 · Warships and transports.
+- **Milestone:** M14 Expansion, 23 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **In progress:** none.
+- **Last finished task:** T23 · UNIT-08 · Warships and transports (2026-12-10).
+- **Next task:** T24 · PERF-18 · Dry run and fixes.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -282,7 +282,18 @@ Newest first; one entry per session in the worklog's shape.
   second time). `PendingRebuildRestoreTest` covers gaps 0–6, snapshot offsets 0–5, three tops on one column, a house
   on a page edge with a horseman and a fishing boat alive, and save → restore → save with a page's slice missing,
   the hash compared every tick; the house and edit tests fail with the fix disabled. Gate: `verify` green 1 min 53 s.
-- **Next:** T23.
+- **M14 T23 · UNIT-08 · Warships and transports** — slice A (core): `warship` and `transport` at the dock, cargo as
+  garrison rows keyed by the hull (no `CarrierStore` class), `LOAD` (wire 51) and `UNLOAD` (wire 52), a sunk transport
+  killing its cargo; slice B (client and mod): load and unload by right-click and the card's button, `n / 10 aboard`
+  from a fifth `unit_detail` trailer sent only for hulls, refusal lines for the carrier commands only, the transport
+  and warship hulls, `TransportTests.tenAcross` (L3), ADR-0035 Accepted. Claude Sonnet, each slice in two rounds, two
+  Claude reviews (slice A: units waiting forever for a re-ordered hull, a deletion counted as losses and a hero lost
+  aboard, a silent failed unload, boarding through a wall, unchecked hull rows on restore; slice B: refusal lines
+  about transports on every command, catapults sent to board, lava taken for land, an unbounded cargo varint,
+  `QueriesImpl` at 799 lines, tautological L3 checks). UNIT-08 `done`. Gates: `verify` green; `verify verifySlow` on
+  slice B before its review fixes: 411 game tests and all 54 slow tests passed (T21–T23's included); after them the
+  transport, fishing and naval suites through the slow filter (5 passed).
+- **Next:** T24.
 
 ### 2026-12-08 — M14 spec
 
@@ -326,6 +337,12 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T23: the cargo count reaches the client as a fifth `unit_detail` trailer sent only when a queried unit
+  is a hull (frames without one byte-identical); it reads the template's base `GarrisonHolder/capacity`, so a
+  technology that would add capacity to a ship is not shown (none exists). The server answers BLOCKED for both a full
+  transport and no landing; the client tells them apart by what it knew at send time. Undo: a distinct reject code.
+- 2026-12-10 · T23: a right-click of a transport on land unloads when its cargo is unknown (no `unit_detail` yet) and
+  lets the server decide; moving a loaded transport is a click on water. Undo: `CarrierOrders.unload`.
 - 2026-12-10 · T23: no `CarrierStore` class — a transport's cargo is garrison rows keyed by the hull's unit handle
   (`GarrisonStore.carriers()`; `holders()` stays buildings only), saved and hashed with the garrison, so a match
   without a transport is byte-identical and the snapshot schema is unchanged; the rules are `sim.naval.Carriers`.

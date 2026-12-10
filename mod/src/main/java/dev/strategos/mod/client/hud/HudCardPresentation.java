@@ -60,6 +60,7 @@ final class HudCardPresentation {
                 Component.translatable("strategos.card.attack_ground").getString();
             case GUARD -> Component.translatable("strategos.card.guard").getString();
             case PICK_UP -> Component.translatable("strategos.card.pick_up").getString();
+            case UNLOAD -> Component.translatable("strategos.card.unload").getString();
             case FORMATION ->
                 Component.translatable("strategos.card.formation."
                                 + FormationShape.ofCode(b.template()).id())

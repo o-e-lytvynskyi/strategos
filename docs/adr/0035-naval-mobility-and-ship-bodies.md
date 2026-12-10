@@ -4,8 +4,10 @@ Date: 2026-12-08
 
 ## Status
 
-Proposed 2026-12-08 with the [M14 spec](../milestones/M14-expansion.md) (§2.12, §2.13); to be Accepted at M14 T23,
-when `NavalPathTests.aroundIslands` and `TransportTests.tenAcross` pass.
+Accepted 2026-12-10, as built at M14 T23: `NavalPathTests.aroundIslands` and `TransportTests.tenAcross` pass in the slow
+batch (2026-12-10). It was
+Proposed 2026-12-08 with the [M14 spec](../milestones/M14-expansion.md) (§2.12, §2.13). What the build changed in
+decision 3 is listed under "As built" below.
 
 ## Context
 
@@ -51,3 +53,24 @@ Vanilla boats are physics vehicles ridden by players and mobs. The core owns mov
   entities.
 - **Water as a cost on the LARGE grid.** Ships would share land portals and components, so reachability would be
   wrong at every shore.
+
+## As built (M14 T23)
+
+Decisions 1, 2 and 4 stand as written. Decision 3 was built differently in these ways:
+
+- **No `CarrierStore`.** Cargo is a garrison row keyed by the hull's handle: `GarrisonStore` holds a holder that is a
+  building or a unit (`carriers()` lists the unit holders), and the rules are `sim.naval.Carriers`. `Garrisons`' API
+  stays as the decision says.
+- **Wire ids 51 and 52,** not the spec's 48 and 49 (48 is SetRelation, 49 Tribute, 50 SpawnShoals: the diplomacy and fishing commands came first): `LOAD` (units, hull)
+  and `UNLOAD` (hull, a land cell).
+- **Boarding is own-faction only,** so there is no ex-ally rule; a unit already inside a holder, a ship, or a unit of a
+  class the hull does not admit is refused.
+- **A voyage is a plain MOVE order with a reserved slot** (`Carriers.UNLOAD_SLOT`) carrying the unload's goal; the cargo
+  steps out when the hull reaches its shore cell. A voyage that ends with cargo still aboard (its order replaced, or the
+  hull stopped short) sends the faction `ORDER_FAILED` with the detail `unload`.
+- **A sunk transport kills its cargo,** each death recorded; a deleted one does the same.
+- **Warships cannot attack buildings** under CMB-04 (ranged units hit units only); naval artillery stays out of scope.
+- **The client** sends `LOAD` for a right click of land units on an own transport and `UNLOAD` for a right click of a
+  loaded transport on land (the click on water stays a plain move); the command card shows an unload button for a loaded
+  transport (each hull to the land nearest it) and the panel shows `n / 10 aboard`. The cargo count rides `unit_detail`
+  as a fifth trailer (`UnitDetail.cargo`), absent for a frame that queries no transport.

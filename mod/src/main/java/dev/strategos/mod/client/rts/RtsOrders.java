@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.rts;
 
+import dev.strategos.core.client.hud.CarrierNews;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.GroundFireCard;
 import dev.strategos.core.client.hud.PickUpCard;
@@ -85,10 +86,17 @@ final class RtsOrders {
     private @Nullable Command lastCommand;
 
     private final StandingTargeting standing;
+    private final RtsCarriers carriers;
 
     RtsOrders(RtsMode mode) {
         this.mode = mode;
         this.standing = new StandingTargeting(mode, this);
+        this.carriers = new RtsCarriers(mode, this);
+    }
+
+    /** The card's unload button (UNIT-08): each selected transport with cargo unloads at the landing nearest it. */
+    void unloadHere() {
+        carriers.unloadHere();
     }
 
     /** The patrol and guard targeting (ORD-07). */
@@ -505,6 +513,16 @@ final class RtsOrders {
                 return;
             }
         }
+        List<Integer> afterCarriers = trade != null || struck != null || armed || modified
+                ? null
+                : carriers.click(pick, rest); // land units board an own transport, a loaded transport unloads (UNIT-08)
+        if (afterCarriers != null) {
+            markers.add(new double[] {wx, pick.entityId() < 0 ? pick.y() + 1 : pick.y(), wz, 40, 0});
+            rest = afterCarriers;
+            if (rest.isEmpty()) {
+                return;
+            }
+        }
         Command command = taken != null
                 ? OrderIntents.capture(rest, taken.handle())
                 : modified
@@ -639,14 +657,30 @@ final class RtsOrders {
 
     /** One command, as its own batch, the last sent; whether it went. */
     boolean send(@Nullable Command command) {
-        if (command != null
-                && ClientPayloads.toServer(
-                        new CommandsPayload(new CommandBatch(mode.nextCommandSequence(), List.of(command)), ""))) {
+        return sendNumbered(command) >= 0;
+    }
+
+    /** As {@link #send}, answering the command's sequence number, -1 when nothing was sent. */
+    int sendNumbered(@Nullable Command command) {
+        if (command == null) {
+            return -1;
+        }
+        int seq = mode.nextCommandSequence();
+        if (ClientPayloads.toServer(new CommandsPayload(new CommandBatch(seq, List.of(command)), ""))) {
             ordersSent++;
             lastCommand = command;
-            return true;
+            return seq;
         }
-        return false;
+        return -1;
+    }
+
+    /** Sends a transport command and remembers its number, so its refusal is worded for a transport (UNIT-08). */
+    boolean sendCarrier(Command command, CarrierNews.Sent sent) {
+        int seq = sendNumbered(command);
+        if (seq >= 0) {
+            mode.carrierSent(seq, sent);
+        }
+        return seq >= 0;
     }
 
     /**

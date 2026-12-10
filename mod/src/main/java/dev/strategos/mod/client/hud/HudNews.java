@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.CarrierNews;
 import dev.strategos.core.client.hud.DiplomacyNews;
 import dev.strategos.core.client.hud.DiplomacyPanel;
 import dev.strategos.core.client.hud.EconomyNotices;
@@ -21,6 +22,7 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.audio.AlertSounds;
 import java.util.List;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -116,7 +118,7 @@ final class HudNews {
     }
 
     /** A feedback message from the server: the economy's become notices (UI-10). */
-    void feedback(FeedbackMsg msg, long clientTicks) {
+    void feedback(FeedbackMsg msg, long clientTicks, IntFunction<CarrierNews.@Nullable Sent> carriers) {
         notices.accept(msg, clientTicks, StrategosClient.resources());
         List<EconomyNotices.Shown> fired = notices.fired();
         if (!fired.isEmpty() && fired.getLast().last() > economySeen) {
@@ -132,16 +134,19 @@ final class HudNews {
         }
         if (msg instanceof Feedback f && f.reason() != null) {
             RejectReason reason = f.reason(); // non-null by the test above
-            String refusalKey = switch (reason) {
-                case BELOW_MIN_RANGE -> "strategos.feed.below_min_range";
-                case HERO_ALIVE -> "strategos.feed.hero_alive";
-                case HERO_USED -> "strategos.feed.hero_used";
-                case HERO_QUEUED -> "strategos.feed.hero_queued";
-                default ->
-                    DiplomacyNews.refusal(reason, clientTicks - tributeAt < TRIBUTE_ANSWER)
-                            .or(() -> PlacementNews.refusal(reason)) // MATCH-11, then a placement's (BLD-02)
-                            .orElse(null);
-            };
+            CarrierNews.Sent carrier = carriers.apply(f.clientSeq()); // a transport command's refusal has its own words
+            String refusalKey = carrier != null
+                    ? CarrierNews.refusal(carrier, reason, f.accepted()).orElse(null)
+                    : switch (reason) {
+                        case BELOW_MIN_RANGE -> "strategos.feed.below_min_range";
+                        case HERO_ALIVE -> "strategos.feed.hero_alive";
+                        case HERO_USED -> "strategos.feed.hero_used";
+                        case HERO_QUEUED -> "strategos.feed.hero_queued";
+                        default ->
+                            DiplomacyNews.refusal(reason, clientTicks - tributeAt < TRIBUTE_ANSWER)
+                                    .or(() -> PlacementNews.refusal(reason)) // MATCH-11, then a placement's (BLD-02)
+                                    .orElse(null);
+                    };
             if (refusalKey != null) {
                 offer(clientTicks, NotificationFeed.Kind.REFUSAL, refusalKey, List.of(), null, refusalKey);
             }
@@ -176,6 +181,17 @@ final class HudNews {
                             n.detail());
                 }
                 case RELATION, TRIBUTE -> diplomacy(n, clientTicks);
+                case ORDER_FAILED -> {
+                    if ("unload".equals(n.detail())) { // a voyage that ended with cargo aboard (UNIT-08)
+                        offer(
+                                clientTicks,
+                                NotificationFeed.Kind.REFUSAL,
+                                "strategos.feed.unload_failed",
+                                List.of(),
+                                null,
+                                "unload");
+                    }
+                }
                 default -> {}
             }
         }

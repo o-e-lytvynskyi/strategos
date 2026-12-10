@@ -554,6 +554,11 @@ public final class StrategosGameTests {
         afterBatch(level, "map_lakeside_shoals");
     }
 
+    @AfterBatch(batch = "map_lakeside_transport")
+    public static void afterMapLakesideTransport(ServerLevel level) {
+        afterBatch(level, "map_lakeside_transport");
+    }
+
     @AfterBatch(batch = "map_lakeside_again")
     public static void afterMapLakesideAgain(ServerLevel level) {
         afterBatch(level, "map_lakeside_again");

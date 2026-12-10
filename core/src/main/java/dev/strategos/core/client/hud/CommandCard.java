@@ -103,7 +103,9 @@ public record CommandCard(Page page, List<Button> buttons) {
          * The build page's cell before Back, when more buildings are offered than a page holds (BLD-14): the next page
          * ({@link Button#template} is its number), the last one's back to the first.
          */
-        MORE
+        MORE,
+        /** Unload the selected own transports that have cargo (UNIT-08): each at the landing nearest it. */
+        UNLOAD
     }
 
     /** The cells ability buttons take, in order (see {@link #abilitySlot}): beside the build page's cell, then above stop (their keys follow the grid). */

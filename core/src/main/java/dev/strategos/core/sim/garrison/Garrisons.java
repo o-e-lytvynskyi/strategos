@@ -32,6 +32,14 @@ public final class Garrisons {
 
     private Garrisons() {}
 
+    /** The handles inside holder {@code handle}, a building or a transport; none when the holder is dead. */
+    public static int[] occupantsOf(MatchState state, int handle) {
+        boolean alive = BuildingStore.isBuilding(handle)
+                ? state.buildings().alive(handle)
+                : state.entities().isAlive(handle);
+        return alive ? state.garrison().occupants(handle) : new int[0];
+    }
+
     /** Building {@code handle}'s capacity: its {@code GarrisonHolder/capacity}, 0 for a building that holds none. */
     public static int capacity(MatchState s, int handle) {
         int path = s.stats().path(CorePaths.GARRISON_CAPACITY);

@@ -552,6 +552,20 @@ Snapshots also keep the pending paced-rebuild set (a determinism hole that preda
 a second match imports over the first's pickles). One `unit_ship` type serves every hull, sized for the largest
 (3 × 1.5). Placement refusals now reach the news feed as text.
 
+As built (T23): `warship` (wood 200 iron 80, 45 s, population 2, Health 600) fires with CMB-04's ranged rules at units
+and ships; like an archer it cannot attack buildings (`Siege.canStrike`). `transport` (wood 150, 35 s, population 1,
+Health 400) carries ten. There is no `CarrierStore` class: cargo is garrison rows keyed by the hull's unit handle
+(`GarrisonStore.carriers()`, `holders()` stays buildings only), saved and hashed with the garrison, so a match without
+a transport is byte-identical; the rules are `sim.naval.Carriers`. `LOAD` is wire 51 and `UNLOAD` wire 52 (not 48 and
+49: T18 took them). Only the own faction's organic non-siege units board, within 4 blocks of the landing's land cell
+once the hull is there; an unload voyage is a MOVE with a reserved slot and two anchors, and one that ends without a
+release leaves the cargo aboard with an `ORDER_FAILED` notice. A sunk transport kills its cargo as losses; a deleted
+one as a deletion, refused while it carries a regicide hero. Carried units see from the hull. The client loads by a
+right-click of land units on an own transport, unloads by a right-click of a loaded transport on land or the card's
+unload button (the nearest land within 24 blocks), and shows `n / 10 aboard` from a fifth `unit_detail` trailer sent
+only for hulls. The tests are `NavalCombatTest`, `TransportTest`, `GarrisonCarrierRowsTest`, `CarrierOrdersTest`,
+`CarrierCardTest`, `CargoReplicationTest`, `ShipModelTest` and `TransportTests.tenAcross` (L3 on lakeside).
+
 ### 2.14 The perf gate (PERF-18; T24, T25)
 
 - **T24** fixes what T25's dry run shows, if anything, before the gated run — a placeholder task, removed if empty.
@@ -737,7 +751,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T20
 - [x] T21
 - [x] T22
-- [ ] T23
+- [x] T23
 - [ ] T24
 - [ ] T25
 - [ ] T26

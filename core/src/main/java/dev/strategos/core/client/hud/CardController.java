@@ -58,7 +58,9 @@ public final class CardController {
         /** An attack on the ground: the next click picks the cell the selection's siege engines bombard (CMB-15). */
         GROUND,
         /** Take the nearest relic on the ground with the selected infantry (MATCH-10); the screen sends it. */
-        PICK_UP
+        PICK_UP,
+        /** Unload the selected transports that have cargo (UNIT-08); the screen sends it, for it knows where they float. */
+        UNLOAD
     }
 
     /** A click's effect, and for {@link Effect#ARM} the building template to place. */
@@ -260,6 +262,7 @@ public final class CardController {
             case GUARD -> units.isEmpty() ? Click.NONE : new Click(Effect.GUARD, -1);
             case ATTACK_GROUND -> units.isEmpty() ? Click.NONE : new Click(Effect.GROUND, -1);
             case PICK_UP -> units.isEmpty() ? Click.NONE : new Click(Effect.PICK_UP, -1);
+            case UNLOAD -> units.isEmpty() ? Click.NONE : new Click(Effect.UNLOAD, -1);
             case BARTER_SELL -> {
                 barterSell = Math.max(0, button.template());
                 yield new Click(Effect.PAGE, -1);
