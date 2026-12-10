@@ -397,13 +397,18 @@ final class PlaySection {
                 return DataResult.error(() -> "invalid terminal outcome metadata");
             }
             if (restored.winners().size() > 1) {
-                if (!snapshot.diplomacy().teamsLocked()) {
-                    return DataResult.error(() -> "coalition outcome requires locked teams");
+                if (!snapshot.diplomacy().teamPlay()) {
+                    return DataResult.error(() -> "coalition outcome requires locked teams or open relations");
                 }
+                int coalition = 0;
                 for (int faction : restored.winners()) {
-                    if (!snapshot.diplomacy().alliedFactions(restored.winner(), faction)) {
+                    if (faction < 0 || faction >= snapshot.diplomacy().factions()) {
                         return DataResult.error(() -> "coalition winners must be allied");
                     }
+                    coalition |= 1 << faction;
+                }
+                if (!snapshot.diplomacy().pairwiseAllied(coalition)) {
+                    return DataResult.error(() -> "coalition winners must be allied");
                 }
             }
         }
@@ -416,7 +421,7 @@ final class PlaySection {
             if (source > snapshot.config().factions()) {
                 return DataResult.error(() -> "shot source faction is outside the match");
             }
-            if (snapshot.diplomacy().teamsLocked() && shot.shooter() != Handle.NONE && source == Damage.UNATTRIBUTED) {
+            if (snapshot.diplomacy().teamPlay() && shot.shooter() != Handle.NONE && source == Damage.UNATTRIBUTED) {
                 return DataResult.error(() -> "current locked-team shot needs its explicit source faction");
             }
         }

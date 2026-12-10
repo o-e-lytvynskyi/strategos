@@ -68,6 +68,8 @@ final class CaptureRule implements CommandRule<Capture> {
             int i = Handle.index(handle);
             if (state.allies().allied(state.identity().faction(i), owner)) {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
+            } else if (state.diplomacy().neutral(state.identity().faction(i), owner)) {
+                tally.reject(RejectReason.NOT_HOSTILE);
             } else if (CaptureSystem.strength(state, i) <= 0) {
                 tally.reject(RejectReason.UNSUPPORTED);
             } else {

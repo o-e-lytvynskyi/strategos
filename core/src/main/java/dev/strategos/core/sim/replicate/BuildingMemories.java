@@ -292,7 +292,7 @@ public final class BuildingMemories implements MatchSystem {
     private static boolean friendly(MatchState state, int viewer, int owner) {
         if (owner == viewer) return true;
         var diplomacy = state.diplomacy();
-        return diplomacy.teamsLocked() && diplomacy.alliedFactions(viewer, owner);
+        return diplomacy.teamPlay() && diplomacy.alliedFactions(viewer, owner);
     }
 
     private static boolean sameObservation(

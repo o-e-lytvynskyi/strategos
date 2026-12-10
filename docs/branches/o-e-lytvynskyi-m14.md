@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M14 Expansion, 17 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** none.
+- **In progress:** T18 · MATCH-11 · Relations and tribute (slice A done).
 - **Last finished task:** T17 · ECO-13 · Traders (2026-12-10).
 - **Next task:** T18 · MATCH-11 · Relations and tribute.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
@@ -220,7 +220,14 @@ Newest first; one entry per session in the worklog's shape.
   a mixed selection losing its repair order, weak L3 asserts). `TradeGainTest`, `TradeWireTest`, `TradeOrdersTest`,
   `TradeTests.tradersRunUnattended` (default batch). ECO-13 `done`. Gates: `verify` green 2 min 15 s, `verifySlow`
   green 16 min 39 s (49 slow game tests).
-- **Next:** T18.
+- **M14 T18 slice A · MATCH-11 · Relations** — open diplomacy: the `diplomacy` setup option, the stance matrix
+  (saved and hashed only in open matches), `hostile` in every caller that meant it (about twenty), `SET_RELATION`
+  (wire 48), `NOT_HOSTILE`, the client's `neutralMask`. Claude Sonnet in two rounds, one Claude review (a save that
+  could not load after an alliance ended with units garrisoned across it, coalition wins among factions at war with
+  each other, stray damage to neutrals, queued attacks surviving a ceasefire, the AI's teams-only hostility, a hidden
+  setup toggle on short screens, sites and decay with neutrals). Gate: `verify` green 1 min 26 s; `verifySlow` and
+  `:core:openingBalance` run at T18's close.
+- **Next:** T18 slice B (tribute and the diplomacy panel).
 
 ### 2026-12-08 — M14 spec
 
@@ -262,6 +269,24 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T18: relations live only in an **open** match, a new setup option `diplomacy` (`locked`, the default and
+  today's; `open`): a lobby launch locks teams as before unless it is `open`, which starts a stance matrix from the
+  lobby teams (same team ALLY, else ENEMY). Without it no lobby match could ever change relations, since every launch
+  locks teams. Locked and legacy matches keep their behaviour, saves, hashes, journal tags and wire. Undo: drop the
+  option.
+- 2026-12-10 · T18: stances are per ordered pair: hostile if either side says ENEMY (war is one side's word), allied
+  only if both say ALLY, otherwise neutral; a neutral is never targeted automatically, an explicit or forced attack,
+  attack-spread or capture on it answers `NOT_HOSTILE` (reply code 25), and no attributed damage reaches it; coalition
+  victories need a pairwise-allied set. Undo: `DiplomacyState`, `Allies.hostile`.
+- 2026-12-10 · T18: `SET_RELATION` takes wire 48 and `TRIBUTE` 49 (the spec's 46 and 47 went to T16 and T17); the
+  journal's open setup is tag 13; `PlayerAuthority` gains a `neutralMask` byte with no `ModPayloads.VERSION` bump (11
+  covers M14, as decided at T5). Undo: none needed.
+- 2026-12-10 · T18: an alliance's end releases each side's units from the other's buildings and ends the control
+  grants between them (a grant does not come back with the alliance); a ceasefire clears hostile orders from whole
+  queues; no stance changes after the match ends. Undo: `SetRelationRule`.
+- 2026-12-10 · T18: accepted gaps — the multiplayer lobby has no open-diplomacy toggle (as `dayNight` and
+  `commanderHero`); survivors who are all neutral never end the match (they may resign); neutrals do not pass each
+  other's gates; whoever controls a faction by a grant may set its stances. Undo: none needed.
 - 2026-12-10 · T17: `TRADE` takes wire 47 (the spec's "kind 45" was taken); order kind 18 and unit state 37 are
   appended. Undo: none needed.
 - 2026-12-10 · T17: a trader loads at a market and banks at the other, so the first leg out banks nothing (the spec:

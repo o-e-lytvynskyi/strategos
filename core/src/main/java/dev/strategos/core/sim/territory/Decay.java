@@ -133,7 +133,10 @@ public final class Decay implements MatchSystem {
                         s.footprintOf(handle).anchorX(), s.footprintOf(handle).anchorZ());
                 // the owner's own unconnected land, and an ally's, take nothing from it (a side does not capture its
                 // friend's building), so the second is a tile nobody can hold that way: Gaia's, as for nobody's
-                int to = there < 0 || friend(there, owner, s) ? gaia : there;
+                // a neutral's land (an open match) takes none either: war is declared before a building changes hands
+                boolean neutralLand =
+                        there >= 0 && there < gaia && s.diplomacy().neutral(owner, there);
+                int to = there < 0 || friend(there, owner, s) || neutralLand ? gaia : there;
                 store.addPoints(handle, to, amount, owner, total); // from its owner, at most what it holds
                 long[] row = store.points(handle);
                 if (row == null || row[owner] > 0) {

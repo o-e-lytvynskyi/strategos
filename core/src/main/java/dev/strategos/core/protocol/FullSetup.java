@@ -164,7 +164,8 @@ public record FullSetup(
                     .writeByte(base.resources().code())
                     .writeVarInt(base.populationCap())
                     .writeByte(base.visibility().code())
-                    .writeByte((base.dayNight() ? 1 : 0) | (base.commanderHero() ? 2 : 0))
+                    .writeByte(
+                            (base.dayNight() ? 1 : 0) | (base.commanderHero() ? 2 : 0) | (base.openDiplomacy() ? 4 : 0))
                     .writeByte(base.civs().size());
             base.civs().forEach(civ -> out.writeString(civ.value(), CivId.MAX_BYTES));
             out.writeByte(setup.teams().size());
@@ -217,18 +218,19 @@ public record FullSetup(
         int cap = in.readVarInt(SkirmishSetup.MAX_POPULATION);
         Visibility visibility = pick(Visibility.values(), in.readUnsignedByte(), Visibility::code, "visibility");
         int flags = in.readUnsignedByte();
-        if ((flags & ~3) != 0) {
+        if ((flags & ~7) != 0) {
             throw new WireException("unknown setup flags " + flags);
         }
         boolean dayNight = (flags & 1) != 0;
         boolean commanderHero = (flags & 2) != 0;
+        boolean openDiplomacy = (flags & 4) != 0;
         int count = in.readUnsignedByte();
         validateCivCount(count, players);
         List<CivId> civs = new ArrayList<>(count);
         for (int slot = 0; slot < count; slot++) {
             civs.add(new CivId(in.readString(CivId.MAX_BYTES)));
         }
-        return new SkirmishSetup(map, level, resources, cap, visibility, civs, dayNight, commanderHero);
+        return new SkirmishSetup(map, level, resources, cap, visibility, civs, dayNight, commanderHero, openDiplomacy);
     }
 
     private static List<Integer> readTeams(WireReader in, int players) {

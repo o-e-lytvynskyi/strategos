@@ -23,5 +23,7 @@ public enum NoticeKind {
     /** A technology other than a phase was researched; the detail names it (UI-21). */
     RESEARCHED,
     /** A building's training waits: its faction's fixed population cap is reached (CIV-05); more housing does not help. */
-    POPULATION_CAP
+    POPULATION_CAP,
+    /** A faction's stance toward another changed (MATCH-11); the detail is {@code from:to:stance}, {@code from}'s new stance toward {@code to}. */
+    RELATION
 }

@@ -32,6 +32,7 @@ public final class CommandRules {
                 .register(new SpawnSitesRule())
                 .register(new BarterRule())
                 .register(new TradeRule())
+                .register(new SetRelationRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

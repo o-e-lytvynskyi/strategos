@@ -370,13 +370,15 @@ public final class MatchRegistry {
             var primary = diplomacy.factionOf(slot);
             if (primary.isEmpty()) return Optional.empty();
             FactionSlot own = primary.orElseThrow();
-            int controls = 0, allies = 0;
+            int controls = 0, allies = 0, neutrals = 0;
             for (int f = 0; f < diplomacy.factions(); f++) {
                 FactionSlot faction = new FactionSlot(f);
                 if (diplomacy.controls(slot, faction)) controls |= 1 << f;
                 if (diplomacy.allied(own, faction)) allies |= 1 << f;
+                if (diplomacy.neutral(own.value(), f)) neutrals |= 1 << f;
             }
-            return Optional.of(new PlayerAuthority(match.id().value(), slot, tick, own.value(), controls, allies));
+            return Optional.of(
+                    new PlayerAuthority(match.id().value(), slot, tick, own.value(), controls, allies, neutrals));
         }
 
         /** Only an explicit ADMIN seat is an observer; an unbound player is never promoted to one. */

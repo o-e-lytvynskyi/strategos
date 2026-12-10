@@ -81,7 +81,8 @@ class PlayerAuthorityTest {
 
     @Test
     void bothWireFormsRoundTripAtTheActualMaximumWithoutRelaxingCaps() {
-        var widest = new PlayerAuthority(Integer.MAX_VALUE, new PlayerSlot(15), Long.MAX_VALUE, 15, 65535, 65535);
+        var widest =
+                new PlayerAuthority(Integer.MAX_VALUE, new PlayerSlot(15), Long.MAX_VALUE, 15, 0xBFFF, 0xBFFF, 0x4000);
         byte[] bytes = WireCodec.encode(PlayerAuthority.WIRE, widest);
         assertThat(bytes).hasSize(PlayerAuthority.WIRE.maxSize());
         assertThat(WireCodec.decode(PlayerAuthority.WIRE, bytes)).isEqualTo(widest);

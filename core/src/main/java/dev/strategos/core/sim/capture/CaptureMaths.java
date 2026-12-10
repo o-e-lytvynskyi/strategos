@@ -38,7 +38,7 @@ public final class CaptureMaths {
         // a row's slot past the player factions is Gaia's: nobody captures for it, so it takes nothing here, and its
         // points come back to the owner with every other holder's below (TERR-04)
         for (int f = 0; f < points.length && points[owner] > 0; f++) {
-            if (f == owner || f >= effect.length || effect[f] <= 0 || allies.allied(f, owner)) {
+            if (f == owner || f >= effect.length || effect[f] <= 0 || !allies.hostile(f, owner)) {
                 continue;
             }
             long take = Math.min(effect[f], points[owner]);

@@ -261,7 +261,7 @@ class FullSetupTest {
             {19, 3}, // starting resources
             {20, 49}, // population
             {21, 3}, // visibility
-            {22, 4}, // setup flags (day-night | commander-hero)
+            {22, 8}, // setup flags (day-night | commander-hero | open diplomacy)
             {23, 4}, // civilisation count exceeds the two slots
             {23, 1, 49}, // 49-byte civilisation id
             {24, 4}, // team count

@@ -530,6 +530,11 @@ public final class MatchState {
         matchPlay.setControl(grantor, recipient, granted);
     }
 
+    /** Single-writer application of a validated SET_RELATION (MATCH-11): one stance, effective at once. */
+    public void setStance(int from, int to, int stance) {
+        matchPlay.setStance(play(), from, to, stance);
+    }
+
     public MatchConfig config() {
         return config;
     }

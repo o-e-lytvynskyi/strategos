@@ -77,7 +77,7 @@ public final class Placing {
             int[] columns = at.columns(b);
             if (visionGrid != null
                     && owner != faction
-                    && !(s.diplomacy().teamsLocked() && s.diplomacy().alliedFactions(faction, owner))
+                    && !(s.diplomacy().teamPlay() && s.diplomacy().alliedFactions(faction, owner))
                     && !anyExplored(visionGrid, columns)) {
                 if (maskedFloor == null) {
                     maskedFloor = new BitSet(bounds.sizeX() * bounds.sizeZ());

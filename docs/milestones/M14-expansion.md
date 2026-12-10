@@ -448,6 +448,18 @@ are `TradeGainTest`, `TradeWireTest`, `TradeOrdersTest` and `TradeTests.tradersR
   `VisionSystem.projectTeams` adds an ally's sight only when the mode is `start` or the pair has the technology.
   `saveReceived` keeps explored bits per viewer as today.
 
+As built (T18 slice A): relations live in an **open** match only (setup option `diplomacy`: `locked`, the default,
+or `open`); a lobby launch still locks teams otherwise, and locked and legacy matches are unchanged. The stance matrix
+(per ordered pair ALLY / NEUTRAL / ENEMY from the lobby teams) makes a pair hostile if either says ENEMY and allied if
+both say ALLY; `DiplomacyView.hostile` replaced "not allied" in every caller meaning hostile, the AI's view included.
+A neutral is never targeted automatically, takes no attributed damage, and an explicit attack, attack-spread or
+capture on it answers `NOT_HOSTILE` (code 25). `SET_RELATION` is wire 48 (not 46: T16–T17 took 46–47), refused while
+locked or after the match ends; an alliance's end releases cross garrisons and grants, a ceasefire clears hostile
+orders from whole queues. Coalitions are pairwise. Sites in open matches are contested by any hostile pair present and
+taken only by the owner or its enemies; decay on a neutral's tile pays Gaia. ADR-0028 has a dated note. The tests are
+`RelationTest`, `DiplomacyRelationTest`, `OpenSiteTest`, `OpenDecayTest`, `SetRelationWireTest` and the open-setup
+codec tests.
+
 ### 2.12 Water navigation (PATH-14; T20, T21)
 
 - `MobilityClass.NAVAL` (code 2); `MobilityClass.code()` stops assuming two values. `sim.nav.WaterNavigation` mirrors

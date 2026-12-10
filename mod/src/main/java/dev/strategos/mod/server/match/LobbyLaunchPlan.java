@@ -141,7 +141,8 @@ public final class LobbyLaunchPlan {
                 capacity,
                 templates.hash(),
                 Skirmishes.play(setup),
-                new DiplomacySetup(authority.lockTeams().snapshot()),
+                new DiplomacySetup(
+                        (setup.openDiplomacy() ? authority.openRelations() : authority.lockTeams()).snapshot()),
                 new PresentationSetup(new FactionPresentation(styles)),
                 commands);
     }

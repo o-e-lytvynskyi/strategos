@@ -60,11 +60,8 @@ final class VictoryResolution {
     static void finish(MatchState state, boolean anyDefeated, int standing) {
         if (!anyDefeated || state.outcome().ended()) return;
         if (Integer.bitCount(standing) > 1) {
-            if (!state.diplomacy().teamsLocked()) return;
-            int first = Winners.first(standing);
-            for (int f = first + 1; f < state.config().factions(); f++) {
-                if ((standing & (1 << f)) != 0 && !state.diplomacy().alliedFactions(first, f)) return;
-            }
+            if (!state.diplomacy().teamPlay()) return;
+            if (!state.diplomacy().pairwiseAllied(standing)) return; // one coalition, or the match goes on
         }
         var winners = Winners.fromMask(standing);
         state.outcome().end(winners, state.tick());
@@ -72,7 +69,7 @@ final class VictoryResolution {
     }
 
     /**
-     * Resolves hold-to-win countdown completions at {@code state.tick()}: a single holder or locked allied coalition
+     * Resolves hold-to-win countdown completions at {@code state.tick()}: a single holder or allied coalition (locked teams, or mutual allies in an open match)
      * wins with all undefeated locked allies; two or more non-allied holders finishing together end the match in a draw.
      */
     static void resolveHolders(MatchState state, int holderMask) {
@@ -82,15 +79,13 @@ final class VictoryResolution {
         }
         int first = Winners.first(holderMask);
         if (Integer.bitCount(holderMask) > 1) {
-            if (!state.diplomacy().teamsLocked()) {
+            if (!state.diplomacy().teamPlay()) {
                 endDraw(state);
                 return;
             }
-            for (int f = first + 1; f < state.config().factions(); f++) {
-                if ((holderMask & (1 << f)) != 0 && !state.diplomacy().alliedFactions(first, f)) {
-                    endDraw(state);
-                    return;
-                }
+            if (!state.diplomacy().pairwiseAllied(holderMask)) {
+                endDraw(state);
+                return;
             }
         }
         winByHold(state, first);
@@ -104,9 +99,15 @@ final class VictoryResolution {
         }
         int mask = 1 << holder;
         outcome.hold(holder);
-        if (state.diplomacy().teamsLocked()) {
+        if (state.diplomacy().teamPlay()) {
+            int standing = 0;
             for (int f = 0; f < state.config().factions(); f++) {
-                if (f != holder && !outcome.defeated(f) && state.diplomacy().alliedFactions(holder, f)) {
+                if (f != holder && !outcome.defeated(f)) standing |= 1 << f;
+            }
+            // the largest set of standing allies that are allied to each other too (lowest indices on a tie)
+            int allies = state.diplomacy().largestCoalition(holder, standing);
+            for (int f = 0; f < state.config().factions(); f++) {
+                if ((allies & (1 << f)) != 0) {
                     outcome.hold(f);
                     mask |= 1 << f;
                 }

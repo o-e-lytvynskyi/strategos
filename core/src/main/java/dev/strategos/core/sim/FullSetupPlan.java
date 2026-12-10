@@ -112,7 +112,8 @@ public final class FullSetupPlan {
         return new FullSetupPlan(
                 setup,
                 rules,
-                new DiplomacySetup(authority.lockTeams().snapshot()),
+                new DiplomacySetup(
+                        (base.openDiplomacy() ? authority.openRelations() : authority.lockTeams()).snapshot()),
                 generationFor(setup),
                 templates.version(),
                 civs);

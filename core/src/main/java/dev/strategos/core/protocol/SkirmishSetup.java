@@ -25,7 +25,8 @@ public record SkirmishSetup(
         Visibility visibility,
         List<CivId> civs,
         boolean dayNight,
-        boolean commanderHero) {
+        boolean commanderHero,
+        boolean openDiplomacy) {
     public static final String FIRST_SKIRMISH = "strategos:first_skirmish";
     public static final String TEAM_SKIRMISH = "strategos:team_skirmish";
     public static final int MIN_POPULATION = 50;
@@ -138,6 +139,19 @@ public record SkirmishSetup(
         this(map, level, resources, populationCap, visibility, civs, dayNight, false);
     }
 
+    /** A setup with locked teams (the diplomacy option {@code locked}, today's behaviour). */
+    public SkirmishSetup(
+            String map,
+            Level level,
+            StartResources resources,
+            int populationCap,
+            Visibility visibility,
+            List<CivId> civs,
+            boolean dayNight,
+            boolean commanderHero) {
+        this(map, level, resources, populationCap, visibility, civs, dayNight, commanderHero, false);
+    }
+
     public SkirmishSetup {
         civs = List.copyOf(civs);
         if (civs.size() > MatchConfig.MAX_FACTIONS) {
@@ -176,14 +190,18 @@ public record SkirmishSetup(
                     .writeVarInt(s.populationCap())
                     .writeByte(s.visibility().code());
             boolean custom = s.civs().stream().anyMatch(c -> !c.equals(CivId.DEFAULT));
-            if (custom || s.dayNight() || s.commanderHero()) { // appended: a setup without them is as it was
+            if (custom
+                    || s.dayNight()
+                    || s.commanderHero()
+                    || s.openDiplomacy()) { // appended: a setup without them is as it was
                 out.writeVarInt(custom ? s.civs().size() : 0);
                 if (custom) {
                     s.civs().forEach(c -> out.writeString(c.value(), CivId.MAX_BYTES));
                 }
                 if (s.dayNight()
-                        || s.commanderHero()) { // after the civilisations, whose count may be 0 only before this byte
-                    out.writeByte((s.dayNight() ? 1 : 0) | (s.commanderHero() ? 2 : 0));
+                        || s.commanderHero()
+                        || s.openDiplomacy()) { // after the civilisations, whose count may be 0 only before this byte
+                    out.writeByte((s.dayNight() ? 1 : 0) | (s.commanderHero() ? 2 : 0) | (s.openDiplomacy() ? 4 : 0));
                 }
             }
         }
@@ -200,6 +218,7 @@ public record SkirmishSetup(
                 int flags = in.remaining() > 0 ? flagByte(in.readUnsignedByte()) : 0;
                 boolean dayNight = (flags & 1) != 0;
                 boolean commanderHero = (flags & 2) != 0;
+                boolean openDiplomacy = (flags & 4) != 0;
                 return new SkirmishSetup(
                         map,
                         pick(Level.values(), level, Level::code, "level"),
@@ -208,7 +227,8 @@ public record SkirmishSetup(
                         pick(Visibility.values(), visibility, Visibility::code, "visibility"),
                         civs,
                         dayNight,
-                        commanderHero);
+                        commanderHero,
+                        openDiplomacy);
             } catch (IllegalArgumentException e) { // client input: a wire fault, not a bug
                 throw new WireException(String.valueOf(e.getMessage()));
             }
@@ -242,9 +262,9 @@ public record SkirmishSetup(
         return out;
     }
 
-    /** The option flags byte: written only when non-zero, so bits 1 (dayNight) or 2 (commanderHero) must be set. */
+    /** The option flags byte: written only when non-zero, so bit 1 (dayNight), 2 (commanderHero) or 4 (open diplomacy) must be set. */
     private static int flagByte(int b) {
-        if (b < 1 || b > 3) {
+        if (b < 1 || b > 7) {
             throw new IllegalArgumentException("an option flags byte of " + b);
         }
         return b;

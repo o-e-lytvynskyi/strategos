@@ -78,7 +78,8 @@ class CommandCodecTest {
                 new SpawnRelics(List.of(new SpawnRelics.Cell(12, -7), new SpawnRelics.Cell(40, 90)), 3),
                 new SpawnSites(List.of(new SpawnSites.Cell(25, 33), new SpawnSites.Cell(70, 4)), 2),
                 new Barter(new FactionSlot(1), 2, 0, 5),
-                Trade.replace(UnitSet.of(0x100005, 0x100007), 0x200003));
+                Trade.replace(UnitSet.of(0x100005, 0x100007), 0x200003),
+                new SetRelation(new FactionSlot(1), new FactionSlot(0), SetRelation.NEUTRAL));
     }
 
     @Test

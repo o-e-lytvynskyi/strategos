@@ -278,6 +278,7 @@ public final class WireCodecs {
                             case HERO_ALIVE -> 22;
                             case HERO_USED -> 23;
                             case HERO_QUEUED -> 24;
+                            case NOT_HOSTILE -> 25;
                         });
     }
 
@@ -309,6 +310,7 @@ public final class WireCodecs {
             case 22 -> RejectReason.HERO_ALIVE;
             case 23 -> RejectReason.HERO_USED;
             case 24 -> RejectReason.HERO_QUEUED;
+            case 25 -> RejectReason.NOT_HOSTILE;
             default -> throw new WireException("unknown reject reason " + code);
         };
     }
@@ -327,6 +329,7 @@ public final class WireCodecs {
                         case BUILT -> 6;
                         case RESEARCHED -> 7;
                         case POPULATION_CAP -> 8;
+                        case RELATION -> 9;
                     });
         }
 
@@ -343,6 +346,7 @@ public final class WireCodecs {
                 case 6 -> NoticeKind.BUILT;
                 case 7 -> NoticeKind.RESEARCHED;
                 case 8 -> NoticeKind.POPULATION_CAP;
+                case 9 -> NoticeKind.RELATION;
                 default -> throw new WireException("unknown notice kind " + code);
             };
         }

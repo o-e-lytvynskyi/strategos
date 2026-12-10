@@ -160,7 +160,7 @@ public final class LobbyPreparation implements LobbyService.Preparation {
                 || core.queries().templates().hash() != plan.templateSetHash()
                 || !core.queries().config().starts().equals(starts)
                 || !terrainHash.equals(match.importedHash())
-                || !core.queries().diplomacy().teamsLocked()) return Status.FAILED;
+                || !core.queries().diplomacy().teamPlay()) return Status.FAILED;
         if (!admitted) {
             if (!match.roster().isEmpty()) return Status.FAILED;
             for (MatchLobby.Seat seat : humans) {

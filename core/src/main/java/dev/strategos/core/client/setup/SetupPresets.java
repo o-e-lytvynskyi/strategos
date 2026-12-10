@@ -190,6 +190,7 @@ public final class SetupPresets {
     private static FullSetup readSetup(JsonObject object) {
         JsonObject check = object.deepCopy();
         check.remove("commanderHero");
+        check.remove("diplomacy");
         requireKeys(
                 check,
                 "map",
@@ -223,6 +224,14 @@ public final class SetupPresets {
             }
             commanderHero = heroPrim.getAsBoolean();
         }
+        boolean openDiplomacy = false; // absent in a preset saved before MATCH-11: teams locked
+        if (object.has("diplomacy")) {
+            String mode = string(object.get("diplomacy"));
+            if (!mode.equals("open") && !mode.equals("locked")) {
+                throw new IllegalArgumentException("expected diplomacy locked or open");
+            }
+            openDiplomacy = mode.equals("open");
+        }
         SkirmishSetup base = new SkirmishSetup(
                 string(field(object, "map")),
                 byId(Level.values(), SetupPresets::enumId, field(object, "level")),
@@ -231,7 +240,8 @@ public final class SetupPresets {
                 byId(Visibility.values(), SetupPresets::enumId, field(object, "visibility")),
                 civs,
                 primitive.getAsBoolean(),
-                commanderHero);
+                commanderHero,
+                openDiplomacy);
         List<Integer> teams = new ArrayList<>();
         for (JsonElement team : field(object, "teams").getAsJsonArray()) {
             teams.add(integer(team));
@@ -270,6 +280,9 @@ public final class SetupPresets {
         object.add("civs", civs);
         object.addProperty("dayNight", base.dayNight());
         object.addProperty("commanderHero", base.commanderHero());
+        if (base.openDiplomacy()) { // written only when not the default, so a locked preset stays as it was
+            object.addProperty("diplomacy", "open");
+        }
         object.addProperty("mapKind", setup.mapKind().id());
         object.addProperty("size", setup.size());
         // A decimal string preserves every seed in editors whose JSON numbers are floating-point.

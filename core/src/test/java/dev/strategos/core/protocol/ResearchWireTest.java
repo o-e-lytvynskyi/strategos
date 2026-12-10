@@ -51,11 +51,12 @@ class ResearchWireTest {
     @Test
     void requirementsIsCode18OutsideTerritoryCode19AndOnCooldownTheLastReasonAndCode20() {
         RejectReason[] all = RejectReason.values();
-        assertThat(all[all.length - 1]).isEqualTo(RejectReason.HERO_QUEUED); // CMB-14
-        assertThat(all[all.length - 2]).isEqualTo(RejectReason.HERO_USED);
-        assertThat(all[all.length - 3]).isEqualTo(RejectReason.HERO_ALIVE);
-        assertThat(all[all.length - 4]).isEqualTo(RejectReason.BELOW_MIN_RANGE); // CMB-15, after UNIT-10's
-        assertThat(all[all.length - 5]).isEqualTo(RejectReason.ON_COOLDOWN);
+        assertThat(all[all.length - 1]).isEqualTo(RejectReason.NOT_HOSTILE); // MATCH-11
+        assertThat(all[all.length - 2]).isEqualTo(RejectReason.HERO_QUEUED); // CMB-14
+        assertThat(all[all.length - 3]).isEqualTo(RejectReason.HERO_USED);
+        assertThat(all[all.length - 4]).isEqualTo(RejectReason.HERO_ALIVE);
+        assertThat(all[all.length - 5]).isEqualTo(RejectReason.BELOW_MIN_RANGE); // CMB-15, after UNIT-10's
+        assertThat(all[all.length - 6]).isEqualTo(RejectReason.ON_COOLDOWN);
         for (RejectReason reason : all) {
             WireWriter w = new WireWriter();
             WireCodecs.writeReason(w, reason);
@@ -76,6 +77,7 @@ class ResearchWireTest {
         assertThat(wireBytes(RejectReason.HERO_ALIVE)).containsExactly(22);
         assertThat(wireBytes(RejectReason.HERO_USED)).containsExactly(23);
         assertThat(wireBytes(RejectReason.HERO_QUEUED)).containsExactly(24);
+        assertThat(wireBytes(RejectReason.NOT_HOSTILE)).containsExactly(25);
         WireWriter p = new WireWriter();
         WireCodecs.writeReason(p, RejectReason.TOO_CLOSE);
         assertThat(p.toByteArray()).as("placement spacing keeps 15").containsExactly(15);

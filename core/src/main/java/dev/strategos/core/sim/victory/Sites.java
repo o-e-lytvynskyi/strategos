@@ -146,6 +146,52 @@ public final class Sites {
         }
     }
 
+    private static final int CONTESTED = -2;
+
+    /** The leading faction of a locked or legacy match: sides opposed at the site contest it. */
+    private static int sideLead(MatchState s, int[] counts, int factions) {
+        int lead = SiteStore.NEUTRAL;
+        for (int f = 0; f < factions; f++) {
+            if (counts[f] == 0) {
+                continue;
+            }
+            if (lead == SiteStore.NEUTRAL) {
+                lead = f;
+            } else if (s.allies().hostile(lead, f)) {
+                return CONTESTED;
+            } else if (s.allies().allied(lead, f) && counts[f] > counts[lead]) {
+                lead = f; // the side's strongest faction takes the claim
+            }
+        }
+        return lead;
+    }
+
+    /**
+     * The leading faction of an open match (MATCH-11): contested when any two factions present are hostile to each
+     * other; else the present faction with the most units among those who may take the site, the lowest index on a
+     * tie: anyone when it is unowned, else its owner (who regenerates it) or a faction hostile to the owner. A neutral
+     * never takes a site without war.
+     */
+    private static int openLead(MatchState s, int[] counts, int factions, int owner) {
+        for (int a = 0; a < factions; a++) {
+            for (int b = a + 1; counts[a] > 0 && b < factions; b++) {
+                if (counts[b] > 0 && s.allies().hostile(a, b)) {
+                    return CONTESTED;
+                }
+            }
+        }
+        int lead = SiteStore.NEUTRAL;
+        for (int f = 0; f < factions; f++) {
+            boolean may = owner == SiteStore.NEUTRAL || f == owner || s.allies().hostile(owner, f);
+            if (counts[f] > 0 && may && (lead == SiteStore.NEUTRAL || counts[f] > counts[lead])) {
+                lead = f;
+            }
+        }
+        boolean anyone = false;
+        for (int f = 0; f < factions; f++) anyone |= counts[f] > 0;
+        return lead == SiteStore.NEUTRAL && anyone ? CONTESTED : lead; // only those who may not take it are there
+    }
+
     /** Counts the units of each faction within the radius of site {@code id} and moves its claim. */
     private static void presence(MatchState s, SiteStore sites, int id, SiteRules rules) {
         int factions = s.config().factions();
@@ -176,21 +222,11 @@ public final class Sites {
                 counts[faction]++;
             }
         }
-        int lead = SiteStore.NEUTRAL;
-        for (int f = 0; f < factions; f++) {
-            if (counts[f] == 0) {
-                continue;
-            }
-            if (lead == SiteStore.NEUTRAL) {
-                lead = f;
-            } else if (!s.allies()
-                    .allied(lead, f)) { // M14 T18: re-check against DiplomacyView.hostile when neutral relations come
-                return; // two sides at the site: nothing changes
-            } else if (counts[f] > counts[lead]) {
-                lead = f; // the side's strongest faction takes the claim
-            }
-        }
         int owner = sites.owner(id);
+        int lead = s.diplomacy().hasRelations() ? openLead(s, counts, factions, owner) : sideLead(s, counts, factions);
+        if (lead == CONTESTED) {
+            return; // two sides at the site, or nobody who may take it: nothing changes
+        }
         int claimant = sites.claimant(id);
         int points = sites.points(id);
         if (lead == SiteStore.NEUTRAL) { // nobody near: a claim fades

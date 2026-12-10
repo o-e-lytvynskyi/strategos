@@ -151,7 +151,7 @@ final class Capturing {
                 && b.alive(target)
                 && CaptureSystem.total(s, target) > 0
                 && CaptureSystem.strength(s, i) > 0
-                && !s.allies().allied(s.identity().faction(i), b.faction(target));
+                && s.allies().hostile(s.identity().faction(i), b.faction(target));
     }
 
     /** Whether unit {@code i} stands within {@value #REACH} blocks (and its radius) of {@code target}'s footprint. */

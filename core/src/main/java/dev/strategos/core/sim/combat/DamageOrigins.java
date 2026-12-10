@@ -14,17 +14,21 @@ public final class DamageOrigins {
     }
 
     public static Damage captureAttack(MatchState state, Damage damage) {
-        if (!state.diplomacy().teamsLocked() || damage.sourceFaction() != Damage.UNATTRIBUTED) return damage;
+        if (!state.diplomacy().teamPlay() || damage.sourceFaction() != Damage.UNATTRIBUTED) return damage;
         int faction = owner(state, damage.attacker());
         return faction == Damage.UNATTRIBUTED ? damage : damage.withSourceFaction(faction);
     }
 
     public static boolean permits(MatchState state, Damage damage) {
-        if (!state.diplomacy().teamsLocked()) return true;
+        if (!state.diplomacy().teamPlay()) return true;
         if (damage.sourceFaction() == Damage.UNATTRIBUTED) {
             return damage.attacker() == Handle.NONE || damage.lethal();
         }
-        return !state.diplomacy().alliedFactions(damage.sourceFaction(), owner(state, damage.target()));
+        int owner = owner(state, damage.target());
+        // a mutual ally's, and in an open match a neutral's, is never hit by an attributed packet: war is declared
+        // first
+        return !state.diplomacy().alliedFactions(damage.sourceFaction(), owner)
+                && !state.diplomacy().neutral(damage.sourceFaction(), owner);
     }
 
     private static int owner(MatchState state, int handle) {

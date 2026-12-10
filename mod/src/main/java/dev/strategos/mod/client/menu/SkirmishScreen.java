@@ -239,12 +239,36 @@ public final class SkirmishScreen extends Screen {
                 edit.visibility,
                 value -> label("visibility." + key(value)),
                 value -> edit.visibility = value);
+        boolean sixthRowFits = row(5) + 20 <= height - 41;
+        // a short screen puts day and night and the commander hero side by side, so the diplomacy option always shows
+        int each = sixthRowFits ? w : (w - 4) / 2;
         addRenderableWidget(CycleButton.onOffBuilder(edit.dayNight)
                 .withTooltip(value -> Tooltip.create(label("daynight.tooltip")))
-                .create(x, row(3), w, 20, label("daynight"), (button, value) -> edit.dayNight = value));
+                .create(
+                        x,
+                        row(3),
+                        each,
+                        20,
+                        label(sixthRowFits ? "daynight" : "daynight.short"),
+                        (button, value) -> edit.dayNight = value));
         addRenderableWidget(CycleButton.onOffBuilder(edit.commanderHero)
                 .withTooltip(value -> Tooltip.create(label("commander_hero.tooltip")))
-                .create(x, row(4), w, 20, label("commander_hero"), (button, value) -> edit.commanderHero = value));
+                .create(
+                        sixthRowFits ? x : x + each + 4,
+                        sixthRowFits ? row(4) : row(3),
+                        each,
+                        20,
+                        label(sixthRowFits ? "commander_hero" : "commander_hero.short"),
+                        (button, value) -> edit.commanderHero = value));
+        cycle(
+                x,
+                sixthRowFits ? row(5) : row(4),
+                w,
+                "diplomacy",
+                List.of(false, true),
+                edit.openDiplomacy,
+                open -> label("diplomacy." + (open ? "open" : "locked")),
+                value -> edit.openDiplomacy = value);
     }
 
     private void slotsPage(int x, int w, int half) {

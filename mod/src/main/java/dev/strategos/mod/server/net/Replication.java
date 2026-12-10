@@ -333,7 +333,7 @@ public final class Replication {
         VisionGrid grid = vision.grid(viewer.value());
         var diplomacy = queries.diplomacy();
         int alliedMask = 1 << viewer.value();
-        if (diplomacy.teamsLocked()) {
+        if (diplomacy.teamPlay()) {
             for (int f = 0; f < diplomacy.factions(); f++) {
                 if (diplomacy.allied(viewer, new FactionSlot(f))) {
                     alliedMask |= 1 << f;

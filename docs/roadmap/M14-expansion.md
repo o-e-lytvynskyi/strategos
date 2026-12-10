@@ -132,7 +132,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Tribute moves resources exactly, and conservation holds (L1).
   2. Shared vision reveals allies' sight only after the technology (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** MATCH-06, FOW-02 · **Size:** M · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### MATCH-15 · Sacred sites as beacons
 - **Value:** A fast game mode with a landmark every Minecraft player knows, visible across the

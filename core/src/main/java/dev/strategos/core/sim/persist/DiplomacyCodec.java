@@ -6,6 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import java.util.List;
 
 /** Bounded authority fields, canonicalized and fully validated before a snapshot can enter the match. */
 public final class DiplomacyCodec {
@@ -25,7 +26,12 @@ public final class DiplomacyCodec {
                             .forGetter(DiplomacyState.Snapshot::teams),
                     BINDING.listOf(0, SEATS).fieldOf("bindings").forGetter(DiplomacyState.Snapshot::bindings),
                     GRANT.listOf(0, SEATS * SEATS).fieldOf("grants").forGetter(DiplomacyState.Snapshot::grants),
-                    Codec.BOOL.fieldOf("locked").forGetter(DiplomacyState.Snapshot::teamsLocked))
+                    Codec.BOOL.fieldOf("locked").forGetter(DiplomacyState.Snapshot::teamsLocked),
+                    // the relation matrix of an open match, a's stance toward b at a * factions + b: absent otherwise
+                    Codec.intRange(0, DiplomacyState.ENEMY)
+                            .listOf(0, SEATS * SEATS)
+                            .optionalFieldOf("relations", List.of())
+                            .forGetter(DiplomacyState.Snapshot::relations))
             .apply(i, DiplomacyState.Snapshot::new));
 
     public static final Codec<DiplomacyState> STATE =

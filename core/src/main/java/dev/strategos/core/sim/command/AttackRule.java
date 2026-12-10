@@ -75,6 +75,10 @@ final class AttackRule implements CommandRule<Attack> {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
                 continue;
             }
+            if (state.diplomacy().neutral(state.identity().faction(i), targetFaction)) {
+                tally.reject(RejectReason.NOT_HOSTILE); // a neutral is never fired on without war, force or not
+                continue;
+            }
             if (state.stats().restricts(i, state.stats().classes(t))) {
                 tally.reject(RejectReason.UNSUPPORTED); // a ram's blows are for buildings (CMB-09)
                 continue;
@@ -126,7 +130,7 @@ final class AttackRule implements CommandRule<Attack> {
 
     private static boolean friendlyTarget(MatchState state, int attacker, int targetFaction, boolean force) {
         int attackerFaction = state.identity().faction(attacker);
-        return (state.diplomacy().teamsLocked() && state.diplomacy().alliedFactions(attackerFaction, targetFaction))
+        return (state.diplomacy().teamPlay() && state.diplomacy().alliedFactions(attackerFaction, targetFaction))
                 || (attackerFaction == targetFaction && !force);
     }
 
@@ -158,6 +162,10 @@ final class AttackRule implements CommandRule<Attack> {
             int i = Handle.index(handle);
             if (friendlyTarget(state, i, buildings.faction(target), attack.force())) {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
+                continue;
+            }
+            if (state.diplomacy().neutral(state.identity().faction(i), buildings.faction(target))) {
+                tally.reject(RejectReason.NOT_HOSTILE);
                 continue;
             }
             boolean rangedSiege =

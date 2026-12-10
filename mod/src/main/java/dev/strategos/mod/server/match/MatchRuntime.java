@@ -321,7 +321,7 @@ public final class MatchRuntime {
         if ((lifecycle != MatchLifecycle.RUNNING && lifecycle != MatchLifecycle.PREPARING)
                 || c.queries().tick() != 0
                 || diplomacySetup != null
-                || c.queries().diplomacy().teamsLocked()
+                || c.queries().diplomacy().teamPlay()
                 || !roster.isEmpty()
                 || !inbox.isEmpty()) {
             throw new IllegalStateException("authority can only initialize a fresh, unseated runtime once");

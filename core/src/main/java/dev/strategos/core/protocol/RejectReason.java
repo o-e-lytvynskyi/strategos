@@ -44,5 +44,7 @@ public enum RejectReason {
     /** That hero has already been trained or spawned in this match (CMB-14). */
     HERO_USED,
     /** Another hero is already queued at one of the faction's buildings (CMB-14). */
-    HERO_QUEUED
+    HERO_QUEUED,
+    /** An attack or capture on a faction that is neither an enemy nor an ally: war is declared first (MATCH-11). */
+    NOT_HOSTILE
 }

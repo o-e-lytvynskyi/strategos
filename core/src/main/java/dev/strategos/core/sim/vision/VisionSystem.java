@@ -205,7 +205,9 @@ public final class VisionSystem implements MatchSystem {
         int participants = (1 << grids.length) - 1;
         for (int viewer = 0; viewer < grids.length; viewer++) {
             int own = 1 << viewer;
-            int sources = diplomacy.teamsLocked() ? own | (participants & ~diplomacy.enemyMask(viewer)) : own;
+            int sources = diplomacy.hasRelations()
+                    ? own | (participants & diplomacy.allyMask(viewer))
+                    : diplomacy.teamsLocked() ? own | (participants & ~diplomacy.enemyMask(viewer)) : own;
             TeamView view = teamViews[viewer];
             if (view == null) {
                 if (sources == own) continue;

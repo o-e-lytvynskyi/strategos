@@ -14,7 +14,17 @@ final class MatchPlay {
     private DiplomacyState diplomacy;
     private FactionPresentation presentation;
     private boolean presentationConfigured;
-    private final Allies allies = (a, b) -> diplomacy.alliedFactions(a, b);
+    private final Allies allies = new Allies() {
+        @Override
+        public boolean allied(int a, int b) {
+            return diplomacy.alliedFactions(a, b);
+        }
+
+        @Override
+        public boolean hostile(int a, int b) {
+            return diplomacy.hostile(a, b);
+        }
+    };
     private final Outcome outcome = new Outcome();
     private final AiSlots aiSlots = new AiSlots();
     private final MatchStats matchStats;
@@ -64,6 +74,11 @@ final class MatchPlay {
         diplomacy = granted ? diplomacy.grant(grantor, recipient) : diplomacy.revoke(grantor, recipient);
     }
 
+    void setStance(PlayState play, int from, int to, int stance) {
+        diplomacy = diplomacy.withStance(from, to, stance);
+        play.gates().touch(); // GateLinks.Pass caches per faction with the alliances baked in
+    }
+
     void configurePresentation(long tick, MatchConfig config, MatchLog log, PresentationSetup setup) {
         if (tick != 1 || presentationConfigured || setup.presentation().styles().size() != config.factions()) {
             log.warn(tick, "ignored presentation setup: late, duplicate or wrong faction count");
@@ -82,7 +97,7 @@ final class MatchPlay {
     }
 
     void configureDiplomacy(long tick, MatchConfig config, MatchLog log, PlayState play, DiplomacySetup setup) {
-        if (tick != 1 || diplomacy.teamsLocked() || setup.snapshot().teams().size() != config.factions()) {
+        if (tick != 1 || diplomacy.teamPlay() || setup.snapshot().teams().size() != config.factions()) {
             log.warn(tick, "ignored diplomacy setup: late, duplicate or wrong faction count");
             return;
         }

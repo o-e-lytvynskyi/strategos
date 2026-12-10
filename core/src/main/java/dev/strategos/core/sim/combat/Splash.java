@@ -189,7 +189,9 @@ public final class Splash {
         if (attackerFaction == Damage.UNATTRIBUTED) {
             return false;
         }
-        return attackerFaction == targetFaction || state.diplomacy().alliedFactions(attackerFaction, targetFaction);
+        return attackerFaction == targetFaction
+                || state.diplomacy().alliedFactions(attackerFaction, targetFaction)
+                || state.diplomacy().neutral(attackerFaction, targetFaction); // never fired on without war
     }
 
     private static @Nullable Damage scaledDamage(Damage d, int target, int falloff) {
