@@ -35,6 +35,8 @@ public final class CommandRules {
                 .register(new SetRelationRule())
                 .register(new TributeRule())
                 .register(new SpawnShoalsRule())
+                .register(new CarrierRules.LoadRule())
+                .register(new CarrierRules.UnloadRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

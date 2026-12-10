@@ -298,7 +298,7 @@ public final class UnitAi {
                                 .build(),
                         StateDef.<MatchState>child(GARRISON, INDIVIDUAL)
                                 .initial(GARRISON_APPROACHING)
-                                .on(Stuck.class, UnitAi::giveUp)
+                                .on(Stuck.class, Garrisoning::stuck)
                                 .on(PathInvalidated.class, UnitAi::repath)
                                 .transitions(next(GARRISONED))
                                 .build(),

@@ -246,6 +246,35 @@ final class BuiltinUnits {
               "Body": { "entityType": "strategos:unit_ship", "model": "fishing_boat", "width": 2.0, "height": 1.0, "radius": 1.0 }
             }
             """;
+    static final String TRANSPORT = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.transport", "icon": "minecraft:oak_chest_boat", "classes": "+Ship +Transport" },
+              "Promotion": { "value": 150 },
+              "Loot": { "resources": { "wood": 15 } },
+              "Health": { "max": 400 },
+              "Behaviour": { "flee": 8, "stance": "passive" },
+              "GarrisonHolder": { "capacity": 10, "classes": "Organic" },
+              "UnitMotion": { "walkSpeed": 0.25, "mobility": "naval" },
+              "Cost": { "resources": { "wood": 150 }, "population": 1, "time": 35 },
+              "Body": { "entityType": "strategos:unit_ship", "model": "transport", "width": 3.0, "height": 1.5, "radius": 1.5 }
+            }
+            """;
+    static final String WARSHIP = """
+            {
+              "parent": "strategos:template/unit_base",
+              "Identity": { "name": "strategos.unit.warship", "icon": "minecraft:dark_oak_boat", "classes": "+Ship +Warship" },
+              "Promotion": { "value": 280 },
+              "Loot": { "resources": { "wood": 20, "iron": 8 } },
+              "Health": { "max": 600 },
+              "Attack": { "Ranged": { "pierce": 32, "range": 24, "prepare": 16, "repeat": 20, "speed": 4, "spread": 2.25 } },
+              "Vision": { "range": 32 },
+              "Resistance": { "hack": 2, "pierce": 3, "crush": 1 },
+              "UnitMotion": { "walkSpeed": 0.22, "mobility": "naval" },
+              "Cost": { "resources": { "wood": 200, "iron": 80 }, "population": 2, "time": 45 },
+              "Body": { "entityType": "strategos:unit_ship", "model": "warship", "width": 3.0, "height": 1.5, "radius": 1.5 }
+            }
+            """;
     static final String CATAPULT = """
             {
               "parent": "strategos:template/unit_base",

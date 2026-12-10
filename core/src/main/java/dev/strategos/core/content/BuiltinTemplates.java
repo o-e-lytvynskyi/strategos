@@ -60,7 +60,9 @@ final class BuiltinTemplates {
             new TemplateId("strategos:building/market"), // M14 T16
             new TemplateId("strategos:unit/trader"), // M14 T17
             new TemplateId("strategos:building/dock"), // M14 T22
-            new TemplateId("strategos:unit/fishing_boat")));
+            new TemplateId("strategos:unit/fishing_boat"),
+            new TemplateId("strategos:unit/transport"), // M14 T23
+            new TemplateId("strategos:unit/warship")));
 
     /** The indices the built-in techs were given, kept as {@link #PINNED} keeps the templates' (row 20). */
     private static final TechIdTable PINNED_TECHS = new TechIdTable(List.of(
@@ -232,6 +234,8 @@ final class BuiltinTemplates {
             templates.add(raw("strategos:unit/trader", BuiltinUnits.TRADER)); // ECO-13
             templates.add(raw("strategos:building/dock", BuiltinBuildings.DOCK)); // UNIT-08
             templates.add(raw("strategos:unit/fishing_boat", BuiltinUnits.FISHING_BOAT));
+            templates.add(raw("strategos:unit/transport", BuiltinUnits.TRANSPORT)); // UNIT-08
+            templates.add(raw("strategos:unit/warship", BuiltinUnits.WARSHIP));
         }
         TemplateCompiler.Result result = TemplateCompiler.compile(
                 templates,

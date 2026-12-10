@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M14 Expansion, 22 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** none.
+- **In progress:** T23 · UNIT-08 · Warships and transports — slice A (core) committed, slice B (client, L3, ADR-0035) next.
 - **Last finished task:** T22 · UNIT-08 · Ships, docks and fishing (2026-12-10).
 - **Next task:** T23 · UNIT-08 · Warships and transports.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
@@ -326,6 +326,21 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T23: no `CarrierStore` class — a transport's cargo is garrison rows keyed by the hull's unit handle
+  (`GarrisonStore.carriers()`; `holders()` stays buildings only), saved and hashed with the garrison, so a match
+  without a transport is byte-identical and the snapshot schema is unchanged; the rules are `sim.naval.Carriers`.
+  Undo: split the rows into their own store.
+- 2026-12-10 · T23: only the transport's own faction boards it (no ally cargo), so an alliance's end needs no
+  release rule; organic non-siege units only; a unit boards within 4 blocks of the landing's land cell once the hull
+  is at that landing. Undo: widen `Carriers.admits`.
+- 2026-12-10 · T23: an unload voyage is a MOVE order with the reserved slot `0x554E4C` and two anchors (goal,
+  landing), saved with the order queue; an unload that ends without a release (stopped short, replaced) leaves the
+  cargo aboard and sends one `ORDER_FAILED` notice ("unload"). Undo: a dedicated order kind.
+- 2026-12-10 · T23: a sunk transport kills its cargo with losses and notices; a deleted one kills it as a deletion
+  does (no losses, no notices), and a delete of a transport carrying a regicide hero is refused (UNSUPPORTED).
+- 2026-12-10 · T23: a warship cannot attack buildings — CMB-04's `Siege.canStrike` refuses ranged units against
+  buildings, as for an archer; it fires at units and ships. Carried units see from the hull's position, as garrisoned
+  units from their holder. Undo: a `Siege` exception for warships (a balance change for the owner).
 - 2026-12-10 · before T23: footprint changes and terrain edits waiting for their page's paced rebuild are saved as
   `pendingFootprints` ({kind, x, z, y}, in order) and `pendingEdits` ({page, count}) and held back on restore until
   the pages are published; a raise that evicts the lowest top of a full column is kept as that lowering then the

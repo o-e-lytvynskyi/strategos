@@ -66,7 +66,9 @@ class CommandKindsTest {
                         "strategos:trade",
                         "strategos:set_relation",
                         "strategos:tribute",
-                        "strategos:spawn_shoals");
+                        "strategos:spawn_shoals",
+                        "strategos:load",
+                        "strategos:unload");
     }
 
     @Test

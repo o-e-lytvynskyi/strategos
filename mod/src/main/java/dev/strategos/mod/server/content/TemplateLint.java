@@ -33,7 +33,7 @@ public final class TemplateLint {
         return switch (type) {
             case "strategos:unit_fauna" -> List.of("chicken", "pig", "sheep");
             case "strategos:unit_large" -> List.of("ram", "catapult");
-            case "strategos:unit_ship" -> List.of("fishing_boat");
+            case "strategos:unit_ship" -> List.of("fishing_boat", "transport", "warship");
             default -> List.of("humanoid");
         };
     }

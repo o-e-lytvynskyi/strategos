@@ -76,7 +76,9 @@ class ArcherTemplateTest {
                         "strategos:building/market",
                         "strategos:unit/trader",
                         "strategos:building/dock",
-                        "strategos:unit/fishing_boat");
+                        "strategos:unit/fishing_boat",
+                        "strategos:unit/transport",
+                        "strategos:unit/warship");
     }
 
     private static void assertValue(TemplateSet set, UnitTemplate template, String path, double expected) {

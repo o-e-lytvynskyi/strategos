@@ -9,6 +9,7 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.naval.Carriers;
 import dev.strategos.core.sim.prod.Production;
 import java.util.ArrayList;
 import java.util.List;
@@ -152,14 +153,19 @@ public final class Garrisons {
             if (!s.entities().isAlive(row.unit())) {
                 throw new IllegalArgumentException(what + ", which is no live unit");
             }
-            if (!s.buildings().alive(row.building())
-                    || s.buildings().state(row.building()) != BuildingStore.COMPLETE
-                    || capacity(s, row.building()) == 0) {
+            boolean hull = !BuildingStore.isBuilding(row.building());
+            if (!hull
+                    && (!s.buildings().alive(row.building())
+                            || s.buildings().state(row.building()) != BuildingStore.COMPLETE
+                            || capacity(s, row.building()) == 0)) {
                 throw new IllegalArgumentException(
                         what + " names building " + Handle.toString(row.building()) + ", which is no finished holder");
             }
-            if (!s.allies()
-                    .allied(s.buildings().faction(row.building()), s.identity().faction(index))) {
+            if (!hull
+                    && !s.allies()
+                            .allied(
+                                    s.buildings().faction(row.building()),
+                                    s.identity().faction(index))) {
                 throw new IllegalArgumentException(what + " is in a building of a faction that is no ally");
             }
             if (!s.garrisoned(index)) {
@@ -168,7 +174,12 @@ public final class Garrisons {
             if (s.garrison().inside(index)) {
                 throw new IllegalArgumentException(what + " twice");
             }
-            if (full(s, row.building())) {
+            if (hull && row.bell()) {
+                throw new IllegalArgumentException(what + " was called in by the bell, which no transport rings");
+            }
+            if (hull) {
+                Carriers.checkRestored(s, row.unit(), row.building(), what);
+            } else if (full(s, row.building())) {
                 throw new IllegalArgumentException(what + " exceeds the building's capacity");
             }
             s.garrison().add(index, row.unit(), row.building(), row.bell());
@@ -186,7 +197,7 @@ public final class Garrisons {
      * distance and then the lower X and Z first; the nearest free one again when every cell in reach is used. Null when
      * there is no free ground at all.
      */
-    private static int @Nullable [] nextFree(
+    public static int @Nullable [] nextFree(
             MatchState s, Footprint at, int cx, int cz, MobilityClass mobility, List<int[]> used) {
         int[] reuse = null;
         for (int r = 0; r <= Math.max(at.spanX(), at.spanZ()) + 8; r++) {

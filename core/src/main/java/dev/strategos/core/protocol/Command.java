@@ -56,4 +56,6 @@ public sealed interface Command extends Hashable
                 Trade,
                 SetRelation,
                 Tribute,
-                SpawnShoals {}
+                SpawnShoals,
+                Load,
+                Unload {}

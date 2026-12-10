@@ -347,7 +347,7 @@ final class BuiltinBuildings {
               "Loot": { "resources": { "wood": 30 } },
               "Cost": { "resources": { "wood": 150 }, "time": 40 },
               "Dropsite": { "resources": "food" },
-              "Trainer": { "units": "strategos:unit/fishing_boat", "batchExponent": 0.8 }
+              "Trainer": { "units": "strategos:unit/fishing_boat strategos:unit/transport strategos:unit/warship", "batchExponent": 0.8 }
             }
             """;
     static final String QUARRY = """

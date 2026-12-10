@@ -20,7 +20,7 @@ class TributeWireTest {
         assertThat(CommandKinds.DEFAULT.of(tribute).id()).isEqualTo("strategos:tribute");
         assertThat(CommandKinds.DEFAULT.of(tribute).adminOnly()).isFalse();
         assertThat(CommandKinds.DEFAULT.byWireId(49)).isSameAs(CommandKinds.TRIBUTE);
-        assertThat(CommandKinds.DEFAULT.byWireId(51)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(53)).isNull();
         byte[] body = WireCodec.encode(Tribute.WIRE, tribute);
         assertThat(body).hasSizeLessThanOrEqualTo(Tribute.WIRE.maxSize());
         byte[] bytes = WireCodec.encode(COMMANDS, tribute);

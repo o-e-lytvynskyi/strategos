@@ -114,6 +114,10 @@ public final class CommandKinds {
             new CommandKind<>("strategos:tribute", 49, Tribute.class, Tribute.CODEC, Tribute.WIRE, false);
     public static final CommandKind<SpawnShoals> SPAWN_SHOALS = new CommandKind<>(
             "strategos:spawn_shoals", 50, SpawnShoals.class, SpawnShoals.CODEC, SpawnShoals.WIRE, true);
+    public static final CommandKind<Load> LOAD =
+            new CommandKind<>("strategos:load", 51, Load.class, Load.CODEC, Load.WIRE, false);
+    public static final CommandKind<Unload> UNLOAD =
+            new CommandKind<>("strategos:unload", 52, Unload.class, Unload.CODEC, Unload.WIRE, false);
 
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
@@ -165,7 +169,9 @@ public final class CommandKinds {
             TRADE,
             SET_RELATION,
             TRIBUTE,
-            SPAWN_SHOALS));
+            SPAWN_SHOALS,
+            LOAD,
+            UNLOAD));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

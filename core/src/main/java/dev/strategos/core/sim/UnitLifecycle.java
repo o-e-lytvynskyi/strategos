@@ -2,6 +2,8 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
+import dev.strategos.core.sim.econ.Loot;
+import dev.strategos.core.sim.naval.Carriers;
 import dev.strategos.core.sim.unitai.UnitAi;
 import dev.strategos.core.sim.victory.Relics;
 
@@ -11,6 +13,10 @@ final class UnitLifecycle {
 
     static void remove(MatchState m, int handle) {
         int i = Handle.index(handle);
+        if (m.garrison().anyCarried()) {
+            Carriers.sink(
+                    m, handle, Handle.NONE, Loot.NONE, false); // a hull gone by any other way takes its cargo with it
+        }
         int faction = m.identity().faction(i);
         if (faction < m.config().factions()) { // Gaia has no population
             m.population().remove(faction, m.unitPopulation(i));

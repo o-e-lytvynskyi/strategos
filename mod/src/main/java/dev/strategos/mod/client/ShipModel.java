@@ -32,8 +32,11 @@ final class ShipModel extends EntityModel<UnitEntity> {
     /** The models the ship renderer draws; {@code TemplateLint} lists the same names. */
     static final Hull FISHING_BOAT = new Hull("fishing_boat", 10, 15);
 
+    static final Hull TRANSPORT = new Hull("transport", 14, 22);
+    static final Hull WARSHIP = new Hull("warship", 12, 24);
+
     static java.util.List<Hull> hulls() {
-        return java.util.List.of(FISHING_BOAT);
+        return java.util.List.of(FISHING_BOAT, TRANSPORT, WARSHIP);
     }
 
     private final ModelPart boat;

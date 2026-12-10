@@ -2,6 +2,7 @@ package dev.strategos.core.sim.garrison;
 
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Hasher;
+import dev.strategos.core.sim.build.BuildingStore;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -10,8 +11,10 @@ import java.util.TreeMap;
 import java.util.function.IntUnaryOperator;
 
 /**
- * Who is inside which building (BLD-16): for each unit index the building it sits in, and for each building its
- * occupants in the order they went in, which is the order they come out. The unit keeps everything else it has: its
+ * Who is inside which holder (BLD-16, UNIT-08): for each unit index the holder it sits in, and for each holder its
+ * occupants in the order they went in, which is the order they come out. A holder is a building (a garrison) or a
+ * unit (a transport's cargo, rules in {@code naval.Carriers}); its handle tells which, and {@link #holders} lists the
+ * buildings only, {@link #carriers} the units. The unit keeps everything else it has: its
  * handle, hit points and order queue stay in their own stores. A unit the town bell called in is marked, so the all
  * clear lets out those and no others. Nothing is kept for a match nobody garrisons in, so such a
  * match saves and hashes as before.
@@ -22,6 +25,9 @@ public final class GarrisonStore {
     private boolean[] belled = new boolean[0]; // by unit index: went in at the bell's call
     private int total;
     private int belledTotal;
+    private int carriedTotal; // the rows whose holder is a unit
+    private final java.util.Set<Integer> unloading =
+            new java.util.TreeSet<>(); // transports seen on a voyage to unload; never saved
 
     /**
      * One saved row: a unit, the building it is in and whether the bell called it in; rows come building by building,
@@ -74,14 +80,65 @@ public final class GarrisonStore {
         return list == null ? 0 : list.size();
     }
 
+    /** Notes that transport {@code carrier} is on a voyage to unload; whether it was already noted. */
+    public boolean noteUnloading(int carrier) {
+        return !unloading.add(carrier);
+    }
+
+    /** Forgets the voyage of {@code carrier}; whether one was noted. */
+    public boolean forgetUnloading(int carrier) {
+        return unloading.remove(carrier);
+    }
+
+    /** The transports noted on a voyage to unload, ascending. */
+    public int[] unloadingCarriers() {
+        return unloading.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /** Whether any unit is inside another unit (a transport's cargo). */
+    public boolean anyCarried() {
+        return carriedTotal > 0;
+    }
+
+    /** Whether unit {@code index} is inside a unit rather than a building. */
+    public boolean carried(int index) {
+        return inside(index) && !BuildingStore.isBuilding(building[index]);
+    }
+
     /** The buildings that hold anyone, by handle ascending. */
     public int[] holders() {
-        int[] out = new int[occupants.size()];
+        return holders(true);
+    }
+
+    /** The units that hold anyone, by handle ascending. */
+    public int[] carriers() {
+        return holders(false);
+    }
+
+    private int[] holders(boolean buildings) {
+        int n = 0;
+        for (int handle : occupants.keySet()) {
+            if (BuildingStore.isBuilding(handle) == buildings) {
+                n++;
+            }
+        }
+        int[] out = new int[n];
         int k = 0;
         for (int handle : occupants.keySet()) {
-            out[k++] = handle;
+            if (BuildingStore.isBuilding(handle) == buildings) {
+                out[k++] = handle;
+            }
         }
         return out;
+    }
+
+    /** The {@code k}th unit inside holder {@code handle}, in the order they went in; {@code k} must be below {@link #count}. */
+    public int occupantAt(int handle, int k) {
+        List<Integer> list = occupants.get(handle);
+        if (list == null || k < 0 || k >= list.size()) {
+            throw new IndexOutOfBoundsException("holder " + handle + " has no occupant " + k);
+        }
+        return list.get(k);
     }
 
     /** The handles of the units inside building {@code handle}, in the order they went in. */
@@ -115,6 +172,9 @@ public final class GarrisonStore {
         }
         occupants.computeIfAbsent(handle, h -> new ArrayList<>()).add(unit);
         total++;
+        if (!BuildingStore.isBuilding(handle)) {
+            carriedTotal++;
+        }
     }
 
     /** Unit {@code index} is no longer inside: it came out, or it died. Nothing happens if it was not inside. */
@@ -141,6 +201,9 @@ public final class GarrisonStore {
             }
         }
         total--;
+        if (!BuildingStore.isBuilding(handle)) {
+            carriedTotal--;
+        }
     }
 
     /** The rows, building by building, each building's units in entry order. */
