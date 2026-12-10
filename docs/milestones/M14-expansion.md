@@ -495,11 +495,20 @@ As built (T20 slice A): `MobilityClass.NAVAL` (code 2; `MobilityClass.land()` fo
 is a water run at least 2 deep with 2 passable, dry, harmless voxels above; its floor is the water's surface; naval
 links need equal floors. Open water is GROUND and SHORE is surface kind **6**, not 3 (3 was already DOOR, which costs
 1.5); it costs ships nothing extra. `sim.WaterNavigation` mirrors `LargeNavigation` on the shared `SurfaceGrid`
-machinery, built lazily by the first naval request (a ship's), not by the content; while no ship lives it only
-remembers publications and rebuilds them at the next read; evicted open-world pages leave it. A match without a ship
-allocates nothing and hashes and saves as before. The first build of a 384² terrain took 34–40 ms in a test (T24
+machinery, built lazily by the first naval request (a ship's) or, in an open-world match whose content has a naval template, by
+the first eviction (slice B); while no ship lives it only remembers publications and rebuilds them at the next read;
+evicted open-world pages leave it. A match whose content has no naval template allocates nothing and hashes and saves
+as before. The first build of a 384² terrain took 34–40 ms in a test (T24
 looks at it). The tests are `WaterReachTest` (20 seeded lakes against an independent flood fill), `WaterNavigationTest`
 and `NavalMobilityTest`.
+
+As built (T20 slice B): in an open-world match whose content has a naval template, an evicted page's water grid is
+kept as a NAVAL `PageSummary` (taken from its slice before the slice goes, about 20 µs a page, median of a test; the
+first eviction builds the water grid, unpaced, in one tick), so coarse ship search crosses evicted water as land search does.
+`AreaTerrainStore` writes a region file as format 3 (a `FLAG_WATER` slot) only when one of its pages has a water
+summary, and as format 2, byte for byte as before, otherwise; both read. A naval-content match's snapshot carries the
+water summaries' hashes (an optional `waterHashes`), so a missing or stale slot is regenerated on restore. The tests are `WaterSummariesTest` and
+`AreaTerrainStoreWaterTest`.
 
 ### 2.13 Ships, docks and fishing (UNIT-08; T22, T23) — ADR-0035
 
@@ -698,7 +707,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T17
 - [x] T18
 - [x] T19
-- [ ] T20
+- [x] T20
 - [ ] T21
 - [ ] T22
 - [ ] T23

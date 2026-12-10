@@ -173,7 +173,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   1. Water reachability equals a flood fill (L1).
   2. A ship paths around islands to a landing point (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** PATH-11 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### UNIT-08 · Ships, docks and fishing
 - **Value:** Naval skirmishes, transports and an economy of their own on water maps.

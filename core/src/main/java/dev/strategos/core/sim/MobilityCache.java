@@ -55,6 +55,10 @@ final class MobilityCache {
         return hasLarge;
     }
 
+    boolean hasNaval() {
+        return hasNaval;
+    }
+
     boolean hasLiveLarge() {
         if (!hasLarge) {
             return false;

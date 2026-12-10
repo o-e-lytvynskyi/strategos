@@ -627,7 +627,7 @@ Cards: [roadmap/M14-expansion.md](roadmap/M14-expansion.md#cards). 16 cards, at 
 | MATCH-11 | Neutral diplomacy, tribute and shared vision | M | MATCH-06, FOW-02 | done |
 | MATCH-15 | Sacred sites as beacons | M | CMB-10, MATCH-10 | in_progress |
 | ORD-08 | Special formations | M | ORD-06 | done |
-| PATH-14 | Water navigation | L | PATH-11 | specified |
+| PATH-14 | Water navigation | L | PATH-11 | in_progress |
 | UNIT-08 | Ships, docks and fishing | L | PATH-14, CMB-04, BLD-08 | specified |
 | CIV-03 | Civilisations 3 and 4 | L | CIV-02 | proposed |
 | ART-05 | Civilisations 3 and 4 art | L | CIV-03, ART-04 | proposed |

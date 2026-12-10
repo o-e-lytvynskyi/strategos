@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 19 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** T20 · PATH-14 · The water grid (slice A done).
-- **Last finished task:** T19 · MATCH-11 · Shared vision by technology (2026-12-10).
-- **Next task:** T20 · PATH-14 · The water grid.
+- **Milestone:** M14 Expansion, 20 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **In progress:** none.
+- **Last finished task:** T20 · PATH-14 · The water grid (2026-12-10).
+- **Next task:** T21 · PATH-14 · Landings and the lake map.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -246,7 +246,16 @@ Newest first; one entry per session in the worklog's shape.
   Sonnet in two rounds, one Claude review (evicted pages kept in the water grid, SHORE sharing DOOR's value and cost,
   every page edge marked SHORE outside the navigation, republishing with no ship, untested request routing). Gate:
   `verify` green 2 min 9 s.
-- **Next:** T20 slice B (water summaries in open-world areas).
+- **M14 T20 slice B · PATH-14 · Water summaries** — an open-world match whose content has a naval template keeps an
+  evicted page's water grid as a NAVAL summary (about 20 µs a page), `AreaTerrainStore` format 3 only for regions
+  holding one (format 2 byte for byte otherwise), the snapshot's optional `waterHashes` so a missing or stale slot is
+  regenerated on restore. Claude Sonnet in three rounds (no summary for pages evicted before the first ship; then the
+  review's restore hole, a vacuous cost bound, a tautological identity test, no independent format-2 pin), one Claude
+  review. `AreaTerrainStoreTest.measureStoreAt4096ResidentAnd1024SummaryPages` (a timing check on dry content) failed
+  once in a worker's `verify` and passed on the next: watched, not marked flaky. Gates: `verify` green 2 min 1 s,
+  `verifySlow` green 16 min 53 s (49 slow game tests), `verifySoak` green 1 h 11 min; `jmhCompare` waits for the
+  owner's quiet-Mac go ("For the owner" 6).
+- **Next:** T21.
 
 ### 2026-12-08 — M14 spec
 

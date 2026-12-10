@@ -1,5 +1,7 @@
 package dev.strategos.core.sim;
 
+import static dev.strategos.core.sim.PageResidency.indices;
+
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -101,7 +103,7 @@ final class MatchTerrain {
         if (residency == null) {
             return null;
         }
-        PageResidency.Saved saved = residency.save();
+        PageResidency.Saved saved = residency.save(state.hasNavalContent());
         SurfaceGrid.PaceState pace = surfaces.pace();
         SurfaceGrid.PaceState largePace = large.pace();
         if (pace == null && largePace == null && busyStreak == 0) {
@@ -115,22 +117,6 @@ final class MatchTerrain {
                 largePace == null ? List.of() : indices(largePace.fresh()),
                 largePace == null ? List.of() : indices(largePace.dirty()),
                 busyStreak));
-    }
-
-    private static List<Integer> indices(IntList queue) {
-        List<Integer> out = new ArrayList<>(queue.size());
-        for (int k = 0; k < queue.size(); k++) {
-            out.add(queue.getInt(k));
-        }
-        return out;
-    }
-
-    private static List<Integer> indices(BitSet set) {
-        List<Integer> out = new ArrayList<>(set.cardinality());
-        for (int i = set.nextSetBit(0); i >= 0; i = set.nextSetBit(i + 1)) {
-            out.add(i);
-        }
-        return out;
     }
 
     private static IntList queue(List<Integer> indices) {
@@ -283,14 +269,17 @@ final class MatchTerrain {
         }
         surfaces = surfaces.evict(victims);
         PageSummary[] lrg = large.evict(victims);
-        residency.markEvicted(victims, inf, lrg);
+        @Nullable PageSummary[] wtr = water == null && !state.hasNavalContent()
+                ? new PageSummary[victims.length]
+                : water().evict(victims); // slices still tell the shores
+        residency.markEvicted(victims, inf, lrg, wtr);
         large.rebuildHalos(victims); // while the evicted pages' slices still tell what their neighbours read
         for (int v : victims) {
             published.clear(v);
             clearSlice(v);
             rebuild.clear(v);
         }
-        if (water != null) water.evict(victims);
+        if (water != null) water.rebuildAround(victims);
     }
 
     @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
@@ -302,7 +291,7 @@ final class MatchTerrain {
         if (residency == null) {
             return 0;
         }
-        int missing = residency.restore(saved, summaries);
+        int missing = residency.restore(saved, summaries, state.hasNavalContent());
         List<PageSummary> inf = new ArrayList<>();
         List<PageSummary> lrg = new ArrayList<>();
         for (int p = 0; p < residency.totalPages(); p++) {
@@ -358,7 +347,7 @@ final class MatchTerrain {
         return switch (mobility) {
             case INFANTRY -> residency.infantrySummary(page);
             case LARGE -> residency.largeSummary(page);
-            case NAVAL -> null; // the water grid keeps no summaries yet (PATH-14)
+            case NAVAL -> residency.waterSummary(page);
         };
     }
 
@@ -377,7 +366,8 @@ final class MatchTerrain {
     private WaterNavigation water() {
         WaterNavigation w = water;
         if (w == null) {
-            w = new WaterNavigation(state.config().bounds(), navInputs);
+            w = new WaterNavigation(
+                    state.config().bounds(), navInputs, residency == null ? List.of() : residency.waterSummaries());
             water = w;
         }
         return w;

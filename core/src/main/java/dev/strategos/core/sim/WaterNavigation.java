@@ -4,6 +4,7 @@ import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
@@ -22,13 +23,14 @@ import org.jspecify.annotations.Nullable;
  * neighbours, so a restored match, whose grid is built from its resident pages at first use, holds what a live one
  * does after any eviction.
  *
- * <p>It is created the first time a naval unit asks for it, so a match without ships allocates nothing and hashes and
- * saves as before. A page's shore depends on its neighbours' border columns, so a published page rebuilds its eight
- * neighbours too, and a page whose result did not change is not republished: a land edit far from the water changes
+ * <p>It is created the first time a naval unit asks for it (or a match with naval content evicts a page), so a match
+ * without naval content allocates nothing and hashes and saves as before. A page's shore depends on its neighbours'
+ * border columns, so a published page rebuilds its eight neighbours too, and a page whose result did not change is not republished: a land edit far from the water changes
  * nothing here. While no naval unit lives publications are only remembered ({@link #publish}), as {@link
- * LargeNavigation} does, and the next read rebuilds those pages from the slices as they then stand. Eviction drops the
- * victims' pages and rebuilds their neighbours (the whole grid's graphs are rebuilt from the resident pages, an
- * eviction being rare). Unpaced: an area's summaries are the area store's format 3.
+ * LargeNavigation} does, and the next read rebuilds those pages from the slices as they then stand. Eviction turns the
+ * victims' pages into {@link PageSummary} entries, as {@link LargeNavigation}'s do, so a coarse search still crosses
+ * them, and rebuilds their neighbours. A match with naval content (see {@link MatchState#hasNavalContent}) builds
+ * the grid at its first eviction, ship or no ship. Unpaced; an area's summaries are the area store's format 3.
  */
 final class WaterNavigation {
     private SurfaceGrid grid;
@@ -42,8 +44,8 @@ final class WaterNavigation {
 
     private boolean stale;
 
-    /** Builds the grid from every page that has a slice now. */
-    WaterNavigation(MatchBounds bounds, LargeNavigation.Inputs inputs) {
+    /** Builds the grid from every page that has a slice now, and from {@code summaries} of the evicted ones. */
+    WaterNavigation(MatchBounds bounds, LargeNavigation.Inputs inputs, List<PageSummary> summaries) {
         this.inputs = inputs;
         this.bounds = bounds;
         this.grid = empty();
@@ -55,6 +57,9 @@ final class WaterNavigation {
             }
         }
         rebuild(all, new VoxelSlice[slices.length]);
+        if (!summaries.isEmpty()) {
+            grid = grid.install(summaries);
+        }
         beginTick(); // what the first build made is no change for any route
     }
 
@@ -122,24 +127,40 @@ final class WaterNavigation {
     }
 
     /**
-     * The match evicted {@code victims} (their slices are gone): their pages leave the grid and their neighbours are
-     * built again reading no land there.
+     * The match is about to evict {@code victims} (their slices are still there): the grid is brought up to date, each
+     * victim in it becomes a summary and the summaries are returned (null for a victim the grid has no page of).
      */
-    void evict(int[] victims) {
+    @Nullable PageSummary[] evict(int[] victims) {
+        refresh(); // even with no ship alive: a ship that comes later paths over these pages
+        BitSet gone = new BitSet(inputs.slices().length);
+        IntArrayList resident = new IntArrayList(victims.length);
+        @Nullable PageSummary[] out = new PageSummary[victims.length];
+        SurfaceGrid settled = grid.settledFor(victims);
+        for (int k = 0; k < victims.length; k++) {
+            gone.set(victims[k]);
+            if (grid.resident(victims[k] % grid.pagesX(), victims[k] / grid.pagesX())) {
+                resident.add(victims[k]);
+                out[k] = PageSummary.of(settled, victims[k]);
+            }
+        }
+        skipped.andNot(gone);
+        if (!resident.isEmpty()) {
+            grid = grid.evict(resident.toIntArray());
+        }
+        return out;
+    }
+
+    /**
+     * After {@code victims} lost their slices: their neighbours are built again reading no land there, as a restored
+     * match, whose evicted pages have none, builds them.
+     */
+    void rebuildAround(int[] victims) {
         BitSet gone = new BitSet(inputs.slices().length);
         for (int victim : victims) {
             gone.set(victim);
         }
-        skipped.andNot(gone);
         BitSet around = withNeighbours(gone);
         around.andNot(gone);
-        List<SurfacePage> kept = new ArrayList<>();
-        for (int p = 0; p < inputs.slices().length; p++) {
-            if (!gone.get(p) && grid.resident(p % grid.pagesX(), p / grid.pagesX())) {
-                kept.add(grid.page(p % grid.pagesX(), p / grid.pagesX()));
-            }
-        }
-        grid = kept.isEmpty() ? empty() : empty().publishAll(kept, true);
         rebuild(around, new VoxelSlice[inputs.slices().length]);
     }
 

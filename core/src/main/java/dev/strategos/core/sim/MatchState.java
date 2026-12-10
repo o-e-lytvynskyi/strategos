@@ -135,6 +135,11 @@ public final class MatchState {
         return mobilityCache.hasLiveLarge();
     }
 
+    /** Whether the template set has a naval template: content that can put a ship on the water (PATH-14). */
+    public boolean hasNavalContent() {
+        return mobilityCache.hasNaval();
+    }
+
     /** Whether any live unit is of the naval class: what asks for the water grid. */
     public boolean hasLiveNavalUnits() {
         return mobilityCache.hasLiveNaval();

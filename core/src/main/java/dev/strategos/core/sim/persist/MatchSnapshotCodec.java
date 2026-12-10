@@ -55,8 +55,15 @@ public final class MatchSnapshotCodec {
                     Codec.LONG.listOf().fieldOf("lastOccupied").forGetter(PageResidency.Saved::lastOccupied),
                     Codec.LONG.listOf().fieldOf("infantryHashes").forGetter(PageResidency.Saved::infantryHashes),
                     Codec.LONG.listOf().fieldOf("largeHashes").forGetter(PageResidency.Saved::largeHashes),
-                    NAV.optionalFieldOf("nav").forGetter(r -> Optional.ofNullable(r.nav())))
-            .apply(i, (bits, last, inf, lrg, nav) -> new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null))));
+                    NAV.optionalFieldOf("nav").forGetter(r -> Optional.ofNullable(r.nav())),
+                    Codec.LONG
+                            .listOf()
+                            .optionalFieldOf("waterHashes", List.of())
+                            .forGetter(PageResidency.Saved::waterHashes))
+            .apply(
+                    i,
+                    (bits, last, inf, lrg, nav, wtr) ->
+                            new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null), wtr)));
 
     private record Tail(
             PlaySnapshot play, List<MatchSnapshot.TemplateBinding> bindings, Optional<PageResidency.Saved> residency) {}
