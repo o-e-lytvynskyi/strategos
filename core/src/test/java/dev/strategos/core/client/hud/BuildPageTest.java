@@ -80,7 +80,7 @@ class BuildPageTest {
                 .isNotEqualTo(CommandCard.hotkey(CommandCard.SLOTS - 1));
         assertThat(builds.stream().filter(b -> b.reason() != null))
                 .as(
-                        "the second centre: its limit; the Town buildings, the tower, the arsenal, the temple and the three stone ones: the Town phase (BLD-17, CMB-09, CMB-12, BLD-14), the only requirements")
+                        "the second centre: its limit; the Town buildings, the tower, the arsenal, the temple, the market and the three stone ones: the Town phase (BLD-17, CMB-09, CMB-12, BLD-14), the only requirements")
                 .extracting(b -> T.byIndex(b.template()).id().value() + ": " + b.reason())
                 .containsExactly(
                         "strategos:building/civic_centre: Limit reached",
@@ -90,7 +90,8 @@ class BuildPageTest {
                         "strategos:building/stone_wall: Needs the Town phase",
                         "strategos:building/stone_wall_gate: Needs the Town phase",
                         "strategos:building/stone_tower: Needs the Town phase",
-                        "strategos:building/wonder: Needs the City phase");
+                        "strategos:building/wonder: Needs the City phase",
+                        "strategos:building/market: Needs the Town phase");
     }
 
     @Test

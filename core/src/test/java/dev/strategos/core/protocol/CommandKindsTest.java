@@ -61,7 +61,8 @@ class CommandKindsTest {
                         "strategos:attack_ground",
                         "strategos:pick_up",
                         "strategos:spawn_relics",
-                        "strategos:spawn_sites");
+                        "strategos:spawn_sites",
+                        "strategos:barter");
     }
 
     @Test

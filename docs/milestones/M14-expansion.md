@@ -412,6 +412,18 @@ the door, moved only by the crowd as map animals are. The tests are
   `UnitAi` gains a `TRADING` state that walks, arrives, banks the gain (`traded` in), loads the return trip. A trader's
   death loses its cargo (a `lost` counter keeps conservation); a market's loss stops its traders.
 
+As built (T16): `market` (Town, after the temple on the worker's list, wood 300, 50 s, a 7×5×7 hall) carries a
+`Market` component (`content.MarketRules`: fee 100 ‰, step 20 per lot, recovery 10 per 200 ticks, prices 250–4,000,
+and T17's `tradeGain` and `alliedBonus`). `sim.trade.MarketBook` keeps each faction's own price per resource in
+thousandths from 1,000; a `BARTER` (wire 46, not 44: 43–45 went to T12–T13) of 1–100 lots of 100 needs a complete
+market of the issuer's, pays `floor(100 · sell / buy)` less 10 % per lot at the lot's prices, then moves the sold
+price down and the bought price up by 20 (additive, clamped to the bounds); `MarketSystem` moves every off price
+10 toward 1,000 each 200 ticks, never past it. The book is saved and hashed only after a first deal. `Treasury` gains
+`traded` (for T17) and `bartered` in and out as optional blocks after `sited` (the invariant and `broken()` include
+them); the ledger needs nothing, as barter moves only stock. Prices reach the client in `FactionState`; a selected
+market's card has a sell row and a buy row (Shift: up to five lots). The tests are `BarterTest`, `BarterCardTest` and
+`BarterWireTest`.
+
 ### 2.11 Diplomacy, tribute and shared vision (MATCH-11; T18, T19)
 
 - **Relations** (T18): `DiplomacyState` gains a relation matrix when teams are not locked (absent otherwise, so locked
@@ -631,7 +643,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T13
 - [x] T14
 - [x] T15
-- [ ] T16
+- [x] T16
 - [ ] T17
 - [ ] T18
 - [ ] T19

@@ -215,7 +215,8 @@ public final class ReplicationService {
                 counted[counted.length - 1],
                 workers,
                 researched,
-                phase);
+                phase,
+                t.prices());
     }
 
     /**

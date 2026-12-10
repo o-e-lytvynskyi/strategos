@@ -263,7 +263,7 @@ final class QueriesImpl implements MatchQueries {
 
     @Override
     public FactionTreasury treasury(FactionSlot faction) {
-        return state.treasury().view(faction.value());
+        return state.play().market().priced(state.treasury().view(faction.value()), faction.value());
     }
 
     @Override

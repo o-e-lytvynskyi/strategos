@@ -10,6 +10,7 @@ import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.territory.TerritorySystem;
+import dev.strategos.core.sim.trade.MarketBook;
 import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
@@ -37,6 +38,7 @@ public final class PlayState {
     private final RelicStore relics = new RelicStore(); // saved and hashed once a relic was placed (MATCH-10)
     private final SiteStore sites; // saved and hashed once a sacred site was placed (MATCH-15)
     private final HerdStore herds = new HerdStore(); // saved and hashed once a corral trained an animal (ECO-12)
+    private final MarketBook market; // saved and hashed once a barter was struck (ECO-13)
     private @Nullable TerritorySystem territorySystem;
 
     PlayState(MatchState owner, MatchConfig config) {
@@ -46,6 +48,7 @@ public final class PlayState {
                 config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
         this.heroes = new HeroRoster(config.factions());
         this.sites = new SiteStore(config.factions());
+        this.market = new MarketBook(config.factions(), config.rules().economy().size());
     }
 
     public TreasureStore treasures() {
@@ -95,6 +98,11 @@ public final class PlayState {
     /** The domestic animals and whose herd each is (ECO-12, T15). */
     public HerdStore herds() {
         return herds;
+    }
+
+    /** Each faction's barter prices (ECO-13, T16). */
+    public MarketBook market() {
+        return market;
     }
 
     /** What the units have breached lately (BLD-13). */

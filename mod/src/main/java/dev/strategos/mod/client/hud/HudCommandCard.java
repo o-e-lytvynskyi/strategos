@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
@@ -9,6 +10,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.rts.RtsMode;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -126,6 +128,26 @@ final class HudCommandCard {
                     }
                 }
                 case PICK_UP -> paint.item(g, "minecraft:gilded_blackstone", cell);
+                case BARTER_SELL, BARTER_BUY -> {
+                    List<String> resources = StrategosClient.resources();
+                    String resource = b.template() < resources.size() ? resources.get(b.template()) : "?";
+                    String item = BarterCard.icon(resource);
+                    if (item != null) {
+                        paint.item(g, item, cell);
+                    } else {
+                        String letter = resource.substring(0, 1);
+                        g.drawString(
+                                font,
+                                letter,
+                                cell.x() + (cell.width() - font.width(letter)) / 2,
+                                cell.y() + (cell.height() - font.lineHeight) / 2 + 1,
+                                theme.text(),
+                                false);
+                    }
+                    if (b.kind() == CommandCard.Kind.BARTER_SELL && b.on()) { // the resource picked to sell: framed
+                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
+                    }
+                }
                 case RESEARCH -> {
                     TechDef tech = templates.techByIndex(b.template());
                     paint.item(g, tech == null || tech.icon().isBlank() ? "minecraft:book" : tech.icon(), cell);

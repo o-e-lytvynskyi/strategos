@@ -617,6 +617,26 @@
     "Capturable/garrisonRegen": "Each unit inside adds its own capture strength to the regeneration, 0 A.D.'s rate of 1 (BLD-10)",
     "Trainer/batchExponent": "0.8, the batch exponent every trainer uses (PROD-02)"
   },
+  "strategos:building/market": {
+    "Loot/resources/wood": "60 wood: a fifth of its cost, as the temple's and the corral's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
+    "Health/max": "Fifteen hundred: an open hall of stone and tile, above the temple's twelve hundred as the Town's trading house is worth a raid (ECO-13); our own starting value, to be tuned against QA-16",
+    "Cost/resources/wood": "Three hundred wood: twice the temple's wood and a little over the arsenal's, as the trading house of the Town phase is a larger outlay than its halls, paid in the wood the economy has most of (ECO-13); our own starting value, to be tuned against QA-16",
+    "Cost/time": "Fifty seconds for one builder: its 114 blocks rise at about 2.3 blocks a second, inside the style guide's 1.5 to 6 (ART-01, ECO-13); our own starting value, to be tuned against QA-16",
+    "TerritoryInfluence/weight": "A building's weight: below a centre's, above a quarry's (TERR-01)",
+    "TerritoryInfluence/radius": "Twenty-four blocks: as the temple's (TERR-01)",
+    "TerritoryInfluence/root": "Not a root: its land is connected only through a centre's (TERR-01)",
+    "Capturable/points": "Eight hundred: as the temple's (CMB-10)",
+    "Capturable/regen": "Ten a second: as the temple's (CMB-10)",
+    "Capturable/garrisonRegen": "Each unit inside adds its own capture strength to the regeneration, 0 A.D.'s rate of 1 (BLD-10)",
+    "Market/barterFee": "A hundred thousandths, a tenth: 0 A.D.'s market sells 100 at 90 and buys 100 at 110, a tenth either side of the true price; ours takes the tenth from each lot's payout once, so a round trip through the market costs about a fifth and bartering stays a way out of a shortage, not an engine (research mechanics 1.20, ECO-13)",
+    "Market/barterStep": "Twenty thousandths, two per cent of the base price for each hundred sold or bought, 0 A.D.'s step per 100-unit deal; added to the price, so selling and buying the same amount restores it exactly (research mechanics 1.20, ECO-13)",
+    "Market/barterRecover": "Ten thousandths, one per cent of the base price, toward the base each period: with the period below, 0 A.D.'s restoring rate of half a point per five seconds on a base of 100, a tenth of a per cent a second (research mechanics 1.20, ECO-13)",
+    "Market/barterRecoverTicks": "Two hundred ticks, ten seconds: with the recovery above, the rate 0 A.D. restores prices at; a price pushed ten deals deep is back in about three minutes (research mechanics 1.20, ECO-13)",
+    "Market/priceMin": "Two hundred and fifty thousandths, a quarter of the base: the floor of a flooded resource, so the ratio of two prices is at most sixteen to one and a payout never runs away (ECO-13); our own starting value, to be tuned against QA-16",
+    "Market/priceMax": "Four thousand thousandths, four times the base: the ceiling of a drained resource, the mirror of the floor (ECO-13); our own starting value, to be tuned against QA-16",
+    "Market/tradeGain": "Five: a trip's gain is five thousandths of the squared distance in blocks, so a hundred blocks earns fifty; quadratic in distance, as 0 A.D.'s gain is (research mechanics 1.20, ECO-13); read by T17's traders, not by barter; our own starting value, to be tuned against QA-16",
+    "Market/alliedBonus": "Two hundred and fifty thousandths, a quarter: a trade between allied markets earns a quarter more, as 0 A.D.'s international bonus raises a trade between players (a fifth there; ECO-13, spec 1.6 row 11); read by T17's traders, not by barter"
+  },
   "strategos:building/storehouse": {
     "Loot/resources/wood": "20 wood: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",
     "Loot/resources/stone": "10 stone: a fifth of its cost, a building's share above a soldier's tenth and far below the civic centre's (research mechanics 1.21, CMB-13); our own starting value, to be tuned against QA-16",

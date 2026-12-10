@@ -7,12 +7,13 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Every faction's treasury (ECO-01, 04 §11.1): for each resource, in thousandths, the stock and six counters: granted
- * (the starting resources and an administrator's grants), gathered, spent, refunded, looted (what kills paid, CMB-13)
- * and sited (what sacred sites paid, MATCH-15). Its invariant, checked after
- * every step ({@link #broken}), is granted + gathered + refunded + looted + sited = stock + spent; a stock never goes below 0, since a
- * payment either covers every resource or changes nothing. Carried loads and node remainders join the check with
- * gathering (ECO-05).
+ * Every faction's treasury (ECO-01, 04 §11.1): for each resource, in thousandths, the stock and nine counters: granted
+ * (the starting resources and an administrator's grants), gathered, spent, refunded, looted (what kills paid, CMB-13),
+ * sited (what sacred sites paid, MATCH-15), traded (what a trader's trip earned, ECO-13) and bartered in and out (what a
+ * market's deals took and gave, ECO-13). Its invariant, checked after every step ({@link #broken}), is granted +
+ * gathered + refunded + looted + sited + traded + bartered in = stock + spent + bartered out; a stock never goes below
+ * 0, since a payment either covers every resource or changes nothing. Carried loads and node remainders join the check
+ * with gathering (ECO-05).
  */
 @CoreApi
 public final class Treasury {
@@ -25,8 +26,13 @@ public final class Treasury {
     private final long[] refunded;
     private final long[] looted;
     private final long[] sited;
+    private final long[] traded;
+    private final long[] barteredIn;
+    private final long[] barteredOut;
     private boolean anyLooted; // only then does the looted block hash and save, so older states keep their form
     private boolean anySited; // likewise the sited block, after the looted one (MATCH-15)
+    private boolean anyTraded; // likewise the traded block, after the sited one (ECO-13)
+    private boolean anyBartered; // likewise the two bartered blocks, after the traded one (ECO-13)
 
     public Treasury(int factions, int resources) {
         if (factions < 1 || resources < 0) {
@@ -43,6 +49,9 @@ public final class Treasury {
         this.refunded = new long[n];
         this.looted = new long[n];
         this.sited = new long[n];
+        this.traded = new long[n];
+        this.barteredIn = new long[n];
+        this.barteredOut = new long[n];
     }
 
     public int factions() {
@@ -88,6 +97,18 @@ public final class Treasury {
         return sited[at(faction, resource)];
     }
 
+    public long traded(int faction, int resource) {
+        return traded[at(faction, resource)];
+    }
+
+    public long barteredIn(int faction, int resource) {
+        return barteredIn[at(faction, resource)];
+    }
+
+    public long barteredOut(int faction, int resource) {
+        return barteredOut[at(faction, resource)];
+    }
+
     /** A copy of {@code faction}'s counters. */
     public FactionTreasury view(int faction) {
         List<Long> s = new ArrayList<>(resources);
@@ -97,6 +118,9 @@ public final class Treasury {
         List<Long> re = new ArrayList<>(resources);
         List<Long> lo = new ArrayList<>(resources);
         List<Long> si = new ArrayList<>(resources);
+        List<Long> tr = new ArrayList<>(resources);
+        List<Long> bi = new ArrayList<>(resources);
+        List<Long> bo = new ArrayList<>(resources);
         for (int r = 0; r < resources; r++) {
             int k = at(faction, r);
             s.add(stock[k]);
@@ -106,8 +130,11 @@ public final class Treasury {
             re.add(refunded[k]);
             lo.add(looted[k]);
             si.add(sited[k]);
+            tr.add(traded[k]);
+            bi.add(barteredIn[k]);
+            bo.add(barteredOut[k]);
         }
-        return new FactionTreasury(s, g, ga, sp, re, lo, si);
+        return new FactionTreasury(s, g, ga, sp, re, lo, si, tr, bi, bo);
     }
 
     /** What {@code faction} lacks to pay {@code cost} (per resource, in thousandths), or null when it can pay. */
@@ -176,6 +203,35 @@ public final class Treasury {
         anySited |= amount != 0;
     }
 
+    /** What a trader's trip earned its faction (ECO-13, T17): a source of its own, beside gathering. */
+    public void trade(int faction, int resource, long amount) {
+        check(amount);
+        int k = at(faction, resource);
+        stock[k] += amount;
+        traded[k] += amount;
+        anyTraded |= amount != 0;
+    }
+
+    /**
+     * One barter lot of {@code faction} (ECO-13): {@code sold} of {@code sell} leaves its stock and {@code bought} of
+     * {@code buy} joins it, each counted in its own flow; false and no change when the stock of {@code sell} falls short.
+     */
+    public boolean barter(int faction, int sell, long sold, int buy, long bought) {
+        check(sold);
+        check(bought);
+        int out = at(faction, sell);
+        int in = at(faction, buy);
+        if (stock[out] < sold) {
+            return false;
+        }
+        stock[out] -= sold;
+        barteredOut[out] += sold;
+        stock[in] += bought;
+        barteredIn[in] += bought;
+        anyBartered |= sold != 0 || bought != 0;
+        return true;
+    }
+
     /** The starting resources, or an administrator's grant. */
     public void grant(int faction, int resource, long amount) {
         check(amount);
@@ -184,7 +240,7 @@ public final class Treasury {
         granted[k] += amount;
     }
 
-    /** Whether nothing was ever granted, gathered, spent, refunded, looted or sited: such a treasury hashes and saves as none. */
+    /** Whether nothing was ever granted, gathered, spent, refunded, looted, sited, traded or bartered: such a treasury hashes and saves as none. */
     public boolean empty() {
         for (int k = 0; k < stock.length; k++) {
             if (stock[k] != 0
@@ -193,14 +249,21 @@ public final class Treasury {
                     || spent[k] != 0
                     || refunded[k] != 0
                     || looted[k] != 0
-                    || sited[k] != 0) {
+                    || sited[k] != 0
+                    || traded[k] != 0
+                    || barteredIn[k] != 0
+                    || barteredOut[k] != 0) {
                 return false;
             }
         }
         return true;
     }
 
-    /** The first broken invariant, or null: granted + gathered + refunded + looted + sited = stock + spent, and no stock below 0. */
+    /**
+     * The first broken invariant, or null: granted + gathered + refunded + looted + sited + traded + bartered in = stock
+     * + spent + bartered out, and no stock below 0. The message names the traded and bartered terms only when they are
+     * not 0.
+     */
     public @Nullable String broken() {
         for (int f = 0; f < factions; f++) {
             for (int r = 0; r < resources; r++) {
@@ -208,10 +271,14 @@ public final class Treasury {
                 if (stock[k] < 0) {
                     return "faction " + f + " resource " + r + ": stock " + stock[k] + " below 0";
                 }
-                if (granted[k] + gathered[k] + refunded[k] + looted[k] + sited[k] != stock[k] + spent[k]) {
+                if (granted[k] + gathered[k] + refunded[k] + looted[k] + sited[k] + traded[k] + barteredIn[k]
+                        != stock[k] + spent[k] + barteredOut[k]) {
                     return "faction " + f + " resource " + r + ": granted " + granted[k] + " + gathered " + gathered[k]
                             + " + refunded " + refunded[k] + " + looted " + looted[k] + " + sited " + sited[k]
-                            + " != stock " + stock[k] + " + spent " + spent[k];
+                            + (traded[k] != 0 ? " + traded " + traded[k] : "")
+                            + (barteredIn[k] != 0 ? " + bartered in " + barteredIn[k] : "") + " != stock " + stock[k]
+                            + " + spent " + spent[k]
+                            + (barteredOut[k] != 0 ? " + bartered out " + barteredOut[k] : "");
                 }
             }
         }
@@ -238,52 +305,92 @@ public final class Treasury {
                 x = Hasher.mix(x, sited[k]);
             }
         }
+        if (anyTraded) { // after the sited block, and only once a trip earned (ECO-13)
+            for (int k = 0; k < stock.length; k++) {
+                x = Hasher.mix(x, traded[k]);
+            }
+        }
+        if (anyBartered) { // after the traded block, and only once a deal was struck (ECO-13)
+            for (int k = 0; k < stock.length; k++) {
+                x = Hasher.mix(x, barteredIn[k]);
+                x = Hasher.mix(x, barteredOut[k]);
+            }
+        }
         return x;
     }
 
     /**
      * The counters of every faction and resource, for a snapshot: stock, granted, gathered, spent, refunded, and, only
      * once a kill has paid, every looted counter after them all (CMB-13), and, only once a sacred site has paid, every
-     * sited counter after those (MATCH-15; the looted block is then written too, zeros if no kill ever paid).
+     * sited counter after those (MATCH-15), and, only once a trader's trip has earned, every traded counter after those
+     * (ECO-13), and, only once a deal was struck, every bartered-in then every bartered-out counter (ECO-13). A block
+     * present brings the blocks before it, zeros where nothing ever flowed: 5, 6, 7, 8 or 10 counters a cell.
      */
     public long[] save() {
-        long[] out = new long[stock.length * (anySited ? 7 : anyLooted ? 6 : 5)];
+        int blocks = anyBartered ? 10 : anyTraded ? 8 : anySited ? 7 : anyLooted ? 6 : 5;
+        long[] out = new long[stock.length * blocks];
         for (int k = 0; k < stock.length; k++) {
             out[k * 5] = stock[k];
             out[k * 5 + 1] = granted[k];
             out[k * 5 + 2] = gathered[k];
             out[k * 5 + 3] = spent[k];
             out[k * 5 + 4] = refunded[k];
-            if (anyLooted || anySited) {
+            if (blocks > 5) {
                 out[stock.length * 5 + k] = looted[k];
             }
-            if (anySited) {
+            if (blocks > 6) {
                 out[stock.length * 6 + k] = sited[k];
+            }
+            if (blocks > 7) {
+                out[stock.length * 7 + k] = traded[k];
+            }
+            if (blocks > 8) {
+                out[stock.length * 8 + k] = barteredIn[k];
+                out[stock.length * 9 + k] = barteredOut[k];
             }
         }
         return out;
     }
 
-    /** Sets every counter from {@link #save}'s form, with or without the looted and sited blocks; it must have this treasury's size. */
+    /** How many counters a cell has in a save of {@code size} counters over {@code cells} cells, or -1 for no such form. */
+    public static int savedBlocks(int size, int cells) {
+        if (cells == 0) {
+            return size == 0 ? 5 : -1;
+        }
+        int blocks = size / cells;
+        boolean form = blocks == 5 || blocks == 6 || blocks == 7 || blocks == 8 || blocks == 10;
+        return form && size == blocks * cells ? blocks : -1;
+    }
+
+    /**
+     * Sets every counter from {@link #save}'s form, with any of its optional blocks; it must have this treasury's size
+     * in one of those forms.
+     */
     public void restore(long[] saved) {
-        boolean withSites = saved.length == stock.length * 7;
-        boolean withLoot = withSites || saved.length == stock.length * 6;
-        if (saved.length != stock.length * 5 && !withLoot) {
+        int blocks = savedBlocks(saved.length, stock.length);
+        if (blocks < 0) {
             throw new IllegalArgumentException(
                     "a saved treasury of " + saved.length + " counters, not " + stock.length * 5);
         }
         anyLooted = false;
         anySited = false;
+        anyTraded = false;
+        anyBartered = false;
         for (int k = 0; k < stock.length; k++) {
             stock[k] = saved[k * 5];
             granted[k] = saved[k * 5 + 1];
             gathered[k] = saved[k * 5 + 2];
             spent[k] = saved[k * 5 + 3];
             refunded[k] = saved[k * 5 + 4];
-            looted[k] = withLoot ? saved[stock.length * 5 + k] : 0;
-            sited[k] = withSites ? saved[stock.length * 6 + k] : 0;
+            looted[k] = blocks > 5 ? saved[stock.length * 5 + k] : 0;
+            sited[k] = blocks > 6 ? saved[stock.length * 6 + k] : 0;
+            traded[k] = blocks > 7 ? saved[stock.length * 7 + k] : 0;
+            barteredIn[k] = blocks > 8 ? saved[stock.length * 8 + k] : 0;
+            barteredOut[k] = blocks > 8 ? saved[stock.length * 9 + k] : 0;
             anyLooted |= looted[k] != 0;
             anySited |= sited[k] != 0;
+            anyTraded |= traded[k] != 0;
+            anyBartered |= barteredIn[k] != 0 || barteredOut[k] != 0;
         }
     }
 

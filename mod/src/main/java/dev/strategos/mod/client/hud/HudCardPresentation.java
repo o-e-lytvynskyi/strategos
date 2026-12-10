@@ -1,10 +1,12 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CardBreakdown;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.content.AbilityDef;
+import dev.strategos.core.content.MarketRules;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
@@ -65,6 +67,14 @@ final class HudCardPresentation {
             case CANCEL_NEXT -> "Cancel next production item";
             case AUTO_RESEED_ENABLE -> "Enable auto-reseed";
             case AUTO_RESEED_DISABLE -> "Disable auto-reseed";
+            case BARTER_SELL, BARTER_BUY -> {
+                MarketRules market = MarketRules.of(templates);
+                yield BarterCard.describe(
+                        b,
+                        StrategosClient.resources(),
+                        StrategosClient.model().faction(),
+                        market == null ? 100 : market.fee());
+            }
         };
         List<String> resources = StrategosClient.resources();
         StringBuilder text = new StringBuilder(what);

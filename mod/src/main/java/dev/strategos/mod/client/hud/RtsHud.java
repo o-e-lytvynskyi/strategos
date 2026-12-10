@@ -1,6 +1,7 @@
 package dev.strategos.mod.client.hud;
 
 import dev.strategos.core.client.HintBook;
+import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CardController;
 import dev.strategos.core.client.hud.ClientFactionView;
 import dev.strategos.core.client.hud.CommandCard;
@@ -415,6 +416,14 @@ public final class RtsHud {
                     MatchJoin current = StrategosClient.match();
                     return current != null && current.controlsFaction(faction);
                 });
+        controller.barterState(StrategosClient.model().faction());
+        card = BarterCard.with( // ECO-13: an own finished market's barter rows
+                card,
+                templates,
+                own,
+                StrategosClient.model().faction(),
+                StrategosClient.resources(),
+                controller.barterSell());
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(

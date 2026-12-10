@@ -26,6 +26,7 @@ import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.territory.Decay;
 import dev.strategos.core.sim.territory.TerritorySystem;
+import dev.strategos.core.sim.trade.MarketSystem;
 import dev.strategos.core.sim.unitai.UnitAiSystem;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.List;
@@ -101,6 +102,7 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(new CombatSystem());
         scheduler.register(new CaptureSystem()); // CMB-10: after the blows, so this tick's damage speeds capture
         scheduler.register(new EconomySystem());
+        scheduler.register(new MarketSystem()); // ECO-13: barter prices heal, after the economy's step
         scheduler.register(new GarrisonSystem()); // BLD-10: heals and ejects, after the tick's blows
         scheduler.register(vision); // FOW-01: the grids and the visibility, before the terrain's edits
         scheduler.register(territory); // TERR-01: after vision, as 04 §10.6 orders the WORLD phase

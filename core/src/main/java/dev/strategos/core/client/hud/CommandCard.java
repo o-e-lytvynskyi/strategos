@@ -95,6 +95,10 @@ public record CommandCard(Page page, List<Button> buttons) {
         PICK_UP,
         AUTO_RESEED_ENABLE,
         AUTO_RESEED_DISABLE,
+        /** A market's sell pick (ECO-13): {@link Button#template} is the resource; {@link Button#on} that it is the one picked. */
+        BARTER_SELL,
+        /** A market's buy (ECO-13): {@link Button#template} is the resource, {@link Button#cost} the lot it is bought with. */
+        BARTER_BUY,
         /**
          * The build page's cell before Back, when more buildings are offered than a page holds (BLD-14): the next page
          * ({@link Button#template} is its number), the last one's back to the first.

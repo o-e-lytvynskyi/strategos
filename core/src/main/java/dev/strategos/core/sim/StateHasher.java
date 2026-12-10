@@ -190,6 +190,9 @@ public final class StateHasher {
         if (!s.play().herds().empty()) { // only once a corral trained an animal (ECO-12)
             h = s.play().herds().mix(h);
         }
+        if (!s.play().market().empty()) { // only once a barter was struck (ECO-13)
+            h = s.play().market().mix(h);
+        }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
         }

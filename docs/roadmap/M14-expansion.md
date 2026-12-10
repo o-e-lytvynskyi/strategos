@@ -55,7 +55,7 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. Prices move and recover as specified, and conservation holds with trade and barter (L1).
   3. Traders run their route unattended until stopped or killed (L3).
 - **Tests:** L0, L1, L3 · **Depends on:** ECO-05, MATCH-06, PATH-09 · **Size:** L · **Tier:** T2
-- **Status:** specified
+- **Status:** in_progress
 
 #### CMB-14 · Heroes and auras
 - **Value:** Unique leaders who change how a fight goes (P4).

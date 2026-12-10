@@ -29,6 +29,7 @@ import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.trade.MarketBook;
 import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
@@ -262,6 +263,9 @@ final class PlaySection {
     private static final Codec<HerdStore.Saved> HERDS =
             HERD_ROW.listOf().xmap(HerdStore.Saved::new, HerdStore.Saved::rows);
 
+    private static final Codec<MarketBook.Saved> MARKET =
+            Codec.INT.listOf().xmap(MarketBook.Saved::new, MarketBook.Saved::prices);
+
     /** The M10 parts of a play, as fields of the play itself (see {@link PlaySnapshot.Depth}). */
     private static final MapCodec<PlaySnapshot.Depth> DEPTH = RecordCodecBuilder.mapCodec(i -> i.group(
                     ABILITIES
@@ -281,7 +285,8 @@ final class PlaySection {
                     VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory),
                     RELICS.optionalFieldOf("relics", RelicStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::relics),
                     SITES.optionalFieldOf("sites", SiteStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::sites),
-                    HERDS.optionalFieldOf("herds", HerdStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::herds))
+                    HERDS.optionalFieldOf("herds", HerdStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::herds),
+                    MARKET.optionalFieldOf("market", MarketBook.Saved.EMPTY).forGetter(PlaySnapshot.Depth::market))
             .apply(i, PlaySnapshot.Depth::new));
 
     /** M7's diplomacy and presentation and M8's fog, flat fields of the play: a builder takes at most sixteen. */

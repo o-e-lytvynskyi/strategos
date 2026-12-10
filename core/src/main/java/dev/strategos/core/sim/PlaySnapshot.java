@@ -13,6 +13,7 @@ import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
+import dev.strategos.core.sim.trade.MarketBook;
 import dev.strategos.core.sim.victory.RelicStore;
 import dev.strategos.core.sim.victory.SiteStore;
 import dev.strategos.core.sim.victory.VictoryState;
@@ -61,7 +62,33 @@ public record PlaySnapshot(
             VictoryState.Saved victory,
             RelicStore.Saved relics,
             SiteStore.Saved sites,
-            HerdStore.Saved herds) {
+            HerdStore.Saved herds,
+            MarketBook.Saved market) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics,
+                SiteStore.Saved sites,
+                HerdStore.Saved herds) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    auras,
+                    heroes,
+                    victory,
+                    relics,
+                    sites,
+                    herds,
+                    MarketBook.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
@@ -217,6 +244,10 @@ public record PlaySnapshot(
 
     public HerdStore.Saved herds() {
         return depth.herds();
+    }
+
+    public MarketBook.Saved market() {
+        return depth.market();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

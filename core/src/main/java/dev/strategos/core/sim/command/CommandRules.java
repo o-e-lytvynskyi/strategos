@@ -30,6 +30,7 @@ public final class CommandRules {
                 .register(new PickUpRule())
                 .register(new SpawnRelicsRule())
                 .register(new SpawnSitesRule())
+                .register(new BarterRule())
                 .register(new AttackSpreadRule())
                 .register(new AttackMoveRule())
                 .register(new FollowRule())

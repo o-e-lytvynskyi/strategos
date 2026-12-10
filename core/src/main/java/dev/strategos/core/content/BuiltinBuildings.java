@@ -214,6 +214,19 @@ final class BuiltinBuildings {
               "Trainer": { "units": "strategos:unit/healer", "batchExponent": 0.8 }
             }
             """;
+    static final String MARKET = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.market", "icon": "minecraft:emerald", "classes": "+Market +Town" },
+              "Building": { "blueprint": "strategos:market" },
+              "Capturable": { "points": 800, "regen": 10, "garrisonRegen": 1 },
+              "TerritoryInfluence": { "weight": 400, "radius": 24, "root": 0 },
+              "Health": { "max": 1500 },
+              "Loot": { "resources": { "wood": 60 } },
+              "Cost": { "resources": { "wood": 300 }, "time": 50 },
+              "Market": { "barterFee": 100, "barterStep": 20, "barterRecover": 10, "barterRecoverTicks": 200, "priceMin": 250, "priceMax": 4000, "tradeGain": 5, "alliedBonus": 250 }
+            }
+            """;
     static final String WONDER = """
             {
               "parent": "strategos:template/building_base",

@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 15 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **Milestone:** M14 Expansion, 16 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
 - **In progress:** none.
-- **Last finished task:** T15 · ECO-12 · Corrals (2026-12-10).
-- **Next task:** T16 · ECO-13 · Markets and barter.
+- **Last finished task:** T16 · ECO-13 · Markets and barter (2026-12-10).
+- **Next task:** T17 · ECO-13 · Traders.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -204,7 +204,14 @@ Newest first; one entry per session in the worklog's shape.
   the node rally, the rallied animal leaving its node, weak test controls). `CorralTest` (L1), `RivalHerdTest` (L1),
   `CorralTests.animalsStayInArea` (L3). Gates: `verify` green 1 min 52 s, `verifySlow` green 17 min 9 s (49 slow game
   tests), `:core:openingBalance` every criterion holds (12 min 43 s).
-- **Next:** T16.
+- **M14 T16 · ECO-13 · Markets and barter** — `market` (Town) with its `Market` data; `MarketBook` (each faction's
+  prices, saved and hashed only after a first deal); `BARTER` (wire 46) paying `floor(100 · sell / buy)` less 10 % per
+  lot and moving the prices ±20, recovering 10 per 200 ticks; `Treasury` `traded` and `bartered` in/out blocks; prices
+  to the client in `FactionState`; a market card with sell and buy rows. Hostile market data is clamped (a fee over
+  1,000 would have made a payout negative and failed the tick). Claude Sonnet in two rounds, one Claude review (the
+  data clamp, a wire test passing on zero bytes, the lost market, Shift with under 500 in stock, a duplicated
+  formula). `BarterTest`, `BarterCardTest`, `BarterWireTest`. Gate: `verify` green 2 min 11 s. ECO-13 `in_progress`.
+- **Next:** T17.
 
 ### 2026-12-08 — M14 spec
 
@@ -246,6 +253,16 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-10 · T16: `BARTER` takes wire id 46, not the spec's 44 (43–45 went to T12–T13's commands); T17's `TRADE`
+  takes the next free one. Undo: none needed.
+- 2026-12-10 · T16: barter prices are each faction's own (as 0 A.D.), so no player moves another's; the step is
+  additive (±20 per lot, symmetric and integer-exact), recovery 10 a period toward 1,000, clamped, with bounds
+  250–4,000 from the data; the market rules come from the first market template of the set. Undo: `MarketBook`,
+  `MarketRules`.
+- 2026-12-10 · T16: `FactionState` gains a trailing `prices` list (empty until a first deal) with no
+  `ModPayloads.VERSION` bump: T5's 11 covers M14's new payload shapes, as decided for T5. Undo: bump the version.
+- 2026-12-10 · T16: every economy resource is barterable; a lost or captured market stops its old owner's barter at
+  once (the rule reads ownership live). Undo: `BarterRule`.
 - 2026-12-10 · DeepSeek trial ended after three tasks (T14 slices A, B, C): none passed without the orchestrator's
   fixes, each took two or three rounds, two reports claimed work that was not there, one round broke legacy bytes
   behind a test saying they were kept. On the owner's word («ок, продолжай» to the proposal) implementers go back to

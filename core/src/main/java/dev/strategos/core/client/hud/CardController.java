@@ -7,11 +7,13 @@ import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.AllClear;
+import dev.strategos.core.protocol.Barter;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.CancelBuilding;
 import dev.strategos.core.protocol.CancelTrain;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.Demolish;
+import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.Research;
 import dev.strategos.core.protocol.Reseed;
 import dev.strategos.core.protocol.RingBell;
@@ -22,6 +24,7 @@ import dev.strategos.core.protocol.Target;
 import dev.strategos.core.protocol.Train;
 import dev.strategos.core.protocol.TrainBatch;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TemplateId;
 import java.util.List;
@@ -68,6 +71,18 @@ public final class CardController {
     private List<Integer> lastUnits = List.of();
     private @Nullable Integer lastBuilding;
     private @Nullable Integer demolishAsked;
+    private int barterSell;
+    private @Nullable FactionState barterFaction;
+
+    /** The resource a market's barter row sells, by index in the match's economy (ECO-13): the first until picked. */
+    public int barterSell() {
+        return barterSell;
+    }
+
+    /** The faction's latest state, which a Shift-click on a barter cell reads its stock from (ECO-13). */
+    public void barterState(@Nullable FactionState faction) {
+        barterFaction = faction;
+    }
 
     /** Whether the build page is open. */
     public boolean buildPage() {
@@ -85,6 +100,7 @@ public final class CardController {
             buildPage = false;
             buildPageNo = 0;
             demolishAsked = null;
+            barterSell = 0;
             lastUnits = List.copyOf(units);
             lastBuilding = building;
         }
@@ -244,6 +260,22 @@ public final class CardController {
             case GUARD -> units.isEmpty() ? Click.NONE : new Click(Effect.GUARD, -1);
             case ATTACK_GROUND -> units.isEmpty() ? Click.NONE : new Click(Effect.GROUND, -1);
             case PICK_UP -> units.isEmpty() ? Click.NONE : new Click(Effect.PICK_UP, -1);
+            case BARTER_SELL -> {
+                barterSell = Math.max(0, button.template());
+                yield new Click(Effect.PAGE, -1);
+            }
+            case BARTER_BUY -> {
+                int sell = BarterCard.sellOf(button);
+                if (building == null || sell < 0 || sell == button.template()) {
+                    yield Click.NONE;
+                }
+                send.accept(new Barter(
+                        new FactionSlot(building.faction()),
+                        sell,
+                        button.template(),
+                        batch ? BarterCard.shiftLots(barterFaction, sell) : 1));
+                yield new Click(Effect.SENT, -1);
+            }
             case BUILD_PAGE -> {
                 buildPage = true;
                 buildPageNo = 0;

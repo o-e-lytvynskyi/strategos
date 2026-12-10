@@ -25,6 +25,7 @@ public final class PlaceholderBlueprints {
     public static final String TEMPLE = "strategos:temple";
     public static final String WONDER = "strategos:wonder";
     public static final String CORRAL = "strategos:corral";
+    public static final String MARKET = "strategos:market";
     public static final String PALISADE = "strategos:palisade";
     public static final String PALISADE_GATE = "strategos:palisade_gate";
     public static final String STONE_WALL = "strategos:stone_wall";
@@ -57,6 +58,7 @@ public final class PlaceholderBlueprints {
                 temple(),
                 wonder(),
                 corral(),
+                market(),
                 deposit(QUARRY, 3, "minecraft:stone", "minecraft:andesite"),
                 deposit(QUARRY_LARGE, 5, "minecraft:stone", "minecraft:andesite"),
                 deposit(IRON_MINE, 3, "minecraft:iron_ore", "minecraft:deepslate_iron_ore"),
@@ -173,6 +175,35 @@ public final class PlaceholderBlueprints {
         }
         g.clear(3, 1, 0, 3, 2, 0); // the gate
         return g.blueprint(CORRAL, 3, 1, 0);
+    }
+
+    /**
+     * 7 x 5 x 7 (ECO-13): an open market hall: a polished floor, a stone-brick post at each corner, a terracotta roof
+     * and four smooth-stone stalls under it; the sides are open, the door the middle of the north edge.
+     */
+    public static Blueprint market() {
+        Grid g = new Grid(
+                7,
+                5,
+                7,
+                List.of(
+                        "minecraft:polished_andesite",
+                        "minecraft:stone_bricks",
+                        "minecraft:terracotta",
+                        "minecraft:smooth_stone"));
+        g.fill(0, 0, 0, 6, 0, 6, 0);
+        for (int y = 1; y <= 3; y++) { // a post at each corner
+            g.set(0, y, 0, 1);
+            g.set(6, y, 0, 1);
+            g.set(0, y, 6, 1);
+            g.set(6, y, 6, 1);
+        }
+        g.fill(0, 4, 0, 6, 4, 6, 2);
+        g.set(2, 1, 2, 3); // the stalls
+        g.set(4, 1, 2, 3);
+        g.set(2, 1, 4, 3);
+        g.set(4, 1, 4, 3);
+        return g.blueprint(MARKET, 3, 1, 0);
     }
 
     /** 5 x 2 x 5: farmland, moist, under young wheat (ECO-09); its door the south edge's middle, for the lint. */

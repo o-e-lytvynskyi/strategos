@@ -51,4 +51,5 @@ public sealed interface Command extends Hashable
                 DeleteUnits,
                 PickUp,
                 SpawnRelics,
-                SpawnSites {}
+                SpawnSites,
+                Barter {}
