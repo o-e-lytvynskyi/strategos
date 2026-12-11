@@ -117,9 +117,7 @@ final class Breaching {
         double nearest = Double.POSITIVE_INFINITY;
         for (int handle : buildings.handles()) {
             int owner = buildings.faction(handle);
-            if (owner == faction
-                    || s.allies().allied(faction, owner)
-                    || owner >= s.config().factions()) {
+            if (owner >= s.config().factions() || !s.allies().hostile(faction, owner)) {
                 continue;
             }
             List<String> classes =

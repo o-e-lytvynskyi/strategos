@@ -15,17 +15,41 @@ import java.util.Arrays;
  * makes it a hazard; a door in the clearance a door; a slow block a slow one. At most 4 surfaces a column, topmost
  * first; the rest are counted as overflow. Links join surfaces of neighbouring columns inside the page by {@link
  * #linkable}; diagonals need both orthogonal links. The cost code counts orthogonal neighbours inside the page with no
- * link. Footprint columns of the overlay have no surface.
+ * link. Footprint columns of the overlay have no terrain surface; infantry pages give them the walkable tops the
+ * overlay holds (BLD-14), which join the neighbouring columns by the same rule, so a tower's stair is a few columns
+ * whose floors rise a block each.
  */
 @CoreApi
 @HotPath
 public final class PageBuilder {
+    private static final int TOP_HEADROOM = 64; // four blocks, in sixteenths
+
     private final MobilityClass mobility;
+    private final boolean infantry;
     private final int[] counts = new int[SurfacePage.COLUMNS];
     private final int[] scratch = new int[SurfacePage.COLUMNS * SurfacePage.MAX_LAYERS];
 
     public PageBuilder(MobilityClass mobility) {
         this.mobility = mobility;
+        this.infantry = mobility == MobilityClass.INFANTRY;
+    }
+
+    /**
+     * The walkable tops of a footprint column (BLD-14): a surface at each height the overlay gives it, upper first,
+     * with {@value #TOP_HEADROOM} sixteenths of headroom, whatever the voxels hold. A footprint column has no
+     * terrain surface, so a top never takes the place of one; one outside the band is left out. Only infantry see
+     * tops: a large footprint would not fit on a wall's top.
+     */
+    private void raiseTops(NavOverlay overlay, PageCoord coord, int column, int base) {
+        for (int slot = 0; slot < NavOverlay.TOPS; slot++) {
+            int y = overlay.top(coord, column, slot);
+            int floor = (y - base) * 16;
+            if (y == 0 || floor <= 0 || floor > Surface.MAX_FLOOR || counts[column] == SurfacePage.MAX_LAYERS) {
+                continue;
+            }
+            scratch[column * SurfacePage.MAX_LAYERS + counts[column]++] =
+                    Surface.pack(floor, TOP_HEADROOM, Surface.GROUND, 0, 0);
+        }
     }
 
     public SurfacePage build(VoxelSlice slice, NavOverlay overlay, PageCoord coord) {
@@ -39,8 +63,31 @@ public final class PageBuilder {
         int supportingFloor(int x, int z, int floor, int clearance);
     }
 
+    /**
+     * Whether match-local column ({@code x}, {@code z}), outside the page being built, holds land within {@link
+     * WaterCells#SHORE_RISE} of a water surface at {@code waterFloor} (in the page's sixteenths): what the water mode
+     * asks of its neighbours. A caller that cannot tell answers false: no land.
+     */
+    @CoreApi
+    @FunctionalInterface
+    public interface Shore {
+        boolean land(int x, int z, int waterFloor);
+    }
+
     /** Large footprints need the neighbouring pages too; a whole-grid caller supplies their columns. */
     public SurfacePage build(VoxelSlice slice, NavOverlay overlay, PageCoord coord, Columns columns) {
+        return build(slice, overlay, coord, columns, (x, z, waterFloor) -> false);
+    }
+
+    /** A naval page (PATH-14): its shore marks across the page's edge are read through {@code shore}. */
+    public SurfacePage buildWater(VoxelSlice slice, NavOverlay overlay, PageCoord coord, Shore shore) {
+        if (mobility != MobilityClass.NAVAL) {
+            throw new IllegalStateException("the water mode is the naval class's, not " + mobility);
+        }
+        return build(slice, overlay, coord, (x, z, floor, clearance) -> -1, shore);
+    }
+
+    private SurfacePage build(VoxelSlice slice, NavOverlay overlay, PageCoord coord, Columns columns, Shore shore) {
         Arrays.fill(counts, 0);
         int overflow = 0;
         int overflowColumns = 0;
@@ -50,6 +97,17 @@ public final class PageBuilder {
             for (int z = 0; z < VoxelSlice.SIDE; z++) {
                 int column = SurfacePage.column(x, z);
                 if (overlay.blocked(coord, column)) {
+                    if (infantry && overlay.hasTops()) {
+                        raiseTops(overlay, coord, column, slice.base());
+                    }
+                    continue;
+                }
+                if (mobility == MobilityClass.NAVAL) {
+                    int dropped = water(slice, overlay, coord, x, z, shore);
+                    if (dropped > 0) {
+                        overflow += dropped;
+                        overflowColumns++;
+                    }
                     continue;
                 }
                 for (int y = height - 1; y >= 0; y--) {
@@ -128,6 +186,77 @@ public final class PageBuilder {
         }
         return new SurfacePage(
                 coord, slice.base(), start, surfaces, labels, components, drops, layers, overflow, overflowColumns);
+    }
+
+    /**
+     * The water mode (PATH-14, {@link WaterCells}): the naval surfaces of column ({@code x}, {@code z}), topmost first,
+     * at the top of each run of water at least {@link WaterCells#MIN_DEPTH} deep with room above it, GROUND for open
+     * water and SHORE where a land cell is next to it. A neighbour column outside the page is asked through {@code
+     * shore}. Returns the surfaces the column had no layer for.
+     */
+    private int water(VoxelSlice slice, NavOverlay overlay, PageCoord coord, int x, int z, Shore shore) {
+        int column = SurfacePage.column(x, z);
+        int height = slice.height();
+        int dropped = 0;
+        int y = height - 1;
+        while (y >= 0) {
+            if (!BlockClass.is(slice.get(x, y, z), BlockClass.WATER)) {
+                y--;
+                continue;
+            }
+            int top = y;
+            while (y >= 0 && BlockClass.is(slice.get(x, y, z), BlockClass.WATER)) {
+                y--;
+            }
+            if (top - y < WaterCells.MIN_DEPTH) {
+                continue;
+            }
+            int floor = (top + 1) * 16;
+            int ceiling = (height + 4) * 16;
+            for (int above = top + 1; above < height; above++) {
+                if (!WaterCells.overheadClear(slice.get(x, above, z))) {
+                    ceiling = above * 16;
+                    break;
+                }
+            }
+            int headroom = ceiling - floor;
+            if (headroom < mobility.clearance()) {
+                continue;
+            }
+            if (counts[column] == SurfacePage.MAX_LAYERS) {
+                dropped++;
+                continue;
+            }
+            int kind = shore(slice, overlay, coord, x, z, floor, shore) ? Surface.SHORE : Surface.GROUND;
+            scratch[column * SurfacePage.MAX_LAYERS + counts[column]++] = Surface.pack(floor, headroom, kind, 0, 0);
+        }
+        return dropped;
+    }
+
+    /**
+     * Whether column ({@code x}, {@code z}) of {@code slice} holds a naval cell as the water mode builds one: a run of
+     * at least {@value WaterCells#MIN_DEPTH} water voxels with headroom for a ship above it (no footprint is read).
+     */
+    public static boolean hasNavalCell(VoxelSlice slice, int x, int z) {
+        return WaterCells.navalTop(slice, x, z) >= 0;
+    }
+
+    /** Whether an orthogonal neighbour of ({@code x}, {@code z}) is land within a rise of 1 of {@code floor}. */
+    private static boolean shore(
+            VoxelSlice slice, NavOverlay overlay, PageCoord coord, int x, int z, int floor, Shore shore) {
+        for (int dir = 0; dir < Dir.COUNT; dir += 2) {
+            int nx = x + Dir.dx(dir);
+            int nz = z + Dir.dz(dir);
+            if (nx >= 0 && nz >= 0 && nx < VoxelSlice.SIDE && nz < VoxelSlice.SIDE) {
+                if (!overlay.blocked(coord, SurfacePage.column(nx, nz))
+                        && WaterCells.landFloor(slice, nx, nz, floor) >= 0) {
+                    return true;
+                }
+            } else if (shore.land(coord.x() * 16 + nx, coord.z() * 16 + nz, floor)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

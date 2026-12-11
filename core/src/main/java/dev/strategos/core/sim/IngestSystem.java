@@ -58,10 +58,10 @@ final class IngestSystem implements MatchSystem {
                 case AgentUpdate update -> state.scratch().addAgents(update.agents());
                 case ExternalDamage damage -> state.queueDamage(packet(damage));
                 case JobDelivery delivery -> state.scratch().addDelivery(delivery);
-                case ContentSwap swap -> state.swapTemplates(swap.set());
+                case ContentSwap swap -> MatchStateIo.swapTemplates(state, swap.set());
                 case LeaderUpdate leader -> state.scratch().leaders().set(leader);
-                case DiplomacySetup setup -> state.configureDiplomacy(setup);
-                case PresentationSetup setup -> state.configurePresentation(setup);
+                case DiplomacySetup setup -> MatchStateIo.configureDiplomacy(state, setup);
+                case PresentationSetup setup -> MatchStateIo.configurePresentation(state, setup);
                 case FactionExpiry expiry -> expire(state, expiry);
             }
         }

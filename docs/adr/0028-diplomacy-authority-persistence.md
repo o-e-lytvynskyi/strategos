@@ -66,3 +66,13 @@ diplomacy when composing `Play`; it must not reuse schema 4 for another interpre
 Numeric identity fallback for a current save can silently grant different control. Adapter-owned
 bindings violate core authority and replay. Mutable shared views can change after capture. Saving
 grants without primary bindings or teams loses the context needed to validate them.
+
+## Note, 2026-12-10 (M14 T18, MATCH-11)
+
+An **open** match (the setup option `diplomacy: open`) has no team lock: `DiplomacyState` carries a stance matrix,
+per ordered pair `a → b` one of ALLY, NEUTRAL or ENEMY, started from the lobby teams. A pair is hostile if either side
+says ENEMY, allied only if both say ALLY, otherwise neutral. Coalitions are pairwise (a hold wins for the largest
+pairwise-allied set containing the holder). The matrix is saved as the optional `relations` field and hashed only
+when present; restore rejects a malformed matrix and any grant or garrison between non-allies. Ending an alliance
+ends the grants between the pair and releases each side's units from the other's buildings. The journal records an
+open setup as tag 13; tag 9 and locked or legacy matches are unchanged in behaviour, saves, hashes and wire.

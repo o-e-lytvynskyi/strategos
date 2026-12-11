@@ -107,6 +107,23 @@ public final class Livestock {
         return 0;
     }
 
+    /**
+     * Whether {@code faction} may work meat node {@code node} (ECO-12): any node but a live domestic animal's, which
+     * only its herd owner works. A dead animal's carcass, and the animals of the map, are open to everyone.
+     */
+    public static boolean mayWork(MatchState s, int node, int faction) {
+        HerdStore herds = s.play().herds();
+        if (herds.empty()) {
+            return true;
+        }
+        int unit = s.nodes().unit(node);
+        if (unit == 0 || !s.entities().isAlive(unit)) {
+            return true;
+        }
+        int owner = herds.owner(unit);
+        return owner == HerdStore.NONE || owner == faction;
+    }
+
     /** Whether meat node {@code node}'s animal still lives. */
     public static boolean alive(MatchState s, int node) {
         int unit = s.nodes().unit(node);

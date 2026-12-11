@@ -13,6 +13,11 @@ import java.util.List;
 public final class Siege {
     private Siege() {}
 
+    /** Whether unit {@code i} is of class {@code Siege}: its crush reaches a fortification whole (BLD-14). */
+    public static boolean isSiege(MatchState s, int i) {
+        return s.stats().classes(i).contains("Siege");
+    }
+
     /** Unit {@code i}'s torch fire a blow; 0 for none. */
     public static double fire(MatchState s, int i) {
         return value(s, i, CombatSystem.TORCH_FIRE);
@@ -46,7 +51,8 @@ public final class Siege {
 
     /** The packet of unit {@code i}'s blow on building {@code target}: fire, or crush. */
     public static Damage blow(MatchState s, int i, int attacker, int target) {
-        return new Damage(target, attacker, 0, 0, (float) crush(s, i), (float) fire(s, i), List.of(), false);
+        return new Damage(target, attacker, 0, 0, (float) crush(s, i), (float) fire(s, i), List.of(), false)
+                .withSiege(isSiege(s, i));
     }
 
     private static double value(MatchState s, int i, String path) {

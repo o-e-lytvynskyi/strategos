@@ -31,6 +31,10 @@ class HotkeyCoverageTest {
     static final int INFANTRY =
             Objects.requireNonNull(T.byId(TemplateSet.INFANTRY)).netIndex();
 
+    static final int CATAPULT = Objects.requireNonNull(
+                    T.byId(new dev.strategos.core.shared.TemplateId("strategos:unit/catapult")))
+            .netIndex();
+
     /** The card button kinds with a key of their own beside the cell's; the rest are reached by the card keys alone. */
     private static final Map<CommandCard.Kind, List<Action>> OWN_KEYS = new EnumMap<>(CommandCard.Kind.class);
 
@@ -41,20 +45,45 @@ class HotkeyCoverageTest {
         OWN_KEYS.put(CommandCard.Kind.DEMOLISH, List.of(Action.DELETE_SELECTED));
         OWN_KEYS.put(CommandCard.Kind.CANCEL_BUILDING, List.of(Action.DELETE_SELECTED));
         OWN_KEYS.put(CommandCard.Kind.ALL_CLEAR, List.of(Action.BACK_TO_WORK));
-        OWN_KEYS.put(CommandCard.Kind.FORMATION, List.of(Action.FORMATION_BOX, Action.FORMATION_LINE));
+        OWN_KEYS.put(
+                CommandCard.Kind.FORMATION,
+                List.of(
+                        Action.FORMATION_BOX,
+                        Action.FORMATION_LINE,
+                        Action.FORMATION_STAGGERED,
+                        Action.FORMATION_FLANK));
         OWN_KEYS.put(CommandCard.Kind.PATROL, List.of(Action.PATROL));
         OWN_KEYS.put(CommandCard.Kind.GUARD, List.of(Action.GUARD));
+        OWN_KEYS.put(CommandCard.Kind.ATTACK_GROUND, List.of(Action.ATTACK_GROUND));
+        OWN_KEYS.put(CommandCard.Kind.PICK_UP, List.of(Action.PICK_UP));
     }
 
     /** Every button on the cards a player can meet. */
     private static List<CommandCard.Button> buttons() {
         List<CommandCard.Button> out = new ArrayList<>();
         ClientMatchModelHolder holder = new ClientMatchModelHolder();
-        for (List<Integer> units : List.of(List.of(WORKER), List.of(INFANTRY, INFANTRY), List.of(WORKER, INFANTRY))) {
+        for (List<Integer> units :
+                List.of(List.of(WORKER), List.of(INFANTRY, INFANTRY), List.of(WORKER, INFANTRY), List.of(CATAPULT))) {
             for (boolean page : List.of(false, true)) {
                 out.addAll(CommandCardTest.card(holder.model, units, null, page).buttons());
             }
         }
+        out.addAll(CommandCard.of(
+                        new CommandCard.Input(
+                                CommandCardTest.T,
+                                CommandCardTest.RESOURCES,
+                                holder.model.faction(),
+                                List.of(INFANTRY, INFANTRY),
+                                false,
+                                holder.model.buildings(),
+                                false,
+                                null,
+                                null,
+                                java.util.Map.of(),
+                                0,
+                                true),
+                        null)
+                .buttons()); // a match with relics
         for (String id : List.of("civic_centre", "house", "field", "barracks", "tower")) {
             int template = CommandCardTest.index("strategos:building/" + id);
             BuildingState.Entry own = new BuildingState.Entry(
@@ -129,6 +158,8 @@ class HotkeyCoverageTest {
                         CommandCard.Kind.CANCEL_BUILDING,
                         CommandCard.Kind.PATROL,
                         CommandCard.Kind.GUARD,
+                        CommandCard.Kind.ATTACK_GROUND,
+                        CommandCard.Kind.PICK_UP,
                         CommandCard.Kind.FORMATION);
         Set<Integer> cells = new java.util.TreeSet<>();
         for (CommandCard.Button b : all) {

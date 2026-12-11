@@ -14,7 +14,9 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.econ.Felling;
+import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.econ.Shoals;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.order.OrderKind;
@@ -65,7 +67,9 @@ final class GatherRule implements CommandRule<Gather> {
                 continue;
             }
             int i = Handle.index(handle);
-            if (!state.canGather(i, resource, subtype)) {
+            if (!state.canGather(i, resource, subtype)
+                    || !Shoals.mayWork(state, i, node) // ships fish and nothing else (UNIT-08)
+                    || !Livestock.mayWork(state, node, state.identity().faction(i))) { // another's herd (ECO-12)
                 tally.reject(RejectReason.UNSUPPORTED);
                 continue;
             }
@@ -118,6 +122,10 @@ final class GatherRule implements CommandRule<Gather> {
         int held = nodes.holding(packed);
         if (held != 0) {
             return held;
+        }
+        int shoal = nodes.shoalAt(x, z); // a shoal has no block to hold (UNIT-08)
+        if (shoal != 0) {
+            return shoal;
         }
         Material m = state.materialAt(x, y, z);
         if (m == null) {

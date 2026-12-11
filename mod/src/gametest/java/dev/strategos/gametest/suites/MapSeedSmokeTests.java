@@ -18,7 +18,6 @@ import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.testkit.SimHarness;
-import dev.strategos.gametest.LightBarrier;
 import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
@@ -101,8 +100,6 @@ public final class MapSeedSmokeTests {
 
             @Nullable StartupSnapshot startup;
 
-            @Nullable LightBarrier light;
-
             int activeSeed = -1;
         };
         var sequence = h.startSequence();
@@ -139,26 +136,17 @@ public final class MapSeedSmokeTests {
                 h.runAfterDelay(SEED_TIMEOUT_TICKS, () -> {
                     if (state.activeSeed == currentSeed) {
                         MatchRuntime timedOut = Objects.requireNonNull(state.match);
-                        LightBarrier light = state.light;
                         server.matches().dispose(timedOut.id());
                         throw new GameTestAssertException(label + ": "
                                 + (timedOut.lifecycle() == MatchLifecycle.PREPARING
                                         ? "match did not finish preparation"
-                                        : "light did not settle, " + (light == null ? "?" : light.waiting())
-                                                + " chunks wait")
+                                        : "match did not start (lifecycle " + timedOut.lifecycle() + ")")
                                 + " after " + SEED_TIMEOUT_TICKS + " ticks");
                     }
                 });
             });
             sequence.thenWaitUntil(() -> check(
                     Objects.requireNonNull(state.match).lifecycle() != MatchLifecycle.PREPARING, "importing " + label));
-            // twenty imports back to back leave millions of light tasks queued unless each one's light runs first
-            sequence.thenExecute(() -> state.light = LightBarrier.of(
-                    h.getLevel(), Objects.requireNonNull(state.match).space()));
-            sequence.thenWaitUntil(() -> {
-                LightBarrier light = Objects.requireNonNull(state.light);
-                check(light.done(), "lighting " + label + ": " + light.waiting() + " chunks wait");
-            });
             sequence.thenExecute(() -> {
                 MatchRuntime rt = Objects.requireNonNull(state.match);
                 try {
@@ -169,7 +157,6 @@ public final class MapSeedSmokeTests {
                     state.match = null;
                     state.manifest = null;
                     state.startup = null;
-                    state.light = null;
                     state.activeSeed = -1;
                 }
             });

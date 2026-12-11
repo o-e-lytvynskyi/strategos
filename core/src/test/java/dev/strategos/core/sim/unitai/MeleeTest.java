@@ -15,6 +15,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
@@ -167,7 +168,7 @@ class MeleeTest {
     @Test
     void aStopEndsAChase() {
         SimHarness h = SimHarness.builder()
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         int a = spearman(h, F0, new Vec2d(6, 16));
         state(h).stats().addPersonal(a, Modifier.replace(CorePaths.VISION, 0, SOURCE));
@@ -212,7 +213,7 @@ class MeleeTest {
     @Test
     void anAttackedUnitHitsBackEvenWhenItSawNothingComing() {
         SimHarness h = SimHarness.builder()
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         int a = spearman(h, F0, new Vec2d(6, 16));
         state(h).stats().addPersonal(a, Modifier.replace(CorePaths.VISION, 0, SOURCE)); // blind: it notices no one

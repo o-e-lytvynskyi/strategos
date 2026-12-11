@@ -33,7 +33,17 @@ class LargeTemplateTest {
         assertThat(compile(json).problems())
                 .extracting(TemplateProblem::toString)
                 .containsExactly(
-                        "large.json: /UnitMotion/mobility: unknown mobility 'tiny'; expected infantry or large");
+                        "large.json: /UnitMotion/mobility: unknown mobility 'tiny'; expected infantry, large or naval");
+    }
+
+    @Test
+    void navalMobilityIsAccepted() {
+        JsonObject json = large();
+        json.getAsJsonObject("UnitMotion").addProperty("mobility", "naval");
+        json.getAsJsonObject("Body").addProperty("radius", 0.35);
+        TemplateCompiler.Result result = compile(json);
+        assertThat(result.problems()).isEmpty();
+        assertThat(result.set().byIndex(0).mobility()).isEqualTo("naval");
     }
 
     private static JsonObject large() {

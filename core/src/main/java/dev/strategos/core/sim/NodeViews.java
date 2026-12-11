@@ -2,9 +2,11 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.GatherSlots;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.econ.ResourceDef;
+import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import java.util.Arrays;
 import java.util.List;
@@ -22,6 +24,8 @@ final class NodeViews {
     private boolean @Nullable [][] standable; // a node's slots a unit can stand on (M11 T18.2)
     private long standableBuildings;
     private @Nullable SurfaceGrid standableSurfaces;
+    private boolean
+            standableNaval; // whether a ship lived when the marks were made: a shoal's marks ask the water grid then
 
     private @Nullable NodeStore store; // the store the views below are of
     private @Nullable EconomyRules economy;
@@ -72,7 +76,10 @@ final class NodeViews {
         }
         boolean[] marks = cache[id];
         if (marks == null) {
-            marks = n.standableSlots(id, GatherSlots.standable(state, id));
+            // a shoal's slots are the naval cells a ship floats on (UNIT-08); while no ship lives the water grid is not
+            // built for a view's sake, and nobody who could work a slot asks
+            boolean unasked = n.kind(id) == MaterialKind.FISH && !state.hasLiveNavalUnits();
+            marks = n.standableSlots(id, unasked ? cell -> true : GatherSlots.standable(state, id));
             cache[id] = marks;
         }
         return marks;
@@ -83,10 +90,12 @@ final class NodeViews {
         if (standable == null
                 || standableBuildings != buildings
                 || standableSurfaces != state.surfaces()
+                || standableNaval != state.hasLiveNavalUnits()
                 || standable.length != n.count() + 1) {
             standable = new boolean[n.count() + 1][];
             standableBuildings = buildings;
             standableSurfaces = state.surfaces();
+            standableNaval = state.hasLiveNavalUnits();
             marksGeneration++;
         }
     }
@@ -113,6 +122,14 @@ final class NodeViews {
                 standing ? NodeStore.x(blocks[gone]) : -1,
                 standing ? NodeStore.y(blocks[gone]) : -1,
                 standing ? NodeStore.z(blocks[gone]) : -1,
-                n.template(id));
+                n.template(id),
+                herdOf(n, id));
+    }
+
+    /** The herd owner of node {@code id}'s live animal, or none. */
+    private int herdOf(NodeStore n, int id) {
+        HerdStore herds = state.play().herds();
+        int unit = herds.empty() ? 0 : n.unit(id);
+        return unit != 0 && state.entities().isAlive(unit) ? herds.owner(unit) : HerdStore.NONE;
     }
 }

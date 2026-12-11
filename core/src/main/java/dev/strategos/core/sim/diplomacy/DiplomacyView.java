@@ -22,6 +22,24 @@ public interface DiplomacyView {
     /** False if either faction is outside this match, including two equal absent factions. */
     boolean allied(FactionSlot first, FactionSlot second);
 
+    /**
+     * Whether factions {@code first} and {@code second} fight: in an open match one side's ENEMY stance is enough; else
+     * "not allied", Gaia and absent factions included.
+     */
+    boolean hostile(int first, int second);
+
+    /** Two present factions that are neither allied nor hostile: only an open match has them. */
+    boolean neutral(int first, int second);
+
+    /** Whether this match has a stance matrix (an open match). */
+    boolean hasRelations();
+
+    /** {@code from}'s own stance toward {@code to} ({@code SetRelation}'s ALLY, NEUTRAL or ENEMY); needs a matrix and two present factions. */
+    int stance(int from, int to);
+
+    /** Whether this match plays by teams or relations: locked teams or an open relation matrix, not the legacy free-for-all. */
+    boolean teamPlay();
+
     /** Primary ownership or an explicit grant from an ally; absent participants never gain numeric authority. */
     boolean controls(PlayerSlot player, FactionSlot faction);
 }

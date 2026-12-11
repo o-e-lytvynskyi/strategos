@@ -1,0 +1,12 @@
+{
+  "parent": "strategos:template/unit_base",
+  "Identity": { "name": "strategos.unit.transport", "icon": "minecraft:oak_chest_boat", "classes": "+Ship +Transport" },
+  "Promotion": { "value": 150 },
+  "Loot": { "resources": { "wood": 15 } },
+  "Health": { "max": 400 },
+  "Behaviour": { "flee": 8, "stance": "passive" },
+  "GarrisonHolder": { "capacity": 10, "classes": "Organic" },
+  "UnitMotion": { "walkSpeed": 0.25, "mobility": "naval" },
+  "Cost": { "resources": { "wood": 150 }, "population": 1, "time": 35 },
+  "Body": { "entityType": "strategos:unit_ship", "model": "transport", "width": 3.0, "height": 1.5, "radius": 1.5 }
+}

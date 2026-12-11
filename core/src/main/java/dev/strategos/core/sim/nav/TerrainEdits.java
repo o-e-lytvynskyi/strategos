@@ -20,6 +20,7 @@ public final class TerrainEdits {
     private short[][] classes;
     private long[][] ticks;
     private final int[] counts;
+    private final int[] applied; // per page: how many leading edits a rebuild of the page has laid over its slice
 
     public TerrainEdits(int pages) {
         this.pages = pages;
@@ -27,6 +28,7 @@ public final class TerrainEdits {
         this.classes = new short[pages][];
         this.ticks = new long[pages][];
         this.counts = new int[pages];
+        this.applied = new int[pages];
     }
 
     /** An independent copy of the edits held now. */
@@ -38,6 +40,7 @@ public final class TerrainEdits {
                 copy.classes[page] = classes[page].clone();
                 copy.ticks[page] = ticks[page].clone();
                 copy.counts[page] = counts[page];
+                copy.applied[page] = applied[page];
             }
         }
         return copy;
@@ -73,8 +76,12 @@ public final class TerrainEdits {
     public void dropUpTo(int page, long tick) {
         int n = counts[page];
         int kept = 0;
+        int keptApplied = 0;
         for (int k = 0; k < n; k++) {
             if (ticks[page][k] > tick) {
+                if (k < applied[page]) {
+                    keptApplied++;
+                }
                 voxels[page][kept] = voxels[page][k];
                 classes[page][kept] = classes[page][k];
                 ticks[page][kept] = ticks[page][k];
@@ -82,6 +89,38 @@ public final class TerrainEdits {
             }
         }
         counts[page] = kept;
+        applied[page] = keptApplied;
+    }
+
+    /** Page {@code page} was rebuilt with every edit it holds laid over its slice (see {@link #pending}). */
+    public void markApplied(int page) {
+        applied[page] = counts[page];
+    }
+
+    /** How many of page {@code page}'s latest edits no rebuild of the page has laid over its slice yet. */
+    public int pending(int page) {
+        return counts[page] - applied[page];
+    }
+
+    public int pageCount() {
+        return pages;
+    }
+
+    /**
+     * Takes page {@code page}'s latest {@code n} edits off, in the form of {@link #save}, oldest first: a restore
+     * builds the page without them, as the live one's surfaces still were, and adds them back with {@link #add}.
+     */
+    public List<Long> holdBack(int page, int n) {
+        List<Long> out = new ArrayList<>(n * 4);
+        for (int k = counts[page] - n; k < counts[page]; k++) {
+            out.add((long) page);
+            out.add((long) voxels[page][k]);
+            out.add((long) classes[page][k]);
+            out.add(ticks[page][k]);
+        }
+        counts[page] -= n;
+        applied[page] = Math.min(applied[page], counts[page]);
+        return out;
     }
 
     public int count(int page) {

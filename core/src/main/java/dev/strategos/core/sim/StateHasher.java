@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.shared.HotPath;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.econ.EconomyRules;
@@ -47,10 +48,10 @@ public final class StateHasher {
         if (mask != null) { // an area's mask only: arena hashes stay as they were (M13 §0.3)
             h = mask.mix(h);
         }
-        PageResidency residency = s.residency();
+        PageResidency residency = s.terrain().residency();
         if (residency != null) {
             h = residency.mix(h);
-            h = s.mixPace(h);
+            h = s.terrain().mixPace(h);
         }
 
         EntityStore entities = s.entities();
@@ -147,7 +148,8 @@ public final class StateHasher {
         h = s.outcome().mix(h); // only once a centre stood or someone lost (MATCH-01)
         h = s.aiSlots().mix(h); // only once the computer plays a faction (AI-01)
         h = s.progress().mix(h); // only once a faction researched a tech (TECH-01)
-        if (config.rules().play().victory() == PlayRules.Victory.CONQUEST) {
+        Victory victory = config.rules().play().victory();
+        if (!victory.isNone() && !victory.equals(Victory.CIVIC_CENTRE)) {
             h = s.matchStats().mix(h);
         }
         if (s.visionSystem() != null) { // explored cells and hysteresis, once any exist (FOW-01)
@@ -169,6 +171,30 @@ public final class StateHasher {
         }
         if (!s.play().abilities().empty()) { // only while an ability is on cooldown or its modifiers last (UNIT-10)
             h = s.play().abilities().mix(h, s.entities());
+        }
+        if (!s.play().auras().empty()) { // only while an aura covers any unit (CMB-14)
+            h = s.play().auras().mix(h, s.entities());
+        }
+        if (!s.play().heroes().empty()) { // only once a hero was trained or spawned (CMB-14)
+            h = s.play().heroes().mix(h);
+        }
+        if (!s.play().victory().empty()) { // only while a victory countdown is active (MATCH-10)
+            h = s.play().victory().mix(h);
+        }
+        if (!s.play().relics().empty()) { // only once a relic was placed (MATCH-10)
+            h = s.play().relics().mix(h);
+        }
+        if (!s.play().sites().empty()) { // only once a sacred site was placed (MATCH-15)
+            h = s.play().sites().mix(h);
+        }
+        if (!s.play().herds().empty()) { // only once a corral trained an animal (ECO-12)
+            h = s.play().herds().mix(h);
+        }
+        if (!s.play().market().empty()) { // only once a barter was struck (ECO-13)
+            h = s.play().market().mix(h);
+        }
+        if (!s.play().trade().empty()) { // only while a trader runs a route (ECO-13)
+            h = s.play().trade().mix(h);
         }
         if (!s.play().experience().empty()) { // only once a unit has earned experience (CMB-11)
             h = s.play().experience().mix(h, s.entities());
@@ -214,6 +240,9 @@ public final class StateHasher {
                     h = Hasher.mix(h, 0x534F55524345L);
                     h = Hasher.mix(h, damage.sourceFaction());
                 }
+                if (damage.siege()) { // only a frozen siege shot adds to its hash (BLD-14)
+                    h = Hasher.mix(h, 0x534945474CL);
+                }
                 ShotStore.Release release = shot.release();
                 if (release != null) { // a release-less shot hashes as before
                     h = Hasher.mix(h, 1);
@@ -222,24 +251,41 @@ public final class StateHasher {
                     h = Hasher.mix(h, Double.doubleToLongBits(release.z()));
                     h = Hasher.mix(h, release.tick());
                 }
+                if (shot.splashRadius() > 0) { // splashless shots keep their exact legacy hash
+                    h = Hasher.mix(h, 0x53504C415348L);
+                    h = Hasher.mix(h, shot.splashRadius());
+                    h = Hasher.mix(h, shot.splashFriendlyFire() ? 1 : 0);
+                }
             }
         }
         MatchRules rules = config.rules();
         if (!rules.play().equals(PlayRules.DEFAULTS)
                 || rules.economy().populationMax() != EconomyRules.POPULATION_MAX) { // rules a scenario or a change set
-            h = Hasher.mix(
-                    h,
-                    switch (rules.play().victory()) {
-                        case NONE -> 1;
-                        case CIVIC_CENTRE -> 2;
-                        case CONQUEST -> 3;
-                    });
+            Victory v = rules.play().victory();
+            if (v.equals(Victory.NONE)) {
+                h = Hasher.mix(h, 1);
+            } else if (v.equals(Victory.CIVIC_CENTRE)) {
+                h = Hasher.mix(h, 2);
+            } else if (v.equals(Victory.CONQUEST)) {
+                h = Hasher.mix(h, 3);
+            } else {
+                h = Hasher.mix(h, 0x56494354L);
+                h = Hasher.mix(h, v.mask());
+            }
             h = Hasher.mix(h, rules.play().revealMap() ? 1 : 0);
             h = Hasher.mix(h, rules.play().explored() ? 1 : 0);
             h = Hasher.mix(h, rules.play().aiVision() ? 1 : 0);
             if (rules.play().dayNight()) { // appended, so every rule set without it hashes as before (MATCH-16)
                 h = Hasher.mix(h, 1);
             }
+            if (rules.play().commanderHero()) { // appended only when true (CMB-14)
+                h = Hasher.mix(h, 0x4845524F4D4F4445L);
+            }
+            if (rules.play().techVision()) { // appended only when true (MATCH-11): shared sight by technology
+                h = Hasher.mix(h, 0x5445434856495349L);
+            }
+            h = rules.play().victoryRules().mix(h);
+            h = rules.play().territoryRules().mix(h); // TERR-04: only once a decay rate is tuned
             h = Hasher.mix(h, rules.economy().populationMax());
         }
         if (rules.residentPages() != MatchRules.DEFAULT_RESIDENT_PAGES) { // M13 §2.3: hashed only off its default

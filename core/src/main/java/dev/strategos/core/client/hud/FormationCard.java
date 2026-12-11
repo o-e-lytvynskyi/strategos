@@ -7,14 +7,18 @@ import dev.strategos.core.protocol.FormationShape;
 import java.util.List;
 
 /**
- * The command card's formation buttons (ORD-06): a box and a line, for a selection of two or more units that walk; a
- * click arms the next ground click, which marches the selection in that shape.
+ * The command card's formation buttons (ORD-06, ORD-08): box, line, staggered and flank, for a selection of two or more
+ * units that walk; a click arms the next ground click, which marches the selection in that shape.
  */
 final class FormationCard {
-    /** The cells the buttons take, beside stop's column: above the stances, where abilities past the sixth would go. */
+    /** The cells the buttons take: box and line beside stop, and staggered and flank in the top row above them. */
     static final int BOX_SLOT = 12;
 
     static final int LINE_SLOT = 13;
+
+    static final int STAGGERED_SLOT = 2;
+
+    static final int FLANK_SLOT = 3;
 
     private FormationCard() {}
 
@@ -27,9 +31,24 @@ final class FormationCard {
         return walking >= 2;
     }
 
+    /**
+     * Adds the buttons after the ability buttons: box and line always; staggered and flank only in a top-row cell no
+     * ability button took (abilities come first; the two shapes keep their keys, Shift+M and Shift+U, either way).
+     */
     static void buttons(List<CommandCard.Button> out) {
         out.add(button(BOX_SLOT, FormationShape.BOX));
         out.add(button(LINE_SLOT, FormationShape.LINE));
+        addIfFree(out, STAGGERED_SLOT, FormationShape.STAGGERED);
+        addIfFree(out, FLANK_SLOT, FormationShape.FLANK);
+    }
+
+    private static void addIfFree(List<CommandCard.Button> out, int slot, FormationShape shape) {
+        for (CommandCard.Button b : out) {
+            if (b.slot() == slot) {
+                return;
+            }
+        }
+        out.add(button(slot, shape));
     }
 
     private static CommandCard.Button button(int slot, FormationShape shape) {

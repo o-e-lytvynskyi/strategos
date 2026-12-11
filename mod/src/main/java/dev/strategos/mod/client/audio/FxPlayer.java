@@ -8,6 +8,7 @@ import dev.strategos.core.protocol.Fx;
 import dev.strategos.core.protocol.FxKind;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.mod.client.fx.ShotArcs;
+import dev.strategos.mod.client.fx.SiegeShots;
 import dev.strategos.mod.client.rts.RtsMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -60,9 +61,19 @@ public final class FxPlayer {
             // a shot sounds where it leaves and where it lands, and its arrow is drawn between (CMB-04)
             boolean impact = e.kind() == FxKind.SHOT_IMPACT;
             if (e.kind() == FxKind.SHOT_LAUNCH) {
-                arcs.launch(fx.matchId(), e, join.originX(), join.originY(), join.originZ(), level.getGameTime());
+                arcs.launch(
+                        fx.matchId(),
+                        e,
+                        join.originX(),
+                        join.originY(),
+                        join.originZ(),
+                        level.getGameTime(),
+                        e.splash()); // a shot with a splash is a boulder (CMB-15)
             } else if (impact) {
-                arcs.impact(fx.matchId(), e);
+                int splash = arcs.impact(fx.matchId(), e);
+                if (splash > 0) {
+                    SiegeShots.landed(level, join, e, splash);
+                }
             }
             Sounds.Cue cue = Sounds.of(e.kind());
             SoundEvent sound = sound(cue);

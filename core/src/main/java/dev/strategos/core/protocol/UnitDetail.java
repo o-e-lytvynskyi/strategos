@@ -17,7 +17,9 @@ import java.util.List;
  * at most {@value #MAX_COOLDOWNS} a unit); a ready ability is not listed, and the trailer is left out when none rests.
  * A fourth trailer (CMB-11) lists the units with a rank or experience, each as its place in the list, its rank, its
  * experience and the total of the next rank (thousandths of a point; 0 for none), and is left out when none has any.
- * When only a later trailer is present, each one before it is an empty count.
+ * A fifth trailer (UNIT-08) lists the transports among them with the number of units aboard, each as its place in the
+ * list and the count (0 for an empty hull), and is left out when none is queried. When only a later trailer is present,
+ * each one before it is an empty count.
  */
 @CoreApi
 public record UnitDetail(int matchId, long tick, List<Unit> units) {
@@ -28,6 +30,12 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
 
     /** {@link Unit#stance}'s value for a unit that fights as its template says. */
     public static final int NO_STANCE = -1;
+
+    /** {@link Unit#cargo}'s value for a unit that holds no one: not a transport. */
+    public static final int NO_CARGO = -1;
+
+    /** The most units a transport's cargo count may name: far above any hull's capacity, so a hostile count is refused. */
+    public static final int MAX_CARGO = 1024;
 
     /** The most abilities one unit reports resting. */
     public static final int MAX_COOLDOWNS = 8;
@@ -72,8 +80,12 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
             int target,
             int stance,
             List<Cooldown> cooldowns,
-            Standing standing) {
+            Standing standing,
+            int cargo) {
         public Unit {
+            if (cargo < NO_CARGO || cargo > MAX_CARGO) {
+                throw new IllegalArgumentException("a cargo count out of range: " + cargo);
+            }
             orders = List.copyOf(orders.size() > MAX_ORDERS ? orders.subList(0, MAX_ORDERS) : orders);
             cooldowns = List.copyOf(cooldowns.size() > MAX_COOLDOWNS ? cooldowns.subList(0, MAX_COOLDOWNS) : cooldowns);
         }
@@ -81,25 +93,51 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
         Unit withTarget(int target) {
             return new Unit(
                     handle, template, state, health, maxHealth, walkSpeed, orders, carried, load, target, stance,
-                    cooldowns, standing);
+                    cooldowns, standing, cargo);
         }
 
         Unit withStance(int stance) {
             return new Unit(
                     handle, template, state, health, maxHealth, walkSpeed, orders, carried, load, target, stance,
-                    cooldowns, standing);
+                    cooldowns, standing, cargo);
         }
 
         Unit withCooldowns(List<Cooldown> cooldowns) {
             return new Unit(
                     handle, template, state, health, maxHealth, walkSpeed, orders, carried, load, target, stance,
-                    cooldowns, standing);
+                    cooldowns, standing, cargo);
         }
 
         Unit withStanding(Standing standing) {
             return new Unit(
                     handle, template, state, health, maxHealth, walkSpeed, orders, carried, load, target, stance,
-                    cooldowns, standing);
+                    cooldowns, standing, cargo);
+        }
+
+        Unit withCargo(int cargo) {
+            return new Unit(
+                    handle, template, state, health, maxHealth, walkSpeed, orders, carried, load, target, stance,
+                    cooldowns, standing, cargo);
+        }
+
+        /** A unit that is no transport. */
+        public Unit(
+                int handle,
+                int template,
+                int state,
+                float health,
+                float maxHealth,
+                float walkSpeed,
+                List<Order> orders,
+                int carried,
+                long load,
+                int target,
+                int stance,
+                List<Cooldown> cooldowns,
+                Standing standing) {
+            this(
+                    handle, template, state, health, maxHealth, walkSpeed, orders, carried, load, target, stance,
+                    cooldowns, standing, NO_CARGO);
         }
 
         /** A unit without rank or experience. */
@@ -227,12 +265,14 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
             int stanced = 0;
             int cooling = 0;
             int ranked = 0;
+            int hulls = 0;
             for (Unit u : d.units()) {
                 stanced += u.stance() == NO_STANCE ? 0 : 1;
                 cooling += u.cooldowns().isEmpty() ? 0 : 1;
                 ranked += u.standing().equals(Standing.NONE) ? 0 : 1;
+                hulls += u.cargo() == NO_CARGO ? 0 : 1;
             }
-            if (targeted > 0 || stanced > 0 || cooling > 0 || ranked > 0) {
+            if (targeted > 0 || stanced > 0 || cooling > 0 || ranked > 0 || hulls > 0) {
                 out.writeVarInt(targeted);
                 for (int k = 0; k < d.units().size(); k++) {
                     int target = d.units().get(k).target();
@@ -241,7 +281,7 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
                     }
                 }
             }
-            if (stanced > 0 || cooling > 0 || ranked > 0) {
+            if (stanced > 0 || cooling > 0 || ranked > 0 || hulls > 0) {
                 out.writeVarInt(stanced);
                 for (int k = 0; k < d.units().size(); k++) {
                     int stance = d.units().get(k).stance();
@@ -250,7 +290,7 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
                     }
                 }
             }
-            if (cooling > 0 || ranked > 0) {
+            if (cooling > 0 || ranked > 0 || hulls > 0) {
                 out.writeVarInt(cooling);
                 for (int k = 0; k < d.units().size(); k++) {
                     List<Cooldown> resting = d.units().get(k).cooldowns();
@@ -262,7 +302,7 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
                     }
                 }
             }
-            if (ranked > 0) {
+            if (ranked > 0 || hulls > 0) {
                 out.writeVarInt(ranked);
                 for (int k = 0; k < d.units().size(); k++) {
                     Standing standing = d.units().get(k).standing();
@@ -271,6 +311,15 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
                                 .writeVarInt(standing.rank())
                                 .writeVarLong(standing.experience())
                                 .writeVarLong(standing.next());
+                    }
+                }
+            }
+            if (hulls > 0) {
+                out.writeVarInt(hulls);
+                for (int k = 0; k < d.units().size(); k++) {
+                    int cargo = d.units().get(k).cargo();
+                    if (cargo != NO_CARGO) {
+                        out.writeVarInt(k).writeVarInt(cargo);
                     }
                 }
             }
@@ -331,6 +380,13 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
                                                 .withStanding(new Standing(
                                                         in.readVarInt(), in.readVarLong(), in.readVarLong())));
                             }
+                            if (in.remaining() > 0) {
+                                int hulls = in.readVarInt(count);
+                                for (int j = 0; j < hulls; j++) {
+                                    int at = in.readVarInt(count - 1);
+                                    units.set(at, units.get(at).withCargo(in.readVarInt(MAX_CARGO)));
+                                }
+                            }
                         }
                     }
                 }
@@ -349,7 +405,9 @@ public record UnitDetail(int matchId, long tick, List<Unit> units) {
                     + 5
                     + UiQuery.MAX_HANDLES * (5 + 5 + MAX_COOLDOWNS * (5 + 5))
                     + 5
-                    + UiQuery.MAX_HANDLES * (5 + 5 + 10 + 10);
+                    + UiQuery.MAX_HANDLES * (5 + 5 + 10 + 10)
+                    + 5
+                    + UiQuery.MAX_HANDLES * (5 + 5);
         }
     };
 }

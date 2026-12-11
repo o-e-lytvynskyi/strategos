@@ -296,6 +296,7 @@ public final class BodyRegistry {
                 id.value(), handle, unit.templateIndex(), unit.faction().value(), UnitSpawnData.KINEMATIC, (byte)
                         rank));
         body.setRank(rank);
+        body.setDeploy(unit.deploy()); // a siege arm as it stands when the body appears (CMB-15)
         body.moveTo(space.worldX(unit.x()), unit.y(), space.worldZ(unit.z()), unit.yaw(), 0);
         body.setYHeadRot(unit.yaw());
         body.setYBodyRot(unit.yaw());

@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.Resign;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.FactionDefeated;
@@ -38,7 +39,7 @@ final class MatchRulesRules {
             if (faction >= state.config().factions()) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
-            if (state.config().rules().play().victory() == PlayRules.Victory.NONE
+            if (state.config().rules().play().victory().isNone()
                     || state.outcome().ended()
                     || state.outcome().defeated(faction)) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
@@ -68,7 +69,40 @@ final class MatchRulesRules {
             if (next == null) {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
+            if (envelope.receivedTick() > 0
+                    && next.play().victory().hasRelics()
+                    && !state.config().rules().play().victory().hasRelics()
+                    && state.play().relics().empty()) {
+                // a running match with no relics: nothing would place them, so the rule could never be won (MATCH-10);
+                // a startup command (received at tick 0) is followed by the start's own SpawnRelics, which may place
+                // none
+                return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
+            }
+            if (envelope.receivedTick() > 0
+                    && next.play().victory().hasSites()
+                    && !state.config().rules().play().victory().hasSites()
+                    && state.play().sites().empty()) {
+                // likewise for sacred sites (MATCH-15): the start's own SpawnSites may place none, a running match's
+                // would never
+                return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
+            }
             state.setRules(next);
+            if (next.play().victory().hasRegicide()) {
+                for (int f = 0; f < state.config().factions(); f++) {
+                    if (!state.outcome().defeated(f)
+                            && state.play().heroes().hasAlive(f)
+                            && !state.play().heroes().hasRegicide(f)) {
+                        state.play()
+                                .heroes()
+                                .markRegicide(f, state.play().heroes().alive(f));
+                    }
+                }
+            } else {
+                for (int f = 0; f < state.config().factions(); f++) {
+                    state.play().heroes().clearRegicide(f);
+                    state.play().heroes().clearRegicideLost(f);
+                }
+            }
             return Tally.acceptAll(envelope, kind(), 0);
         }
     }
@@ -90,17 +124,22 @@ final class MatchRulesRules {
             }
             case "victory" -> {
                 try {
+                    Victory parsed = Victory.of(value);
                     yield rules.withPlay(new PlayRules(
-                            PlayRules.Victory.of(value),
+                            parsed,
                             play.revealMap(),
                             play.explored(),
                             play.aiVision(),
-                            play.dayNight()));
+                            play.dayNight(),
+                            play.commanderHero(),
+                            play.victoryRules(),
+                            play.territoryRules(),
+                            play.techVision()));
                 } catch (IllegalArgumentException e) {
                     yield null;
                 }
             }
-            case "revealMap", "explored", "aiVision", "dayNight" -> {
+            case "revealMap", "explored", "aiVision", "dayNight", "commanderHero" -> {
                 if (!value.equals("true") && !value.equals("false")) {
                     yield null;
                 }
@@ -108,12 +147,40 @@ final class MatchRulesRules {
                 yield rules.withPlay(
                         switch (key) {
                             case "revealMap" ->
-                                new PlayRules(play.victory(), on, play.explored(), play.aiVision(), play.dayNight());
+                                new PlayRules(
+                                        play.victory(),
+                                        on,
+                                        play.explored(),
+                                        play.aiVision(),
+                                        play.dayNight(),
+                                        play.commanderHero(),
+                                        play.victoryRules(),
+                                        play.territoryRules(),
+                                        play.techVision());
                             case "explored" ->
-                                new PlayRules(play.victory(), play.revealMap(), on, play.aiVision(), play.dayNight());
+                                new PlayRules(
+                                        play.victory(),
+                                        play.revealMap(),
+                                        on,
+                                        play.aiVision(),
+                                        play.dayNight(),
+                                        play.commanderHero(),
+                                        play.victoryRules(),
+                                        play.territoryRules(),
+                                        play.techVision());
                             case "dayNight" -> play.withDayNight(on);
+                            case "commanderHero" -> play.withCommanderHero(on);
                             default ->
-                                new PlayRules(play.victory(), play.revealMap(), play.explored(), on, play.dayNight());
+                                new PlayRules(
+                                        play.victory(),
+                                        play.revealMap(),
+                                        play.explored(),
+                                        on,
+                                        play.dayNight(),
+                                        play.commanderHero(),
+                                        play.victoryRules(),
+                                        play.territoryRules(),
+                                        play.techVision());
                         });
             }
             case "residentPages" -> {

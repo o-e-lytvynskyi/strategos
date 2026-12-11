@@ -72,7 +72,18 @@ class CommandCodecTest {
                 new Guard(UnitSet.of(5), 0x80003, QueueMode.PUSH_FRONT),
                 new FormationMove(UnitSet.of(2, 6), new Vec2d(40.5, -2), FormationShape.LINE, QueueMode.REPLACE),
                 new DeleteUnits(UnitSet.of(3, 8, 1)),
-                new SpawnTreasure(new TemplateId("strategos:treasure/iron_cache"), 17, -23, 255));
+                new SpawnTreasure(new TemplateId("strategos:treasure/iron_cache"), 17, -23, 255),
+                new AttackGround(UnitSet.of(2, 4), 10, 64, -12, QueueMode.REPLACE),
+                new PickUp(UnitSet.of(2, 4), 3, QueueMode.QUEUE),
+                new SpawnRelics(List.of(new SpawnRelics.Cell(12, -7), new SpawnRelics.Cell(40, 90)), 3),
+                new SpawnSites(List.of(new SpawnSites.Cell(25, 33), new SpawnSites.Cell(70, 4)), 2),
+                new Barter(new FactionSlot(1), 2, 0, 5),
+                Trade.replace(UnitSet.of(0x100005, 0x100007), 0x200003),
+                new SetRelation(new FactionSlot(1), new FactionSlot(0), SetRelation.NEUTRAL),
+                new Tribute(new FactionSlot(1), new FactionSlot(0), 3, 500),
+                new SpawnShoals(List.of(new SpawnShoals.Cell(25, 1, 33), new SpawnShoals.Cell(70, 0, 4)), 400),
+                new Load(UnitSet.of(0x100005, 0x100007), 0x100009),
+                new Unload(0x100009, 40, -3));
     }
 
     @Test
@@ -152,5 +163,18 @@ class CommandCodecTest {
         DataResult<Command> result = CODEC.parse(JsonOps.INSTANCE, json);
         assertThat(result.error()).isPresent();
         assertThat(result.error().get().message()).contains("later");
+    }
+
+    @Test
+    void everyFormationShapeRoundTripsThroughStringCodec() {
+        for (FormationShape shape : FormationShape.values()) {
+            Command move = new FormationMove(UnitSet.of(2, 6), new Vec2d(40.5, -2), shape, QueueMode.REPLACE);
+            JsonElement json = CODEC.encodeStart(JsonOps.INSTANCE, move).getOrThrow();
+            assertThat(json.getAsJsonObject().get("shape").getAsString()).isEqualTo(shape.id());
+            assertThat(CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()).isEqualTo(move);
+        }
+        JsonElement bad = JsonParser.parseString(
+                "{\"kind\":\"strategos:formation_move\",\"units\":[1],\"target\":{\"x\":0,\"z\":0},\"shape\":\"wedge\",\"mode\":\"replace\"}");
+        assertThat(CODEC.parse(JsonOps.INSTANCE, bad).error()).isPresent();
     }
 }

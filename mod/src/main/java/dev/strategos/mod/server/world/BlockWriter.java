@@ -23,13 +23,16 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,6 +64,7 @@ public final class BlockWriter {
     private final Map<String, BlockState> states = new HashMap<>();
     private final Set<String> unknownStates = new HashSet<>();
     private final OwnWrite ownWrite = new OwnWrite();
+    private final ChunkSectionWriter sections = new ChunkSectionWriter();
     private int left;
     private long placements;
     private long nanos;
@@ -70,6 +74,19 @@ public final class BlockWriter {
     @FunctionalInterface
     public interface Observer {
         void wrote(ServerLevel level, long tick, WriteSite site, BlockPos pos, BlockState state);
+    }
+
+    /** Cell counts from one {@link #writeChunk} pass: direct section writes and queued per-block writes. */
+    record ChunkWriteCounts(int sectionCells, int perBlockCells) {
+        int total() {
+            return sectionCells + perBlockCells;
+        }
+    }
+
+    /** Receiver for bulk chunk-section writes inside {@link #writeChunk}. */
+    @FunctionalInterface
+    public interface ChunkTarget {
+        void set(int localX, int worldY, int localZ, BlockState state);
     }
 
     /** A write waiting: where, what, who protects it (0 for nobody), whether the shape pass covers it, its priority. */
@@ -303,6 +320,23 @@ public final class BlockWriter {
     /** The placements a tick shares while a match runs. */
     public int budget() {
         return budget;
+    }
+
+    /** The cell work budget a map import gets per tick when no match in its level runs. */
+    public int importBudget() {
+        return importBudget;
+    }
+
+    /** Remaining work budget for map imports this tick: shared {@code left} while a match runs, else {@code importBudget}. */
+    public int importWorkBudget(boolean matchRunning) {
+        return matchRunning ? Math.max(0, left) : importBudget;
+    }
+
+    /** Deducts {@code work} cells from the shared tick budget when a match in the level runs. */
+    public void spendImportWork(int work, boolean matchRunning) {
+        if (matchRunning && work > 0) {
+            left = Math.max(0, left - work);
+        }
     }
 
     /** A new shared budget from the next tick on: a GameTest's, which shows the core's state never waits on it. */
@@ -560,6 +594,69 @@ public final class BlockWriter {
 
     public void observe(@Nullable Observer observer) {
         this.observer = observer;
+    }
+
+    /** Chunk-section bulk write and chunk-level lighting helper for map imports (MAP-08). */
+    public ChunkSectionWriter sections() {
+        return sections;
+    }
+
+    /**
+     * Writes one chunk's imported blocks directly into its {@link LevelChunkSection}s (MAP-08), keeping {@link
+     * OwnWrite}, {@link ProtectedBlockIndex}, {@link Observer}, placement count, and timing in step. Cells whose old or
+     * new state has a block entity or POI type are routed through the per-block {@link #enqueue} path so block entities,
+     * {@code onRemove}/{@code onPlace}, and POI updates run cleanly.
+     */
+    ChunkWriteCounts writeChunk(
+            ServerLevel level, WriteSite site, LevelChunk chunk, java.util.function.Consumer<ChunkTarget> body) {
+        LevelWrites writes = writesOf(level);
+        Observer o = observer;
+        long tick = o != null ? level.getServer().getTickCount() : 0;
+        int minY = chunk.getMinBuildHeight();
+        int maxY = chunk.getMaxBuildHeight();
+        int baseX = chunk.getPos().getMinBlockX();
+        int baseZ = chunk.getPos().getMinBlockZ();
+        boolean checkProtection = writes.protectedBlocks.size() > 0;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int[] sectionCount = new int[1];
+        int[] perBlockCount = new int[1];
+        long start = System.nanoTime();
+        ownWrite.around(() -> body.accept((lx, wy, lz, state) -> {
+            if (wy < minY || wy >= maxY) {
+                return;
+            }
+            LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(wy));
+            BlockState old =
+                    section.hasOnlyAir() ? Blocks.AIR.defaultBlockState() : section.getBlockState(lx, wy & 15, lz);
+            if (needsPerBlockPath(old, state)) {
+                enqueue(writes, true, site, WritePriority.IMPORT, new BlockPos(baseX + lx, wy, baseZ + lz), state, 0);
+                perBlockCount[0]++;
+                return;
+            }
+            if (!(section.hasOnlyAir() && state.isAir())) {
+                section.setBlockState(lx, wy & 15, lz, state, false);
+            }
+            sectionCount[0]++;
+            if (checkProtection || o != null) {
+                pos.set(baseX + lx, wy, baseZ + lz);
+                if (checkProtection) {
+                    writes.protectedBlocks.release(pos);
+                }
+                if (o != null) {
+                    o.wrote(level, tick, site, pos.immutable(), state);
+                }
+            }
+        }));
+        nanos += System.nanoTime() - start;
+        placements += sectionCount[0];
+        return new ChunkWriteCounts(sectionCount[0], perBlockCount[0]);
+    }
+
+    private static boolean needsPerBlockPath(BlockState oldState, BlockState newState) {
+        return oldState.hasBlockEntity()
+                || newState.hasBlockEntity()
+                || PoiTypes.hasPoi(oldState)
+                || PoiTypes.hasPoi(newState);
     }
 
     private LevelWrites writesOf(ServerLevel level) {

@@ -29,11 +29,16 @@ public final class CaptureMaths {
     /**
      * Applies one second to {@code points} (per faction, thousandths; summing to the building's total) owned by {@code
      * owner}, with {@code effect[f]} the capture effect of faction {@code f} this second and {@code regen} the owner's
-     * regeneration in thousandths; returns the faction that owns it afterwards.
+     * regeneration in thousandths; returns the faction that owns it afterwards. The row's slot after the effects'
+     * factions is Gaia's (TERR-04): it only holds points, so it takes none, and it gives them back as any holder does.
+     * A row that emptied its owner's points hands it to the highest holder, Gaia's slot included, whether the points
+     * went by a capturer's effect or by decay's ({@code CaptureStore#addPoints}).
      */
     public static int second(long[] points, int owner, long[] effect, long regen, Allies allies) {
+        // a row's slot past the player factions is Gaia's: nobody captures for it, so it takes nothing here, and its
+        // points come back to the owner with every other holder's below (TERR-04)
         for (int f = 0; f < points.length && points[owner] > 0; f++) {
-            if (f == owner || effect[f] <= 0 || allies.allied(f, owner)) {
+            if (f == owner || f >= effect.length || effect[f] <= 0 || !allies.hostile(f, owner)) {
                 continue;
             }
             long take = Math.min(effect[f], points[owner]);

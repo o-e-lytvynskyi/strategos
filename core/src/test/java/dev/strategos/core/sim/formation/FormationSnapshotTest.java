@@ -15,6 +15,7 @@ import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.persist.SchemaVersion;
 import dev.strategos.core.testkit.SimHarness;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -125,5 +126,25 @@ class FormationSnapshotTest {
         f.h.runTicks(60);
 
         assertThat(f.h.replay().matches()).isTrue();
+    }
+
+    @Test
+    void staggeredAndFlankRoundTripThroughTheSnapshotCodec() {
+        for (FormationShape shape : List.of(FormationShape.STAGGERED, FormationShape.FLANK)) {
+            FormationFixtures live = FormationFixtures.flat(true);
+            int[] spears = live.block(TemplateSet.INFANTRY, 12, 6, 1.5, 20, 40);
+            live.march(spears, 120, 50, shape);
+            live.h.runTicks(40);
+            MatchSnapshot saved = decode(encode(live.h.core().snapshot()));
+            assertThat(saved).isEqualTo(live.h.core().snapshot());
+            SimHarness restored = live.restore(saved);
+            assertThat(restored.stateHash()).isEqualTo(live.h.stateHash());
+            assertThat(KernelAccess.state(restored.core())
+                            .play()
+                            .formations()
+                            .at(0)
+                            .shape())
+                    .isEqualTo(shape);
+        }
     }
 }

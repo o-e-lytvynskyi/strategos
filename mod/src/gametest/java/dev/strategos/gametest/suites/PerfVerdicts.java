@@ -16,6 +16,7 @@ import dev.strategos.core.testkit.ForeignLoad.Reading;
 import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.M11Scene;
+import dev.strategos.core.testkit.M14Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.Percentiles;
@@ -87,7 +88,11 @@ final class PerfVerdicts {
         boolean m10Scene = r.config().scene() instanceof M10Scene.Config;
         // PERF-11 (the M11 scene): three computers at the top level and an idle seat, gated as the territory soak is
         boolean m11Scene = r.config().scene() instanceof M11Scene.Config;
-        boolean territoryScene = r.config().scene() instanceof TerritoryScene.Config || m10Scene || m11Scene;
+        // PERF-18 (the M14 scene): the lake map's four factions, gated as the M10 and M11 scenes are, plus D: ships'
+        // paths are its own new cost
+        boolean m14Scene = r.config().scene() instanceof M14Scene.Config;
+        boolean territoryScene =
+                r.config().scene() instanceof TerritoryScene.Config || m10Scene || m11Scene || m14Scene;
         // PERF-13 (the open-world scene): A-C and G gate; D is reported, and E is: the walkers' chunks are most of its
         // bytes
         OpenWorldScene.Config openWorld = r.config().scene() instanceof OpenWorldScene.Config ow ? ow : null;
@@ -141,7 +146,7 @@ final class PerfVerdicts {
                             0.99,
                             scaled(2 * MS),
                             broken,
-                            gated("d") && !melee && !territoryScene && openWorld == null));
+                            gated("d") && !melee && (!territoryScene || m14Scene) && openWorld == null));
             JsonArray viewers = new JsonArray();
             for (long bytes : r.viewerBytes()) {
                 long perSecond = Math.round(bytes / seconds);
@@ -269,20 +274,25 @@ final class PerfVerdicts {
                                     ? "mvp"
                                     : openWorld != null
                                             ? "m13"
-                                            : m11Scene
-                                                    ? "m11"
-                                                    : m10Scene
-                                                            ? "m10"
-                                                            : territoryScene
-                                                                    ? "territory"
-                                                                    : r.config().scene() instanceof BattleScene.Config
-                                                                            ? "battle"
+                                            : m14Scene
+                                                    ? "m14"
+                                                    : m11Scene
+                                                            ? "m11"
+                                                            : m10Scene
+                                                                    ? "m10"
+                                                                    : territoryScene
+                                                                            ? "territory"
                                                                             : r.config()
                                                                                                     .scene()
                                                                                             instanceof
-                                                                                            EconomyScene.Config
-                                                                                    ? "economy"
-                                                                                    : "firstLoop",
+                                                                                            BattleScene.Config
+                                                                                    ? "battle"
+                                                                                    : r.config()
+                                                                                                            .scene()
+                                                                                                    instanceof
+                                                                                                    EconomyScene.Config
+                                                                                            ? "economy"
+                                                                                            : "firstLoop",
                     firstLoop(r, costs, b, broken, !stress && !fast && !territoryScene && openWorld == null));
             if (openWorld != null) {
                 json.add("openWorld", openWorld.probe().report(broken));
@@ -295,6 +305,9 @@ final class PerfVerdicts {
             }
             if (costs.depth() != null) {
                 json.add("systems", depth(costs.depth()));
+            }
+            if (costs.expansion() != null) {
+                json.add("systems", M14Perf.systems(costs.expansion()));
             }
             if (costs.fog() != null) {
                 boolean fogEdge = r.config().scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
@@ -767,7 +780,7 @@ final class PerfVerdicts {
     }
 
     /** A sample's count, p50, p95, p99 and largest, in nanoseconds. */
-    private static JsonObject spread(long[] samples) {
+    static JsonObject spread(long[] samples) {
         JsonObject json = new JsonObject();
         json.addProperty("samples", samples.length);
         if (samples.length == 0) {

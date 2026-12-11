@@ -16,6 +16,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
@@ -105,7 +106,7 @@ final class AbilityFixtures {
     static SimHarness match() {
         return SimHarness.builder()
                 .templates(set(ALL))
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
     }
 

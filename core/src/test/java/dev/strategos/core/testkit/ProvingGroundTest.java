@@ -63,6 +63,57 @@ class ProvingGroundTest {
     }
 
     @Test
+    void theSitesVariantSharesTheTerrainAndItsFourSitesStandOnFlatReachableGrassAwayFromTheStarts() throws IOException {
+        Path root = Path.of(System.getProperty("strategos.repoRoot"));
+        MapManifest sites = MapManifest.CODEC
+                .parse(
+                        JsonOps.INSTANCE,
+                        JsonParser.parseString(Files.readString(
+                                root.resolve(
+                                        "mod/src/devtools/resources/data/strategos/strategos/maps/proving_ground_sites.json"),
+                                StandardCharsets.UTF_8)))
+                .getOrThrow();
+        assertThat(sites.id()).isEqualTo("strategos:proving_ground_sites");
+        assertThat(sites.terrainHash()).isEqualTo(ground.terrainHash());
+        assertThat(sites.startSlots()).isEqualTo(ground.startSlots());
+        assertThat(sites.population().nodes()).isEmpty();
+        assertThat(sites.population().sites()).hasSize(4);
+        Path tiles = root.resolve("mod/src/devtools/resources/data/strategos/structure/strategos/maps");
+        for (int j = 0; j < sites.tilesZ(); j++) {
+            for (int i = 0; i < sites.tilesX(); i++) {
+                String tile = MapManifest.tileName(i, j) + ".nbt";
+                assertThat(Files.mismatch(
+                                tiles.resolve("proving_ground").resolve(tile),
+                                tiles.resolve("proving_ground_sites").resolve(tile)))
+                        .as("tile %s is the proving ground's own", tile)
+                        .isEqualTo(-1L);
+            }
+        }
+        for (var site : sites.population().sites()) {
+            int top = ground.top(site.x(), site.z());
+            assertThat(site.y()).as("%s stands on the grass", site).isEqualTo(top + 1);
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    assertThat(ground.top(site.x() + dx, site.z() + dz))
+                            .as("flat around %s", site)
+                            .isEqualTo(top);
+                    assertThat(ground.block(site.x() + dx, top, site.z() + dz))
+                            .as("grass around %s", site)
+                            .isEqualTo(ProvingGround.GRASS);
+                }
+            }
+            assertThat(reachable(site.x(), site.y(), site.z()))
+                    .as("%s from the west start", site)
+                    .isTrue();
+            for (StartSlot start : ground.startSlots()) {
+                assertThat(Math.max(Math.abs(start.x() - site.x()), Math.abs(start.z() - site.z())))
+                        .as("%s from a start", site)
+                        .isGreaterThanOrEqualTo(20);
+            }
+        }
+    }
+
+    @Test
     void everyStartSlotAndWaypointIsReachableFromTheWestStart() {
         for (StartSlot slot : ground.startSlots()) {
             assertThat(reachable(slot.x(), slot.y(), slot.z()))

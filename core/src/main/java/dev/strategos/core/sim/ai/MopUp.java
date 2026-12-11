@@ -289,6 +289,7 @@ public final class MopUp {
             if (n.amount() > 0
                     && n.kind() != MaterialKind.CROP
                     && n.kind() != MaterialKind.CARCASS
+                    && n.kind() != MaterialKind.FISH
                     && DetMath.length(n.anchorX() - base.enemyX(), n.anchorZ() - base.enemyZ()) <= SWEEP_REACH) {
                 out.add(n);
             }

@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PageWanted;
@@ -254,7 +255,7 @@ final class CoarseStretchTest {
         VoxelWorld world = VoxelFixtures.flat(SIZE, SIZE, 16, 1);
         int cap = 64;
         MatchRules rules = MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(cap);
         MatchBounds bounds = new MatchBounds(SIZE, SIZE, 0, 16, 1.0, ChunkMask.full(PAGES, PAGES));
         SimHarness h = SimHarness.builder().bounds(bounds).rules(rules).build();

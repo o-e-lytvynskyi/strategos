@@ -3,6 +3,7 @@ package dev.strategos.gametest;
 import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.gametest.suites.AiSoak;
 import dev.strategos.gametest.suites.CivTests;
+import dev.strategos.gametest.suites.NavalPathTests;
 import dev.strategos.gametest.suites.OpenWorldPerf;
 import dev.strategos.gametest.suites.PerfTests;
 import java.lang.reflect.InvocationTargetException;
@@ -175,6 +176,11 @@ public final class StrategosGameTests {
         afterBatch(level, "map_import");
     }
 
+    @AfterBatch(batch = "import_light_writes")
+    public static void afterImportLightWrites(ServerLevel level) {
+        afterBatch(level, "import_light_writes");
+    }
+
     @AfterBatch(batch = "map_twice")
     public static void afterMapTwice(ServerLevel level) {
         afterBatch(level, "map_twice");
@@ -330,6 +336,21 @@ public final class StrategosGameTests {
     public static void afterPerfM13OpenWorldCap(ServerLevel level) {
         OpenWorldPerf.cleanup(level);
         afterBatch(level, "perf_m13_open_world_cap");
+    }
+
+    @AfterBatch(batch = "perf_m14_auras")
+    public static void afterPerfM14Auras(ServerLevel level) {
+        afterBatch(level, "perf_m14_auras");
+    }
+
+    @AfterBatch(batch = "perf_m14_expansion")
+    public static void afterPerfM14Expansion(ServerLevel level) {
+        afterBatch(level, "perf_m14_expansion");
+    }
+
+    @AfterBatch(batch = "perf_m14_expansion_stress")
+    public static void afterPerfM14ExpansionStress(ServerLevel level) {
+        afterBatch(level, "perf_m14_expansion_stress");
     }
 
     @AfterBatch(batch = "perf_first_loop_fast")
@@ -524,6 +545,35 @@ public final class StrategosGameTests {
         afterBatch(level, "map_lobby_coop");
     }
 
+    @AfterBatch(batch = "map_lakeside")
+    public static void afterMapLakeside(ServerLevel level) {
+        try {
+            afterBatch(level, "map_lakeside");
+        } finally {
+            NavalPathTests.unloadShip();
+        }
+    }
+
+    @AfterBatch(batch = "map_lakeside_fishing")
+    public static void afterMapLakesideFishing(ServerLevel level) {
+        afterBatch(level, "map_lakeside_fishing");
+    }
+
+    @AfterBatch(batch = "map_lakeside_shoals")
+    public static void afterMapLakesideShoals(ServerLevel level) {
+        afterBatch(level, "map_lakeside_shoals");
+    }
+
+    @AfterBatch(batch = "map_lakeside_transport")
+    public static void afterMapLakesideTransport(ServerLevel level) {
+        afterBatch(level, "map_lakeside_transport");
+    }
+
+    @AfterBatch(batch = "map_lakeside_again")
+    public static void afterMapLakesideAgain(ServerLevel level) {
+        afterBatch(level, "map_lakeside_again");
+    }
+
     @AfterBatch(batch = "map_team_skirmish")
     public static void afterMapTeamSkirmish(ServerLevel level) {
         afterBatch(level, "map_team_skirmish");
@@ -582,6 +632,66 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "map_deposit_height")
     public static void afterMapDepositHeight(ServerLevel level) {
         afterBatch(level, "map_deposit_height");
+    }
+
+    @AfterBatch(batch = "relic_map_seeded")
+    public static void afterRelicMapSeeded(ServerLevel level) {
+        afterBatch(level, "relic_map_seeded");
+    }
+
+    @AfterBatch(batch = "relic_map_authored")
+    public static void afterRelicMapAuthored(ServerLevel level) {
+        afterBatch(level, "relic_map_authored");
+    }
+
+    @AfterBatch(batch = "relic_map_tiny")
+    public static void afterRelicMapTiny(ServerLevel level) {
+        afterBatch(level, "relic_map_tiny");
+    }
+
+    @AfterBatch(batch = "relic_map_blocked")
+    public static void afterRelicMapBlocked(ServerLevel level) {
+        afterBatch(level, "relic_map_blocked");
+    }
+
+    @AfterBatch(batch = "relic_scenario_victory")
+    public static void afterRelicScenarioVictory(ServerLevel level) {
+        afterBatch(level, "relic_scenario_victory");
+    }
+
+    @AfterBatch(batch = "relic_scenario_none_fit")
+    public static void afterRelicScenarioNoneFit(ServerLevel level) {
+        afterBatch(level, "relic_scenario_none_fit");
+    }
+
+    @AfterBatch(batch = "relic_scenario_building")
+    public static void afterRelicScenarioBuilding(ServerLevel level) {
+        afterBatch(level, "relic_scenario_building");
+    }
+
+    @AfterBatch(batch = "sites_proving_ground")
+    public static void afterSitesProvingGround(ServerLevel level) {
+        afterBatch(level, "sites_proving_ground");
+    }
+
+    @AfterBatch(batch = "sites_seeded")
+    public static void afterSitesSeeded(ServerLevel level) {
+        afterBatch(level, "sites_seeded");
+    }
+
+    @AfterBatch(batch = "sites_authored")
+    public static void afterSitesAuthored(ServerLevel level) {
+        afterBatch(level, "sites_authored");
+    }
+
+    @AfterBatch(batch = "sites_scenario_victory")
+    public static void afterSitesScenarioVictory(ServerLevel level) {
+        afterBatch(level, "sites_scenario_victory");
+    }
+
+    @AfterBatch(batch = "map_lobby_relics")
+    public static void afterMapLobbyRelics(ServerLevel level) {
+        afterBatch(level, "map_lobby_relics");
     }
 
     @AfterBatch(batch = "map_full_population")

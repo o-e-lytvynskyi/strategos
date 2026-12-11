@@ -106,6 +106,9 @@ import org.slf4j.LoggerFactory;
  */
 public final class MapTests {
     static final ResourceLocation PROVING_GROUND = Ids.id("proving_ground");
+    /** The proving ground with four sacred sites (MATCH-15), the same terrain. */
+    static final ResourceLocation PROVING_GROUND_SITES = Ids.id("proving_ground_sites");
+
     static final ResourceLocation FIRST_SKIRMISH = Ids.id("first_skirmish");
     static final ResourceLocation TEAM_SKIRMISH = Ids.id("team_skirmish");
     private static final Logger LOG = LoggerFactory.getLogger(MapTests.class);
@@ -455,12 +458,12 @@ public final class MapTests {
         h.succeed();
     }
 
-    private static MatchSpace startupSpace(GameTestHelper h, int lane, int size) {
+    static MatchSpace startupSpace(GameTestHelper h, int lane, int size) {
         BlockPos origin = h.absolutePos(BlockPos.ZERO).offset(lane * FAR, 0, 0);
         return new MatchSpace(h.getLevel().dimension(), origin, size, size, origin.getY(), origin.getY() + 7);
     }
 
-    private static MapPackage flatStartupMap(int size, MapPopulation population) {
+    static MapPackage flatStartupMap(int size, MapPopulation population) {
         int height = 8;
         var stone = Blocks.STONE.defaultBlockState();
         var air = Blocks.AIR.defaultBlockState();
@@ -1246,13 +1249,18 @@ public final class MapTests {
 
     /** As {@link #provingGround(GameTestHelper, int, int)}, with a saved blob if {@code persistent}. */
     static MatchRuntime provingGround(GameTestHelper h, int lane, int dz, boolean persistent) {
-        MapManifest m = manifest(h);
+        return provingGround(h, lane, dz, persistent, PROVING_GROUND);
+    }
+
+    /** As {@link #provingGround(GameTestHelper, int, int, boolean)} for the map package {@code map}, a proving ground's. */
+    static MatchRuntime provingGround(GameTestHelper h, int lane, int dz, boolean persistent, ResourceLocation map) {
+        MapManifest m = MapPackageLoader.load(h.getLevel().getServer(), map).manifest();
         BlockPos corner = h.absolutePos(BlockPos.ZERO);
         BlockPos origin = new BlockPos(corner.getX() + lane * FAR, corner.getY(), corner.getZ() + dz);
         MatchSpace space = new MatchSpace(
                 h.getLevel().dimension(), origin, m.sizeX(), m.sizeZ(), origin.getY(), origin.getY() + m.height() - 1);
         MatchOptions options = MatchFixture.options(SimHarness.DEFAULT_SEED, h)
-                .withMap(PROVING_GROUND, origin.getY() + m.startSlots().get(0).y())
+                .withMap(map, origin.getY() + m.startSlots().get(0).y())
                 .withPersistent(persistent);
         return MatchFixture.create(h, space, options);
     }
@@ -1304,6 +1312,16 @@ public final class MapTests {
     /** MAP-03 with its four seats (PERF-11), under a skirmish's rules as above. */
     static MatchRuntime teamSkirmish(GameTestHelper h, int lane, boolean persistent) {
         return skirmish(h, TEAM_SKIRMISH, lane, persistent, 4);
+    }
+
+    /** The lake map with its four seats (PERF-18), under a skirmish's rules as above. */
+    static MatchRuntime lakeside(GameTestHelper h, int lane, boolean persistent) {
+        return skirmish(h, NavalPathTests.LAKESIDE, lane, persistent, 4);
+    }
+
+    static MapManifest lakesideManifest(GameTestHelper h) {
+        return MapPackageLoader.load(h.getLevel().getServer(), NavalPathTests.LAKESIDE)
+                .manifest();
     }
 
     private static MatchRuntime skirmish(

@@ -13,6 +13,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.TerritoryGrid;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.client.StrategosClient;
@@ -124,7 +125,7 @@ final class M9GoldensScenario implements Scenario {
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0);
         floor = y;
         // revealed, so no shroud: the borders are the scene
-        PlayRules play = new PlayRules(PlayRules.Victory.NONE, true, false, false);
+        PlayRules play = new PlayRules(Victory.NONE, true, false, false);
         MatchRuntime rt = StrategosServer.get()
                 .matches()
                 .create(

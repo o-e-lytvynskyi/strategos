@@ -19,6 +19,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.command.ScenarioSetup;
@@ -72,16 +73,20 @@ public final class FullSetupPlan {
             throw new IllegalArgumentException("base level " + base.level() + " differs from first computer slot");
         }
         PlayRules play = new PlayRules(
-                PlayRules.Victory.of(setup.victory().id()),
+                setup.victory(),
                 base.visibility() == Visibility.REVEALED,
                 base.visibility() == Visibility.EXPLORED,
                 false,
-                base.dayNight());
+                base.dayNight(),
+                base.commanderHero(),
+                inherited.play().victoryRules(),
+                inherited.play().territoryRules(),
+                base.techVision());
         MatchRules rules = inherited
                 .withEconomy(new EconomyRules(inherited.economy().resources(), base.populationCap()))
                 .withPlay(play);
         List<CivId> civs = new ArrayList<>(setup.players());
-        if (setup.victory() != FullSetup.Victory.NONE) {
+        if (!setup.victory().equals(Victory.NONE)) {
             int firstTeam = setup.teams().getFirst();
             boolean opponentFound = false;
             for (int i = 1; i < setup.teams().size(); i++) {
@@ -108,7 +113,8 @@ public final class FullSetupPlan {
         return new FullSetupPlan(
                 setup,
                 rules,
-                new DiplomacySetup(authority.lockTeams().snapshot()),
+                new DiplomacySetup(
+                        (base.openDiplomacy() ? authority.openRelations() : authority.lockTeams()).snapshot()),
                 generationFor(setup),
                 templates.version(),
                 civs);
@@ -233,6 +239,9 @@ public final class FullSetupPlan {
             }
         }
         out.addAll(ScenarioSetup.herds(scenario, map.herds(), templates));
+        if (setup.base().commanderHero() || setup.victory().hasRegicide()) {
+            out.addAll(ScenarioSetup.commanderHeroes(setup.players(), map.startSlots(), templates, civs));
+        }
         for (int faction = 1; faction < setup.players(); faction++) {
             CivId civ = civs.get(faction);
             CivDef definition = templates.civ(civ);

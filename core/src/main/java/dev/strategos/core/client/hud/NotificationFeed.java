@@ -22,6 +22,10 @@ public final class NotificationFeed {
     public static final int FADE_TICKS = 160;
     public static final int UNDER_ATTACK_EVERY = 200;
     public static final int ECONOMY_EVERY = 300;
+
+    /** A refusal repeats at most this often, in ticks: two seconds, since the player may be mid-click. */
+    public static final int REFUSAL_EVERY = 40;
+
     public static final int AREA = 32;
 
     /** What an entry is about, with its priority: lower comes first. */
@@ -33,7 +37,11 @@ public final class NotificationFeed {
         RESEARCH(2, false),
         TRAINED(3, false),
         BUILT(3, false),
-        ECONOMY(4, false);
+        /** A faction's stance changed or tribute changed hands (MATCH-11). */
+        DIPLOMACY(3, false),
+        ECONOMY(4, false),
+        /** A command the server refused for a reason the player can mend, e.g. a target inside a catapult's minimum range. */
+        REFUSAL(4, false);
 
         private final int priority;
         private final boolean alert;
@@ -125,6 +133,7 @@ public final class NotificationFeed {
         return switch (kind) {
             case UNDER_ATTACK -> UNDER_ATTACK_EVERY;
             case ECONOMY -> ECONOMY_EVERY;
+            case REFUSAL -> REFUSAL_EVERY;
             default -> 1;
         };
     }

@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.combat;
 
+import dev.strategos.core.content.Footprint;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.MatchState;
@@ -175,5 +176,21 @@ public final class Engagement {
         double d = DetMath.length(
                 s.motion().x(j) - s.motion().x(i), s.motion().z(j) - s.motion().z(i));
         return d - radius(s, i) - radius(s, j);
+    }
+
+    /** Distance from unit {@code i}'s edge to the nearest point of building {@code building}'s footprint. */
+    public static double buildingGap(MatchState s, int i, int building) {
+        Footprint at = s.footprintOf(building);
+        double mx = s.motion().x(i);
+        double mz = s.motion().z(i);
+        double dx = Math.max(Math.max(at.anchorX() - mx, mx - (at.anchorX() + at.spanX())), 0);
+        double dz = Math.max(Math.max(at.anchorZ() - mz, mz - (at.anchorZ() + at.spanZ())), 0);
+        return DetMath.length(dx, dz) - radius(s, i);
+    }
+
+    /** Distance from unit {@code i}'s edge to ground coordinate ({@code x}, {@code z}). */
+    public static double cellGap(MatchState s, int i, double x, double z) {
+        double d = DetMath.length(x - s.motion().x(i), z - s.motion().z(i));
+        return d - radius(s, i);
     }
 }

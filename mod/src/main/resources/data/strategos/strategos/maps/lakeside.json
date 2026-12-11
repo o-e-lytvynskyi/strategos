@@ -1,0 +1,326 @@
+{
+  "terrainJobs": [
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "wood",
+      "x0": 62,
+      "z0": 200
+    },
+    {
+      "count": 600,
+      "size": 48,
+      "kind": "resource",
+      "resource": "food",
+      "x0": 62,
+      "z0": 200
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "stone",
+      "x0": 62,
+      "z0": 200
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "iron",
+      "x0": 62,
+      "z0": 200
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "wood",
+      "x0": 321,
+      "z0": 183
+    },
+    {
+      "count": 600,
+      "size": 48,
+      "kind": "resource",
+      "resource": "food",
+      "x0": 321,
+      "z0": 183
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "stone",
+      "x0": 321,
+      "z0": 183
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "iron",
+      "x0": 321,
+      "z0": 183
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "wood",
+      "x0": 183,
+      "z0": 62
+    },
+    {
+      "count": 600,
+      "size": 48,
+      "kind": "resource",
+      "resource": "food",
+      "x0": 183,
+      "z0": 62
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "stone",
+      "x0": 183,
+      "z0": 62
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "iron",
+      "x0": 183,
+      "z0": 62
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "wood",
+      "x0": 200,
+      "z0": 321
+    },
+    {
+      "count": 600,
+      "size": 48,
+      "kind": "resource",
+      "resource": "food",
+      "x0": 200,
+      "z0": 321
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "stone",
+      "x0": 200,
+      "z0": 321
+    },
+    {
+      "count": 1000,
+      "size": 48,
+      "kind": "resource",
+      "resource": "iron",
+      "x0": 200,
+      "z0": 321
+    },
+    {
+      "x1": 77,
+      "z1": 226,
+      "count": 6,
+      "size": 9,
+      "kind": "room",
+      "x0": 52,
+      "z0": 206
+    },
+    {
+      "x1": 331,
+      "z1": 177,
+      "count": 6,
+      "size": 9,
+      "kind": "room",
+      "x0": 306,
+      "z0": 157
+    },
+    {
+      "x1": 177,
+      "z1": 77,
+      "count": 6,
+      "size": 9,
+      "kind": "room",
+      "x0": 157,
+      "z0": 52
+    },
+    {
+      "x1": 226,
+      "z1": 331,
+      "count": 6,
+      "size": 9,
+      "kind": "room",
+      "x0": 206,
+      "z0": 306
+    }
+  ],
+  "startSlots": [
+    {
+      "x": 62,
+      "y": 16,
+      "z": 200,
+      "yaw": 270.0
+    },
+    {
+      "x": 321,
+      "y": 16,
+      "z": 183,
+      "yaw": 90.0
+    },
+    {
+      "x": 183,
+      "y": 16,
+      "z": 62,
+      "yaw": 0.0
+    },
+    {
+      "x": 200,
+      "y": 16,
+      "z": 321,
+      "yaw": 180.0
+    }
+  ],
+  "waypoints": {
+    "dock_0": {
+      "x": 98,
+      "y": 12,
+      "z": 200
+    },
+    "dock_1": {
+      "x": 285,
+      "y": 12,
+      "z": 183
+    },
+    "dock_2": {
+      "x": 183,
+      "y": 12,
+      "z": 98
+    },
+    "dock_3": {
+      "x": 200,
+      "y": 12,
+      "z": 285
+    },
+    "dropsite_food_0": {
+      "x": 50,
+      "y": 16,
+      "z": 212
+    },
+    "dropsite_food_1": {
+      "x": 333,
+      "y": 16,
+      "z": 171
+    },
+    "dropsite_food_2": {
+      "x": 171,
+      "y": 16,
+      "z": 50
+    },
+    "dropsite_food_3": {
+      "x": 212,
+      "y": 16,
+      "z": 333
+    },
+    "dropsite_iron_0": {
+      "x": 70,
+      "y": 16,
+      "z": 182
+    },
+    "dropsite_iron_1": {
+      "x": 313,
+      "y": 16,
+      "z": 201
+    },
+    "dropsite_iron_2": {
+      "x": 201,
+      "y": 16,
+      "z": 70
+    },
+    "dropsite_iron_3": {
+      "x": 182,
+      "y": 16,
+      "z": 313
+    },
+    "dropsite_stone_0": {
+      "x": 54,
+      "y": 16,
+      "z": 186
+    },
+    "dropsite_stone_1": {
+      "x": 329,
+      "y": 16,
+      "z": 197
+    },
+    "dropsite_stone_2": {
+      "x": 197,
+      "y": 16,
+      "z": 54
+    },
+    "dropsite_stone_3": {
+      "x": 186,
+      "y": 16,
+      "z": 329
+    },
+    "dropsite_wood_0": {
+      "x": 42,
+      "y": 16,
+      "z": 194
+    },
+    "dropsite_wood_1": {
+      "x": 341,
+      "y": 16,
+      "z": 189
+    },
+    "dropsite_wood_2": {
+      "x": 189,
+      "y": 16,
+      "z": 42
+    },
+    "dropsite_wood_3": {
+      "x": 194,
+      "y": 16,
+      "z": 341
+    },
+    "shoal_0": {
+      "x": 150,
+      "y": 12,
+      "z": 150
+    },
+    "shoal_1": {
+      "x": 233,
+      "y": 12,
+      "z": 233
+    }
+  },
+  "version": 1,
+  "terrainHash": "1042b9027696d106215fc0cca40c55b2bfec77edb73c4f5897433b9f14ddaab9",
+  "height": 64,
+  "baseBlock": "minecraft:stone",
+  "tileSize": 32,
+  "palette": [
+    "minecraft:air",
+    "minecraft:stone",
+    "minecraft:grass_block",
+    "minecraft:dirt",
+    "minecraft:water",
+    "minecraft:sand",
+    "minecraft:oak_log",
+    "minecraft:oak_leaves[persistent\u003dtrue]",
+    "minecraft:sweet_berry_bush[age\u003d3]"
+  ],
+  "id": "strategos:lakeside",
+  "sizeX": 384,
+  "sizeZ": 384,
+  "minY": 0
+}

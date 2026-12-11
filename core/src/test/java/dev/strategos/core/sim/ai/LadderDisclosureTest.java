@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.WireCodec;
 import dev.strategos.core.protocol.WireException;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.ai.AiDisclosure.Entry;
 import dev.strategos.core.sim.ai.AiDisclosure.Kind;
@@ -19,8 +20,8 @@ import org.junit.jupiter.api.Test;
  */
 class LadderDisclosureTest {
     private static final String SKIRMISH = HeadlessMatch.read("ai/skirmish.json");
-    private static final PlayRules FOG_RULES = new PlayRules(PlayRules.Victory.CONQUEST, false, false, false);
-    private static final PlayRules VISION_RULES = new PlayRules(PlayRules.Victory.CONQUEST, false, false, true);
+    private static final PlayRules FOG_RULES = new PlayRules(Victory.CONQUEST, false, false, false);
+    private static final PlayRules VISION_RULES = new PlayRules(Victory.CONQUEST, false, false, true);
 
     private static List<Entry> of(String level, PlayRules rules) {
         return AiDisclosure.of(level, Levels.knobs(SKIRMISH, level), "", rules);

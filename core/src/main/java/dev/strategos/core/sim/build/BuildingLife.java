@@ -9,6 +9,8 @@ import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.garrison.Garrisons;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.prod.Production;
+import dev.strategos.core.sim.trade.Markets;
+import dev.strategos.core.sim.victory.Relics;
 import dev.strategos.core.sim.world.WritePriority;
 
 /**
@@ -44,6 +46,7 @@ public final class BuildingLife {
         int handle = s.buildings().create(template, faction, at, baseY, BuildingStore.COMPLETE, BuildingStore.FULL);
         s.matchStats().buildingBuilt(faction);
         Blueprint b = s.blueprintOf(handle);
+        WallTops.checkFlat(s, handle, template, faction, b, at);
         if (Placing.obstructs(s, template, faction)) { // a field does not (ECO-09)
             for (int cell : at.columns(b)) {
                 s.blockColumn(cell >>> 16, cell & 0xFFFF);
@@ -52,6 +55,7 @@ public final class BuildingLife {
         writeBlueprint(s, Handle.index(handle), handle, b, at, baseY);
         Production.finished(s, handle); // its housing counts (ECO-06)
         WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
+        WallTops.raise(s, handle, false); // a stone wall's top is walkable (BLD-14)
         return handle;
     }
 
@@ -60,6 +64,12 @@ public final class BuildingLife {
      * the units inside come out; the old owner loses its housing and gets its queue refunded; the rally point is
      * cleared; then the new owner holds it and its housing. Vision, territory and stats follow the faction on their
      * own (they read it each tick). Limits are not checked: a captured second centre stays.
+     *
+     * <p>{@code to} is a player faction or Gaia (TERR-04, M14 spec §2.8): a building decaying away from its owner turns
+     * Gaia. Its queue is refunded to the old owner and its garrison comes out as for any new owner; from then on
+     * nobody trains in it and nobody gives it orders. It holds no player's population (the old owner loses its housing,
+     * Gaia has none) and no rally point; it is coloured as the ground it stands on, which the writer reads from the
+     * faction. Its blocks stay as they are, and stats answer for Gaia's slot, so it trains nothing for anyone.
      */
     public static void transfer(MatchState s, int handle, int to) {
         BuildingStore b = s.buildings();
@@ -73,7 +83,7 @@ public final class BuildingLife {
         WallGates.lost(s, handle);
         b.queues().setRally(handle, BuildingStore.RALLY_NONE, 0, 0, 0);
         b.setFaction(handle, to);
-        if (b.state(handle) == BuildingStore.COMPLETE) {
+        if (b.state(handle) == BuildingStore.COMPLETE && to < s.gaia()) { // Gaia houses nobody (TERR-04)
             s.population().house(to, Production.housing(s, handle));
             WallGates.finished(s, handle); // a gate is its new owner's
         }
@@ -84,11 +94,16 @@ public final class BuildingLife {
      * foundation; its columns are released, and the core's terrain gets the air the writer will leave.
      */
     public static void destroy(MatchState s, int handle) {
+        if (!s.play().relics().empty()) {
+            Relics.onBuildingDestroyed(s, handle); // what it held lies on its floor (MATCH-10)
+        }
         if (!s.garrison().empty()) {
             Garrisons.ejectAll(s, handle); // the units inside come out alive at the door (BLD-16)
         }
+        Markets.lost(s, handle); // the trade routes that name it end (ECO-13)
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
+        WallTops.lower(s, handle); // so is its top (BLD-14)
         Blueprint b = s.blueprintOf(handle);
         Footprint at = s.footprintOf(handle);
         int baseY = s.buildings().baseY(handle);
@@ -102,6 +117,9 @@ public final class BuildingLife {
             s.outputs()
                     .add(new WorldEffect(site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
             s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
+        }
+        if (!s.play().relics().empty()) {
+            Relics.onBuildingFallen(s, at, b, baseY + 1); // a relic lying on its wall top comes down (MATCH-10)
         }
         if (Placing.obstructs(s, s.buildings().template(handle), s.buildings().faction(handle))) {
             for (int cell : at.columns(b)) {

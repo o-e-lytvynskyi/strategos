@@ -20,6 +20,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.MatchCore;
@@ -68,7 +69,7 @@ public final class AiTests {
     private AiTests() {}
 
     /** The computer sees through fog (no map starts to march on in a GameTest): AI-17's tests are not about fog. */
-    private static final PlayRules AI_SEES = new PlayRules(PlayRules.Victory.NONE, true, true, false);
+    private static final PlayRules AI_SEES = new PlayRules(Victory.NONE, true, true, false);
 
     /** Both factions' centres on the 48 arena, five workers and 300 food each. */
     static MatchRuntime town(GameTestHelper h, long seed) {

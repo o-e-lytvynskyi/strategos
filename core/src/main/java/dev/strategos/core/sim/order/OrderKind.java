@@ -51,6 +51,24 @@ public final class OrderKind {
     public static final int PATROL = 14;
     /** Guarding a friendly unit or building (ORD-07), whose handle the queue holds as the target: done when it is gone or changes hands. */
     public static final int GUARD = 15;
+    /**
+     * Bombarding a ground cell (CMB-15): the order's anchor holds the cell's centre, its slot the cell's Y, and its place
+     * the approach point the unit walks to (which starts at the cell's centre). Ground fire goes on until Stop or a new
+     * order when it is the unit's last order; with another order queued behind it, it is done after one volley and the
+     * queue advances.
+     */
+    public static final int ATTACK_GROUND = 16;
+    /**
+     * Taking a relic off the ground (MATCH-10): the order's place is the relic's cell centre, its slot the relic's id.
+     * It is walked as a move is, and when the unit arrives it takes the relic if it still lies there, then the order is
+     * done (failed when it could not).
+     */
+    public static final int PICK_UP = 17;
+    /**
+     * Running a trade route between two markets (ECO-13): the queue's target holds the far market's handle, its slot
+     * the home market's. Never done by itself: it goes on until another order, a death or a market's loss ends it.
+     */
+    public static final int TRADE = 18;
 
     private OrderKind() {}
 
@@ -72,6 +90,9 @@ public final class OrderKind {
             case FORMATION -> "formation";
             case PATROL -> "patrol";
             case GUARD -> "guard";
+            case ATTACK_GROUND -> "attack_ground";
+            case PICK_UP -> "pick_up";
+            case TRADE -> "trade";
             default -> throw new IllegalArgumentException("no order kind " + kind);
         };
     }
@@ -94,6 +115,9 @@ public final class OrderKind {
             case "formation" -> FORMATION;
             case "patrol" -> PATROL;
             case "guard" -> GUARD;
+            case "attack_ground" -> ATTACK_GROUND;
+            case "pick_up" -> PICK_UP;
+            case "trade" -> TRADE;
             default -> null;
         };
     }
@@ -105,7 +129,7 @@ public final class OrderKind {
 
     /**
      * Whether an order of {@code kind} holds a target: the unit it attacks, the player slot it follows, the unit it
-     * flees from, the node it gathers at, the building it builds, burns, captures or goes into, the formation it keeps a place in, or the charge it guards.
+     * flees from, the node it gathers at, the building it builds, burns, captures or goes into, the formation it keeps a place in, the charge it guards, or the far market it trades with.
      */
     public static boolean targets(int kind) {
         return attacks(kind)
@@ -118,6 +142,7 @@ public final class OrderKind {
                 || kind == CAPTURE
                 || kind == ABILITY
                 || kind == FORMATION
-                || kind == GUARD;
+                || kind == GUARD
+                || kind == TRADE;
     }
 }

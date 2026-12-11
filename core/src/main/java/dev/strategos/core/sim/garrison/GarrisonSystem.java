@@ -5,6 +5,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MatchSystem;
 import dev.strategos.core.sim.Phase;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.naval.Carriers;
 
 /**
  * What a garrison does each tick (BLD-10, M9 spec §2.7), in ECONOMY after the tick's blows: a building that has fallen
@@ -31,6 +32,9 @@ public final class GarrisonSystem implements MatchSystem {
     private void step(MatchState s) {
         if (s.garrison().empty()) {
             return;
+        }
+        if (s.garrison().anyCarried()) {
+            Carriers.step(s); // a hull come to its landing puts its cargo ashore (UNIT-08)
         }
         boolean heal = s.tick() % HEAL_PERIOD == 0;
         for (int building : s.garrison().holders()) {

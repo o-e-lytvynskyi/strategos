@@ -15,7 +15,7 @@ import dev.strategos.core.sim.UnitDied;
 /**
  * Delete (UI-17): each owned unit leaves the match as one that lost its hit points does, in the order given, with no
  * killer: a {@link UnitDied} whose attacker is none, no loot to anyone, no notice of a loss and no count in the
- * match's losses. The player confirmed on the client; the rule only checks ownership.
+ * match's losses; so for anyone aboard a hull it deletes. A hull with a regicide hero aboard is refused as the hero is. The player confirmed on the client; the rule only checks ownership.
  */
 final class DeleteUnitsRule implements CommandRule<DeleteUnits> {
     @Override
@@ -37,11 +37,33 @@ final class DeleteUnitsRule implements CommandRule<DeleteUnits> {
                 tally.reject(reason);
                 continue;
             }
+            if (state.config().rules().play().victory().hasRegicide()
+                    && state.play().heroes().isRegicide(handle)) {
+                tally.reject(RejectReason.UNSUPPORTED);
+                continue;
+            }
+            if (carriesProtected(state, handle)) {
+                tally.reject(RejectReason.UNSUPPORTED); // a hull with a regicide hero aboard is not deleted
+                continue;
+            }
             FactionSlot faction = new FactionSlot(state.identity().faction(Handle.index(handle)));
             state.outputs().add(new UnitDied(handle, faction, Handle.NONE));
             state.removeUnit(handle);
             tally.accept();
         }
         return tally.result(envelope, kind());
+    }
+
+    private static boolean carriesProtected(MatchState state, int hull) {
+        if (!state.config().rules().play().victory().hasRegicide()
+                || !state.garrison().anyCarried()) {
+            return false;
+        }
+        for (int k = 0, n = state.garrison().count(hull); k < n; k++) {
+            if (state.play().heroes().isRegicide(state.garrison().occupantAt(hull, k))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

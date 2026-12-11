@@ -98,6 +98,7 @@ public final class Strategos {
         game.addListener(MobSpawnEvent.PositionCheck.class, MatchSpawns::onPositionCheck);
         game.addListener(BlockEvent.BreakEvent.class, Protection::onBreak);
         game.addListener(BlockEvent.EntityPlaceEvent.class, Protection::onPlace);
+        game.addListener(PlayerInteractEvent.RightClickBlock.class, Protection::onUseBlock);
         game.addListener(BlockEvent.FluidPlaceBlockEvent.class, Protection::onFluidPlace);
         game.addListener(ExplosionEvent.Detonate.class, Protection::onDetonate);
         game.addListener(PistonEvent.Pre.class, Protection::onPiston);

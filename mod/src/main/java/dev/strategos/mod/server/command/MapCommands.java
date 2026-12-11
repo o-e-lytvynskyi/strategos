@@ -147,7 +147,7 @@ final class MapCommands {
                 throw new MatchRefusedException(String.valueOf(e.getMessage()));
             }
             StrategosServer server = StrategosServer.get();
-            server.mapImports().start(new MapImporter(source.getLevel(), pkg, at, 0, server.writer()));
+            server.mapImports().start(new MapImporter(source.getLevel(), pkg, at, 0, server.writer()), source);
             return "importing " + map + " at " + at.toShortString();
         });
     }

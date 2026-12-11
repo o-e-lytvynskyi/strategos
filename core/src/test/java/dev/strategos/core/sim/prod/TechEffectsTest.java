@@ -172,7 +172,7 @@ class TechEffectsTest {
 
     @Test
     void theShippedSetHasAboutThirtyTechnologies() {
-        assertThat(SET.techs()).hasSize(32);
+        assertThat(SET.techs()).hasSize(33);
     }
 
     private static double total(TechDef tech) {

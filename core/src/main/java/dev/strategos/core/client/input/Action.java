@@ -25,10 +25,18 @@ public enum Action {
     FORMATION_BOX(false),
     /** The selection's next ground click marches it in a line formation (ORD-06). */
     FORMATION_LINE(false),
+    /** The selection's next ground click marches it in a staggered formation (ORD-08). */
+    FORMATION_STAGGERED(false),
+    /** The selection's next ground click marches it in a flank formation (ORD-08). */
+    FORMATION_FLANK(false),
     /** The selection's next ground clicks, Shift-click for each point but the last, patrol between the points (ORD-07). */
     PATROL(false),
     /** The selection's next click on a friendly unit or building guards it (ORD-07). */
     GUARD(false),
+    /** The selection's siege engines bombard the cell of the next click (CMB-15). */
+    ATTACK_GROUND(false),
+    /** The selection's infantry take the nearest relic lying on the ground (MATCH-10). */
+    PICK_UP(false),
     /** Enter: ends a patrol's points and sends it (ORD-07). */
     CONFIRM(false),
     /** Held while right-clicking an enemy building: the selection captures it instead of attacking it (CMB-10). */
@@ -78,6 +86,8 @@ public enum Action {
     CONTROLS(false),
     /** The technology tree screen (TECH-05): the phases, the lines, what is researched and what stands in the way. */
     TECH_TREE(false),
+    /** The diplomacy panel (MATCH-11): relations to the other factions, stances where the match has them, and tribute. */
+    DIPLOMACY(false),
     /** Singleplayer: the match paused, or resumed (MATCH-05). */
     PAUSE_MATCH(false),
     /** Singleplayer: the next slower game speed offered. */

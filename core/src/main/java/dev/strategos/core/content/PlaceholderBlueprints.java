@@ -23,8 +23,15 @@ public final class PlaceholderBlueprints {
     public static final String SENTRY_TOWER = "strategos:sentry_tower";
     public static final String ARSENAL = "strategos:arsenal";
     public static final String TEMPLE = "strategos:temple";
+    public static final String WONDER = "strategos:wonder";
+    public static final String CORRAL = "strategos:corral";
+    public static final String MARKET = "strategos:market";
+    public static final String DOCK = "strategos:dock";
     public static final String PALISADE = "strategos:palisade";
     public static final String PALISADE_GATE = "strategos:palisade_gate";
+    public static final String STONE_WALL = "strategos:stone_wall";
+    public static final String STONE_WALL_GATE = "strategos:stone_wall_gate";
+    public static final String STONE_TOWER = "strategos:stone_tower";
     public static final String QUARRY = "strategos:quarry";
     public static final String QUARRY_LARGE = "strategos:quarry_large";
     public static final String IRON_MINE = "strategos:iron_mine";
@@ -45,8 +52,15 @@ public final class PlaceholderBlueprints {
                 sentryTower(),
                 palisade(),
                 palisadeGate(),
+                stoneWall(),
+                stoneWallGate(),
+                stoneTower(),
                 arsenal(),
                 temple(),
+                wonder(),
+                corral(),
+                market(),
+                dock(),
                 deposit(QUARRY, 3, "minecraft:stone", "minecraft:andesite"),
                 deposit(QUARRY_LARGE, 5, "minecraft:stone", "minecraft:andesite"),
                 deposit(IRON_MINE, 3, "minecraft:iron_ore", "minecraft:deepslate_iron_ore"),
@@ -96,6 +110,136 @@ public final class PlaceholderBlueprints {
         g.fill(2, 6, 2, 8, 6, 8, 2);
         g.set(CENTRE_BELL_X, CENTRE_BELL_Y, CENTRE_BELL_Z, 4);
         return g.blueprint(CIVIC_CENTRE, 5, 1, 0);
+    }
+
+    /**
+     * 13 x 12 x 13 (MATCH-10): a stepped monument rising above every other building, with a three-wide doorway on the
+     * north side and a central spire; non-flammable blocks only.
+     */
+    public static Blueprint wonder() {
+        Grid g = new Grid(
+                13,
+                12,
+                13,
+                List.of(
+                        "minecraft:stone_bricks",
+                        "minecraft:cobblestone",
+                        "minecraft:polished_andesite",
+                        "minecraft:chiseled_stone_bricks",
+                        "minecraft:smooth_stone",
+                        "minecraft:terracotta"));
+        g.fill(0, 0, 0, 12, 0, 12, 1);
+        for (int y = 1; y <= 3; y++) {
+            g.ring(0, y, 0, 12, 12, y == 3 ? 3 : 0);
+            g.set(0, y, 0, 3);
+            g.set(12, y, 0, 3);
+            g.set(0, y, 12, 3);
+            g.set(12, y, 12, 3);
+        }
+        g.clear(5, 1, 0, 7, 3, 0); // wide north doorway
+        g.fill(1, 4, 1, 11, 4, 11, 4);
+        for (int y = 4; y <= 5; y++) {
+            g.set(1, y, 1, 2);
+            g.set(11, y, 1, 2);
+            g.set(1, y, 11, 2);
+            g.set(11, y, 11, 2);
+        }
+        for (int y = 4; y <= 7; y++) {
+            g.ring(2, y, 2, 10, 10, y == 7 ? 3 : 0);
+        }
+        g.fill(2, 7, 2, 10, 7, 10, 4);
+        g.ring(4, 8, 4, 8, 8, 5);
+        g.set(4, 8, 4, 3);
+        g.set(8, 8, 4, 3);
+        g.set(4, 8, 8, 3);
+        g.set(8, 8, 8, 3);
+        g.fill(4, 9, 4, 8, 9, 8, 4);
+        g.fill(5, 10, 5, 7, 10, 7, 3);
+        g.set(6, 11, 6, 5);
+        return g.blueprint(WONDER, 6, 1, 0);
+    }
+
+    /**
+     * 7 x 3 x 7 (ECO-12): a pen of packed mud inside a crimson fence two blocks high, its gate a gap in the north
+     * fence, where the animals step out.
+     */
+    public static Blueprint corral() {
+        Grid g = new Grid(
+                7,
+                3,
+                7,
+                List.of(
+                        "minecraft:packed_mud",
+                        "minecraft:crimson_fence[east=false,north=false,south=false,waterlogged=false,west=false]"));
+        g.fill(0, 0, 0, 6, 0, 6, 0);
+        for (int y = 1; y <= 2; y++) {
+            g.ring(0, y, 0, 6, 6, 1);
+        }
+        g.clear(3, 1, 0, 3, 2, 0); // the gate
+        return g.blueprint(CORRAL, 3, 1, 0);
+    }
+
+    /**
+     * 5 x 4 x 8 (UNIT-08): a timber jetty of crimson wood, which never burns: a deck of planks over the water on piles
+     * with a rail either side, its door, the berth ships leave from, at the water end of the middle, and a cobblestone
+     * landing under a plank roof on four posts at the land end.
+     */
+    public static Blueprint dock() {
+        Grid g = new Grid(
+                5,
+                4,
+                8,
+                List.of(
+                        "minecraft:crimson_planks",
+                        "minecraft:stripped_crimson_stem[axis=y]",
+                        "minecraft:cobblestone"));
+        g.fill(0, 0, 0, 4, 0, 5, 0); // the deck
+        g.fill(0, 0, 6, 4, 0, 7, 2); // the landing
+        for (int y = 1; y <= 2; y++) { // a pile at each corner of the water end's deck, and a post at the landing's
+            g.set(0, y, 0, 1);
+            g.set(4, y, 0, 1);
+            g.set(0, y, 3, 1);
+            g.set(4, y, 3, 1);
+            g.set(0, y, 6, 1);
+            g.set(4, y, 6, 1);
+            g.set(0, y, 7, 1);
+            g.set(4, y, 7, 1);
+        }
+        for (int z : new int[] {1, 2, 4, 5}) { // the rails
+            g.set(0, 1, z, 0);
+            g.set(4, 1, z, 0);
+        }
+        g.fill(0, 3, 6, 4, 3, 7, 0); // the landing's roof
+        return g.blueprint(DOCK, 2, 1, 0);
+    }
+
+    /**
+     * 7 x 5 x 7 (ECO-13): an open market hall: a polished floor, a stone-brick post at each corner, a terracotta roof
+     * and four smooth-stone stalls under it; the sides are open, the door the middle of the north edge.
+     */
+    public static Blueprint market() {
+        Grid g = new Grid(
+                7,
+                5,
+                7,
+                List.of(
+                        "minecraft:polished_andesite",
+                        "minecraft:stone_bricks",
+                        "minecraft:terracotta",
+                        "minecraft:smooth_stone"));
+        g.fill(0, 0, 0, 6, 0, 6, 0);
+        for (int y = 1; y <= 3; y++) { // a post at each corner
+            g.set(0, y, 0, 1);
+            g.set(6, y, 0, 1);
+            g.set(0, y, 6, 1);
+            g.set(6, y, 6, 1);
+        }
+        g.fill(0, 4, 0, 6, 4, 6, 2);
+        g.set(2, 1, 2, 3); // the stalls
+        g.set(4, 1, 2, 3);
+        g.set(2, 1, 4, 3);
+        g.set(4, 1, 4, 3);
+        return g.blueprint(MARKET, 3, 1, 0);
     }
 
     /** 5 x 2 x 5: farmland, moist, under young wheat (ECO-09); its door the south edge's middle, for the lint. */
@@ -273,6 +417,74 @@ public final class PlaceholderBlueprints {
         g.fill(3, 0, 0, 3, 3, 0, 0);
         g.fill(1, 0, 0, 2, 1, 0, 2);
         return g.blueprint(PALISADE_GATE, 1, 0, 0);
+    }
+
+    /** The palette of the stone walls (BLD-14): a cobblestone foot, stone-brick body, polished cap, and the gate's bars. */
+    private static List<String> stoneWallPalette() {
+        return List.of(
+                "minecraft:stone_bricks",
+                "minecraft:cobblestone",
+                "minecraft:polished_andesite",
+                "minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]");
+    }
+
+    /**
+     * 4 x 4 x 2 (BLD-14): a stone wall segment along X, two blocks thick and four high (M14 spec §1.6 row 4): a
+     * cobblestone foot, two layers of stone brick and a polished cap whose top is the walkable one a later task marks.
+     */
+    public static Blueprint stoneWall() {
+        Grid g = new Grid(4, 4, 2, stoneWallPalette());
+        g.fill(0, 0, 0, 3, 0, 1, 1);
+        g.fill(0, 1, 0, 3, 2, 1, 0);
+        g.fill(0, 3, 0, 3, 3, 1, 2);
+        return g.blueprint(STONE_WALL, 1, 0, 0);
+    }
+
+    /**
+     * 4 x 4 x 2 (BLD-14): a stone wall segment with its middle two columns, across both rows, iron bars three high
+     * under the polished cap at layer y = 3; the core opens and shuts them (the mod takes the bars away while the door
+     * is open), leaving the cap as the wall walk's lintel over the gate.
+     */
+    public static Blueprint stoneWallGate() {
+        Grid g = new Grid(4, 4, 2, stoneWallPalette());
+        g.fill(0, 0, 0, 3, 0, 1, 1);
+        g.fill(0, 1, 0, 3, 2, 1, 0);
+        g.fill(0, 3, 0, 3, 3, 1, 2);
+        g.fill(1, 0, 0, 2, 2, 1, 3);
+        return g.blueprint(STONE_WALL_GATE, 1, 0, 0);
+    }
+
+    /**
+     * 4 x 8 x 4 (BLD-14): a tower of a stone wall, four blocks along the run and across it (so two wider than the wall,
+     * which stands centred on it), double the wall's height. Behind a doorway on the north side (x 1..2, y 1..2, z 0),
+     * a 2 x 2 shaft holds the stair in its north row — steps at (1, 1, 1) and (2, 1..2, 1) with stairwell headroom up
+     * to the platform — and the wall walk's polished-andesite floor at (1..2, 3, 2) through the south row, with
+     * openings at y 4..5 in the west and east rings (x 0 and 3, z 1..2) above the walk's y 3 floor; a hatch at
+     * (1, 6, 1) opens onto the crenellated platform.
+     */
+    public static Blueprint stoneTower() {
+        Grid g = new Grid(4, 8, 4, stoneWallPalette());
+        g.fill(0, 0, 0, 3, 0, 3, 1);
+        for (int y = 1; y <= 5; y++) {
+            g.ring(0, y, 0, 3, 3, y == 1 ? 1 : 0);
+        }
+        g.clear(1, 1, 0, 2, 2, 0); // the doorway
+        g.clear(0, 4, 1, 0, 5, 2); // west opening for the wall walk
+        g.clear(3, 4, 1, 3, 5, 2); // east opening for the wall walk
+        g.set(1, 1, 1, 2); // stair step 1 (stand at base+2)
+        g.set(2, 1, 1, 0);
+        g.set(2, 2, 1, 2); // stair step 2 (stand at base+3)
+        g.fill(1, 3, 2, 2, 3, 2, 2); // the walk's floor through the shaft (stand at base+4)
+        g.fill(0, 6, 0, 3, 6, 3, 2);
+        g.clear(1, 6, 1, 1, 6, 1); // the shaft's way out onto the platform
+        for (int x = 0; x <= 3; x++) { // the merlons: every other block of the platform's ring
+            for (int z = 0; z <= 3; z++) {
+                if ((x == 0 || z == 0 || x == 3 || z == 3) && (x + z) % 2 == 0) {
+                    g.set(x, 7, z, 0);
+                }
+            }
+        }
+        return g.blueprint(STONE_TOWER, 1, 1, 0);
     }
 
     /**

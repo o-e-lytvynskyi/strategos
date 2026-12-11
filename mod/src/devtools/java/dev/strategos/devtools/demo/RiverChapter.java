@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.build.BuildingStore;
 import java.util.List;
 import java.util.Optional;
@@ -82,7 +83,7 @@ final class RiverChapter implements DemoChapter {
                 SEED,
                 MapGeneration.CURRENT_VERSION,
                 4,
-                FullSetup.Victory.NONE,
+                Victory.NONE,
                 List.of(0, 1, 2, 3),
                 List.of(computer, computer, computer));
     }

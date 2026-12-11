@@ -6,6 +6,8 @@ import dev.strategos.core.protocol.WireWriter;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.sim.MatchBounds;
 import java.util.Arrays;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What an evicted page keeps (M13 §2.3, §1.6 row 10): the 60 edge columns (count, packed surfaces, in-page link
@@ -15,11 +17,11 @@ import java.util.Arrays;
  */
 @CoreApi
 public final class PageSummary {
-    private static final int EDGE_COLUMNS = 60;
+    static final int EDGE_COLUMNS = 60;
     private static final int SLOTS = SurfacePage.COLUMNS * SurfacePage.MAX_LAYERS;
     private static final int MAX_PAGES = 2_048;
 
-    private static int edgeOrdinal(int column) {
+    static int edgeOrdinal(int column) {
         int x = column >> 4;
         int z = column & 15;
         if (x == 0) {
@@ -37,7 +39,7 @@ public final class PageSummary {
         return -1;
     }
 
-    private static int edgeColumn(int ord) {
+    static int edgeColumn(int ord) {
         if (ord < 16) {
             return ord;
         }
@@ -60,6 +62,7 @@ public final class PageSummary {
     private final int[] portalNodes;
     private final double[] portalCost;
     private final Components.Local local;
+    private final @Nullable HaloStrip halo;
 
     private PageSummary(
             PageCoord coord,
@@ -71,7 +74,8 @@ public final class PageSummary {
             short[] edgeComponent,
             int[] portalNodes,
             double[] portalCost,
-            Components.Local local) {
+            Components.Local local,
+            @Nullable HaloStrip halo) {
         this.coord = coord;
         this.base = base;
         this.hash = hash;
@@ -82,10 +86,16 @@ public final class PageSummary {
         this.portalNodes = portalNodes;
         this.portalCost = portalCost;
         this.local = local;
+        this.halo = halo;
     }
 
     /** Captures a summary from a resident page as {@code grid} holds it. */
     public static PageSummary of(SurfaceGrid grid, int pageIndex) {
+        return of(grid, pageIndex, null);
+    }
+
+    /** Captures a summary from a resident page, carrying {@code halo} for evicted large-grid neighbours. */
+    public static PageSummary of(SurfaceGrid grid, int pageIndex, @Nullable HaloStrip halo) {
         int pages = grid.pagesX() * grid.pagesZ();
         if (pageIndex < 0 || pageIndex >= pages) {
             throw new IllegalArgumentException("page " + pageIndex + " outside 0.." + pages);
@@ -129,7 +139,8 @@ public final class PageSummary {
                 edgeComponent,
                 node.nodes,
                 node.cost,
-                local);
+                local,
+                halo);
     }
 
     public PageCoord coord() {
@@ -180,6 +191,10 @@ public final class PageSummary {
         return local;
     }
 
+    public @Nullable HaloStrip halo() {
+        return halo;
+    }
+
     private int edgeIndex(int column, int layer) {
         int ord = edgeOrdinal(column);
         if (ord < 0) {
@@ -193,9 +208,14 @@ public final class PageSummary {
         return start + layer;
     }
 
-    /** Memory of the summary's own edge data, in bytes, counted the way {@link SurfacePage#bytes()} counts. */
+    /** Memory of the summary's own edge data and optional halo strip, in bytes, counted as {@link SurfacePage#bytes()}. */
     public int bytes() {
-        return 16 + edgeStart.length + 4 * edgeSurfaces.length + 2 * edgeLayers.length + 2 * edgeComponent.length;
+        return 16
+                + edgeStart.length
+                + 4 * edgeSurfaces.length
+                + 2 * edgeLayers.length
+                + 2 * edgeComponent.length
+                + (halo == null ? 0 : halo.bytes());
     }
 
     /** Encodes this summary into its canonical byte form. */
@@ -262,6 +282,10 @@ public final class PageSummary {
                     }
                 }
             }
+        }
+        out.writeBoolean(halo != null);
+        if (halo != null) {
+            halo.write(out);
         }
     }
 
@@ -373,8 +397,19 @@ public final class PageSummary {
                 }
             }
         }
+        HaloStrip halo = in.readBoolean() ? HaloStrip.read(in) : null;
         return new PageSummary(
-                coord, base, hash, edgeStart, edgeSurfaces, edgeLayers, edgeComponent, portalNodes, portalCost, local);
+                coord,
+                base,
+                hash,
+                edgeStart,
+                edgeSurfaces,
+                edgeLayers,
+                edgeComponent,
+                portalNodes,
+                portalCost,
+                local,
+                halo);
     }
 
     private static void validatePortalNode(int node, int expectedPage, byte[] edgeStart) {
@@ -408,7 +443,8 @@ public final class PageSummary {
                 && local.count == other.local.count
                 && Arrays.equals(local.labels, other.local.labels)
                 && Arrays.equals(local.masks, other.local.masks)
-                && Arrays.equals(local.drops, other.local.drops);
+                && Arrays.equals(local.drops, other.local.drops)
+                && Objects.equals(halo, other.halo);
     }
 
     @Override
@@ -420,6 +456,7 @@ public final class PageSummary {
         h = 31 * h + Arrays.hashCode(portalNodes);
         h = 31 * h + Arrays.hashCode(portalCost);
         h = 31 * h + local.count;
+        h = 31 * h + Objects.hashCode(halo);
         return h;
     }
 }

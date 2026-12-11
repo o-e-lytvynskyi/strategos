@@ -3,6 +3,7 @@ package dev.strategos.devtools;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchQueries;
@@ -84,7 +85,7 @@ public final class S11Live {
                 origin.getY(),
                 origin.getY() + manifest.height() - 1);
         boolean revealed = !scene.equals("fog");
-        var play = new PlayRules(PlayRules.Victory.NONE, revealed, revealed, false);
+        var play = new PlayRules(Victory.NONE, revealed, revealed, false);
         match = StrategosServer.get()
                 .matches()
                 .create(

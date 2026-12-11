@@ -28,6 +28,7 @@ import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -484,6 +486,56 @@ class AreaTerrainStoreTest {
         assertThat(store.isPageDurable(0)).as("written").isTrue();
         assertThat(store.hasPendingWrites()).isFalse();
         assertThat(store.hasFailedWrites()).isFalse();
+    }
+
+    @Test
+    void formatVersionOneRegionIsRejectedAndTreatedAsAbsentAtLoad(@TempDir Path dir) throws IOException {
+        assertThat(RegionFile.FORMAT_VERSION).isEqualTo(2);
+        int pagesX = 40;
+        int pagesZ = 8;
+        MatchBounds bounds = maskedBounds(pagesX, pagesZ);
+        VoxelWorld world = VoxelFixtures.flat(pagesX * 16, pagesZ * 16, 16, 1);
+        SimHarness h = SimHarness.builder()
+                .bounds(bounds)
+                .rules(MatchRules.DEFAULTS.withResidentPages(64))
+                .build();
+        h.publishAll(world);
+        h.runTicks(20);
+
+        AreaTerrainStore writer = AreaTerrainStore.create(dir, bounds, AreaTerrainStoreTest::runInline, w -> {});
+        writer.saveDirty(h.queries());
+        writer.awaitPendingWrites();
+
+        // Rewrite r.0.0.bin's header format version from 2 to 1 with a valid CRC32.
+        Path r00 = dir.resolve(RegionFile.fileName(0, 0));
+        byte[] v1Bytes = Files.readAllBytes(r00);
+        ByteBuffer buf = ByteBuffer.wrap(v1Bytes);
+        buf.putInt(4, 1);
+        CRC32 crc = new CRC32();
+        crc.update(v1Bytes, 0, v1Bytes.length - 4);
+        buf.putInt(v1Bytes.length - 4, (int) crc.getValue());
+        Files.write(r00, v1Bytes);
+
+        assertThatThrownBy(() -> RegionFile.decode(v1Bytes, 0, 0, pagesX, pagesZ))
+                .isInstanceOf(RegionFile.DecodeException.class)
+                .hasMessageContaining("unsupported format version 1");
+
+        List<String> warnings = new ArrayList<>();
+        AreaTerrainStore reader = AreaTerrainStore.create(dir, bounds, AreaTerrainStoreTest::runInline, warnings::add);
+        reader.load();
+
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.getFirst()).contains("r.0.0.bin");
+
+        // Region (0, 0) pages are absent (so rebuilt at load), while region (1, 0) remains readable.
+        MatchQueries q = h.queries();
+        int p00 = 0;
+        assertThat(q.pageState(p00)).isEqualTo(MatchQueries.PageState.SUMMARY);
+        assertThat(reader.summarySource().summary(p00, MobilityClass.INFANTRY)).isNull();
+        assertThat(reader.summarySource().summary(p00, MobilityClass.LARGE)).isNull();
+        int p10 = 7 * pagesX + 35;
+        assertThat(q.pageState(p10)).isEqualTo(MatchQueries.PageState.RESIDENT);
+        assertThat(reader.sliceSource().slice(q.pageSliceHash(p10))).isEqualTo(q.pageSlice(p10));
     }
 
     private static CompletableFuture<Void> runInline(Runnable task) {

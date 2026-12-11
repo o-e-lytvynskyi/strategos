@@ -2,7 +2,10 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.StartSlot;
+import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.diag.AiTimers;
+import dev.strategos.core.diag.SystemTimes;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.MatchResults;
@@ -12,6 +15,9 @@ import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.build.GateDoor;
+import dev.strategos.core.sim.civ.AiHint;
+import dev.strategos.core.sim.combat.CombatTimes;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.econ.EconomyTimes;
 import dev.strategos.core.sim.econ.FactionTreasury;
@@ -25,6 +31,8 @@ import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.stats.StatBreakdown;
 import dev.strategos.core.sim.unitai.ActivityTier;
+import dev.strategos.core.sim.victory.Relics;
+import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -253,7 +261,7 @@ public interface MatchQueries {
      * for a faction outside the match.
      */
     default int aiHints(FactionSlot faction) {
-        return dev.strategos.core.sim.civ.AiHint.ALL;
+        return AiHint.ALL;
     }
 
     /** Whether {@code faction}'s civilisation uses resource {@code resource} (an id of the match's economy), CIV-05. */
@@ -296,7 +304,7 @@ public interface MatchQueries {
     }
 
     /** The finished palisade gates and their doors' state now (BLD-13): for the mod's fence gates. */
-    default List<dev.strategos.core.sim.build.GateDoor> gateDoors() {
+    default List<GateDoor> gateDoors() {
         return List.of();
     }
 
@@ -339,7 +347,7 @@ public interface MatchQueries {
      * room: the building's effective list, the roster, what is researched, queued, superseded or excluded, and the
      * requirements (AI-09).
      */
-    default boolean researchable(int building, dev.strategos.core.content.TechDef tech) {
+    default boolean researchable(int building, TechDef tech) {
         return false;
     }
 
@@ -348,7 +356,7 @@ public interface MatchQueries {
      * building is finished and holds it in its effective list, it is in the owner's roster, and nothing else refuses it
      * (AI-09's phase saved for before its buildings stand).
      */
-    default boolean researchBlockedByRequirements(int building, dev.strategos.core.content.TechDef tech) {
+    default boolean researchBlockedByRequirements(int building, TechDef tech) {
         return false;
     }
 
@@ -360,7 +368,10 @@ public interface MatchQueries {
         return new int[0];
     }
 
-    /** The live units inside building {@code building}, as handles; none for a dead building (AI-09's healing). */
+    /**
+     * The live units inside building {@code building} or aboard transport {@code building}, as handles; none for a dead
+     * one (AI-09's healing, UNIT-08's cargo).
+     */
     default int[] garrisonOccupants(int building) {
         return new int[0];
     }
@@ -386,18 +397,18 @@ public interface MatchQueries {
     }
 
     /** PERF-08's combat systems' times so far. */
-    default dev.strategos.core.sim.combat.CombatTimes.Stats combatTimes() {
-        return new dev.strategos.core.sim.combat.CombatTimes.Stats(0, 0, 0, 0, 0);
+    default CombatTimes.Stats combatTimes() {
+        return new CombatTimes.Stats(0, 0, 0, 0, 0);
     }
 
     /** PERF-16's territory, join, garrison and capture times so far. */
-    default dev.strategos.core.diag.SystemTimes.Stats systemTimes() {
-        return new dev.strategos.core.diag.SystemTimes.Stats(0, 0, 0, 0, 0, 0, 0);
+    default SystemTimes.Stats systemTimes() {
+        return new SystemTimes.Stats(0, 0, 0, 0, 0, 0, 0);
     }
 
     /** M11 T3's cost of the computer players' thinks so far (the last window of them). */
-    default dev.strategos.core.diag.AiTimers.Stats aiTimes() {
-        return dev.strategos.core.diag.AiTimers.Stats.EMPTY;
+    default AiTimers.Stats aiTimes() {
+        return AiTimers.Stats.EMPTY;
     }
 
     /** How many territory grids were delivered so far (0 before the first): PERF-16's cadence check. */
@@ -447,5 +458,20 @@ public interface MatchQueries {
      */
     default boolean visibleCell(int faction, double x, double z) {
         return true;
+    }
+
+    /** Every relic and where it is (MATCH-10, T12), in id order; empty in a match without relics. */
+    default List<Relics.View> relics() {
+        return List.of();
+    }
+
+    /** How many sacred sites the match holds (MATCH-15); a count, no copy. */
+    default int siteCount() {
+        return 0;
+    }
+
+    /** Active victory countdowns (MATCH-10), in deterministic {@code (condition, holder)} order. */
+    default List<VictoryState.Countdown> countdowns() {
+        return List.of();
     }
 }

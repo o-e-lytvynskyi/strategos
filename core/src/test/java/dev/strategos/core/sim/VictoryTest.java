@@ -9,6 +9,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -27,7 +28,7 @@ class VictoryTest {
         final SimHarness h;
         final MatchState s;
 
-        Scene(PlayRules.Victory victory) {
+        Scene(Victory victory) {
             h = SimHarness.builder()
                     .size(96, 64)
                     .yBand(0, 31, 1)
@@ -51,7 +52,7 @@ class VictoryTest {
         }
     }
 
-    final Scene scene = new Scene(PlayRules.Victory.CIVIC_CENTRE);
+    final Scene scene = new Scene(Victory.CIVIC_CENTRE);
     final SimHarness h = scene.h;
     final MatchState s = scene.s;
 
@@ -119,7 +120,7 @@ class VictoryTest {
 
     @Test
     void withoutAVictoryRuleNothingEnds() {
-        Scene none = new Scene(PlayRules.Victory.NONE);
+        Scene none = new Scene(Victory.NONE);
         none.s.queueDamage(Damage.lethal(none.centreOf(1), Handle.NONE));
         none.h.runTicks(40);
         assertThat(none.h.events(MatchEnded.class)).isEmpty();

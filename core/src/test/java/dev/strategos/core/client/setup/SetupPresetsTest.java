@@ -7,13 +7,13 @@ import com.google.gson.JsonParser;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.FullSetup.AiChoice;
 import dev.strategos.core.protocol.FullSetup.MapKind;
-import dev.strategos.core.protocol.FullSetup.Victory;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.SkirmishSetup.Level;
 import dev.strategos.core.protocol.SkirmishSetup.StartResources;
 import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.MapGeneratorVersion;
+import dev.strategos.core.shared.Victory;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -238,6 +238,22 @@ class SetupPresetsTest {
                     .isInstanceOf(IOException.class);
             assertThat(Files.readString(path)).isEqualTo(invalid);
         }
+    }
+
+    @Test
+    void combinedVictoryFlagsRoundTripThroughPresets(@TempDir Path root) throws IOException {
+        FullSetup combined = new FullSetup(
+                SETUP.base(),
+                SETUP.mapKind(),
+                SETUP.size(),
+                SETUP.seed(),
+                SETUP.players(),
+                Victory.of(Victory.Flag.CONQUEST, Victory.Flag.WONDER, Victory.Flag.REGICIDE),
+                SETUP.teams(),
+                SETUP.ai());
+        SetupPresets.save(root, FIRST, "combined", combined);
+        assertThat(Files.readString(path(root, FIRST))).contains("conquest+wonder+regicide");
+        assertThat(SetupPresets.load(root, FIRST)).containsEntry("combined", combined);
     }
 
     private static Path path(Path root, UUID profile) {

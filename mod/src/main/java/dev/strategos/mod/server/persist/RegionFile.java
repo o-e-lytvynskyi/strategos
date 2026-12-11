@@ -14,15 +14,25 @@ import org.jspecify.annotations.Nullable;
  * Canonical binary codec for one 32 × 32 page region ({@code r.<rx>.<rz>.bin}) of an {@link AreaTerrainStore}
  * (M13 §2.3): fixed header ({@link #MAGIC}, {@link #FORMAT_VERSION}, region coordinates, entry count), entries in
  * strictly ascending page index order, and a trailing CRC32 over the entire body.
+ *
+ * <p>Format 3 (PATH-14) adds a third summary, the water grid's, to a summary entry whose flags carry {@link
+ * #FLAG_WATER}. A file with no water summary is written as format 2, byte for byte as before, so a dry area's files do
+ * not change; format 3 appears only when a page has one, and both versions are read.
  */
 public final class RegionFile {
     public static final int REGION_SHIFT = 5;
     public static final int REGION_SIDE = 32;
     public static final int MAX_ENTRIES = REGION_SIDE * REGION_SIDE;
     public static final int MAGIC = 0x53415247; // "SARG"
-    public static final int FORMAT_VERSION = 1;
+    /** The version of a file with no water summary. */
+    public static final int FORMAT_VERSION = 2;
+    /** The version of a file with at least one water summary. */
+    public static final int FORMAT_WATER_VERSION = 3;
+
     public static final byte FLAG_RESIDENT = 1;
     public static final byte FLAG_SUMMARY = 2;
+    /** Set beside {@link #FLAG_SUMMARY}: a water summary follows the large one (format 3 only). */
+    public static final byte FLAG_WATER = 4;
 
     private static final int HEADER_BYTES = 20; // magic + version + rx + rz + count
     private static final int ENTRY_FIXED_BYTES = 13; // pageIndex(4) + sliceHash(8) + flags(1)
@@ -42,6 +52,7 @@ public final class RegionFile {
         private final byte @Nullable [] sliceBytes;
         private final @Nullable PageSummary infantry;
         private final @Nullable PageSummary large;
+        private final @Nullable PageSummary water;
 
         private Entry(
                 int pageIndex,
@@ -49,24 +60,33 @@ public final class RegionFile {
                 byte flags,
                 byte @Nullable [] sliceBytes,
                 @Nullable PageSummary infantry,
-                @Nullable PageSummary large) {
+                @Nullable PageSummary large,
+                @Nullable PageSummary water) {
             this.pageIndex = pageIndex;
             this.sliceHash = sliceHash;
             this.flags = flags;
             this.sliceBytes = sliceBytes;
             this.infantry = infantry;
             this.large = large;
+            this.water = water;
         }
 
         public static Entry resident(int pageIndex, long sliceHash, byte[] sliceBytes) {
             if (sliceBytes.length == 0) {
                 throw new IllegalArgumentException("resident slice bytes must be non-empty");
             }
-            return new Entry(pageIndex, sliceHash, FLAG_RESIDENT, sliceBytes, null, null);
+            return new Entry(pageIndex, sliceHash, FLAG_RESIDENT, sliceBytes, null, null, null);
         }
 
         public static Entry summary(int pageIndex, PageSummary infantry, PageSummary large) {
-            return new Entry(pageIndex, 0L, FLAG_SUMMARY, null, infantry, large);
+            return summary(pageIndex, infantry, large, null);
+        }
+
+        /** A summary entry, with the water grid's summary when the page has one. */
+        public static Entry summary(
+                int pageIndex, PageSummary infantry, PageSummary large, @Nullable PageSummary water) {
+            byte flags = water == null ? FLAG_SUMMARY : (byte) (FLAG_SUMMARY | FLAG_WATER);
+            return new Entry(pageIndex, 0L, flags, null, infantry, large, water);
         }
 
         public int pageIndex() {
@@ -93,12 +113,16 @@ public final class RegionFile {
             return large;
         }
 
+        public @Nullable PageSummary water() {
+            return water;
+        }
+
         public boolean isResident() {
             return flags == FLAG_RESIDENT;
         }
 
         public boolean isSummary() {
-            return flags == FLAG_SUMMARY;
+            return (flags & FLAG_SUMMARY) != 0;
         }
     }
 
@@ -121,6 +145,8 @@ public final class RegionFile {
         }
         byte[][] infEncoded = new byte[count][];
         byte[][] lrgEncoded = new byte[count][];
+        byte[][] wtrEncoded = new byte[count][];
+        boolean water = false;
         int totalBytes = HEADER_BYTES + TRAILER_BYTES;
         int prevPage = -1;
         for (int i = 0; i < count; i++) {
@@ -137,7 +163,7 @@ public final class RegionFile {
                     throw new IllegalArgumentException("resident entry " + e.pageIndex() + " has no slice bytes");
                 }
                 totalBytes += 4 + slice.length;
-            } else if (e.flags() == FLAG_SUMMARY) {
+            } else if (e.isSummary()) {
                 if (e.sliceHash() != 0L) {
                     throw new IllegalArgumentException("summary entry " + e.pageIndex() + " has non-zero slice hash");
                 }
@@ -151,6 +177,13 @@ public final class RegionFile {
                 infEncoded[i] = infBytes;
                 lrgEncoded[i] = lrgBytes;
                 totalBytes += 8 + infBytes.length + lrgBytes.length;
+                PageSummary wtr = e.water();
+                if (wtr != null) {
+                    byte[] wtrBytes = wtr.encode();
+                    wtrEncoded[i] = wtrBytes;
+                    totalBytes += 4 + wtrBytes.length;
+                    water = true;
+                }
             } else {
                 throw new IllegalArgumentException("unknown entry flags " + e.flags());
             }
@@ -159,7 +192,7 @@ public final class RegionFile {
         byte[] out = new byte[totalBytes];
         ByteBuffer buf = ByteBuffer.wrap(out);
         buf.putInt(MAGIC);
-        buf.putInt(FORMAT_VERSION);
+        buf.putInt(water ? FORMAT_WATER_VERSION : FORMAT_VERSION);
         buf.putInt(rx);
         buf.putInt(rz);
         buf.putInt(count);
@@ -182,6 +215,11 @@ public final class RegionFile {
                 buf.put(infBytes);
                 buf.putInt(lrgBytes.length);
                 buf.put(lrgBytes);
+                byte[] wtrBytes = wtrEncoded[i];
+                if (wtrBytes != null) {
+                    buf.putInt(wtrBytes.length);
+                    buf.put(wtrBytes);
+                }
             }
         }
         CRC32 crc = new CRC32();
@@ -209,7 +247,7 @@ public final class RegionFile {
                 throw new DecodeException("bad magic 0x" + Integer.toHexString(magic));
             }
             int version = buf.getInt();
-            if (version != FORMAT_VERSION) {
+            if (version != FORMAT_VERSION && version != FORMAT_WATER_VERSION) {
                 throw new DecodeException("unsupported format version " + version);
             }
             int rx = buf.getInt();
@@ -253,13 +291,14 @@ public final class RegionFile {
                     byte[] sliceBytes = new byte[len];
                     buf.get(sliceBytes);
                     entries.add(Entry.resident(pageIndex, sliceHash, sliceBytes));
-                } else if (flags == FLAG_SUMMARY) {
+                } else if (flags == FLAG_SUMMARY || (flags == (FLAG_SUMMARY | FLAG_WATER) && version >= 3)) {
                     if (sliceHash != 0L) {
                         throw new DecodeException("non-zero slice hash on summary page " + pageIndex);
                     }
                     PageSummary inf = readSummary(buf, pageIndex, px, pz);
                     PageSummary lrg = readSummary(buf, pageIndex, px, pz);
-                    entries.add(Entry.summary(pageIndex, inf, lrg));
+                    PageSummary wtr = (flags & FLAG_WATER) != 0 ? readSummary(buf, pageIndex, px, pz) : null;
+                    entries.add(Entry.summary(pageIndex, inf, lrg, wtr));
                 } else {
                     throw new DecodeException("invalid flags " + flags + " at page " + pageIndex);
                 }

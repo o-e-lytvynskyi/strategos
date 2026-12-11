@@ -2,6 +2,7 @@ package dev.strategos.core.sim.formation;
 
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.shared.DetMath;
+import dev.strategos.core.shared.SlotLayout;
 import java.util.Arrays;
 
 /**
@@ -37,6 +38,7 @@ public final class FormationController {
     private double lookZ;
     private double speed;
     private double reach = 1;
+    private double slotSpacing = SlotLayout.MIN_SPACING;
 
     FormationController(int id, FormationShape shape, double[] route, boolean more, double goalX, double goalZ) {
         this.id = id;
@@ -166,6 +168,11 @@ public final class FormationController {
         return reach;
     }
 
+    /** The least distance between two places of this formation, in blocks (derived on {@link #setPlaces}). */
+    double slotSpacing() {
+        return slotSpacing;
+    }
+
     /** Place {@code k}'s offset across the facing, positive to its left. */
     public double lateral(int k) {
         return lateral[k];
@@ -274,6 +281,13 @@ public final class FormationController {
             far = Math.max(far, DetMath.length(lateral[k], forward[k]));
         }
         this.reach = far;
+        // places come in rank order, neighbours of a rank one slot apart and ranks at least that, so the least gap of
+        // consecutive places is the slot's spacing: O(n) on every assign, restore and member loss
+        double minGap = members.length >= 2 ? Double.MAX_VALUE : SlotLayout.MIN_SPACING;
+        for (int k = 1; k < members.length; k++) {
+            minGap = Math.min(minGap, DetMath.length(lateral[k] - lateral[k - 1], forward[k] - forward[k - 1]));
+        }
+        this.slotSpacing = minGap;
     }
 
     /** A new route, from the anchor on, walked from its start. */

@@ -18,6 +18,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.FactionExpiry;
 import dev.strategos.core.sim.MatchCore;
@@ -76,27 +77,26 @@ public final class ExpiryPolicyTests {
 
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
     public static void sandboxExpiryIsPersistentWithoutEndingOtherPlayersOrRepeatingTheInput(GameTestHelper h) {
-        resolved(h, false, PlayRules.Victory.NONE);
+        resolved(h, false, Victory.NONE);
     }
 
     private static void resolved(GameTestHelper h, boolean computer) {
-        resolved(h, computer, PlayRules.Victory.CONQUEST);
+        resolved(h, computer, Victory.CONQUEST);
     }
 
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
     public static void disablingTakeoverDoesNotRearmExpiryAfterSaveAndRestore(GameTestHelper h) {
-        resolved(h, true, PlayRules.Victory.CONQUEST, true);
+        resolved(h, true, Victory.CONQUEST, true);
     }
 
-    private static void resolved(GameTestHelper h, boolean computer, PlayRules.Victory victory) {
+    private static void resolved(GameTestHelper h, boolean computer, Victory victory) {
         resolved(h, computer, victory, false);
     }
 
-    private static void resolved(GameTestHelper h, boolean computer, PlayRules.Victory victory, boolean disable) {
+    private static void resolved(GameTestHelper h, boolean computer, Victory victory, boolean disable) {
         var registry = StrategosServer.get().matches();
-        String prefix = disable
-                ? "takeoff"
-                : computer ? "takeover" : victory == PlayRules.Victory.NONE ? "sandbox" : "resolved";
+        String prefix =
+                disable ? "takeoff" : computer ? "takeover" : victory.equals(Victory.NONE) ? "sandbox" : "resolved";
         var base = MatchFixture.options(SimHarness.DEFAULT_SEED, h);
         var options = new MatchOptions(
                 base.seed(),
@@ -395,7 +395,7 @@ public final class ExpiryPolicyTests {
         var registry = StrategosServer.get().matches();
         var options = MatchFixture.options(SimHarness.DEFAULT_SEED, h)
                 .withPersistent(true)
-                .withPlay(new PlayRules(PlayRules.Victory.CONQUEST, false, false, false));
+                .withPlay(new PlayRules(Victory.CONQUEST, false, false, false));
         var kit = MultiplayerHarness.create(h, options);
         var rt = kit.match();
         for (int i = 0; i < 2; i++)

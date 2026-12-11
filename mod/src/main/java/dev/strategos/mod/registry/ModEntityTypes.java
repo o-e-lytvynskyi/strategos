@@ -82,6 +82,24 @@ public final class ModEntityTypes {
                     .setShouldReceiveVelocityUpdates(false)
                     .build("strategos:unit_large"));
 
+    /**
+     * The ships' bodies (UNIT-08): the humanoid's settings sized for the largest hull, 3 x 1.5 (the transport and the
+     * warship; the fishing boat's 2 x 1 fits inside), as {@link #UNIT_LARGE} serves a ram and a catapult; tracked within
+     * 12 chunks as the siege bodies are, since a ship crosses open water; the renderer draws each by its template's
+     * {@code Body/model}.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<UnitEntity>> UNIT_SHIP = ENTITY_TYPES.register(
+            "unit_ship",
+            () -> EntityType.Builder.<UnitEntity>of(UnitEntity::new, MobCategory.MISC)
+                    .sized(3.0F, 1.5F)
+                    .noSummon()
+                    .noSave()
+                    .fireImmune()
+                    .clientTrackingRange(12)
+                    .updateInterval(3)
+                    .setShouldReceiveVelocityUpdates(false)
+                    .build("strategos:unit_ship"));
+
     private ModEntityTypes() {}
 
     /** The body type template {@code netIndex} names in {@code Body/entityType}; a humanoid's by default. */
@@ -93,6 +111,9 @@ public final class ModEntityTypes {
         }
         if ("strategos:unit_large".equals(type)) {
             return UNIT_LARGE.get();
+        }
+        if ("strategos:unit_ship".equals(type)) {
+            return UNIT_SHIP.get();
         }
         return "strategos:unit_fauna".equals(type) ? UNIT_FAUNA.get() : UNIT_HUMANOID.get();
     }
@@ -108,5 +129,6 @@ public final class ModEntityTypes {
         event.put(UNIT_FAUNA.get(), LivingEntity.createLivingAttributes().build());
         event.put(UNIT_MOUNT.get(), LivingEntity.createLivingAttributes().build());
         event.put(UNIT_LARGE.get(), LivingEntity.createLivingAttributes().build());
+        event.put(UNIT_SHIP.get(), LivingEntity.createLivingAttributes().build());
     }
 }

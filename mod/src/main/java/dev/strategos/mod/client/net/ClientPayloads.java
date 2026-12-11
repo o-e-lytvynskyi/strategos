@@ -25,6 +25,7 @@ import dev.strategos.mod.server.net.payload.MatchPresentationPayload;
 import dev.strategos.mod.server.net.payload.MatchStatePayload;
 import dev.strategos.mod.server.net.payload.PayloadArrived;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
+import dev.strategos.mod.server.net.payload.RelicStatePayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TemplateAckPayload;
 import dev.strategos.mod.server.net.payload.TemplateSetPayload;
@@ -105,6 +106,12 @@ public final class ClientPayloads {
                 }
             }
             case DepositStatePayload p -> {
+                MatchJoin join = StrategosClient.match();
+                if (join != null) {
+                    StrategosClient.model().accept(p.state(), join.matchId());
+                }
+            }
+            case RelicStatePayload p -> {
                 MatchJoin join = StrategosClient.match();
                 if (join != null) {
                     StrategosClient.model().accept(p.state(), join.matchId());

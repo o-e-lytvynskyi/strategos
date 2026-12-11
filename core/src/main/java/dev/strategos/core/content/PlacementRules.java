@@ -39,6 +39,13 @@ public final class PlacementRules {
     public static final int OWN = 1;
     public static final int OWN_OR_NEUTRAL = 2;
 
+    /**
+     * The smallest water a shore building's water side may open on: a naval cell outside the footprint, touching it
+     * (corners count), must lie in a water component of at least this many cells, so a one-cell inlet or an isolated
+     * puddle is no berth. A ship needs a few lengths to turn; 16 is a 4 x 4 pool.
+     */
+    public static final int MIN_WATER_ROOM = 16;
+
     /** The rules, in the order a verdict tells the first that fails. */
     public enum Rule {
         INSIDE,
@@ -94,16 +101,39 @@ public final class PlacementRules {
         default int territory(int x, int z) {
             return NO_GRID;
         }
+
+        /**
+         * The height a ship floats at in column (x, z) when it is a water cell beside standable land (PATH-14's SHORE),
+         * in blocks, or {@link #NO_LAND}: what a template with {@link Params#shore()} may stand its water side on.
+         */
+        default double shoreFloor(int x, int z) {
+            return NO_LAND;
+        }
+
+        /**
+         * Whether column (x, z) holds a naval cell in a water component of at least {@link #MIN_WATER_ROOM} cells: the
+         * room a shore building's water side must open on. A world that cannot tell has none.
+         */
+        default boolean roomyWater(int x, int z) {
+            return false;
+        }
     }
 
     /**
      * What the template being placed asks: whether it is a civic centre, the spacing civic centres keep between their
      * centres, where it may stand ({@link #ANYWHERE}, {@link #OWN} or {@link #OWN_OR_NEUTRAL} territory, TERR-02), and
-     * whether its faction can pay for it, and the floor spread it may stand on ({@link #MAX_SPREAD} unless given).
+     * whether its faction can pay for it, the floor spread it may stand on ({@link #MAX_SPREAD} unless given), and
+     * whether it is a shore building ({@code Placement/shore}, the dock): its footprint then stands on land and on
+     * {@link World#shoreFloor shore} water, at least one column of each.
      */
-    public record Params(boolean civicCentre, double spacing, int territory, boolean affordable, double maxSpread) {
+    public record Params(
+            boolean civicCentre, double spacing, int territory, boolean affordable, double maxSpread, boolean shore) {
+        public Params(boolean civicCentre, double spacing, int territory, boolean affordable, double maxSpread) {
+            this(civicCentre, spacing, territory, affordable, maxSpread, false);
+        }
+
         public Params(boolean civicCentre, double spacing, int territory, boolean affordable) {
-            this(civicCentre, spacing, territory, affordable, MAX_SPREAD);
+            this(civicCentre, spacing, territory, affordable, MAX_SPREAD, false);
         }
     }
 
@@ -139,6 +169,8 @@ public final class PlacementRules {
         Rule[] rules = new Rule[cells.length];
         double low = Double.POSITIVE_INFINITY;
         double high = Double.NEGATIVE_INFINITY;
+        int dry = 0;
+        int wet = 0;
         for (int k = 0; k < cells.length; k++) {
             int x = cells[k] >> 16;
             int z = cells[k] & 0xFFFF;
@@ -151,6 +183,12 @@ public final class PlacementRules {
                 continue;
             }
             double floor = world.floor(x, z);
+            if (Double.isNaN(floor) && params.shore()) {
+                floor = world.shoreFloor(x, z);
+                wet += Double.isNaN(floor) ? 0 : 1;
+            } else {
+                dry++;
+            }
             if (Double.isNaN(floor)) {
                 rules[k] = Rule.LAND;
                 continue;
@@ -161,6 +199,14 @@ public final class PlacementRules {
                 rules[k] = Rule.EXPLORED;
             } else if (outside(world.territory(x, z), faction, params.territory())) {
                 rules[k] = Rule.TERRITORY;
+            }
+        }
+        if (params.shore() && (dry == 0 || wet == 0 || !opensOnRoomyWater(world, at, cells))) {
+            // a shore building needs both its sides: all land is inland, all water has no land side
+            for (int k = 0; k < rules.length; k++) {
+                if (rules[k] == null || Rule.LAND.rank() < rules[k].rank()) {
+                    rules[k] = Rule.LAND;
+                }
             }
         }
         Rule failed = null;
@@ -189,6 +235,31 @@ public final class PlacementRules {
         }
         List<Integer> cellList = Arrays.stream(cells).boxed().toList();
         return new Verdict(failed, cellList, Arrays.asList(rules));
+    }
+
+    /** Whether a cell next to the footprint (diagonals too) and outside it is roomy water. */
+    private static boolean opensOnRoomyWater(World world, Footprint at, int[] cells) {
+        for (int x = at.anchorX() - 1; x <= at.anchorX() + at.spanX(); x++) {
+            for (int z = at.anchorZ() - 1; z <= at.anchorZ() + at.spanZ(); z++) {
+                if (x < 0 || z < 0 || x >= world.sizeX() || z >= world.sizeZ() || inside(cells, x, z)) {
+                    continue;
+                }
+                if (world.roomyWater(x, z)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean inside(int[] cells, int x, int z) {
+        int packed = (x << 16) | z;
+        for (int cell : cells) {
+            if (cell == packed) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether another civic centre's centre is nearer than {@code spacing} to this footprint's. */

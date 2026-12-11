@@ -1,5 +1,7 @@
 package dev.strategos.core.sim;
 
+import static dev.strategos.core.sim.PageResidency.indices;
+
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -23,6 +25,8 @@ import org.jspecify.annotations.Nullable;
 final class MatchTerrain {
     private final MatchState state;
     private final LargeNavigation large;
+    private final LargeNavigation.Inputs navInputs;
+    private @Nullable WaterNavigation water; // PATH-14: built when a naval unit first asks for it
     private SurfaceGrid surfaces;
     private final long[] pageSlices;
     private final BitSet published;
@@ -38,6 +42,7 @@ final class MatchTerrain {
     private final @Nullable PageResidency residency;
     private final BitSet wantedPages = new BitSet();
     private final BitSet followPages = new BitSet();
+    private final byte @Nullable [] summaryFootprintDirs;
     private boolean restoringResidency;
 
     private record PendingEdit(int x, int y, int z, short cls, long tick) {}
@@ -78,32 +83,11 @@ final class MatchTerrain {
         this.terrainEdits = new TerrainEdits(pageSlices.length);
         this.footprints = new FootprintOverlay(surfaces.pagesX(), surfaces.pagesZ());
         this.rebuild = new BitSet(pageSlices.length);
+        this.summaryFootprintDirs = clustered ? new byte[pageSlices.length] : null;
         this.materials = new TerrainMaterials(
                 state.config().bounds(), surfaces.pagesX(), surfaces.pagesZ(), sliceBytes, terrainEdits);
-        this.large = new LargeNavigation(
-                state.config().bounds(),
-                new LargeNavigation.Inputs() {
-                    @Override
-                    public SurfaceGrid infantry() {
-                        return surfaces;
-                    }
-
-                    @Override
-                    public byte[][] slices() {
-                        return sliceBytes;
-                    }
-
-                    @Override
-                    public TerrainEdits edits() {
-                        return terrainEdits;
-                    }
-
-                    @Override
-                    public FootprintOverlay footprints() {
-                        return footprints;
-                    }
-                },
-                clustered ? NAVIGATION_PACING : null);
+        this.navInputs = new NavInputs(() -> surfaces, sliceBytes, terrainEdits, footprints);
+        this.large = new LargeNavigation(state.config().bounds(), navInputs, clustered ? NAVIGATION_PACING : null);
     }
 
     void beginTick() {
@@ -111,6 +95,23 @@ final class MatchTerrain {
         wantedPages.clear();
         restoringResidency = false;
         large.beginTick();
+        if (water != null) water.beginTick();
+    }
+
+    FootprintOverlay footprints() {
+        return footprints;
+    }
+
+    /** Makes a terrain edit a snapshot held back again, as the live match made it: its page waits for a rebuild. */
+    void restoreEdit(int page, int voxel, short cls, long tick) {
+        large.beforeChange();
+        terrainEdits.add(page, voxel, cls, tick);
+        rebuild.set(page);
+    }
+
+    /** Marks {@code pages} as waiting for their rebuild, once the restored pages are published. */
+    void restorePendingRebuild(List<Integer> pages) {
+        pages.stream().filter(p -> p >= 0 && p < pageSlices.length).forEach(rebuild::set);
     }
 
     /** The residency as saved, with the paced rebuilding's backlog while there is one (M13 T16b). */
@@ -118,7 +119,7 @@ final class MatchTerrain {
         if (residency == null) {
             return null;
         }
-        PageResidency.Saved saved = residency.save();
+        PageResidency.Saved saved = residency.save(state.hasNavalContent());
         SurfaceGrid.PaceState pace = surfaces.pace();
         SurfaceGrid.PaceState largePace = large.pace();
         if (pace == null && largePace == null && busyStreak == 0) {
@@ -132,22 +133,6 @@ final class MatchTerrain {
                 largePace == null ? List.of() : indices(largePace.fresh()),
                 largePace == null ? List.of() : indices(largePace.dirty()),
                 busyStreak));
-    }
-
-    private static List<Integer> indices(IntList queue) {
-        List<Integer> out = new ArrayList<>(queue.size());
-        for (int k = 0; k < queue.size(); k++) {
-            out.add(queue.getInt(k));
-        }
-        return out;
-    }
-
-    private static List<Integer> indices(BitSet set) {
-        List<Integer> out = new ArrayList<>(set.cardinality());
-        for (int i = set.nextSetBit(0); i >= 0; i = set.nextSetBit(i + 1)) {
-            out.add(i);
-        }
-        return out;
     }
 
     private static IntList queue(List<Integer> indices) {
@@ -292,24 +277,26 @@ final class MatchTerrain {
         }
         // A summary freezes what a page's nodes settle to, not the stale ones that still wait.
         surfaces = surfaces.settledFor(victims);
-        SurfaceGrid largeGrid = large.settledFor(victims);
+        large.settledFor(victims);
         large.drainWanted(wantedPages);
         PageSummary[] inf = new PageSummary[victims.length];
-        PageSummary[] lrg = new PageSummary[victims.length];
         for (int k = 0; k < victims.length; k++) {
-            int v = victims[k];
-            inf[k] = PageSummary.of(surfaces, v);
-            lrg[k] = PageSummary.of(largeGrid, v);
+            inf[k] = PageSummary.of(surfaces, victims[k]);
         }
         surfaces = surfaces.evict(victims);
-        large.evict(victims);
-        residency.markEvicted(victims, inf, lrg);
+        PageSummary[] lrg = large.evict(victims);
+        @Nullable PageSummary[] wtr = water == null && !state.hasNavalContent()
+                ? new PageSummary[victims.length]
+                : water().evict(victims); // slices still tell the shores
+        residency.markEvicted(victims, inf, lrg, wtr);
         large.rebuildHalos(victims); // while the evicted pages' slices still tell what their neighbours read
         for (int v : victims) {
             published.clear(v);
             clearSlice(v);
             rebuild.clear(v);
+            state.pendingFootprints().dropPage(v);
         }
+        if (water != null) water.rebuildAround(victims);
     }
 
     @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
@@ -321,7 +308,7 @@ final class MatchTerrain {
         if (residency == null) {
             return 0;
         }
-        int missing = residency.restore(saved, summaries);
+        int missing = residency.restore(saved, summaries, state.hasNavalContent());
         List<PageSummary> inf = new ArrayList<>();
         List<PageSummary> lrg = new ArrayList<>();
         for (int p = 0; p < residency.totalPages(); p++) {
@@ -374,7 +361,11 @@ final class MatchTerrain {
         if (residency == null || page < 0 || page >= pageSlices.length || !residency.isSummary(page)) {
             return null;
         }
-        return mobility == MobilityClass.INFANTRY ? residency.infantrySummary(page) : residency.largeSummary(page);
+        return switch (mobility) {
+            case INFANTRY -> residency.infantrySummary(page);
+            case LARGE -> residency.largeSummary(page);
+            case NAVAL -> residency.waterSummary(page);
+        };
     }
 
     TerrainMaterials materials() {
@@ -382,11 +373,28 @@ final class MatchTerrain {
     }
 
     SurfaceGrid surfaces(MobilityClass mobility) {
-        return mobility == MobilityClass.INFANTRY ? surfaces : large.grid();
+        return switch (mobility) {
+            case INFANTRY -> surfaces;
+            case LARGE -> large.grid();
+            case NAVAL -> water().grid();
+        };
+    }
+
+    private WaterNavigation water() {
+        WaterNavigation w = water;
+        if (w == null) {
+            w = new WaterNavigation(
+                    state.config().bounds(),
+                    navInputs,
+                    residency == null ? List.of() : residency.waterSummaries(),
+                    state.scratch().systemTimes());
+            water = w;
+        }
+        return w;
     }
 
     long navigationBytes() {
-        return surfaces.bytes() + large.bytes();
+        return surfaces.bytes() + large.bytes() + (water == null ? 0 : water.bytes());
     }
 
     boolean hasFootprints() {
@@ -394,11 +402,19 @@ final class MatchTerrain {
     }
 
     int changedPageCount(MobilityClass mobility) {
-        return mobility == MobilityClass.INFANTRY ? changedCount : large.changedCount();
+        return switch (mobility) {
+            case INFANTRY -> changedCount;
+            case LARGE -> large.changedCount();
+            case NAVAL -> water == null ? 0 : water.changedCount();
+        };
     }
 
     int changedPage(int k, MobilityClass mobility) {
-        return mobility == MobilityClass.INFANTRY ? changedPage(k) : large.changedPage(k);
+        return switch (mobility) {
+            case INFANTRY -> changedPage(k);
+            case LARGE -> large.changedPage(k);
+            case NAVAL -> water().changedPage(k);
+        };
     }
 
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */
@@ -485,6 +501,9 @@ final class MatchTerrain {
                 next = rebuilt(index, page.coord(), decoded);
                 if (wasSummary) {
                     rebuild.clear(index);
+                    if (summaryFootprintDirs != null) {
+                        summaryFootprintDirs[index] = 0;
+                    }
                 }
             } else {
                 next = page.page();
@@ -512,9 +531,10 @@ final class MatchTerrain {
             } else {
                 large.skip(built);
             }
+            if (water != null) water.publish(built, decoded, state.hasLiveNavalUnits());
         }
         if (!state.nodes().discovered() && allExpectedPagesKnown()) {
-            state.discoverNodes(sliceBytes);
+            MatchStateIo.discoverNodes(state, sliceBytes);
         }
     }
 
@@ -537,6 +557,8 @@ final class MatchTerrain {
 
     private SurfacePage rebuilt(int index, PageCoord coord, @Nullable VoxelSlice[] decoded) {
         VoxelSlice slice = Objects.requireNonNull(LargeNavigation.slice(index, sliceBytes, terrainEdits, decoded));
+        state.pendingFootprints().dropPage(index); // what it is built from is published now
+        terrainEdits.markApplied(index);
         return rebuilder.build(slice, footprints.of(coord), coord);
     }
 
@@ -588,8 +610,13 @@ final class MatchTerrain {
     /** Blocks a footprint column (BLD-01); its page is rebuilt in this tick's WORLD phase. */
     public void blockColumn(int x, int z) {
         large.beforeChange();
+        boolean wasBlocked = footprints.blocked(x, z);
         footprints.block(x, z);
-        rebuild.set(footprints.pageOf(x, z));
+        int page = footprints.pageOf(x, z);
+        rebuild.set(page);
+        if (wasBlocked != footprints.blocked(x, z)) {
+            markSummaryFootprintEdge(page, x & 15, z & 15);
+        }
     }
 
     /** Blocks a restored footprint's column, before the pages are published: no rebuild follows. */
@@ -600,8 +627,51 @@ final class MatchTerrain {
     /** Releases a footprint column; its page is rebuilt in this tick's WORLD phase. */
     public void releaseColumn(int x, int z) {
         large.beforeChange();
+        boolean wasBlocked = footprints.blocked(x, z);
         footprints.release(x, z);
-        rebuild.set(footprints.pageOf(x, z));
+        int page = footprints.pageOf(x, z);
+        rebuild.set(page);
+        if (wasBlocked != footprints.blocked(x, z)) {
+            markSummaryFootprintEdge(page, x & 15, z & 15);
+        }
+    }
+
+    /** Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14); restored: no rebuild. */
+    public void raiseTop(int x, int z, int y, boolean restored) {
+        footprints.raiseTop(x, z, y);
+        if (!restored) rebuild.set(footprints.pageOf(x, z));
+    }
+
+    /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
+    public void lowerTop(int x, int z, int y) {
+        if (footprints.lowerTop(x, z, y)) rebuild.set(footprints.pageOf(x, z));
+    }
+
+    /** Whether footprint column (x, z) has a walkable top at floor {@code floor}, in 1/16 block above the match's floor. */
+    public boolean topAt(int x, int z, int floor) {
+        return footprints.topAt(x, z, floor);
+    }
+
+    private void markSummaryFootprintEdge(int page, int lx, int lz) {
+        if (summaryFootprintDirs == null || residency == null || !residency.isSummary(page)) {
+            return;
+        }
+        if (lx != 0 && lx != VoxelSlice.SIDE - 1 && lz != 0 && lz != VoxelSlice.SIDE - 1) {
+            return;
+        }
+        int mask = summaryFootprintDirs[page] & 0xFF;
+        for (int dx = -1; dx <= 1; dx++) {
+            if ((dx < 0 && lx != 0) || (dx > 0 && lx != VoxelSlice.SIDE - 1)) {
+                continue;
+            }
+            for (int dz = -1; dz <= 1; dz++) {
+                if ((dx == 0 && dz == 0) || (dz < 0 && lz != 0) || (dz > 0 && lz != VoxelSlice.SIDE - 1)) {
+                    continue;
+                }
+                mask |= 1 << LargeNavigation.direction(dx, dz);
+            }
+        }
+        summaryFootprintDirs[page] = (byte) mask;
     }
 
     /**
@@ -613,9 +683,24 @@ final class MatchTerrain {
             return;
         }
         List<SurfacePage> built = new ArrayList<>();
+        @Nullable BitSet summaryNeighbours = null;
+        @Nullable BitSet summaryPages = null;
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (int i = rebuild.nextSetBit(0); i >= 0; i = rebuild.nextSetBit(i + 1)) {
             if (sliceBytes[i] == null || (residency != null && residency.isSummary(i))) {
+                if (residency != null
+                        && residency.isSummary(i)
+                        && summaryFootprintDirs != null
+                        && summaryFootprintDirs[i] != 0) {
+                    if (summaryNeighbours == null || summaryPages == null) {
+                        summaryNeighbours = new BitSet(sliceBytes.length);
+                        summaryPages = new BitSet(sliceBytes.length);
+                    }
+                    SummaryNeighbours.collect(
+                            i, summaryFootprintDirs[i], surfaces.pagesX(), surfaces.pagesZ(), summaryNeighbours);
+                    summaryPages.set(i);
+                    summaryFootprintDirs[i] = 0;
+                }
                 continue;
             }
             built.add(rebuilt(i, new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX()), decoded));
@@ -639,12 +724,15 @@ final class MatchTerrain {
             for (int w : surfaces.wanted()) {
                 wantedPages.set(w);
             }
+        }
+        if (!built.isEmpty() || summaryNeighbours != null) {
             if (state.hasLiveLargeUnits() || large.waits()) {
-                large.publish(built, decoded, false);
+                large.publish(built, summaryNeighbours, summaryPages, decoded, false);
                 large.drainWanted(wantedPages);
             } else {
-                large.skip(built);
+                large.skip(built, summaryNeighbours, summaryPages);
             }
+            if (water != null) water.publish(built, decoded, state.hasLiveNavalUnits());
         }
     }
 

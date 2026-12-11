@@ -66,11 +66,14 @@ final class AttackSpreadRule implements CommandRule<AttackSpread> {
                 reason = state.diplomacy().alliedFactions(state.identity().faction(i), targetFaction)
                                 || targetFaction == state.gaia()
                         ? RejectReason.INVALID_ARGUMENT
-                        : !state.stats().canAttack(i)
-                                        || state.stats()
-                                                .restricts(i, state.stats().classes(t))
-                                ? RejectReason.UNSUPPORTED
-                                : null;
+                        : state.diplomacy().neutral(state.identity().faction(i), targetFaction)
+                                ? RejectReason.NOT_HOSTILE
+                                : !state.stats().canAttack(i)
+                                                || state.stats()
+                                                        .restricts(
+                                                                i, state.stats().classes(t))
+                                        ? RejectReason.UNSUPPORTED
+                                        : null;
                 if (reason == null) {
                     attackerFaction = attackerFaction < 0 ? state.identity().faction(i) : attackerFaction;
                     attackers.add(new Ranked(

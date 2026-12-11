@@ -9,6 +9,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -92,7 +93,7 @@ class WireCodecSizeTest {
                 512,
                 Long.MIN_VALUE,
                 4,
-                FullSetup.Victory.CONQUEST,
+                Victory.CONQUEST,
                 List.of(0, 1, 2, 3),
                 List.of(
                         new FullSetup.AiChoice(SkirmishSetup.Level.VERY_HARD, Optional.of("economic")),
@@ -184,14 +185,29 @@ class WireCodecSizeTest {
         FormationMove box = FormationMove.replace(UnitSet.of(5), new Vec2d(1, 2), FormationShape.BOX);
         FormationMove line =
                 new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.LINE, QueueMode.QUEUE);
+        FormationMove staggered = FormationMove.replace(UnitSet.of(5), new Vec2d(1, 2), FormationShape.STAGGERED);
+        FormationMove flank =
+                new FormationMove(UnitSet.of(5, 6), new Vec2d(-1.5, 2), FormationShape.FLANK, QueueMode.QUEUE);
         assertThat(CommandKinds.DEFAULT.of(box).wireId()).isEqualTo(39);
         assertThat(CommandKinds.DEFAULT.of(box).adminOnly()).isFalse();
-        assertThat(CommandKinds.DEFAULT.byWireId(42)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(53)).isNull();
         assertThat(size(FormationMove.WIRE, box))
                 .as("count and handle 2, point 16, shape 1, mode 1")
                 .isEqualTo(20);
         assertThat(size(FormationMove.WIRE, line)).as("one more handle, 1 byte").isEqualTo(21);
-        for (FormationMove move : List.of(box, line)) {
+        byte[] boxBytes = WireCodec.encode(FormationMove.WIRE, box);
+        byte[] lineBytes = WireCodec.encode(FormationMove.WIRE, line);
+        assertThat(boxBytes[boxBytes.length - 2]).isEqualTo((byte) 0);
+        assertThat(lineBytes[lineBytes.length - 2]).isEqualTo((byte) 1);
+        assertThat(FormationShape.BOX.code()).isEqualTo(0);
+        assertThat(FormationShape.LINE.code()).isEqualTo(1);
+        assertThat(FormationShape.STAGGERED.code()).isEqualTo(2);
+        assertThat(FormationShape.FLANK.code()).isEqualTo(3);
+        for (FormationShape shape : FormationShape.values()) {
+            assertThat(FormationShape.ofCode(shape.code())).isSameAs(shape);
+            assertThat(roundTrip(FormationShape.WIRE, shape)).isSameAs(shape);
+        }
+        for (FormationMove move : List.of(box, line, staggered, flank)) {
             assertThat(roundTrip(COMMANDS, move)).isEqualTo(move);
             assertThat(size(COMMANDS, move)).isLessThanOrEqualTo(COMMANDS.maxSize());
         }
@@ -204,6 +220,10 @@ class WireCodecSizeTest {
         assertThat(FormationMove.WIRE.maxSize())
                 .as("a command in a batch of 32 stays inside the batch's bytes")
                 .isLessThan(Limits.BATCH_BYTES);
+        assertThatThrownBy(() -> FormationShape.ofCode(4)).isInstanceOf(IllegalArgumentException.class);
+        byte[] nextShape = WireCodec.encode(COMMANDS, box);
+        nextShape[nextShape.length - 2] = 4; // the first code no shape has
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, nextShape)).isInstanceOf(WireException.class);
         byte[] badShape = WireCodec.encode(COMMANDS, box);
         badShape[badShape.length - 2] = 7; // the shape byte, before the mode's
         assertThatThrownBy(() -> WireCodec.decode(COMMANDS, badShape))
@@ -290,13 +310,81 @@ class WireCodecSizeTest {
     }
 
     @Test
+    void attackGroundUsesWireId42() {
+        var cmd = new AttackGround(UnitSet.of(1, 5), -10, 64, 25, QueueMode.QUEUE);
+        assertThat(CommandKinds.DEFAULT.of(cmd).wireId()).isEqualTo(42);
+        assertThat(CommandKinds.DEFAULT.of(cmd).adminOnly()).isFalse();
+        assertThat(size(AttackGround.WIRE, cmd)).isLessThanOrEqualTo(AttackGround.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, cmd)).isEqualTo(cmd);
+        byte[] bytes = WireCodec.encode(COMMANDS, cmd);
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, Arrays.copyOf(bytes, bytes.length - 1)))
+                .isInstanceOf(WireException.class);
+    }
+
+    @Test
+    void pickUpUsesWireId43SpawnRelicsAdminWireId44AndSpawnSitesAdminWireId45() {
+        var pick = new PickUp(UnitSet.of(1, 5), 3, QueueMode.QUEUE);
+        assertThat(CommandKinds.DEFAULT.of(pick).wireId()).isEqualTo(43);
+        assertThat(CommandKinds.DEFAULT.of(pick).adminOnly()).isFalse();
+        assertThat(size(PickUp.WIRE, pick)).isLessThanOrEqualTo(PickUp.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, pick)).isEqualTo(pick);
+        var spawn = new SpawnRelics(List.of(new SpawnRelics.Cell(-4, 60), new SpawnRelics.Cell(90, 2)), 3);
+        assertThat(CommandKinds.DEFAULT.of(spawn).wireId()).isEqualTo(44);
+        assertThat(CommandKinds.DEFAULT.of(spawn).adminOnly()).isTrue();
+        assertThat(size(SpawnRelics.WIRE, spawn)).isLessThanOrEqualTo(SpawnRelics.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, spawn)).isEqualTo(spawn);
+        for (var cmd : List.of(pick, spawn)) {
+            byte[] bytes = WireCodec.encode(COMMANDS, cmd);
+            assertThatThrownBy(() -> WireCodec.decode(COMMANDS, Arrays.copyOf(bytes, bytes.length - 1)))
+                    .isInstanceOf(WireException.class);
+        }
+        var sites = new SpawnSites(List.of(new SpawnSites.Cell(25, 33), new SpawnSites.Cell(70, 4)), 2);
+        assertThat(CommandKinds.DEFAULT.of(sites).wireId()).isEqualTo(45);
+        assertThat(CommandKinds.DEFAULT.of(sites).adminOnly()).isTrue();
+        assertThat(size(SpawnSites.WIRE, sites)).isLessThanOrEqualTo(SpawnSites.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, sites)).isEqualTo(sites);
+        byte[] siteBytes = WireCodec.encode(COMMANDS, sites);
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, Arrays.copyOf(siteBytes, siteBytes.length - 1)))
+                .isInstanceOf(WireException.class);
+        var shoals = new SpawnShoals(List.of(new SpawnShoals.Cell(25, 1, 33), new SpawnShoals.Cell(70, -2, 4)), 400);
+        assertThat(CommandKinds.DEFAULT.of(shoals).wireId()).isEqualTo(50);
+        assertThat(CommandKinds.DEFAULT.of(shoals).adminOnly()).isTrue();
+        assertThat(size(SpawnShoals.WIRE, shoals)).isLessThanOrEqualTo(SpawnShoals.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, shoals)).isEqualTo(shoals);
+        byte[] shoalBytes = WireCodec.encode(COMMANDS, shoals);
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, Arrays.copyOf(shoalBytes, shoalBytes.length - 1)))
+                .isInstanceOf(WireException.class);
+        var load = new Load(UnitSet.of(5, 6, 7), 0x100009);
+        assertThat(CommandKinds.DEFAULT.of(load).wireId()).isEqualTo(51);
+        assertThat(CommandKinds.DEFAULT.of(load).adminOnly()).isFalse();
+        assertThat(size(Load.WIRE, load)).isLessThanOrEqualTo(Load.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, load)).isEqualTo(load);
+        var unload = new Unload(0x100009, 40, -3);
+        assertThat(CommandKinds.DEFAULT.of(unload).wireId()).isEqualTo(52);
+        assertThat(CommandKinds.DEFAULT.of(unload).adminOnly()).isFalse();
+        assertThat(size(Unload.WIRE, unload)).isLessThanOrEqualTo(Unload.WIRE.maxSize());
+        assertThat(roundTrip(COMMANDS, unload)).isEqualTo(unload);
+        byte[] unloadBytes = WireCodec.encode(COMMANDS, unload);
+        assertThatThrownBy(() -> WireCodec.decode(COMMANDS, Arrays.copyOf(unloadBytes, unloadBytes.length - 1)))
+                .isInstanceOf(WireException.class);
+        var relicState = new RelicState(
+                4,
+                100,
+                List.of(
+                        new RelicState.Entry(0, RelicState.GROUND, 0, 12.5f, 4, 9.5f),
+                        new RelicState.Entry(1, RelicState.CARRIED, 0x80003, 3, 4, 5)));
+        assertThat(size(RelicState.WIRE, relicState)).isLessThanOrEqualTo(RelicState.WIRE.maxSize());
+        assertThat(roundTrip(RelicState.WIRE, relicState)).isEqualTo(relicState);
+    }
+
+    @Test
     void theCatalogueNumbersItsKindsOnce() {
         assertThat(CommandKinds.DEFAULT.fingerprint())
                 .isEqualTo(
                         "strategos:move=1,strategos:stop=2,strategos:spawn_units=3,"
                                 + "strategos:attack=4,strategos:attack_move=5,strategos:follow=6,strategos:grant=7,"
                                 + "strategos:spawn_building=8,strategos:gather=9,strategos:place_building=10,strategos:train=11,"
-                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41");
+                                + "strategos:cancel_train=12,strategos:set_rally=13,strategos:reseed=14,strategos:resign=15,strategos:rule_change=16,strategos:announce_wave=17,strategos:set_ai=18,strategos:build=19,strategos:cancel_building=20,strategos:demolish=21,strategos:set_auto_reseed=22,strategos:train_batch=23,strategos:spawn_deposit=24,strategos:set_stance=25,strategos:garrison=26,strategos:ungarrison=27,strategos:ring_bell=28,strategos:all_clear=29,strategos:attack_spread=30,strategos:research=31,strategos:set_control=32,strategos:capture=33,strategos:upgrade_building=34,strategos:place_wall=35,strategos:use_ability=36,strategos:patrol=37,strategos:guard=38,strategos:formation_move=39,strategos:delete_units=40,strategos:spawn_treasure=41,strategos:attack_ground=42,strategos:pick_up=43,strategos:spawn_relics=44,strategos:spawn_sites=45,strategos:barter=46,strategos:trade=47,strategos:set_relation=48,strategos:tribute=49,strategos:spawn_shoals=50,strategos:load=51,strategos:unload=52");
         assertThat(CommandKinds.DEFAULT.reads("strategos:move=1,strategos:stop=2,strategos:spawn_units=3"))
                 .as("M1's journals read")
                 .isTrue();
@@ -352,7 +440,7 @@ class WireCodecSizeTest {
                 .isEqualTo(1 + 1 + 4 + 1 + 8);
         assertThat(size(MatchJoin.WIRE, new MatchJoin(1, 100, -60, -200, 48, 48, -64, 319, 2, new PlayerSlot(1), "{}")))
                 .as("id, origin, size, band, factions, slot, rules, bounded initial authority")
-                .isEqualTo(1 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 1 + 3 + 6);
+                .isEqualTo(1 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 1 + 3 + 7);
     }
 
     /** CIV-01: each faction's civilisation id is appended to {@code match_join}, absent when all play the default. */
@@ -478,10 +566,26 @@ class WireCodecSizeTest {
                 Integer.MAX_VALUE,
                 new PlayerSlot(15),
                 "r".repeat(MatchJoin.RULES_BYTES),
-                new PlayerAuthority(Integer.MAX_VALUE, new PlayerSlot(15), Long.MAX_VALUE, 15, 65535, 65535),
+                new PlayerAuthority(
+                        Integer.MAX_VALUE,
+                        new PlayerSlot(15),
+                        Long.MAX_VALUE,
+                        15,
+                        0xBFFF,
+                        0xBFFF,
+                        0x4000,
+                        true,
+                        0x5555,
+                        0xAAAA),
                 java.util.Collections.nCopies(
                         dev.strategos.core.sim.MatchConfig.MAX_FACTIONS, "a:" + "c".repeat(MatchJoin.CIV_BYTES - 2)));
         assertThat(size(MatchJoin.WIRE, widest)).isEqualTo(MatchJoin.WIRE.maxSize());
+        PlayerAuthority lockedWidest =
+                new PlayerAuthority(Integer.MAX_VALUE, new PlayerSlot(15), Long.MAX_VALUE, 15, 0xBFFF, 0xBFFF, 0x4000);
+        assertThat(size(PlayerAuthority.WIRE, lockedWidest))
+                .as("a locked authority's widest form: its old 25 bytes")
+                .isEqualTo(25)
+                .isEqualTo(PlayerAuthority.WIRE.maxSize() - 6);
         assertThat(roundTrip(MatchJoin.WIRE, widest)).isEqualTo(widest);
         NoticeMsg longest = new NoticeMsg(NoticeKind.ORDER_FAILED, -1, "d".repeat(NoticeMsg.DETAIL_BYTES));
         assertThat(size(FeedbackMsg.WIRE, longest)).isEqualTo(FeedbackMsg.WIRE.maxSize());
@@ -525,7 +629,8 @@ class WireCodecSizeTest {
                 Integer.MAX_VALUE,
                 255,
                 resting,
-                new UnitDetail.Standing(Integer.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE));
+                new UnitDetail.Standing(Integer.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE),
+                UnitDetail.MAX_CARGO);
         UnitDetail full = new UnitDetail(
                 Integer.MAX_VALUE, Long.MAX_VALUE, java.util.Collections.nCopies(UiQuery.MAX_HANDLES, widest));
         assertThat(size(UnitDetail.WIRE, full)).isLessThanOrEqualTo(UnitDetail.WIRE.maxSize());
@@ -749,16 +854,40 @@ class WireCodecSizeTest {
     }
 
     @Test
-    void aFactionStateWithoutResearchKeepsTheOldFieldsAndAddsTwoBytes() {
-        FactionState old =
-                new FactionState(1, 0, 400, List.of(300_000L), List.of(0L), List.of(0L), 5, 20, 0, List.of(0));
+    void aFactionStateEndsWithItsTechCountItsPhaseAndItsPriceCount() {
+        FactionState old = new FactionState(
+                1, 0, 400, List.of(300_000L), List.of(0L), List.of(0L), 5, 20, 0, List.of(0), List.of(), 2);
         assertThat(old.researched()).isEmpty();
-        assertThat(old.phase()).isZero();
+        assertThat(old.prices()).isEmpty();
         byte[] bytes = WireCodec.encode(FactionState.WIRE, old);
-        // the old layout ends with idle workers; research is a zero count then phase 0
-        assertThat(bytes[bytes.length - 2]).as("no techs").isZero();
-        assertThat(bytes[bytes.length - 1]).as("phase 0").isZero();
+        // the old layout ends with idle workers; then the tech count, the phase byte and the price count
+        assertThat(bytes[bytes.length - 3]).as("no techs").isZero();
+        assertThat(bytes[bytes.length - 2]).as("phase 2").isEqualTo((byte) 2);
+        assertThat(bytes[bytes.length - 1]).as("no prices").isZero();
         assertThat(WireCodec.decode(FactionState.WIRE, bytes)).isEqualTo(old);
+
+        FactionState priced = new FactionState(
+                1,
+                0,
+                400,
+                List.of(300_000L),
+                List.of(0L),
+                List.of(0L),
+                5,
+                20,
+                0,
+                List.of(0),
+                List.of(),
+                2,
+                List.of(980));
+        byte[] with = WireCodec.encode(FactionState.WIRE, priced);
+        assertThat(with[with.length - 4]).as("phase 2 still").isEqualTo((byte) 2);
+        assertThat(with[with.length - 3]).as("one price").isEqualTo((byte) 1);
+        assertThat(with[with.length - 2])
+                .as("980, low seven bits and the continuation")
+                .isEqualTo((byte) 0xD4);
+        assertThat(with[with.length - 1]).as("980, the rest").isEqualTo((byte) 0x07);
+        assertThat(WireCodec.decode(FactionState.WIRE, with)).isEqualTo(priced);
 
         List<Integer> many = new ArrayList<>();
         for (int k = 0; k <= FactionState.MAX_RESEARCHED; k++) {
@@ -850,7 +979,7 @@ class WireCodecSizeTest {
         assertThat(roundTrip(Fx.WIRE, one)).isEqualTo(one);
         assertThat(size(Fx.WIRE, one)).isEqualTo(1 + 1 + 1 + 2 + 2 + 2 + 2 + 2 + 2 + 1); // both ys are two-byte zigzags
         Fx.Event widest = new Fx.Event(
-                FxKind.SHOT_IMPACT,
+                FxKind.SHOT_LAUNCH,
                 Fx.MAX_EIGHTHS,
                 Integer.MIN_VALUE,
                 Fx.MAX_EIGHTHS,
@@ -858,13 +987,55 @@ class WireCodecSizeTest {
                 Fx.MAX_EIGHTHS,
                 Integer.MIN_VALUE,
                 Fx.MAX_EIGHTHS,
-                Fx.MAX_FLIGHT_TICKS);
+                Fx.MAX_FLIGHT_TICKS,
+                Fx.MAX_SPLASH_BLOCKS);
         Fx full = new Fx(Integer.MAX_VALUE, java.util.Collections.nCopies(Fx.MAX_EVENTS, widest));
-        assertThat(size(Fx.WIRE, full)).isEqualTo(Fx.WIRE.maxSize()).isEqualTo(5 + 1 + Fx.MAX_EVENTS * 21);
+        assertThat(size(Fx.WIRE, full)).isEqualTo(Fx.WIRE.maxSize()).isEqualTo(5 + 1 + Fx.MAX_EVENTS * 24);
         assertThat(roundTrip(Fx.WIRE, full)).isEqualTo(full);
         assertThat(Fx.Event.shot(FxKind.SHOT_IMPACT, -3, 0, 99999, 0, 0, 0, 1))
                 .extracting(Fx.Event::x8, Fx.Event::z8)
                 .containsExactly(0, Fx.MAX_EIGHTHS);
+    }
+
+    /** CMB-15: a launch carries its splash radius in blocks, 0 for every arrow, and an arrow's bytes stay as they were. */
+    @Test
+    void aLaunchCarriesItsSplashRadiusAndAnArrowCostsNoMoreThanBefore() {
+        Fx.Event arrow = Fx.Event.shot(FxKind.SHOT_LAUNCH, 12.5, 66.25, 200, 30.125, 64, 210.5, 7);
+        Fx.Event boulder = Fx.Event.shot(FxKind.SHOT_LAUNCH, 12.5, 66.25, 200, 30.125, 64, 210.5, 7, 3);
+        assertThat(arrow.splash()).isZero();
+        assertThat(boulder.splash()).isEqualTo(3);
+        Fx both = new Fx(7, List.of(arrow, boulder));
+        assertThat(roundTrip(Fx.WIRE, both)).isEqualTo(both);
+        assertThat(roundTrip(Fx.WIRE, both).events().get(1).splash()).isEqualTo(3);
+        assertThat(size(Fx.WIRE, new Fx(7, List.of(boulder)))).isEqualTo(size(Fx.WIRE, new Fx(7, List.of(arrow))) + 1);
+        assertThat(roundTrip(
+                                Fx.WIRE,
+                                new Fx(7, List.of(Fx.Event.shot(FxKind.SHOT_LAUNCH, 1, 1, 1, 2, 2, 2, 8191, 255))))
+                        .events()
+                        .get(0))
+                .extracting(Fx.Event::flightTicks, Fx.Event::splash)
+                .containsExactly(8191, 255);
+        assertThatThrownBy(() -> Fx.Event.shot(FxKind.SHOT_LAUNCH, 1, 1, 1, 2, 2, 2, 5, Fx.MAX_SPLASH_BLOCKS + 1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Fx.Event.shot(FxKind.SHOT_IMPACT, 1, 1, 1, 2, 2, 2, 5, 3))
+                .as("only a launch carries it")
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** CMB-15: a short-flight arrow is the pre-M14 bytes (the same length); a bare splash flag is malformed. */
+    @Test
+    void aShortArrowKeepsItsPreM14BytesAndABareSplashFlagIsMalformed() {
+        Fx arrow = new Fx(7, List.of(Fx.Event.shot(FxKind.SHOT_LAUNCH, 12.5, 66.25, 200, 30.125, 64, 210.5, 7)));
+        byte[] bytes = WireCodec.encode(Fx.WIRE, arrow);
+        // the pre-M14 length: header 3, origin 6, target 6, the flight in one byte (still one under 64 ticks)
+        assertThat(bytes).hasSize(3 + 6 + 6 + 1);
+        assertThat(bytes[bytes.length - 1])
+                .as("flight 7 shifted past the clear flag")
+                .isEqualTo((byte) 14);
+        byte[] bare = bytes.clone();
+        bare[bare.length - 1] = 15; // flight 7 with the flag and no splash after it
+        byte[] flagged = Arrays.copyOf(bare, bare.length + 1); // a splash of 0 after the flag
+        assertThatThrownBy(() -> WireCodec.decode(Fx.WIRE, flagged)).isInstanceOf(WireException.class);
     }
 
     @Test

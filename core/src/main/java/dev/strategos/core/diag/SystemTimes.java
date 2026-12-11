@@ -6,7 +6,8 @@ import dev.strategos.core.port.Clock;
  * PERF-16's times of the territory, garrison and capture systems: what the territory system's {@code run} costs the
  * tick thread, how long of that it waits to join a recompute's job, and the garrison and capture systems' runs, and
  * PERF-17's of the formation system, the ability system and the wild animals' thinking (fauna), read from the core's
- * clock for the soaks' reports. Measured only: never saved, hashed or read by the simulation.
+ * clock for the soaks' reports, and PERF-18's of the splash resolution, the naval grid's builds and updates, and trade's
+ * per-tick work. Measured only: never saved, hashed or read by the simulation.
  */
 public final class SystemTimes {
     private Clock clock = () -> 0L;
@@ -18,11 +19,15 @@ public final class SystemTimes {
     private long abilityNanos;
     private long faunaNanos;
     private long visionNanos;
+    private long decayNanos; // TERR-04: kept apart from the territory system's own run
+    private long splashNanos; // PERF-18
+    private long navalNanos;
+    private long tradeNanos;
 
     /**
      * The nanoseconds so far: the territory system's whole run, its job joins, the garrison and capture systems, the
-     * formation system, the ability system (cooldowns, buffs and autocast), the wild animals' thinking, and the vision
-     * system (PERF-15).
+     * formation system, the ability system (cooldowns, buffs and autocast), the wild animals' thinking, the vision
+     * system (PERF-15), the territory decay (TERR-04), and PERF-18's splash, naval grid and trade times.
      */
     public record Stats(
             long territoryNanos,
@@ -32,7 +37,57 @@ public final class SystemTimes {
             long formationNanos,
             long abilityNanos,
             long faunaNanos,
-            long visionNanos) {
+            long visionNanos,
+            long decayNanos,
+            long splashNanos,
+            long navalNanos,
+            long tradeNanos) {
+        public Stats(
+                long territoryNanos,
+                long joinNanos,
+                long garrisonNanos,
+                long captureNanos,
+                long formationNanos,
+                long abilityNanos,
+                long faunaNanos,
+                long visionNanos,
+                long decayNanos) {
+            this(
+                    territoryNanos,
+                    joinNanos,
+                    garrisonNanos,
+                    captureNanos,
+                    formationNanos,
+                    abilityNanos,
+                    faunaNanos,
+                    visionNanos,
+                    decayNanos,
+                    0,
+                    0,
+                    0);
+        }
+
+        public Stats(
+                long territoryNanos,
+                long joinNanos,
+                long garrisonNanos,
+                long captureNanos,
+                long formationNanos,
+                long abilityNanos,
+                long faunaNanos,
+                long visionNanos) {
+            this(
+                    territoryNanos,
+                    joinNanos,
+                    garrisonNanos,
+                    captureNanos,
+                    formationNanos,
+                    abilityNanos,
+                    faunaNanos,
+                    visionNanos,
+                    0);
+        }
+
         public Stats(
                 long territoryNanos,
                 long joinNanos,
@@ -94,6 +149,26 @@ public final class SystemTimes {
         visionNanos += clock.nanoTime() - start;
     }
 
+    /** The territory decay, run from {@code start} (TERR-04). */
+    public void decay(long start) {
+        decayNanos += clock.nanoTime() - start;
+    }
+
+    /** The splash of a shot resolved, from {@code start} (PERF-18). */
+    public void splash(long start) {
+        splashNanos += clock.nanoTime() - start;
+    }
+
+    /** The naval grid built or updated, from {@code start} (PERF-18). */
+    public void naval(long start) {
+        navalNanos += clock.nanoTime() - start;
+    }
+
+    /** Trade's work for a tick (a trader's turn or the market's healing), from {@code start} (PERF-18). */
+    public void trade(long start) {
+        tradeNanos += clock.nanoTime() - start;
+    }
+
     public Stats stats() {
         return new Stats(
                 territoryNanos,
@@ -103,6 +178,10 @@ public final class SystemTimes {
                 formationNanos,
                 abilityNanos,
                 faunaNanos,
-                visionNanos);
+                visionNanos,
+                decayNanos,
+                splashNanos,
+                navalNanos,
+                tradeNanos);
     }
 }

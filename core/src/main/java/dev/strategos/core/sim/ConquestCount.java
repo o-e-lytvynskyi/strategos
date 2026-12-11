@@ -1,24 +1,26 @@
 package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Handle;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.build.BuildingStore;
 import java.util.List;
 
 /**
- * Conquest (M6 §2.3), FINAL under {@link PlayRules.Victory#CONQUEST}: a faction in play that has no unit and no
+ * Conquest (M6 §2.3), FINAL under {@link Victory#CONQUEST}: a faction in play that has no unit and no
  * building but fields and decorations is defeated; once someone was defeated, the match ends when only one faction or a locked allied coalition
  * stands; no survivors is a draw.
  */
 final class ConquestCount {
     private ConquestCount() {}
 
-    static void run(MatchState s) {
+    static boolean evaluate(MatchState s) {
         Outcome o = s.outcome();
-        if (s.config().rules().play().victory() != PlayRules.Victory.CONQUEST || o.ended()) {
-            return;
+        if (!s.config().rules().play().victory().hasConquest() || o.ended()) {
+            return false;
         }
         if (Math.floorMod(s.tick() - 13, 20) != 0) {
-            return;
+            return false;
         }
         int factions = s.config().factions();
         int[] count = new int[factions];
@@ -33,7 +35,11 @@ final class ConquestCount {
             }
         }
         BuildingStore b = s.buildings();
-        for (int handle : b.handles()) {
+        for (int k = 0; k < b.capacity(); k++) {
+            int handle = b.handleAt(k);
+            if (handle == Handle.NONE) {
+                continue;
+            }
             int state = b.state(handle);
             if (state != BuildingStore.CONSTRUCTING && state != BuildingStore.COMPLETE) {
                 continue;
@@ -47,8 +53,6 @@ final class ConquestCount {
                 count[faction]++;
             }
         }
-        boolean anyDefeated = false;
-        int standing = 0;
         for (int f = 0; f < factions; f++) {
             if (count[f] > 0) {
                 o.hold(f);
@@ -57,11 +61,7 @@ final class ConquestCount {
                 o.defeat(f);
                 s.outputs().add(new FactionDefeated(new FactionSlot(f), FactionDefeated.CONQUERED));
             }
-            anyDefeated |= o.defeated(f);
-            if (o.held(f) && !o.defeated(f)) {
-                standing |= 1 << f;
-            }
         }
-        VictoryResolution.finish(s, anyDefeated, standing);
+        return true;
     }
 }

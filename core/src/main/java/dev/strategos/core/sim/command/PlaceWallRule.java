@@ -20,6 +20,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.build.WallGates;
+import dev.strategos.core.sim.build.WallTops;
 import dev.strategos.core.sim.nav.GateOverlay;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -73,12 +74,35 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
         if (!Placing.listed(state, wall.netIndex(), faction) || !Placing.listed(state, gate.netIndex(), faction)) {
             return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.REQUIREMENTS);
         }
+        int spacing = towerSpacing(state, wall, faction);
+        UnitTemplate tower = spacing > 0 ? towerTemplate(state, wall, faction) : null;
+        Blueprint towerBlueprint = tower == null ? null : state.templates().blueprint(tower.netIndex());
+        if (spacing > 0 && (tower == null || towerBlueprint == null || !tower.isBuilding())) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.UNSUPPORTED);
+        }
+        if (tower != null && !Placing.listed(state, tower.netIndex(), faction)) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.REQUIREMENTS);
+        }
+        int towerShift = towerBlueprint == null ? 0 : Math.max(0, (towerBlueprint.sizeZ() - wallBlueprint.sizeZ()) / 2);
+        int towerDepth = towerBlueprint == null ? wallBlueprint.sizeZ() : towerBlueprint.sizeZ();
+        UnitTemplate towerOrWall = tower == null ? wall : tower; // no segment is a tower's when the wall has none
+        Blueprint towerBlueprintOrWall = towerBlueprint == null ? wallBlueprint : towerBlueprint;
         MatchBounds bounds = state.config().bounds();
         WallLine.Floor floor = (x, z) -> x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()
                 ? PlacementRules.NO_LAND
                 : Placing.floor(state.surfaces(), bounds, x, z);
-        List<WallLine.Segment> segments =
-                WallLine.of(place.x1(), place.z1(), place.x2(), place.z2(), length, place.gates(), floor);
+        List<WallLine.Segment> segments = WallLine.of(
+                place.x1(),
+                place.z1(),
+                place.x2(),
+                place.z2(),
+                length,
+                place.gates(),
+                spacing,
+                towerShift,
+                wallBlueprint.sizeZ(),
+                towerDepth,
+                floor);
         PlacementRules.World world = Placing.world(state, faction); // segments never overlap: one reading serves all
         int gatesStanding = standingAndQueuedGates(state);
         int laid = 0;
@@ -86,8 +110,8 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
         RejectReason first = null;
         long @Nullable [] missing = null;
         for (WallLine.Segment segment : segments) {
-            UnitTemplate template = segment.gate() ? gate : wall;
-            Blueprint b = segment.gate() ? gateBlueprint : wallBlueprint;
+            UnitTemplate template = segment.gate() ? gate : segment.tower() ? towerOrWall : wall;
+            Blueprint b = segment.gate() ? gateBlueprint : segment.tower() ? towerBlueprintOrWall : wallBlueprint;
             if (segment.gate() && gatesStanding >= GateOverlay.MAX_GATES) {
                 refused++; // the overlay holds no more: never a gate that finishes as a plain wall
                 if (first == null) {
@@ -118,6 +142,7 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             state.treasury().pay(faction, state.costs().of(state.stats(), template.netIndex(), faction));
             int baseY = Placing.baseY(state, b, at); // the highest floor under the footprint: nothing of it is dug
             int handle = state.buildings().create(template.netIndex(), faction, at, baseY, BuildingStore.FOUNDATION, 0);
+            WallTops.checkFlat(state, handle, template.netIndex(), faction, b, at);
             state.buildings().setSlots(handle, Placing.slots(state, at));
             state.civs().rules(faction).construction().onPlaced(state, handle);
             if (builders.size() > 0) {
@@ -151,6 +176,20 @@ final class PlaceWallRule implements CommandRule<PlaceWall> {
             }
         }
         return n;
+    }
+
+    // The blocks between a wall template's towers, its Wall/tower; 0 for a wall with none (palisades).
+    private static int towerSpacing(MatchState state, UnitTemplate wall, int faction) {
+        int p = state.stats().path(WallLine.TOWER_SPACING);
+        double v = p < 0 ? Double.NaN : state.stats().blockValue(wall.netIndex(), faction, p);
+        return Double.isFinite(v) && v > 0 ? (int) Math.round(v) : 0;
+    }
+
+    // The template named by a wall template's Wall/towerTemplate, or null.
+    private static @Nullable UnitTemplate towerTemplate(MatchState state, UnitTemplate wall, int faction) {
+        int p = state.stats().tokenPath(WallLine.TOWER_TEMPLATE);
+        List<String> id = p < 0 ? null : state.stats().blockTokens(wall.netIndex(), faction, p);
+        return id == null || id.size() != 1 ? null : state.templates().byId(new TemplateId(id.get(0)));
     }
 
     // How many blocks a segment of the wall template is long, its Wall/segment; 0 for a template that is no wall.

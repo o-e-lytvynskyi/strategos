@@ -6,9 +6,12 @@ import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.PromotionDef;
 import dev.strategos.core.content.TechDef;
+import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
+import dev.strategos.core.protocol.RelicState;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -30,6 +33,7 @@ import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.stats.StatBreakdown;
+import dev.strategos.core.sim.victory.Relics;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -165,6 +169,22 @@ public final class ReplicationService {
     }
 
     /**
+     * The match's relics (MATCH-10, T12): every one, whatever the fog, at its position rounded to a quarter block so a
+     * carrier's steady walk is a change every few ticks, not every one.
+     */
+    public static RelicState relicState(MatchQueries q, int matchId) {
+        List<RelicState.Entry> out = new ArrayList<>();
+        for (Relics.View v : q.relics()) {
+            out.add(new RelicState.Entry(v.id(), v.kind(), v.holder(), quarter(v.x()), quarter(v.y()), quarter(v.z())));
+        }
+        return new RelicState(matchId, q.tick(), out);
+    }
+
+    private static float quarter(double v) {
+        return Math.round(v * 4) / 4f;
+    }
+
+    /**
      * Faction {@code faction}'s {@code faction_state} (ECO-01): its treasury's stock, gathered and spent per resource,
      * its population and cap (ECO-06), its idle workers and its gatherers per resource (ECO-05), its researched techs and
      * its phase (UI-13).
@@ -197,7 +217,8 @@ public final class ReplicationService {
                 counted[counted.length - 1],
                 workers,
                 researched,
-                phase);
+                phase,
+                t.prices());
     }
 
     /**
@@ -216,6 +237,7 @@ public final class ReplicationService {
     public static UnitDetail detail(
             MatchQueries q, int matchId, @Nullable FactionSlot viewer, List<Integer> handles, Visibility visibility) {
         List<UnitDetail.Unit> units = new ArrayList<>();
+        ValuePath room = q.templates().valuePaths().byPath(CorePaths.GARRISON_CAPACITY);
         for (int handle : handles) {
             UnitView unit = q.unit(handle);
             if (unit == null
@@ -259,9 +281,20 @@ public final class ReplicationService {
                     target,
                     stance == null ? UnitDetail.NO_STANCE : stance.code(),
                     resting,
-                    standing(q, handle, unit.templateIndex())));
+                    standing(q, handle, unit.templateIndex()),
+                    holds(q.templates(), room, unit.templateIndex())
+                            ? q.garrisonOccupants(handle).length
+                            : UnitDetail.NO_CARGO));
         }
         return new UnitDetail(matchId, q.tick(), units);
+    }
+
+    /**
+     * Whether a unit of {@code template} is a hull that holds units (UNIT-08): its template's own capacity is above 0. A
+     * cheap table read, no allocation, for the units that are not (every one of the frame but a transport).
+     */
+    private static boolean holds(TemplateSet templates, @Nullable ValuePath capacity, int template) {
+        return capacity != null && templates.value(template, capacity.id()) > 0;
     }
 
     /** A unit's rank and what the next needs (CMB-11), none for a unit that has earned nothing. */

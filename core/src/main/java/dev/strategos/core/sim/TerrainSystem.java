@@ -39,7 +39,7 @@ final class TerrainSystem implements MatchSystem {
         }
         Construction.evictBlocked(state);
 
-        PageResidency residency = state.residency();
+        PageResidency residency = state.terrain().residency();
         if (residency == null) {
             return;
         }
@@ -64,7 +64,7 @@ final class TerrainSystem implements MatchSystem {
             BitSet excluded = exclusions(state, residency.totalPages(), pagesX, pagesZ);
             int[] victims = residency.pickVictims(cap, excluded);
             if (victims.length > 0) {
-                state.evictPages(victims);
+                state.terrain().evict(victims);
                 for (int v : victims) {
                     state.outputs().add(new PageEvicted(v % pagesX, v / pagesX));
                 }
@@ -72,14 +72,14 @@ final class TerrainSystem implements MatchSystem {
         }
 
         BitSet wanted = new BitSet();
-        state.drainWantedPages(wanted);
+        state.terrain().drainWantedPages(wanted);
         for (int p = wanted.nextSetBit(0); p >= 0; p = wanted.nextSetBit(p + 1)) {
             if (residency.isSummary(p)) {
                 state.outputs().add(new PageWanted(p % pagesX, p / pagesX));
             }
         }
         ranking.rank(state); // CORE-09: the groups across summary pages, capped; after this tick's moves
-        state.drainFollowPages(followed);
+        state.terrain().drainFollowPages(followed);
         for (int p = followed.nextSetBit(0); p >= 0; p = followed.nextSetBit(p + 1)) {
             state.outputs().add(new PageWanted(p % pagesX, p / pagesX, true));
         }
@@ -118,9 +118,9 @@ final class TerrainSystem implements MatchSystem {
                 }
             }
         }
-        state.markPendingRebuilds(excluded);
+        state.terrain().markPendingRebuilds(excluded);
         for (int p = 0; p < totalPages; p++) {
-            if (state.hasFootprintOnPage(p)) {
+            if (state.terrain().hasFootprintOnPage(p)) {
                 excluded.set(p);
             }
         }

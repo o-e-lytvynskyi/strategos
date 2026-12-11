@@ -6,11 +6,13 @@ import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.hud.NotificationFeed;
 import dev.strategos.core.client.hud.RaidBar;
+import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.protocol.MatchControl;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchResults;
 import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.mod.client.StrategosClient;
 import java.util.List;
 import java.util.Locale;
@@ -67,7 +69,9 @@ final class HudBanners {
             case PHASE -> 0xFFD040;
             case RESEARCH -> 0x60D0FF;
             case TRAINED, BUILT -> 0xA0FFA0;
+            case DIPLOMACY -> 0xC8B0FF;
             case ECONOMY -> 0xFFFFA0;
+            case REFUSAL -> 0xFFA060;
         };
     }
 
@@ -100,6 +104,55 @@ final class HudBanners {
             int nx = x + RaidBar.notchAt(k, width);
             g.fill(nx, y, nx + 1, y + 5, 0xFF000000);
         }
+    }
+
+    /** Active hold-to-win countdown banners (MATCH-10), localized with remaining {@code mm:ss}. */
+    void countdowns(GuiGraphics g) {
+        MatchJoin joined = StrategosClient.match();
+        List<ClientMatchModel.Countdown> list = StrategosClient.model().countdowns();
+        if (joined == null || list.isEmpty() || StrategosClient.model().end() != null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        Font font = mc.font;
+        MatchStateMsg state = StrategosClient.state();
+        long matchTick =
+                Math.max(StrategosClient.model().tick(), StrategosClient.model().latestTick());
+        if (state != null) {
+            matchTick = Math.max(matchTick, state.tick());
+        }
+        boolean paused = state != null && state.lifecycle() == MatchStateMsg.Lifecycle.PAUSED;
+        boolean raid = RaidBar.of(
+                        StrategosClient.model().wave(),
+                        joined.primaryFaction(),
+                        StrategosClient.model().tick())
+                != null;
+        HudRect layout = RtsHud.layout().resourceBar();
+        int y = layout.bottom() + (paused ? 28 : raid ? 24 : 4);
+        int centerX = RtsHud.layout().guiWidth() / 2;
+        int pad = theme.padding();
+        int rowH = font.lineHeight + 4;
+        for (ClientMatchModel.Countdown c : list) {
+            long remTicks = Math.max(0L, c.endTick() - matchTick);
+            String time = formatDuration((remTicks + 19) / 20);
+            String key = c.condition() == Victory.Flag.RELICS.code()
+                    ? "strategos.victory.countdown.relics"
+                    : c.condition() == Victory.Flag.SITES.code()
+                            ? "strategos.victory.countdown.sites"
+                            : "strategos.victory.countdown.wonder";
+            Component text = Component.translatable(key, c.holder() + 1, time);
+            int pw = font.width(text) + 2 * pad + 10;
+            int px = centerX - pw / 2;
+            paint.panel(g, new HudRect(px, y, pw, rowH));
+            g.fill(px + pad, y + 2, px + pad + 7, y + 9, StrategosClient.colour(c.holder()));
+            int color = joined.alliedFaction(c.holder()) ? 0xFFFFD040 : 0xFFFF5555;
+            g.drawString(font, text, px + pad + 10, y + 2, color, false);
+            y += rowH + 2;
+        }
+    }
+
+    private static String formatDuration(long seconds) {
+        return (seconds / 60) + ":" + String.format(Locale.ROOT, "%02d", seconds % 60);
     }
 
     /** The newest notices, right-aligned in the notices' strip, the newest nearest the corner. */
@@ -185,7 +238,7 @@ final class HudBanners {
                                         .collect(java.util.stream.Collectors.joining(", "))
                                 + " win";
         long seconds = end.ticks() / 20;
-        String time = "After " + seconds / 60 + ":" + String.format(Locale.ROOT, "%02d", seconds % 60);
+        String time = "After " + formatDuration(seconds);
 
         MatchStateMsg state = StrategosClient.state();
         MatchResults results = state != null ? state.results() : null;

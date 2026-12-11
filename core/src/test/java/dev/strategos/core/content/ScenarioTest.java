@@ -64,4 +64,12 @@ class ScenarioTest {
                         ScenarioSetup.commands(unknown, List.of(new StartSlot(0, 0, 0, 0)), TemplateSet.builtin()))
                 .hasMessageContaining("no template strategos:unit/nobody");
     }
+
+    @Test
+    void aVictoryIdThatNamesNoRuleSetFailsAtLoad() {
+        assertThat(parse("""
+                        { "map": "m", "victory": "conquest+wonder", "slots": [] }""").victory()).isEqualTo("conquest+wonder");
+        assertThatThrownBy(() -> parse("""
+                        { "map": "m", "victory": "conquets", "slots": [] }""")).hasMessageContaining("scenario victory");
+    }
 }

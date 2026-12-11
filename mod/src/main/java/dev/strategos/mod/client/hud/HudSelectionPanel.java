@@ -4,6 +4,7 @@ import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.hud.SelectionPanel;
 import dev.strategos.core.client.hud.SelectionSummary;
+import dev.strategos.core.client.order.CarrierOrders;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.DepositState;
@@ -83,6 +84,10 @@ final class HudSelectionPanel {
                     if (u.carried() >= 0 && u.load() > 0) {
                         state += " · " + u.load() / 1000 + " "
                                 + (u.carried() < resources.size() ? resources.get(u.carried()) : "?");
+                    }
+                    if (u.cargo() >= 0) { // a transport: how many are aboard (UNIT-08)
+                        state += " · "
+                                + CarrierOrders.cargoLine(u.cargo(), CarrierOrders.capacity(templates, u.template()));
                     }
                     String rank = SelectionPanel.rankLine(u.standing());
                     paint.text(g, font, r, 2, rank.isEmpty() ? state : state + " · " + rank, theme.dimText());

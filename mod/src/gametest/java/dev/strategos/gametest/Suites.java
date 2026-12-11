@@ -10,6 +10,7 @@ import dev.strategos.gametest.suites.BuildTests;
 import dev.strategos.gametest.suites.BuildingTests;
 import dev.strategos.gametest.suites.CameraTests;
 import dev.strategos.gametest.suites.CaptureTests;
+import dev.strategos.gametest.suites.CatapultTests;
 import dev.strategos.gametest.suites.CivTests;
 import dev.strategos.gametest.suites.CombatTests;
 import dev.strategos.gametest.suites.CommandTests;
@@ -20,16 +21,21 @@ import dev.strategos.gametest.suites.ConstructionTests;
 import dev.strategos.gametest.suites.ContentTests;
 import dev.strategos.gametest.suites.CoopAuthorityTransportTests;
 import dev.strategos.gametest.suites.CoopReplicationTests;
+import dev.strategos.gametest.suites.CorralTests;
+import dev.strategos.gametest.suites.CountdownTests;
 import dev.strategos.gametest.suites.DebugTests;
+import dev.strategos.gametest.suites.DecayTests;
 import dev.strategos.gametest.suites.EcoTests;
 import dev.strategos.gametest.suites.ExpiryPolicyTests;
 import dev.strategos.gametest.suites.FaultTests;
 import dev.strategos.gametest.suites.FidelityTests;
 import dev.strategos.gametest.suites.FirstPersonTests;
+import dev.strategos.gametest.suites.FishingTests;
 import dev.strategos.gametest.suites.FogTests;
 import dev.strategos.gametest.suites.FormationTests;
 import dev.strategos.gametest.suites.GarrisonTests;
 import dev.strategos.gametest.suites.HealTests;
+import dev.strategos.gametest.suites.HeroTests;
 import dev.strategos.gametest.suites.IngressAuditTests;
 import dev.strategos.gametest.suites.IngressCorpusTests;
 import dev.strategos.gametest.suites.IngressDecodeTests;
@@ -43,12 +49,14 @@ import dev.strategos.gametest.suites.LobbyNetworkTests;
 import dev.strategos.gametest.suites.LobbyPreparationTests;
 import dev.strategos.gametest.suites.LootTests;
 import dev.strategos.gametest.suites.MapAuthoringTests;
+import dev.strategos.gametest.suites.MapImportLightTests;
 import dev.strategos.gametest.suites.MapSeedSmokeTests;
 import dev.strategos.gametest.suites.MapTests;
 import dev.strategos.gametest.suites.MatchEpochTests;
 import dev.strategos.gametest.suites.MatchTests;
 import dev.strategos.gametest.suites.MultiplayerKitTests;
 import dev.strategos.gametest.suites.NavTests;
+import dev.strategos.gametest.suites.NavalPathTests;
 import dev.strategos.gametest.suites.NetTests;
 import dev.strategos.gametest.suites.OrderTests;
 import dev.strategos.gametest.suites.PacingTests;
@@ -65,16 +73,22 @@ import dev.strategos.gametest.suites.RecipientRejoinTests;
 import dev.strategos.gametest.suites.RecipientTransferTests;
 import dev.strategos.gametest.suites.ReconnectLifecycleTests;
 import dev.strategos.gametest.suites.ReconnectRestoreTests;
+import dev.strategos.gametest.suites.RelicTests;
 import dev.strategos.gametest.suites.ReplicationTests;
 import dev.strategos.gametest.suites.RetryNoReasonSelfTest;
+import dev.strategos.gametest.suites.SacredSiteTests;
 import dev.strategos.gametest.suites.SelfTests;
 import dev.strategos.gametest.suites.SharedBatchSelfTest;
+import dev.strategos.gametest.suites.SharedVisionTests;
 import dev.strategos.gametest.suites.SkirmishTests;
+import dev.strategos.gametest.suites.StoneWallTests;
 import dev.strategos.gametest.suites.TeamPingTests;
 import dev.strategos.gametest.suites.TechTests;
 import dev.strategos.gametest.suites.TerritoryTests;
 import dev.strategos.gametest.suites.TicketLeakSelfTest;
 import dev.strategos.gametest.suites.TowerTests;
+import dev.strategos.gametest.suites.TradeTests;
+import dev.strategos.gametest.suites.TransportTests;
 import dev.strategos.gametest.suites.TutorialTests;
 import dev.strategos.gametest.suites.WallTests;
 import dev.strategos.gametest.suites.WriterTests;
@@ -107,6 +121,7 @@ public final class Suites {
                         BodyTests.class,
                         CameraTests.class,
                         CaptureTests.class,
+                        CatapultTests.class,
                         CoexistenceTests.class,
                         CommanderPowerTests.class,
                         CommanderBoundsTests.class,
@@ -114,16 +129,24 @@ public final class Suites {
                         ReplicationTests.class,
                         CivTests.class,
                         CombatTests.class,
+                        DecayTests.class,
                         FirstPersonTests.class,
                         FollowTicketTests.class,
                         FormationTests.class,
                         GarrisonTests.class,
                         HealTests.class,
+                        HeroTests.class,
                         LootTests.class,
                         MatchTests.class,
                         CommandTests.class,
                         ContentTests.class,
                         ConstructionTests.class,
+                        CorralTests.class,
+                        TradeTests.class,
+                        CountdownTests.class,
+                        RelicTests.class,
+                        SacredSiteTests.class,
+                        SharedVisionTests.class,
                         TerritoryTests.class,
                         TowerTests.class,
                         ProdTests.class,
@@ -135,12 +158,16 @@ public final class Suites {
                         FidelityTests.class,
                         JournalTests.class,
                         MapAuthoringTests.class,
+                        MapImportLightTests.class,
                         MapTests.class,
                         MaterialiseOnceTests.class,
                         OpenWorldMarchTests.class,
                         MapSeedSmokeTests.class,
                         TutorialTests.class,
                         NavTests.class,
+                        NavalPathTests.class,
+                        FishingTests.class,
+                        TransportTests.class,
                         NetTests.class,
                         MultiplayerKitTests.class,
                         CoopReplicationTests.class,
@@ -169,6 +196,7 @@ public final class Suites {
                         PacingTests.class,
                         ProtectionTests.class,
                         SkirmishTests.class,
+                        StoneWallTests.class,
                         LobbyAdmissionTests.class,
                         LobbyPreparationTests.class,
                         LobbyNetworkTests.class,

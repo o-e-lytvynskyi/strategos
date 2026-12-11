@@ -7,6 +7,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -18,14 +19,28 @@ import org.jspecify.annotations.Nullable;
  * authenticate setup/grant intents. A grantor can delegate only its primary faction, never an inherited grant.
  * MatchState owns the current immutable value; journaled setup and schema 4 preserve it. Asset command authority,
  * private-query routing and UUID roster integration retain their separate M7 T8/T9/T5 gates.
+ *
+ * <p>An open match (MATCH-11) also carries a relation matrix: faction {@code a}'s stance toward {@code b}, ALLY,
+ * NEUTRAL or ENEMY. A pair is hostile when either side's stance is ENEMY, allied when both are ALLY, else neutral.
+ * Locked and legacy states have no matrix: they are saved and hashed as before and answer from their teams.
  */
 @CoreApi
 public final class DiplomacyState implements DiplomacyView {
     private static final int SEATS = FactionSlot.MAX + 1;
     private static final int UNBOUND = -1;
+    /** A stance toward a faction: allied, neither (no automatic fighting), or at war. */
+    public static final int ALLY = 0;
+
+    public static final int NEUTRAL = 1;
+    public static final int ENEMY = 2;
+    private static final long RELATIONS_TAG = 0x52454c4154494f4eL; // RELATION
 
     private final int[] teams;
     private final int[] enemyMasks;
+    private final int @Nullable [] stances; // a's stance toward b at a * factions + b; null: locked or legacy
+    private final int[]
+            hostileMasks; // per faction, the factions hostile to it; the teams' enemy masks without a matrix
+    private final int[] allyMasks; // per faction, itself and the factions allied to it
     private final int[] bindings;
     private final int[] grants; // receiving player -> bitset of granting factions
     private final boolean locked;
@@ -41,6 +56,9 @@ public final class DiplomacyState implements DiplomacyView {
             teams[f] = f;
         }
         enemyMasks = enemyMasks(teams);
+        stances = null;
+        hostileMasks = enemyMasks;
+        allyMasks = allyMasks(enemyMasks);
         bindings = new int[SEATS];
         Arrays.fill(bindings, UNBOUND);
         grants = new int[SEATS];
@@ -48,13 +66,40 @@ public final class DiplomacyState implements DiplomacyView {
         legacyIdentity = false;
     }
 
-    private DiplomacyState(int[] teams, int[] bindings, int[] grants, boolean locked) {
+    private DiplomacyState(int[] teams, int[] bindings, int[] grants, boolean locked, int @Nullable [] stances) {
         this.teams = teams;
         enemyMasks = enemyMasks(teams);
+        this.stances = stances;
+        if (stances == null) {
+            hostileMasks = enemyMasks;
+            allyMasks = allyMasks(enemyMasks);
+        } else {
+            hostileMasks = new int[teams.length];
+            allyMasks = new int[teams.length];
+            int n = teams.length;
+            for (int a = 0; a < n; a++) {
+                for (int b = 0; b < n; b++) {
+                    if (a == b) {
+                        allyMasks[a] |= 1 << b;
+                    } else if (stances[a * n + b] == ENEMY || stances[b * n + a] == ENEMY) {
+                        hostileMasks[a] |= 1 << b;
+                    } else if (stances[a * n + b] == ALLY && stances[b * n + a] == ALLY) {
+                        allyMasks[a] |= 1 << b;
+                    }
+                }
+            }
+        }
         this.bindings = bindings;
         this.grants = grants;
         this.locked = locked;
-        legacyIdentity = legacyIdentity(teams, bindings, grants, locked);
+        legacyIdentity = stances == null && legacyIdentity(teams, bindings, grants, locked);
+    }
+
+    private static int[] allyMasks(int[] enemyMasks) {
+        int all = (1 << enemyMasks.length) - 1;
+        int[] result = new int[enemyMasks.length];
+        for (int f = 0; f < result.length; f++) result[f] = all & ~enemyMasks[f];
+        return result;
     }
 
     /** Explicit migration/default setup for the legacy one-player-per-faction authority model. */
@@ -94,12 +139,81 @@ public final class DiplomacyState implements DiplomacyView {
 
     /** Primitive kernel query; absent factions, including Gaia, are never allies. */
     public boolean alliedFactions(int first, int second) {
-        return first >= 0 && second >= 0 && first < factions() && second < factions() && teams[first] == teams[second];
+        if (first < 0 || second < 0 || first >= factions() || second >= factions()) return false;
+        return stances == null ? teams[first] == teams[second] : (allyMasks[first] & (1 << second)) != 0;
     }
 
-    /** The opponents of a configured faction. An absent source has no team. */
+    @Override
+    public boolean hostile(int first, int second) {
+        if (first < 0 || second < 0 || first >= factions() || second >= factions()) return true; // as "not allied"
+        return stances == null ? teams[first] != teams[second] : (hostileMasks[first] & (1 << second)) != 0;
+    }
+
+    @Override
+    public boolean neutral(int first, int second) {
+        return stances != null
+                && first >= 0
+                && second >= 0
+                && first < factions()
+                && second < factions()
+                && ((hostileMasks[first] | allyMasks[first]) & (1 << second)) == 0;
+    }
+
+    @Override
+    public boolean teamPlay() {
+        return locked || stances != null;
+    }
+
+    /** Whether this match has a relation matrix (an open match). */
+    @Override
+    public boolean hasRelations() {
+        return stances != null;
+    }
+
+    /** {@code from}'s own stance toward {@code to} (ALLY, NEUTRAL or ENEMY); needs a matrix and two present factions. */
+    @Override
+    public int stance(int from, int to) {
+        int[] matrix = Objects.requireNonNull(stances, "no relation matrix");
+        return matrix[requireIndex(from) * factions() + requireIndex(to)];
+    }
+
+    /** The opponents of a configured faction: hostile ones in an open match. An absent source has no team. */
     public int enemyMask(int faction) {
-        return faction >= 0 && faction < teams.length ? enemyMasks[faction] : (1 << teams.length) - 1;
+        return faction >= 0 && faction < teams.length ? hostileMasks[faction] : (1 << teams.length) - 1;
+    }
+
+    /** Whether every two factions of {@code mask} (bit {@code f} for faction {@code f}) are allied: one coalition. */
+    public boolean pairwiseAllied(int mask) {
+        for (int a = 0; a < teams.length; a++) {
+            if ((mask & (1 << a)) != 0 && (mask & ~allyMasks[a] & ((1 << teams.length) - 1)) != 0) return false;
+        }
+        return (mask >>> teams.length) == 0;
+    }
+
+    /**
+     * The largest set of factions of {@code candidates} that, with {@code holder}, are all allied to each other, as a
+     * mask without the holder: on a tie the one with the lowest faction indices (the first found by taking each
+     * candidate, lowest first, before leaving it out).
+     */
+    public int largestCoalition(int holder, int candidates) {
+        int pool = candidates & allyMask(holder) & ~(1 << holder);
+        int[] best = {0};
+        extend(holder, pool, 0, 1 << holder, 0, best);
+        return best[0];
+    }
+
+    private void extend(int holder, int pool, int from, int chosen, int count, int[] best) {
+        if (count > Integer.bitCount(best[0])) best[0] = chosen & ~(1 << holder);
+        for (int f = from; f < teams.length; f++) {
+            if ((pool & (1 << f)) != 0 && (chosen & ~allyMasks[f]) == 0) {
+                extend(holder, pool, f + 1, chosen | (1 << f), count + 1, best);
+            }
+        }
+    }
+
+    /** The faction itself and the factions allied to it (mutual ALLY in an open match). */
+    public int allyMask(int faction) {
+        return faction >= 0 && faction < teams.length ? allyMasks[faction] : 0;
     }
 
     private static int[] enemyMasks(int[] teams) {
@@ -146,16 +260,57 @@ public final class DiplomacyState implements DiplomacyView {
         if (teams[f] == team) {
             return this;
         }
-        if (locked) {
+        if (locked || stances != null) {
             throw new IllegalStateException("teams are locked");
         }
         int[] nextTeams = teams.clone();
         nextTeams[f] = team;
-        return normalized(nextTeams, bindings, grants, locked);
+        return normalized(nextTeams, bindings, grants, locked, null);
     }
 
     public DiplomacyState lockTeams() {
-        return locked ? this : new DiplomacyState(teams, bindings, grants, true);
+        if (stances != null) {
+            throw new IllegalStateException("relations are open");
+        }
+        return locked ? this : new DiplomacyState(teams, bindings, grants, true, null);
+    }
+
+    /**
+     * Opens the match's diplomacy (MATCH-11): teams stay unlocked and a relation matrix starts from them, factions of
+     * a team ALLY and the others ENEMY, as a locked match's teams read. Needs the teams set first.
+     */
+    public DiplomacyState openRelations() {
+        if (locked) {
+            throw new IllegalStateException("teams are locked");
+        }
+        if (stances != null) {
+            return this;
+        }
+        int n = teams.length;
+        int[] matrix = new int[n * n];
+        for (int a = 0; a < n; a++) {
+            for (int b = 0; b < n; b++) matrix[a * n + b] = teams[a] == teams[b] ? ALLY : ENEMY;
+        }
+        return normalized(teams, bindings, grants, false, matrix);
+    }
+
+    /**
+     * {@code from}'s stance toward {@code to} set to {@code stance}: effective at once. Control grants between factions
+     * no longer allied are dropped, so none survives between non-allies.
+     */
+    public DiplomacyState withStance(int from, int to, int stance) {
+        int[] matrix = Objects.requireNonNull(stances, "no relation matrix");
+        int a = requireIndex(from);
+        int b = requireIndex(to);
+        if (a == b || stance < ALLY || stance > ENEMY) {
+            throw new IllegalArgumentException("a stance toward another present faction: ALLY, NEUTRAL or ENEMY");
+        }
+        if (matrix[a * factions() + b] == stance) {
+            return this;
+        }
+        int[] next = matrix.clone();
+        next[a * factions() + b] = stance;
+        return normalized(teams, bindings, grants, false, next);
     }
 
     /** A changed seat loses all received grants; removing a faction's last primary seat revokes its grants too. */
@@ -175,7 +330,7 @@ public final class DiplomacyState implements DiplomacyView {
         nextBindings[player] = faction;
         int[] nextGrants = grants.clone();
         nextGrants[player] = 0;
-        return normalized(teams, nextBindings, nextGrants, locked);
+        return normalized(teams, nextBindings, nextGrants, locked, stances);
     }
 
     public DiplomacyState grant(PlayerSlot grantor, PlayerSlot recipient) {
@@ -188,33 +343,44 @@ public final class DiplomacyState implements DiplomacyView {
         int player = requirePlayer(recipient);
         int[] next = grants.clone();
         next[player] &= ~(1 << faction);
-        return new DiplomacyState(teams, bindings, next, locked);
+        return new DiplomacyState(teams, bindings, next, locked, stances);
     }
 
     private DiplomacyState grantFrom(int faction, int player) {
         int primary = bindings[player];
         if (primary == UNBOUND
                 || primary == faction
-                || teams[primary] != teams[faction]
+                || !alliedIn(teams, stances, primary, faction)
                 || !hasPrimary(bindings, faction)) {
             throw new IllegalArgumentException("control grants require distinct, present allied participants");
         }
         int[] next = grants.clone();
         next[player] |= 1 << faction;
-        return new DiplomacyState(teams, bindings, next, locked);
+        return new DiplomacyState(teams, bindings, next, locked, stances);
     }
 
-    private static DiplomacyState normalized(int[] teams, int[] bindings, int[] grants, boolean locked) {
+    private static DiplomacyState normalized(
+            int[] teams, int[] bindings, int[] grants, boolean locked, int @Nullable [] stances) {
         int[] next = grants.clone();
         for (int p = 0; p < SEATS; p++) {
             for (int f = 0; f < teams.length; f++) {
                 int primary = bindings[p];
-                if (primary == UNBOUND || primary == f || teams[primary] != teams[f] || !hasPrimary(bindings, f)) {
+                if (primary == UNBOUND
+                        || primary == f
+                        || !alliedIn(teams, stances, primary, f)
+                        || !hasPrimary(bindings, f)) {
                     next[p] &= ~(1 << f);
                 }
             }
         }
-        return new DiplomacyState(teams, bindings, next, locked);
+        return new DiplomacyState(teams, bindings, next, locked, stances);
+    }
+
+    /** Whether two present factions are allied under these teams, or under the matrix when there is one. */
+    private static boolean alliedIn(int[] teams, int @Nullable [] stances, int a, int b) {
+        if (stances == null) return teams[a] == teams[b];
+        int n = teams.length;
+        return stances[a * n + b] == ALLY && stances[b * n + a] == ALLY;
     }
 
     private static boolean hasPrimary(int[] bindings, int faction) {
@@ -245,7 +411,11 @@ public final class DiplomacyState implements DiplomacyView {
                 }
             }
         }
-        return new Snapshot(teamList, bindingList, grantList, locked);
+        List<Integer> relations = new ArrayList<>();
+        if (stances != null) {
+            for (int stance : stances) relations.add(stance);
+        }
+        return new Snapshot(teamList, bindingList, grantList, locked, relations);
     }
 
     /** Validates the complete contract before publishing a reconstructed state; malformed authority is rejected. */
@@ -261,6 +431,20 @@ public final class DiplomacyState implements DiplomacyView {
             if (team < 0 || team >= SEATS) throw new IllegalArgumentException("invalid saved team");
             teams[f] = team;
         }
+        int[] stances = null;
+        if (!saved.relations().isEmpty()) {
+            if (saved.teamsLocked() || saved.relations().size() != n * n) {
+                throw new IllegalArgumentException("invalid saved relations");
+            }
+            stances = new int[n * n];
+            for (int k = 0; k < stances.length; k++) {
+                int stance = saved.relations().get(k);
+                if (stance < ALLY || stance > ENEMY || (k / n == k % n && stance != ALLY)) {
+                    throw new IllegalArgumentException("invalid saved relations");
+                }
+                stances[k] = stance;
+            }
+        }
         for (Binding binding : saved.bindings()) {
             int p = requirePlayer(binding.player());
             int f = binding.faction().value();
@@ -275,14 +459,14 @@ public final class DiplomacyState implements DiplomacyView {
             if (f >= n
                     || primary == UNBOUND
                     || primary == f
-                    || teams[primary] != teams[f]
+                    || !alliedIn(teams, stances, primary, f)
                     || !hasPrimary(bindings, f)) {
                 throw new IllegalArgumentException("control grants require distinct, present allied participants");
             }
             if ((grants[p] & (1 << f)) != 0) throw new IllegalArgumentException("duplicate control grant");
             grants[p] |= 1 << f;
         }
-        return new DiplomacyState(teams, bindings, grants, saved.teamsLocked());
+        return new DiplomacyState(teams, bindings, grants, saved.teamsLocked(), stances);
     }
 
     @Override
@@ -292,7 +476,8 @@ public final class DiplomacyState implements DiplomacyView {
                         && locked == d.locked
                         && Arrays.equals(teams, d.teams)
                         && Arrays.equals(bindings, d.bindings)
-                        && Arrays.equals(grants, d.grants));
+                        && Arrays.equals(grants, d.grants)
+                        && Arrays.equals(stances, d.stances));
     }
 
     @Override
@@ -300,6 +485,7 @@ public final class DiplomacyState implements DiplomacyView {
         int hash = Arrays.hashCode(teams);
         hash = 31 * hash + Arrays.hashCode(bindings);
         hash = 31 * hash + Arrays.hashCode(grants);
+        hash = 31 * hash + Arrays.hashCode(stances);
         return 31 * hash + (locked ? 1 : 0);
     }
 
@@ -325,6 +511,10 @@ public final class DiplomacyState implements DiplomacyView {
         for (int p = 0; p < SEATS; p++) {
             h = Hasher.mix(Hasher.mix(h, bindings[p]), grants[p]);
         }
+        if (stances != null) { // only an open match: locked and legacy hashes keep their bytes
+            h = Hasher.mix(h, RELATIONS_TAG);
+            for (int stance : stances) h = Hasher.mix(h, stance);
+        }
         return h;
     }
 
@@ -337,6 +527,17 @@ public final class DiplomacyState implements DiplomacyView {
         for (int p = 0; p < SEATS; p++) {
             hasher.putInt(bindings[p]).putInt(grants[p]);
         }
+        if (stances != null) {
+            hasher.putLong(RELATIONS_TAG);
+            for (int stance : stances) hasher.putInt(stance);
+        }
+    }
+
+    private int requireIndex(int faction) {
+        if (faction < 0 || faction >= factions()) {
+            throw new IllegalArgumentException("faction outside this match");
+        }
+        return faction;
     }
 
     private int requireFaction(FactionSlot faction) {
@@ -368,11 +569,22 @@ public final class DiplomacyState implements DiplomacyView {
     public record Grant(FactionSlot faction, PlayerSlot recipient) {}
 
     @CoreApi
-    public record Snapshot(List<Integer> teams, List<Binding> bindings, List<Grant> grants, boolean teamsLocked) {
+    public record Snapshot(
+            List<Integer> teams,
+            List<Binding> bindings,
+            List<Grant> grants,
+            boolean teamsLocked,
+            List<Integer> relations) {
         public Snapshot {
             teams = List.copyOf(teams);
             bindings = List.copyOf(bindings);
             grants = List.copyOf(grants);
+            relations = List.copyOf(relations);
+        }
+
+        /** A snapshot without a relation matrix: locked or legacy teams. */
+        public Snapshot(List<Integer> teams, List<Binding> bindings, List<Grant> grants, boolean teamsLocked) {
+            this(teams, bindings, grants, teamsLocked, List.of());
         }
     }
 }

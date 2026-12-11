@@ -38,7 +38,13 @@ public record MatchJoin(
         if (authority.matchId() != matchId
                 || !authority.player().equals(slot)
                 || authority.primaryFaction() >= factions
-                || ((authority.controlMask() | authority.alliedMask()) & ~allowed) != 0) {
+                || ((authority.controlMask()
+                                        | authority.alliedMask()
+                                        | authority.neutralMask()
+                                        | authority.allyStanceMask()
+                                        | authority.enemyStanceMask())
+                                & ~allowed)
+                        != 0) {
             throw new IllegalArgumentException("joined authority differs from its player, match or faction bounds");
         }
         civs = List.copyOf(civs);
@@ -132,6 +138,15 @@ public record MatchJoin(
         return authority.alliedFaction(faction);
     }
 
+    /** Whether {@code faction} is at war with this player's faction (MATCH-11): the HUD's hostile colour. */
+    public boolean hostileFaction(int faction) {
+        return authority.hostileFaction(faction);
+    }
+
+    public boolean neutralFaction(int faction) {
+        return authority.neutralFaction(faction);
+    }
+
     /** Faction {@code faction}'s civilisation: its entry, or the default when none is listed. */
     public CivId civ(int faction) {
         return faction >= 0 && faction < civs.size() ? new CivId(civs.get(faction)) : CivId.DEFAULT;
@@ -144,7 +159,13 @@ public record MatchJoin(
                 || !next.player().equals(slot)
                 || next.tick() <= authority.tick()
                 || next.primaryFaction() != primaryFaction()
-                || ((next.controlMask() | next.alliedMask()) & ~allowed) != 0) return this;
+                || ((next.controlMask()
+                                        | next.alliedMask()
+                                        | next.neutralMask()
+                                        | next.allyStanceMask()
+                                        | next.enemyStanceMask())
+                                & ~allowed)
+                        != 0) return this;
         return new MatchJoin(
                 matchId, originX, originY, originZ, sizeX, sizeZ, minY, maxY, factions, slot, rules, next, civs);
     }

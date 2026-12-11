@@ -7,6 +7,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -23,7 +24,7 @@ class TeamVisionRuntimeTest {
     private final SimHarness h = SimHarness.builder()
             .size(384, 384)
             .factions(3)
-            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, false)))
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, false)))
             .build();
     private final MatchState state = KernelAccess.state(h.core());
     private final VisionSystem vision = Objects.requireNonNull(state.visionSystem());
@@ -62,7 +63,8 @@ class TeamVisionRuntimeTest {
         assertThat(vision.grid(1).isExplored(a, a)).isTrue();
         assertThat(vision.grid(0).isExplored(b, b)).isTrue();
 
-        state.restoreDiplomacy(DiplomacyState.identity(3).withTeam(C, 1).lockTeams());
+        MatchStateIo.restoreDiplomacy(
+                state, DiplomacyState.identity(3).withTeam(C, 1).lockTeams());
         h.step();
         assertThat(vision.grid(0).count(b, b)).isZero();
         assertThat(vision.grid(0).isExplored(b, b)).isTrue();
@@ -105,10 +107,10 @@ class TeamVisionRuntimeTest {
         PlayerSlot first = new PlayerSlot(0);
         PlayerSlot second = new PlayerSlot(1);
         var teams = DiplomacyState.identity(3).withTeam(B, 0).lockTeams().grant(second, first);
-        state.restoreDiplomacy(teams);
+        MatchStateIo.restoreDiplomacy(state, teams);
         h.step();
         assertThat(vision.visibility(0).isVisible(b)).isTrue();
-        state.restoreDiplomacy(teams.revoke(second, first));
+        MatchStateIo.restoreDiplomacy(state, teams.revoke(second, first));
         h.step();
         assertThat(vision.visibility(0).isVisible(b)).isTrue();
     }

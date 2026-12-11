@@ -14,6 +14,8 @@ import dev.strategos.core.sim.BuildingHurt;
 import dev.strategos.core.sim.CarcassGone;
 import dev.strategos.core.sim.CarcassLeft;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.core.sim.CountdownCancelled;
+import dev.strategos.core.sim.CountdownStarted;
 import dev.strategos.core.sim.FactionDefeated;
 import dev.strategos.core.sim.FlameShown;
 import dev.strategos.core.sim.MatchEnded;
@@ -27,6 +29,7 @@ import dev.strategos.core.sim.TechResearched;
 import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.UnderAttack;
 import dev.strategos.core.sim.UnitCreated;
+import dev.strategos.core.sim.UnitDeployChanged;
 import dev.strategos.core.sim.UnitDied;
 import dev.strategos.core.sim.UnitGear;
 import dev.strategos.core.sim.UnitHurt;
@@ -39,6 +42,7 @@ import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.world.WriteSite;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.entity.UnitEntity;
+import dev.strategos.mod.registry.ModEntityTypes;
 import dev.strategos.mod.server.body.GearItems;
 import dev.strategos.mod.server.body.KinematicDriver;
 import dev.strategos.mod.server.match.MatchRuntime;
@@ -83,7 +87,13 @@ public final class OutputAppliers {
                         body.swing(InteractionHand.MAIN_HAND);
                     }
                 }
-                case ShotFired fired -> {} // FxSender's, from T3c.2
+                case ShotFired fired -> {
+                    // the fx is FxSender's, from T3c.2; a siege arm's throw swings it for the trackers (CMB-15)
+                    UnitEntity body = rt.bodies().get(fired.shooter());
+                    if (body != null && body.getType().equals(ModEntityTypes.UNIT_LARGE.get())) {
+                        body.swing(InteractionHand.MAIN_HAND);
+                    }
+                }
                 case ShotLanded landed -> {} // as ShotFired
                 case UnitHurt hurt -> {
                     UnitEntity body = rt.bodies().get(hurt.handle());
@@ -201,6 +211,27 @@ public final class OutputAppliers {
                                             ended.winners())));
                     StrategosServer.get().matches().end(rt.id());
                 }
+                case CountdownStarted started ->
+                    StrategosServer.get()
+                            .net()
+                            .send(
+                                    new Audience.Match(rt.id()),
+                                    new MatchEventPayload(MatchNews.countdownStart(
+                                            rt.id().value(),
+                                            out.tick(),
+                                            started.condition(),
+                                            started.holder().value(),
+                                            started.endTick())));
+                case CountdownCancelled cancelled ->
+                    StrategosServer.get()
+                            .net()
+                            .send(
+                                    new Audience.Match(rt.id()),
+                                    new MatchEventPayload(MatchNews.countdownCancel(
+                                            rt.id().value(),
+                                            out.tick(),
+                                            cancelled.condition(),
+                                            cancelled.holder().value())));
                 case BuildingDestroyed destroyed ->
                     rt.log().info(out.tick(), "building {} fell", destroyed.handle()); // its blocks are effects
                 case WorldEffect effect -> {
@@ -252,6 +283,12 @@ public final class OutputAppliers {
                                                 core.queries().config().rules().economy(),
                                                 gear.resource(),
                                                 gear.subtype()));
+                    }
+                }
+                case UnitDeployChanged deploy -> {
+                    UnitEntity body = rt.bodies().get(deploy.handle()); // the arm's phase for the trackers (CMB-15)
+                    if (body != null) {
+                        body.setDeploy(deploy.deploy());
                     }
                 }
                 case UnitRanked ranked -> rt.bodies().rank(ranked.handle(), ranked.rank());
@@ -346,11 +383,14 @@ public final class OutputAppliers {
                 CarcassGone.class,
                 FactionDefeated.class,
                 MatchEnded.class,
+                CountdownStarted.class,
+                CountdownCancelled.class,
                 UnderAttack.class,
                 WaveAnnounced.class,
                 TechResearched.class,
                 UnitGear.class,
                 UnitRanked.class,
+                UnitDeployChanged.class,
                 WorldEffect.class,
                 Notice.class,
                 PageEvicted.class,

@@ -11,6 +11,7 @@ import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.FullSetupPlan;
 import dev.strategos.core.sim.MatchCore;
@@ -276,7 +277,7 @@ public final class DemoStage implements Stage {
 
     /** The play rules of a chapter's match: the map revealed, so the scene shows everything, unless {@code fog}. */
     static PlayRules rules(boolean fog) {
-        return new PlayRules(PlayRules.Victory.NONE, !fog, false, false);
+        return new PlayRules(Victory.NONE, !fog, false, false);
     }
 
     private void make(int size, PlayRules play) {

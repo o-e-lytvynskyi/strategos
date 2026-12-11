@@ -10,6 +10,8 @@ import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.Dir;
+import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.territory.TerritorySystem;
@@ -29,6 +31,9 @@ public final class Placing {
     public static final String SPACING = "Placement/spacing";
     /** Where a template may stand (TERR-02): {@link PlacementRules#OWN} by default, a civic centre own or neutral. */
     public static final String TERRITORY = "Placement/territory";
+
+    /** Non-zero for a shore building (the dock, PATH-14): half on land, half on water beside it. */
+    public static final String SHORE = "Placement/shore";
 
     /** The token path of the buildings a worker may place: its build list (BLD-17, CMB-09). */
     public static final String BUILD_LIST = "Builder/buildings";
@@ -77,7 +82,7 @@ public final class Placing {
             int[] columns = at.columns(b);
             if (visionGrid != null
                     && owner != faction
-                    && !(s.diplomacy().teamsLocked() && s.diplomacy().alliedFactions(faction, owner))
+                    && !(s.diplomacy().teamPlay() && s.diplomacy().alliedFactions(faction, owner))
                     && !anyExplored(visionGrid, columns)) {
                 if (maskedFloor == null) {
                     maskedFloor = new BitSet(bounds.sizeX() * bounds.sizeZ());
@@ -118,6 +123,8 @@ public final class Placing {
         SurfaceGrid grid = s.surfaces();
         List<PlacementRules.Centre> civic = List.copyOf(centres);
         BitSet masked = maskedFloor;
+        // the water grid is built by the first shore question, not by every placement
+        SurfaceGrid[] water = new SurfaceGrid[1];
         TerritorySystem territorySystem = s.play().territorySystem();
         TerritoryGrid land =
                 territorySystem == null || territorySystem.recomputes() == 0 ? null : territorySystem.grid();
@@ -146,9 +153,33 @@ public final class Placing {
             }
 
             @Override
+            public double shoreFloor(int x, int z) {
+                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
+                    return PlacementRules.NO_LAND;
+                }
+                if (water[0] == null) {
+                    water[0] = s.surfaces(MobilityClass.NAVAL);
+                }
+                return Placing.shoreFloor(water[0], bounds, x, z);
+            }
+
+            @Override
+            public boolean roomyWater(int x, int z) {
+                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
+                    return false;
+                }
+                if (water[0] == null) {
+                    water[0] = s.surfaces(MobilityClass.NAVAL);
+                }
+                return Placing.roomyWater(water[0], x, z);
+            }
+
+            @Override
             public boolean occupied(int x, int z) {
                 return taken.get(x * bounds.sizeZ() + z)
-                        || (s.play().treasures().occupied(x, z) && explored(x, z));
+                        || (s.play().treasures().occupied(x, z) && explored(x, z))
+                        || s.play().relics().groundAt(x, z) // a relic on the ground is no one's to build over
+                        || s.play().sites().occupies(x, z); // nor a sacred site's pad
             }
 
             @Override
@@ -202,6 +233,56 @@ public final class Placing {
     }
 
     /**
+     * The height of the water's surface at column (x, z) when the water grid has a SHORE cell there (a water cell beside
+     * standable land, PATH-14), or no land: where a shore building may put its water side.
+     */
+    public static double shoreFloor(SurfaceGrid water, MatchBounds bounds, int x, int z) {
+        for (int layer = water.count(x, z) - 1; layer >= 0; layer--) {
+            if (Surface.kind(water.surface(x, z, layer)) == Surface.SHORE) {
+                return bounds.minY() + water.absFloor(x, z, layer) / 16.0;
+            }
+        }
+        return PlacementRules.NO_LAND;
+    }
+
+    /**
+     * Whether column ({@code x}, {@code z}) has a naval cell whose water component holds at least {@link
+     * PlacementRules#MIN_WATER_ROOM} cells: a flood over the grid's links that stops at that many.
+     */
+    public static boolean roomyWater(SurfaceGrid water, int x, int z) {
+        int count = water.count(x, z);
+        if (count == 0) {
+            return false;
+        }
+        int limit = PlacementRules.MIN_WATER_ROOM;
+        int[] seen = new int[limit];
+        int[] layers = new int[limit];
+        int found = 0;
+        seen[found] = water.node(x, z, count - 1);
+        layers[found++] = count - 1;
+        for (int head = 0; head < found && found < limit; head++) {
+            int cx = water.nodeX(seen[head]);
+            int cz = water.nodeZ(seen[head]);
+            for (int dir = 0; dir < Dir.COUNT && found < limit; dir++) {
+                int layer = water.neighbour(cx, cz, layers[head], dir);
+                if (layer < 0) {
+                    continue;
+                }
+                int node = water.node(cx + Dir.dx(dir), cz + Dir.dz(dir), layer);
+                boolean known = false;
+                for (int k = 0; k < found && !known; k++) {
+                    known = seen[k] == node;
+                }
+                if (!known) {
+                    seen[found] = node;
+                    layers[found++] = layer;
+                }
+            }
+        }
+        return found >= limit;
+    }
+
+    /**
      * As {@link #floor}, but no land where a unit cannot stand: a top surface it never enters, such as a berry bush's
      * or lava's, is ground to the placement rules and none to walk on.
      */
@@ -225,7 +306,8 @@ public final class Placing {
                 value(s, template, faction, SPACING),
                 (int) Math.round(value(s, template, faction, TERRITORY)),
                 s.treasury().missing(faction, cost) == null,
-                large ? PlacementRules.MAX_SPREAD_LARGE : PlacementRules.MAX_SPREAD);
+                large ? PlacementRules.MAX_SPREAD_LARGE : PlacementRules.MAX_SPREAD,
+                value(s, template, faction, SHORE) > 0);
     }
 
     private static double value(MatchState s, int template, int faction, String path) {

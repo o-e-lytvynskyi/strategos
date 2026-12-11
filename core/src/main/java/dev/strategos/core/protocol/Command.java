@@ -11,6 +11,7 @@ public sealed interface Command extends Hashable
                 Stop,
                 SpawnUnits,
                 Attack,
+                AttackGround,
                 AttackMove,
                 Follow,
                 Grant,
@@ -47,4 +48,14 @@ public sealed interface Command extends Hashable
                 Patrol,
                 Guard,
                 FormationMove,
-                DeleteUnits {}
+                DeleteUnits,
+                PickUp,
+                SpawnRelics,
+                SpawnSites,
+                Barter,
+                Trade,
+                SetRelation,
+                Tribute,
+                SpawnShoals,
+                Load,
+                Unload {}

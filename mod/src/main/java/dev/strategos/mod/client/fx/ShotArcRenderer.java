@@ -2,7 +2,10 @@ package dev.strategos.mod.client.fx;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import dev.strategos.core.client.fx.ShotArc;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LightTexture;
@@ -10,8 +13,13 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.TippableArrowRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Draws every shot in flight (CMB-04) as vanilla's arrow texture on two crossed quads along the arc's tangent, at the
@@ -26,7 +34,12 @@ public final class ShotArcRenderer {
     private static final float U_MAX = 0.5F;
     private static final float V_MAX = 0.15625F;
 
+    /** The ground item is a quarter block across; twice that is half a block. */
+    private static final float BOULDER_SCALE = 2F;
+
     private final ShotArcs arcs;
+    private final List<ShotArcs.Flight> boulders = new ArrayList<>(); // a frame's catapult shots, reused
+    private @Nullable ItemStack boulderItem; // built on first use: the registries are ready by then
 
     public ShotArcRenderer(ShotArcs arcs) {
         this.arcs = arcs;
@@ -51,7 +64,13 @@ public final class ShotArcRenderer {
         Vec3 camera = event.getCamera().getPosition();
         double[] at = new double[3];
         double[] along = new double[3];
+        List<ShotArcs.Flight> boulders = this.boulders;
+        boulders.clear();
         for (ShotArcs.Flight flight : flights) {
+            if (flight.splashRadius() > 0) {
+                boulders.add(flight); // drawn as items below, once the arrows' batch has ended
+                continue;
+            }
             double f = flight.fraction(time);
             ShotArc arc = flight.arc();
             arc.position(f, at);
@@ -65,6 +84,64 @@ public final class ShotArcRenderer {
                     along);
         }
         buffers.endBatch(type);
+        for (ShotArcs.Flight flight : boulders) {
+            boulder(event.getPoseStack(), buffers, level, flight, time, camera, at);
+        }
+        if (!boulders.isEmpty()) {
+            endBoulderBatches(buffers, level);
+        }
+    }
+
+    /** Ends the batches the boulder item drew into, its own render types only (the item renderer's choice: cull on). */
+    private void endBoulderBatches(MultiBufferSource.BufferSource buffers, ClientLevel level) {
+        ItemStack item = boulderItem;
+        if (item == null) {
+            return;
+        }
+        BakedModel model = Minecraft.getInstance().getItemRenderer().getModel(item, level, null, 0);
+        for (BakedModel pass : model.getRenderPasses(item, true)) {
+            for (RenderType itemType : pass.getRenderTypes(item, true)) {
+                buffers.endBatch(itemType);
+            }
+        }
+    }
+
+    /**
+     * A catapult's shot (CMB-15): vanilla's cobblestone item at the arc's place, half a block across and tumbling, drawn
+     * as a dropped item is, lit full as the arrows are.
+     */
+    private void boulder(
+            PoseStack stack,
+            MultiBufferSource buffers,
+            ClientLevel level,
+            ShotArcs.Flight flight,
+            double time,
+            Vec3 camera,
+            double[] at) {
+        flight.arc().position(flight.fraction(time), at);
+        float spin = (float) (time * 18.0);
+        ItemStack item = boulderItem;
+        if (item == null) {
+            item = new ItemStack(Items.COBBLESTONE);
+            boulderItem = item;
+        }
+        stack.pushPose();
+        stack.translate(at[0] - camera.x, at[1] - camera.y, at[2] - camera.z);
+        stack.mulPose(Axis.YP.rotationDegrees(spin));
+        stack.mulPose(Axis.XP.rotationDegrees(spin * 0.6F));
+        stack.scale(BOULDER_SCALE, BOULDER_SCALE, BOULDER_SCALE);
+        Minecraft.getInstance()
+                .getItemRenderer()
+                .renderStatic(
+                        item,
+                        ItemDisplayContext.GROUND,
+                        LightTexture.FULL_BRIGHT,
+                        OverlayTexture.NO_OVERLAY,
+                        stack,
+                        buffers,
+                        level,
+                        0);
+        stack.popPose();
     }
 
     /** Two quads through (x, y, z), both along {@code t}, one spread sideways and one across it. */

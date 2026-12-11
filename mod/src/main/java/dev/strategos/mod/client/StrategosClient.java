@@ -24,6 +24,7 @@ import dev.strategos.mod.client.audio.FxPlayer;
 import dev.strategos.mod.client.debug.ClientDebugState;
 import dev.strategos.mod.client.debug.DebugOverlayHost;
 import dev.strategos.mod.client.fog.ShroudRenderer;
+import dev.strategos.mod.client.fx.RelicRenderer;
 import dev.strategos.mod.client.fx.ShotArcRenderer;
 import dev.strategos.mod.client.fx.ShotArcs;
 import dev.strategos.mod.client.hud.RtsHud;
@@ -42,6 +43,7 @@ import dev.strategos.mod.client.territory.BorderEcho;
 import dev.strategos.mod.client.territory.BorderRenderer;
 import dev.strategos.mod.registry.ModEntityTypes;
 import dev.strategos.mod.server.net.payload.PayloadArrived;
+import dev.strategos.mod.server.world.BlockClassTable;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
@@ -85,6 +87,20 @@ public final class StrategosClient {
     private static volatile @Nullable RulesCache rules;
     private static volatile @Nullable MatchStateMsg state;
     private static volatile TemplateSet templates = TemplateSet.builtin();
+    private static volatile @Nullable BlockClassTable blockClasses;
+
+    /**
+     * The nav class of every block state as the server's pages classify it, built on first use (the placement ghost's
+     * shore rule, PATH-14) without the server's data-map overrides, which are not synced; dropped on leaving a world.
+     */
+    public static BlockClassTable blockClasses() {
+        BlockClassTable table = blockClasses;
+        if (table == null) {
+            table = BlockClassTable.build(block -> null);
+            blockClasses = table;
+        }
+        return table;
+    }
 
     public StrategosClient(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, StrategosClientConfig.SPEC, StrategosClientConfig.FILE);
@@ -92,11 +108,16 @@ public final class StrategosClient {
             e.registerEntityRenderer(ModEntityTypes.UNIT_HUMANOID.get(), UnitRenderer::new);
             e.registerEntityRenderer(ModEntityTypes.UNIT_FAUNA.get(), FaunaRenderer::new);
             e.registerEntityRenderer(ModEntityTypes.UNIT_MOUNT.get(), MountRenderer::new);
-            e.registerEntityRenderer(ModEntityTypes.UNIT_LARGE.get(), RamRenderer::new);
+            e.registerEntityRenderer(ModEntityTypes.UNIT_LARGE.get(), LargeRenderer::new);
+            e.registerEntityRenderer(ModEntityTypes.UNIT_SHIP.get(), ShipRenderer::new);
         });
         modBus.addListener(EntityRenderersEvent.RegisterLayerDefinitions.class, e -> {
             e.registerLayerDefinition(MountModel.LAYER, MountModel::layer);
             e.registerLayerDefinition(RamModel.LAYER, RamModel::layer);
+            e.registerLayerDefinition(CatapultModel.LAYER, CatapultModel::layer);
+            for (ShipModel.Hull hull : ShipModel.hulls()) {
+                e.registerLayerDefinition(hull.layer(), () -> ShipModel.layer(hull));
+            }
         });
         NeoForge.EVENT_BUS.addListener(PayloadArrived.class, ClientPayloads::onPayload);
         NeoForge.EVENT_BUS.addListener(
@@ -107,6 +128,7 @@ public final class StrategosClient {
             ClientLobby.clear();
             RTS.disconnected(); // save under the old confirmed scope before clearing private state
             match = null;
+            blockClasses = null;
             matchEpoch = 0;
             PRESENTATION.clear();
             TEAM_PINGS.clear();
@@ -118,6 +140,7 @@ public final class StrategosClient {
         });
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, new ShotArcRenderer(ARCS)::render);
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, TeamPingRenderer::render);
+        NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, RelicRenderer::render);
         new DebugOverlayHost(modBus, DEBUG);
         RTS.register(modBus);
         HUD.register(modBus); // after RTS mode: its tick builds from the tick RTS mode just ran

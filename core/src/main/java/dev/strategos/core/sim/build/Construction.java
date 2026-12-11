@@ -153,7 +153,7 @@ public final class Construction {
             }
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
-            if ((s.footprintAt(cx, cz) && !passingGate(s, i, cx, cz))
+            if ((s.footprintAt(cx, cz) && !s.topAt(cx, cz, motion.floor(i)) && !passingGate(s, i, cx, cz))
                     || (s.mobility(i) == dev.strategos.core.sim.nav.MobilityClass.LARGE
                             && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, new Footprint(cx, cz, 0, 1, 1), cx, cz, s.mobility(i)));
@@ -310,6 +310,7 @@ public final class Construction {
             s.matchStats().buildingBuilt(s.buildings().faction(handle));
             Production.finished(s, handle); // its housing counts and a field ripens, as an instant building's do
             WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
+            WallTops.raise(s, handle, false); // a stone wall's top is walkable (BLD-14)
             s.outputs()
                     .add(new Notice(
                             new FactionSlot(s.buildings().faction(handle)),

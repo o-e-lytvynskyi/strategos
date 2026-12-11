@@ -7,6 +7,7 @@ import dev.strategos.core.client.input.ActionContext;
 import dev.strategos.core.client.input.Binding;
 import dev.strategos.core.client.input.DefaultBindings;
 import dev.strategos.core.client.input.KeyCode;
+import dev.strategos.core.client.input.Modifiers;
 import dev.strategos.core.client.order.OrderIntents;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
@@ -47,12 +48,13 @@ class FormationCardTest {
     }
 
     @Test
-    void twoOrMoreMovableUnitsOfferABoxAndALine() {
+    void twoOrMoreMovableUnitsOfferAllFourFormationShapes() {
         List<CommandCard.Button> buttons = formations(List.of(INFANTRY, WORKER));
-        assertThat(buttons).extracting(CommandCard.Button::template).containsExactly(0, 1);
+        assertThat(buttons).extracting(CommandCard.Button::template).containsExactly(0, 1, 2, 3);
         assertThat(buttons)
                 .extracting(b -> FormationShape.ofCode(b.template()))
-                .containsExactly(FormationShape.BOX, FormationShape.LINE);
+                .containsExactly(
+                        FormationShape.BOX, FormationShape.LINE, FormationShape.STAGGERED, FormationShape.FLANK);
         assertThat(buttons).extracting(CommandCard.Button::slot).doesNotHaveDuplicates();
         assertThat(buttons).allMatch(CommandCard.Button::affordable);
     }
@@ -99,16 +101,18 @@ class FormationCardTest {
 
     @Test
     void theGroundClickMakesAReplacingFormationMoveOfTheSelection() {
-        Command command = OrderIntents.formation(List.of(9, 3, 4), 12.5, -4, FormationShape.LINE);
-        assertThat(command)
-                .isEqualTo(new FormationMove(
-                        UnitSet.of(9, 3, 4), new Vec2d(12.5, -4), FormationShape.LINE, QueueMode.REPLACE));
-        assertThat(OrderIntents.formation(List.of(), 1, 1, FormationShape.BOX)).isNull();
+        for (FormationShape shape : FormationShape.values()) {
+            Command command = OrderIntents.formation(List.of(9, 3, 4), 12.5, -4, shape);
+            assertThat(command)
+                    .isEqualTo(new FormationMove(UnitSet.of(9, 3, 4), new Vec2d(12.5, -4), shape, QueueMode.REPLACE));
+            assertThat(OrderIntents.formation(List.of(), 1, 1, shape)).isNull();
+        }
     }
 
     @Test
     void theHotkeysAreBoundInRtsAndAreRebindableSoTheKeyReferenceShowsThem() {
-        for (Action action : List.of(Action.FORMATION_BOX, Action.FORMATION_LINE)) {
+        for (Action action : List.of(
+                Action.FORMATION_BOX, Action.FORMATION_LINE, Action.FORMATION_STAGGERED, Action.FORMATION_FLANK)) {
             List<Binding> bound = DefaultBindings.all().stream()
                     .filter(b -> b.action() == action)
                     .toList();
@@ -125,5 +129,13 @@ class FormationCardTest {
                         .filter(b -> b.key().equals(KeyCode.key('U')) && b.modifiers() == 0)
                         .map(Binding::action))
                 .containsExactly(Action.FORMATION_LINE);
+        assertThat(all.stream()
+                        .filter(b -> b.key().equals(KeyCode.key('M')) && b.modifiers() == Modifiers.SHIFT)
+                        .map(Binding::action))
+                .containsExactly(Action.FORMATION_STAGGERED);
+        assertThat(all.stream()
+                        .filter(b -> b.key().equals(KeyCode.key('U')) && b.modifiers() == Modifiers.SHIFT)
+                        .map(Binding::action))
+                .containsExactly(Action.FORMATION_FLANK);
     }
 }

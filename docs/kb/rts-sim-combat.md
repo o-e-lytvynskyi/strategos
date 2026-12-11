@@ -38,3 +38,23 @@ Finite modifiers can still overflow and then multiply by zero within one stage, 
 NaN. Typed ranged accessors fail closed for that result: zero damage/range/spread, minimum
 positive projectile speed, and bounded integral timers. Accepted content must not crash
 COMBAT when its packet or firing intent is constructed.
+
+## A self-transition restarts the wind-up (M14 T4)
+
+`Hfsm` leaves and re-enters a state on a transition to the state the unit is already in, and
+every transition clears the leaf's two data words. A ranged unit that goes `ATTACKING` →
+`ATTACKING` on an order change therefore restarts its wind-up at `tick + prepare`, dropping the
+`tick + repeat` its last shot set. With a short prepare (catapult 20, repeat 60) a queue of
+in-range ground orders fired three times as fast. Catapults now stay in `ATTACKING` on an order
+change (`CatapultRules.enterAttacking`) and wait out the repeat before finishing a one-volley
+order; any new state that must keep a cadence across orders has to do the same, not `go` to
+itself.
+
+## A query radius taken over every template grows with the content
+
+`ShotSystem` takes its candidate radius as the largest body over all unit templates. M14's transport and warship
+(radius 1.5, four times an infantryman's) widened every arrow's query in matches with no ship at all:
+`ShotBench.volley60` miss went from 1.12 to 2.31 µs, and only `jmhCompare` caught it, at the close. A radius, cell
+span or reach taken as the maximum over templates must count only the classes alive in the match
+(`hasLiveLargeUnits`, `hasLiveNavalUnits`). The hit stays the same, because a candidate is hit only within its own
+radius. When a new template is bigger than every existing one, grep for loops over `templates().all()`.

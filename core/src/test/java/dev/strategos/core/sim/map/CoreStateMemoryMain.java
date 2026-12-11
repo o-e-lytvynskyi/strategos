@@ -12,6 +12,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PageRef;
@@ -143,7 +144,7 @@ public final class CoreStateMemoryMain {
                         minY + manifest.startSlots().getFirst().y())
                 .seed(SEED)
                 .factions(FACTIONS)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, false)))
                 .starts(manifest.startSlots())
                 .build();
         MapBiasMatrix.publishTerrain(harness, map);

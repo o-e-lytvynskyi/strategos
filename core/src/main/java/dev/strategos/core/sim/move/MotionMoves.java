@@ -66,6 +66,12 @@ final class MotionMoves {
         if (chosen == MotionStore.NO_FLOOR) {
             return false;
         }
+        GateLinks.Pass gates = gates(s, i);
+        if (gates != null
+                && gates.gate(cx, cz)
+                && (floor != MotionStore.NO_FLOOR || Math.abs(chosen - reference) > Footing.STEP_UP)) {
+            return false; // passing through an allied gate at ground level: do not snap up onto its walkable top
+        }
         if (floor == MotionStore.NO_FLOOR) {
             double y = s.config().bounds().minY() + chosen / 16.0; // first contact: stand on it at once
             motion.set(i, motion.x(i), y, motion.z(i), motion.yaw(i));

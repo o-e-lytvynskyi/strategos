@@ -49,3 +49,8 @@ formations are in [rts-sim.md](rts-sim.md).
 - To find a given-up order in a perf run, replay the scene's `.strj` in a scratch core test (`KernelAccess.state`).
   Stop at the unit whose net count reaches `NET_FAIL`, then print its steering point, path cursor and the grid's
   links around it.
+- The last rung is told and counted only when the order really fails (M14, the part checkpoints): `Stuck.giveUp` arms
+  the text in `MatchScratch`, and `UnitAi.finishOrder(failed)` takes it. A handler that keeps its order (a unit
+  waiting for its hull, a follower, a guard, a patrol leg) tells nothing, and `ladderRungs()[GIVE_UP]` does not count
+  it, so that index counts failed orders, not deliveries. A soak that must catch a follower or guard stalling cannot
+  read it. Call `giveUp` from a phase only: inside a bus dispatch the message is queued past the disarm (it throws).
