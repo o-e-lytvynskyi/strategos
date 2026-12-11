@@ -49,3 +49,12 @@ in-range ground orders fired three times as fast. Catapults now stay in `ATTACKI
 change (`CatapultRules.enterAttacking`) and wait out the repeat before finishing a one-volley
 order; any new state that must keep a cadence across orders has to do the same, not `go` to
 itself.
+
+## A query radius taken over every template grows with the content
+
+`ShotSystem` takes its candidate radius as the largest body over all unit templates. M14's transport and warship
+(radius 1.5, four times an infantryman's) widened every arrow's query in matches with no ship at all:
+`ShotBench.volley60` miss went from 1.12 to 2.31 µs, and only `jmhCompare` caught it, at the close. A radius, cell
+span or reach taken as the maximum over templates must count only the classes alive in the match
+(`hasLiveLargeUnits`, `hasLiveNavalUnits`). The hit stays the same, because a candidate is hit only within its own
+radius. When a new template is bigger than every existing one, grep for loops over `templates().all()`.
