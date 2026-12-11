@@ -809,15 +809,16 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [ ] T30
 - [ ] T31
 - [x] T32
-- [ ] T33
+- [x] T33
 
 ## 8. Acceptance checklist (M14 exit)
 
-- [ ] Every acceptance criterion of the specified cards passes at its level (§1.4).
-- [ ] Done gate 2: QA-16 with four civilisations (Part E), or Part E moved to `m14-civs` (§1.2).
-- [ ] Done gate 3: `m_14_expansion` within A–E and its stress pass.
-- [ ] Legacy hashes, goldens and `:core:openingBalance` unchanged where §0.2 says they must be.
-- [ ] Earlier gates: `verify verifySlow verifySoak`, `jmhCompare`.
+- [x] Every acceptance criterion of the specified cards passes at its level (§1.4), but MATCH-10's and MATCH-15's
+  goldens, which wait for the owner's approval (a consent item).
+- [x] Done gate 2: Part E moved to `m14-civs` (§1.2), D-03 unanswered.
+- [x] Done gate 3: `m_14_expansion` within A–E and its stress pass (T25).
+- [x] Legacy hashes, goldens and `:core:openingBalance` unchanged where §0.2 says they must be.
+- [x] Earlier gates: `verify verifySlow verifySoak` green at 99c00060; `jmhCompare` green (2026-12-11).
 - [ ] Acceptance (owner): a playtest per approved feature (§1.3).
 
 ## 9. Owner inputs
@@ -876,8 +877,8 @@ M4 Pro, unless noted.
 | `jmhCompare`, 2026-12-11 (T20, the close) | first run red: `ShotBench.volley60` miss +106 %, collateral +20 % (the hulls' radius in every shot's query, fixed); re-run green, 36 rows, the worst `SpatialBench.rebuild1000` +11.6 %, `ShotBench.volley60` miss +3.9 % | the approved baseline |
 | `:core:openingBalance` (T10, T14, T15, T18) | every criterion holds (1,400 matches, 12–13 min) | M11's bounds |
 | `verify` | 1 min 22 s – 2 min 26 s over the milestone | — |
-| `verifySlow` | green, 16 min 35 s – 18 min; 411 game tests and 54 slow tests at the close | — |
-| `verifySoak` | green at T7 (1 h 16 min) and T20 (1 h 11 min); the close's run in the hand-in | — |
+| `verifySlow` | green, 16 min 35 s – 18 min over the milestone; at the close (99c00060) 411 game tests in `verify` and all 54 slow game tests | — |
+| `verifySoak` | green at T7 (1 h 16 min), T20 (1 h 11 min) and the close (99c00060; `verifySlow verifySoak` 1 h 15 min) | — |
 
 ### 10.3 Deviations
 

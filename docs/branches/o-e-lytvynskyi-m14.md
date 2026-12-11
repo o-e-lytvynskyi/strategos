@@ -1,16 +1,17 @@
 # M14 on dev/o-e-lytvynskyi/m14
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m14 · **Work:** M14 · **Base:** main @ 3b0afa71 · **Claimed:** 2026-12-08 · **Status:** in progress
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m14 · **Work:** M14 · **Base:** main @ 3b0afa71 · **Claimed:** 2026-12-08 · **Status:** ready for review
 
 **Note:** the owner's word in the developer session, 2026-12-08: «м13 влита, приведи в порядок репо и проект, готовимся брать м14». The claim covers the M14 spec and every M14 task: the 15 cards of [roadmap/M14-expansion.md](../roadmap/M14-expansion.md#cards) (ECO-12, ECO-13, CMB-14, CMB-15, BLD-14, TERR-04, MATCH-10, MATCH-11, MATCH-15, ORD-08, PATH-14, UNIT-08, CIV-03, ART-05, PERF-18) and CIV-02 and ART-04, deferred from M10 to M14. The cards are `proposed`; the spec is written first and proposes their order (and a split, at 106 card-days); the cards become `specified` once the owner approves them. M13's follow-ups the owner accepted on 2026-12-08 (PERF-13's halo strips, the M12 import's per-chunk lighting) are proposed as cards in the spec.
 
 ## Now
 
-- **Milestone:** M14 Expansion, 27 of 33 tasks done (T27–T31 to `m14-civs`); spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** T33 · Close — the final `verify verifySlow verifySoak`, then the hand-in.
-- **Last finished task:** T25 · PERF-18 (2026-12-11).
-- **Next task:** T33's hand-in; then `m14-civs` once D-03 is answered.
-- **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
+- **Milestone:** M14 Expansion, handed in 2026-12-11: 28 of 33 tasks (T27–T31 to `m14-civs`, after D-03); spec
+  [M14-expansion.md](../milestones/M14-expansion.md), Results §10.
+- **In progress:** none — the hand-in pull request waits for review.
+- **Last finished task:** T33 · Close (2026-12-11).
+- **Next task:** review fixes, if any; `m14-civs` once D-03 is answered ("For the owner" 1, 13).
+- **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80); `main` unmoved since.
 
 ## Depends on unfinished work
 
@@ -329,6 +330,10 @@ Newest first; one entry per session in the worklog's shape.
   quadratic per rank (harmless for squads); `StrategyScript` stays over 800 lines (M15 health). New tests:
   `CarrierPartFixTest` (5, each failing on the old behaviour). Gates: `verify verifySlow` green in 16 min 59 s —
   411 game tests and all 54 slow tests passed (the retry self-test fails its first attempt by design).
+- **M14 T33 · Close** — §8's checklist, Results §10 (what was built, numbers, deviations, follow-ups, planned
+  against actual), §5's measurements, the health check (the `AFTER-M6` marker resolved; the classes over or near
+  800 lines for M15's first task), "For the owner" with the demo. Gates at 99c00060: `verify` green, `verifySlow
+  verifySoak` green in 1 h 15 min (all 54 slow game tests, the soak). Handed in.
 - **M14 T25 · PERF-18 · The expansion perf gate** (the owner's quiet-Mac go, 2026-12-11) — 26a8d18e alone in
   `:mod:runGameTestPerfLong` (24 min 43 s): `m_14_expansion` (406 units, 18,000 ticks) A p50 0.90 / p99 2.40 ms,
   C p95 7.38 ms, D p99 0.10 ms, E 2.7 kB/s, splash p99 18 µs, naval max 2.47 ms, trade p99 27 µs, foreign load 3.9 %;
@@ -367,8 +372,8 @@ Newest first; one entry per session in the worklog's shape.
    - civilisation 3: **Carthaginians** — trade and ships (M14's markets and docks), mercenaries;
    - civilisation 4: **Hellenes** — a phalanx (heavy infantry in formation), heroes and stone walls.
 
-   Each gets its distinct rules through `RuleCatalogue` (M10's foundation). If no answer comes by the end of Part D,
-   M14 is handed in without Part E, which becomes the claim `m14-civs` ("Decisions taken").
+   Each gets its distinct rules through `RuleCatalogue` (M10's foundation). No answer came by the end of Part D, so
+   M14 is handed in without Part E, which becomes the claim `m14-civs` (item 13, "Decisions taken").
 2. **Veto window on the M14 design** ([spec §1.6](../milestones/M14-expansion.md#16-differences-resolved)). Above all
    rows 6–14: the rules of heroes (one alive, each once), the victory modes and their timers, decay to gaia on neutral
    tiles, the trade formula and barter prices, neutral relations requiring a declaration of war, shared vision kept at
@@ -378,15 +383,13 @@ Newest first; one entry per session in the worklog's shape.
 4. **Quiet-Mac runs.** The batch of 2026-12-09 is done (log): T1, T2, T4, T7, T9, T10 closed, PERF-13 `done`, the JMH
    baseline re-taken from `main`. For `main`'s records (STATE item 41): a fresh `m_11_ai` on `main` 11376887 passes
    the re-based PERF-11 bound — AI phase p95 1.94 ms of 2.5, A p99 8.97 of 10 ms, C p95 9.11 of 23 ms, foreign load
-   2.1 % — so PERF-11 can be closed there (the card is not M14's). Still to come: T25's expansion scene, announced when
-   it is next.
+   2.1 % — so PERF-11 can be closed there (the card is not M14's). T25's scene ran in the second batch (item 7).
 5. **Veto: the commander-hero option ships without its `V` view** (spec §1.6 row 22): the start with a hero works;
    binding the first-person view to a unit's body is a mechanism of its own, proposed for after M14.
-6. **Quiet-Mac: T20's `jmhCompare`.** The water grid's spec asks for a JMH comparison; it waits for your go and joins
-   T25's expansion scene in one quiet-Mac batch. T20 lands on `verify verifySlow verifySoak` meanwhile.
-7. **The quiet-Mac batch is ready (T25 + T20's `jmhCompare`).** `perftests.m_14_expansion` (15 game minutes) and
-   `m_14_expansion_stress` (5), about 23 minutes with their preflights, then `:core:jmhCompare` — about 45 minutes of
-   an untouched Mac in all. It starts on your word.
+6. **Done: T20's `jmhCompare`** — in the quiet-Mac batch of 2026-12-11 (item 7).
+7. **Done: the quiet-Mac batch of 2026-12-11** (your go). PERF-18 `done`: `m_14_expansion` A p99 2.40 ms, C p95
+   7.38 ms, D p99 0.10 ms; the stress pass C p95 9.45 ms of 50. `jmhCompare` first failed `ShotBench` (ship
+   templates widened every arrow's query, fixed in 99c00060), then passed on a re-run (worst +11.6 %).
 8. **CI time.** The two M14 scenes add about 23–24 minutes to `perf.yml`'s perfLong half (a 180-minute job); the
    workflow is unchanged (not a developer's file to tune). Shorten them there with `-Pm14.ticks`/`-Pm14.stressTicks`
    if the job runs out.
@@ -399,6 +402,14 @@ Newest first; one entry per session in the worklog's shape.
    enemy can enter an open doorway, climb to the walk and drop inside (BLD-14 asks walls to resist all but siege).
    Gates are closed per faction; a tower doorway needs the same per-faction check through path search and motion.
    Recommended: an M15 card for it; until then a wall's towers are its weak points.
+12. **The demo** (spec [§1.3](../milestones/M14-expansion.md#13-demo-script-l7-the-owner)):
+   - the chapters: `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m14 -Pscenario.timeoutSeconds=1200` (about
+     5 minutes: lakeside boats, a transport and warships; the wonder countdown; markets, traders, barter and a
+     corral; catapults and splash; a wall with a gate and units on its top; the hero's aura; a sacred site);
+   - by hand: `scripts/playtest.sh`, then `/strategos skirmish strategos:lakeside observe seed=14` (two computers on
+     the lake), and a skirmish from the menu with the victory set to Wonder, then the steps of §1.3.
+13. **`m14-civs`** (Part E: CIV-02, ART-04, CIV-03, ART-05, QA-16's matrix) is ready to claim once you answer item 1
+   (D-03); the recommendation stands there.
 
 ## Decisions taken
 
