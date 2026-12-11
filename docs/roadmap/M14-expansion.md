@@ -222,7 +222,12 @@ MATCH-10 → MATCH-15 (23 card-days).
   2. The stress pass holds C p95 ≤ 50 ms (L6).
   3. The report lists splash, naval and trade costs (R).
 - **Tests:** L6, R · **Depends on:** CMB-15, UNIT-08, ECO-13, PERF-17 · **Size:** S · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-11 — the owner's quiet-Mac go, 26a8d18e on the M4 Pro: criterion 1 `perftests.m_14_expansion`
+  (L6, 406 units on `strategos:lakeside`, 18,000 ticks: A p50 0.90 / p99 2.40 ms, C p95 7.38 ms, D p99 0.10 ms, E
+  2.7 kB/s a player; foreign load 3.9 %); criterion 2 `perftests.m_14_expansion_stress` (L6, 990 units, 6,000
+  ticks: C p95 9.45 ms ≤ 50); criterion 3 the report's `systems` rows (splash p99 18 µs, naval max 2.47 ms — the
+  water grid's first build, trade p99 27 µs)
 
 #### MAP-08 · Map import lit per chunk
 - **Value:** An imported map is lit when the import says it is done, and imports stop flooding the light engine.

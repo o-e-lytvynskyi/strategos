@@ -17,9 +17,10 @@ import org.jspecify.annotations.Nullable;
  * nor creates a match. UUID membership stays outside core; player seats and economy factions are distinct domains.
  * Readiness is one prerequisite for preparation, not complete validation of the map, supported assets or setup.
  *
- * <p>AFTER-M6: LobbyService must validate its real setup and authenticated caller, then freeze this value and the
- * accepted setup atomically before invoking M6 preparation. T3b owns admission, payload privacy and partial-match
- * cleanup; rolling back this value alone is not world cleanup. No spectator or combat-mode selection is added here.
+ * <p>{@link LobbyService#start} checks the host, freezes this value with {@link #prepare()}, has the backend validate
+ * it with the accepted setup, and only then begins preparation; admission, payload privacy and partial-match cleanup
+ * are the service's and its backend's. Rolling back this value alone is not world cleanup. No spectator or
+ * combat-mode selection is added here.
  */
 public final class MatchLobby {
     public static final int MAX_SEATS = 4;

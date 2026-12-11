@@ -265,12 +265,9 @@ public final class Carriers {
     public static void reseed(MatchState s) {
         for (int carrier : s.garrison().carriers()) {
             int hull = Handle.index(carrier);
-            if (s.entities().isAlive(carrier)
-                    && onVoyage(s, hull)
-                    && DetMath.length(
-                                    s.motion().x(hull) - s.orders().targetX(hull),
-                                    s.motion().z(hull) - s.orders().targetZ(hull))
-                            > ARRIVE) {
+            // every hull here has cargo, so a live one on its voyage was noted by step(): still sailing, or at its
+            // shore with someone left aboard
+            if (s.entities().isAlive(carrier) && onVoyage(s, hull)) {
                 s.garrison().noteUnloading(carrier);
             }
         }

@@ -167,7 +167,6 @@ final class PathRequests {
             return;
         }
         Stuck.giveUp(s, i, handle, "no way nearer its place; the order failed"); // told by the order's finish
-
         s.paths().decided(i, s.tick()); // not asked for again at once
     }
 

@@ -69,9 +69,13 @@ public final class ShotSystem implements MatchSystem {
         List<ShotStore.Shot> due = store.takeDue(state.tick());
         if (due.isEmpty()) return;
         double radius = 0;
-        boolean large = state.hasLiveLargeUnits(); // a horseman's wider body widens the query only while one lives
+        // a horseman's or a hull's wider body widens the query only while one of its class lives
+        boolean large = state.hasLiveLargeUnits();
+        boolean naval = state.hasLiveNavalUnits();
         for (UnitTemplate template : state.templates().all()) {
-            if (!template.isBuilding() && (large || !template.mobility().equals("large"))) {
+            if (!template.isBuilding()
+                    && (large || !template.mobility().equals("large"))
+                    && (naval || !template.mobility().equals("naval"))) {
                 radius = Math.max(radius, template.radius());
             }
         }

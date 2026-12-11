@@ -113,7 +113,10 @@ public final class MatchScratch {
         return text;
     }
 
-    /** How often each rung of the stuck ladder was reached in this run, by rung; index 0 is unused. */
+    /**
+     * How often each rung of the stuck ladder was reached in this run, by rung; index 0 is unused. The last rung
+     * ({@link Stuck#GIVE_UP}) counts orders failed by it, not deliveries a handler kept its order through.
+     */
     public long[] rungs() {
         return rungs.clone();
     }

@@ -148,6 +148,32 @@ class CarrierPartFixTest {
     }
 
     @Test
+    void aRestoreNotesAVoyageWhoseHullIsAtItsShoreWithSomeoneStillAboard() {
+        Voyage v = new Voyage();
+        MatchState s = v.n.s;
+        int hull = Handle.index(v.transport);
+        double x = s.motion().x(hull);
+        double z = s.motion().z(hull);
+        // the state step() leaves when someone had no cell ashore: the voyage's order at the hull's own place, cargo
+        // aboard, noted; the note is not saved, so a restore must find it again
+        s.orders()
+                .replace(
+                        hull,
+                        OrderKind.MOVE,
+                        x,
+                        z,
+                        0,
+                        Carriers.UNLOAD_SLOT,
+                        0,
+                        List.of(new Vec2d(ISLAND_X + 0.5, ISLAND_Z + 0.5), new Vec2d(x, z)));
+        s.garrison().forgetUnloading(v.transport);
+        Carriers.reseed(s);
+        assertThat(s.garrison().unloadingCarriers())
+                .as("at its shore with cargo aboard, as step() noted it")
+                .containsExactly(v.transport);
+    }
+
+    @Test
     void cargoReleasedAshoreWalksOnTowardTheGoalThenResumesTheOrdersQueuedBehindItsBoardingOrder() {
         Voyage v = new Voyage();
         MatchState s = v.n.s;

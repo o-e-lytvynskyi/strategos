@@ -594,7 +594,17 @@ splash p99 38 µs, trade p99 40 µs; the stress pass at 1,200 ticks C p95 10.2 m
 35–95 ms cold on 384², 576 pages) stays one synchronous build at the first dock's placement: `Placing` asks for the
 grid then, and no earlier signal exists short of building it in every match with ship content.
 
-### 2.15 Civilisations (Part E; T26–T31)
+#As built (T25): the owner's quiet-Mac go (2026-12-11), 26a8d18e on the M4 Pro, both passes alone in
+`:mod:runGameTestPerfLong`. `m_14_expansion` (406 units, 18,000 ticks) passes A–E: A p50 0.90 / p99 2.40 ms, C p95
+7.38 ms, D p99 0.10 ms, E 2.7 kB/s a player; splash p99 18 µs, naval max 2.47 ms (the water grid's first build),
+trade p99 27 µs; 125 orders given up over 15 minutes (101 infantry and 15 horsemen idle, 5 infantry walking, 1
+archer, 3 already dead), the waves' crowded melee the dry run showed (`M14SceneTest.noElementGivesUpItsOrders` guards the rest). The stress pass (990 units, 6,000 ticks) holds C p95 9.45 ms ≤ 50. Foreign load 3.9 % (mean) of 7.5 %.
+The batch's `jmhCompare` found `ShotBench.volley60` slower since T23 (miss 1.12 → 2.31 µs, collateral 7.97 → 9.53):
+the shot's candidate query took its radius from every unit template, so the hulls' 1.5 widened every arrow's
+query in matches with no ship. The query now counts a naval template only while a ship lives, as the large class
+already did; the hit chosen is the same (a candidate is hit only within its own radius).
+
+## 2.15 Civilisations (Part E; T26–T31)
 
 - **T26** (no owner decision): the lobby picks M10's `CivId` (`MatchLobby`, `LobbyLaunchPlan`, `FactionPresentation`
   derived from it); `CivDef` gains `art` (skins, banner pattern, blueprint palette), and `UnitRenderer.isRoman`,
@@ -608,7 +618,8 @@ grid then, and no earlier signal exists short of building it in every match with
 As built (T26): the lobby's civilisation button picks M10's `CivId` per seat through the existing `SkirmishSetup.civs`
 (CIV-01 already carried it on the wire, empty when all default), so no wire field or pin changed. `CivDef` gains an
 optional `art` (palette, skins, banner; written only when not plain, so set hashes hold), the default civilisation
-declaring `strategos:roman`; `UnitRenderer`, `CivilisationArt.material`, `TemplateLint` and `LobbyLaunchPlan` read it.
+declaring `strategos:roman`; `UnitRenderer`, `CivilisationArt.material` and `LobbyLaunchPlan` read its palette and
+`TemplateLint` its skins; the banner is parsed and kept for ART-04, read by nothing yet.
 Row 20 holds in part: a non-default civilisation's art follows its record, while the default civilisation keeps M7's
 seat look (plain or Roman), so default lobbies and every golden are unchanged; M7's pick goes with the second
 civilisation (T27). Tests: `CivArtTest`, `LobbyCivChainTest`, `LobbyCivChoicesTest`, `LobbyCivWireTest`,
@@ -632,7 +643,16 @@ None expected. A new runtime library is a "Decisions taken" line with its licenc
 
 ## 5. Measurements before building on them
 
-To be filled as the tasks measure: T2's cap variant, T10's aura cost, T20's water grid memory per page, T25's scene.
+Taken on the M4 Pro, on the owner's quiet-Mac go (2026-12-09 and 2026-12-11).
+
+| What | Result | Bound |
+|---|---|---|
+| T2: `m_13_open_world_cap` with halo strips | A p99 8.65 ms (10.41 in M13), C p95 11.14 ms | A p99 10 ms: **green**, PERF-13 `done` |
+| T10: `m_14_auras` | A p99 5.66 ms | A p99 10 ms |
+| T10: `AuraBench.steadyState121` | 0 B allocated a tick in steady state (122 units covered) | `jmhCompare`'s allocation gate |
+| T20: the water grid | not measured on its own; `m_14_expansion`'s navigation memory is 7.76 MB for all classes on `strategos:lakeside` (384², 576 pages, about 13.5 kB a page); an evicted page's NAVAL summary takes about 20 µs | budget G |
+| T24: the water grid's first build | about 35–95 ms cold on 384² (one synchronous build when the first dock is placed) | — |
+| T25: `m_14_expansion`, `_stress` | §2.14 "As built (T25)": A p99 2.40 ms, C p95 7.38 ms, D p99 0.10 ms; stress C p95 9.45 ms | A–E; stress C p95 ≤ 50 ms |
 
 ## 6. Risks and fallbacks
 
@@ -781,7 +801,7 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 - [x] T22
 - [x] T23
 - [x] T24
-- [ ] T25
+- [x] T25
 - [x] T26
 - [ ] T27
 - [ ] T28
@@ -809,4 +829,99 @@ strategos-dev §7: §8 checklist, Results (§10), the health check, the hand-in.
 
 ## 10. Implementation results
 
-Written at T33.
+Written at the close (T33), 2026-12-11, on `dev/o-e-lytvynskyi/m14`, after the owner's second quiet-Mac batch (the
+go: 2026-12-11). Part E's T27–T31 were not built: D-03 had no answer by the end of Part D, so they go to the claim
+`m14-civs` (§1.2).
+
+### 10.1 What was built
+
+A match now has sieges, heroes, more ways to win, an economy between players, diplomacy and a navy.
+
+- **Health** (Part 0): the seven classes over 800 lines after M13 split by pure moves (T1); an evicted page keeps its
+  edge as a halo strip, so no eviction rebuilds a neighbour (PERF-13, T2); a map import writes whole sections and
+  lights each chunk once (MAP-08, T3).
+- **Siege and fortification** (Part A): catapults that pack, unpack, fire on the ground and splash with falloff
+  (CMB-15); stone walls, gates and towers that only siege harms, with a walk on top reached by a tower stair
+  (BLD-14); staggered and flank formations (ORD-08).
+- **Heroes and victories** (Part B): heroes with auras, one alive and each once (CMB-14); wonder, regicide and relic
+  victories with countdowns (MATCH-10); sacred sites captured by presence and paying iron (MATCH-15); buildings cut
+  off from their side's land decay to their neighbours or to Gaia (TERR-04).
+- **Economy and politics** (Part C): corrals raising herds (ECO-12); markets, barter with moving prices, and traders
+  paid by distance (ECO-13); open diplomacy with neutral relations, tribute and shared vision by technology
+  (MATCH-11).
+- **Naval** (Part D): a water mobility class with its own grid and summaries, landings and the `strategos:lakeside`
+  map (PATH-14); docks, fishing boats on shoals, warships and transports carrying ten units (UNIT-08, ADR-0035); the
+  expansion perf gate (PERF-18).
+- **The lobby's civilisation** (T26): a seat picks its `CivId`, and `CivDef.art` carries a palette, skins and a
+  banner.
+- **Windows** (T32): `m14_goldens` (the wonder countdown, a captured sacred site) proposed for macOS, and seven `m14`
+  demo chapters.
+
+Cards `done`: CMB-15, BLD-14, ORD-08, CMB-14, TERR-04, ECO-12, ECO-13, MATCH-11, PATH-14, UNIT-08, PERF-18, PERF-13,
+MAP-08. MATCH-10 and MATCH-15 stay `in_progress` until the owner approves `m14_goldens` (their L4 criterion, a
+consent item). CIV-02, ART-04, CIV-03, ART-05 and QA-16's four-civilisation matrix go with Part E.
+
+### 10.2 Numbers
+
+M4 Pro, unless noted.
+
+| What | Result | Bound |
+|---|---|---|
+| `m_14_expansion` (T25, 406 units, 18,000 ticks) | A p50 0.90 / p99 2.40 ms, C p95 7.38 ms, D p99 0.10 ms, E 2.7 kB/s; splash p99 18 µs, naval max 2.47 ms, trade p99 27 µs | A–E: **green** |
+| `m_14_expansion_stress` (990 units, 6,000 ticks) | C p95 9.45 ms | C p95 ≤ 50 ms: **green** |
+| `m_13_open_world_cap` (T2) | A p99 8.65 ms (10.41 in M13), C p95 11.14 ms | A p99 10 ms: **green** |
+| `m_14_auras` (T10) | A p99 5.66 ms | A p99 10 ms |
+| `m_11_ai` on `main` 11376887 (for PERF-11) | AI phase p95 1.94 ms, A p99 8.97 ms, C p95 9.11 ms | AI p95 2.5 ms |
+| `jmhCompare`, 2026-12-09 (T1, T4, T9, T10) | clean against the re-taken baseline (34 rows on `main`, 36 on the branch) | the approved baseline |
+| `jmhCompare`, 2026-12-11 (T20, the close) | first run red: `ShotBench.volley60` miss +106 %, collateral +20 % (the hulls' radius in every shot's query, fixed); re-run green, 36 rows, the worst `SpatialBench.rebuild1000` +11.6 %, `ShotBench.volley60` miss +3.9 % | the approved baseline |
+| `:core:openingBalance` (T10, T14, T15, T18) | every criterion holds (1,400 matches, 12–13 min) | M11's bounds |
+| `verify` | 1 min 22 s – 2 min 26 s over the milestone | — |
+| `verifySlow` | green, 16 min 35 s – 18 min; 411 game tests and 54 slow tests at the close | — |
+| `verifySoak` | green at T7 (1 h 16 min) and T20 (1 h 11 min); the close's run in the hand-in | — |
+
+### 10.3 Deviations
+
+Rows 1–23 of §1.6. Read these first:
+
+- **Row 20, the lobby's civilisation, in part.** A non-default civilisation's art follows its record; the default
+  keeps M7's seat look (plain or Roman) until the second civilisation exists, so every golden holds.
+- **Row 22, the commander hero without its `V` view.** The start with a hero works; binding a first-person view to a
+  unit's body is a mechanism of its own (`AFTER-M14` in `CommanderService`).
+- **Row 23, the wall tower's stair is open to every faction.** An enemy can climb through a tower's open doorway to
+  the walk and drop inside; gates are per faction, doorways are not ("For the owner" 11).
+- **Transports** (§2.13 "As built (T23)"): cargo is garrison rows keyed by the hull (no `CarrierStore`), only the
+  hull's own faction boards, and a warship cannot attack buildings.
+- **Stuck give-ups** (the part checkpoints): the `STUCK` notice and the GIVE_UP count fire only when an order really
+  fails; units waiting for a hull, followers, guards and patrol legs tell nothing.
+- **The water grid's first build** stays one synchronous build of about 35–95 ms when the first dock is placed: no
+  earlier signal exists short of building it in every match with ship content.
+- **The restore holes of pending footprints and terrain edits** (found before T23, pre-existing since M13's paced
+  rebuilds): the snapshot keeps them, saved only when non-empty.
+
+### 10.4 Follow-ups
+
+1. **The health check** (2026-12-11, `main` 11376887). Over 800 lines: `ai/StrategyScript` 866 (untouched by M14);
+   `nav/Portals` is at 800; nine more are at 784–796 (`QueriesImpl` 796, `MatchTerrain` 791, `StatService` 790,
+   `BalanceSheet` 790, `MatchState` and `AuraStore` 789, `PlaySnapshot` 788, `RtsHud` 784). Splitting them is the
+   next spec's first task. No TODO or FIXME in main code; the pre-M14 `AFTER-M6` marker in `MatchLobby` is resolved
+   (`LobbyService.start` freezes and validates); `AFTER-M14` in `CommanderService` stays (row 22). No ArchUnit rule
+   was loosened. `verify` held at about two minutes.
+2. **Part E** (`m14-civs`): T27–T31 after D-03, with the default civilisation's M7 seat look retired by T27.
+3. **The wall tower's stair** (row 23): a per-faction doorway through path search and motion, proposed for M15.
+4. **The AI playing M14's mechanics** (catapults, walls, trade, corrals, ships, heroes, relics, sites): no M14 card
+   asks for it; proposed for M15 ("For the owner" 3).
+5. **The commander hero's `V` view** (row 22).
+6. **A scenario slot's civilisation** with no lobby `civs` draws its palette while the lobby shows the default; no
+   shipped scenario sets one. Resolve the empty case on the client, or reject it in the lint.
+7. **Kept give-ups are not counted.** `ladderRungs()[GIVE_UP]` counts failed orders only, so the crowd soak cannot see
+   a follower or a guard stalling; a second counter would.
+8. **CI time.** The two M14 scenes add about 23–24 minutes to `perf.yml`'s perfLong half.
+
+### 10.5 Planned against actual
+
+Planned 33 tasks; built 28 (T1–T26, T32, T33), whose §7.2 sizes come to about 23,900 lines. Built in 40 commits on
+top of the claim: production code +28,230 / −5,118 lines (core 20,919 / 3,174, mod 7,311 / 1,944), tests and fixtures
++31,849, docs +3,103, and the re-taken JMH baseline. Over plan: T4 and T5 (the
+catapult's rules and deploy view moved into core in a second round), T7 (the wall tops' blocks and surfaces agreeing),
+T12 (relics, four rounds), T14 (three slices), T20 (water summaries and their restore), T22 and T23 (two slices each),
+and the unplanned restore fix of pending footprints. On plan: T1–T3, T6, T8–T11, T13, T15–T19, T21, T24–T26, T32.

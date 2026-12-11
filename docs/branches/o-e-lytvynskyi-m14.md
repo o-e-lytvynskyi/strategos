@@ -6,16 +6,10 @@
 
 ## Now
 
-- **Milestone:** M14 Expansion, 26 of 33 tasks done; spec [M14-expansion.md](../milestones/M14-expansion.md).
-- **In progress:** none.
-- **Last finished task:** T32 · The windows (2026-12-10).
-- **Next task:** T25 · PERF-18 (quiet Mac, waits for the owner's go), then T33 · Close. Stopped 2026-12-10: nothing
-  else is ready — T25 waits for the quiet-Mac go ("For the owner" 7), T27–T31 for D-03 (1), T33 for T25's numbers.
-- **For T33's health check (taken 2026-12-10, `main` unmoved since 11376887):** no TODO/FIXME in main code; over 800
-  lines only `ai/StrategyScript` (866, untouched by M14) and `nav/Portals` at 800; nine more at 784–796 (`QueriesImpl`
-  796, `MatchTerrain` 791, `StatService` 790, `BalanceSheet` 790, `MatchState`/`AuraStore` 789, `PlaySnapshot` 788,
-  `RtsHud` 784) — splits for M15's first task; a pre-M14 `AFTER-M6` marker in `MatchLobby` (M6 merged long ago) to
-  resolve or reword; `verify` 1 min 26 s – 1 min 54 s, `verifySlow` 17 min.
+- **Milestone:** M14 Expansion, 27 of 33 tasks done (T27–T31 to `m14-civs`); spec [M14-expansion.md](../milestones/M14-expansion.md).
+- **In progress:** T33 · Close — the final `verify verifySlow verifySoak`, then the hand-in.
+- **Last finished task:** T25 · PERF-18 (2026-12-11).
+- **Next task:** T33's hand-in; then `m14-civs` once D-03 is answered.
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80).
 
 ## Depends on unfinished work
@@ -335,7 +329,21 @@ Newest first; one entry per session in the worklog's shape.
   quadratic per rank (harmless for squads); `StrategyScript` stays over 800 lines (M15 health). New tests:
   `CarrierPartFixTest` (5, each failing on the old behaviour). Gates: `verify verifySlow` green in 16 min 59 s —
   411 game tests and all 54 slow tests passed (the retry self-test fails its first attempt by design).
-- **Next:** T25 on the owner's go, then T33.
+- **M14 T25 · PERF-18 · The expansion perf gate** (the owner's quiet-Mac go, 2026-12-11) — 26a8d18e alone in
+  `:mod:runGameTestPerfLong` (24 min 43 s): `m_14_expansion` (406 units, 18,000 ticks) A p50 0.90 / p99 2.40 ms,
+  C p95 7.38 ms, D p99 0.10 ms, E 2.7 kB/s, splash p99 18 µs, naval max 2.47 ms, trade p99 27 µs, foreign load 3.9 %;
+  the stress pass (990 units) C p95 9.45 ms of 50. PERF-18 `done`. The batch's `jmhCompare` (T20's) failed
+  `ShotBench.volley60` (miss 1.12 → 2.31 µs, collateral 7.97 → 9.53): the shot's candidate query took its radius
+  from every unit template, so the hulls' 1.5 (T23) widened every arrow's query with no ship alive; now a naval
+  template counts only while a ship lives, as the large class did (the hit chosen is the same). The re-run's `jmhCompare`
+  is green: 36 rows, the worst `SpatialBench.rebuild1000` +11.6 %, `ShotBench.volley60` miss +3.9 %, collateral
+  +2.9 %. T20's open `jmhCompare` is closed with it.
+- **M14 · the post-D checkpoint** (T26, T32, the checkpoint fixes; b3079066..26a8d18e) — one Claude review: pass
+  with five minors. Fixed: `Carriers.reseed` missed a hull at its shore with cargo still aboard (a restore then told
+  no `stranded` notice where the live match did; `CarrierPartFixTest` +1), `Stuck.giveUp` refuses to run inside a
+  bus dispatch (its notice would be lost). Recorded ("Decisions taken"): kept give-ups not counted, a pack's
+  `default.json` without `art`, a scenario slot's civilisation. Also: §2.15's text on which code reads the art, the
+  `AFTER-M6` marker in `MatchLobby` (resolved), a stray blank line.
 
 ### 2026-12-08 — M14 spec
 
@@ -394,6 +402,19 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
+- 2026-12-11 · Part E: D-03 has no answer at the end of Part D, so M14 is handed in without T27–T31 and their cards
+  (CIV-02, ART-04, CIV-03, ART-05 and QA-16's four-civilisation matrix), which become the claim `m14-civs` once D-03
+  is answered (spec §1.2). T26 stays in M14. Undo: build T27–T31 on this branch before the hand-in.
+- 2026-12-11 · the post-D checkpoint (T26, T32, the checkpoint fixes): `ladderRungs()[GIVE_UP]` counts orders failed
+  by the ladder, not deliveries a handler kept its order through, so the crowd soak's zero-give-up check covers move
+  orders, not followers, guards or patrol legs (kb `rts-sim-ladder.md`). Undo: a second counter for kept deliveries.
+- 2026-12-11 · the post-D checkpoint: a pack that overrides `default.json` without `art` decodes as plain art, no
+  longer equals the implied default civilisation, and so sends `$civs` and changes its set hash; the shipped jar is
+  unchanged. Accepted: a pack overriding the default civilisation already changes it. Undo: compare the implied
+  civilisation ignoring `art`.
+- 2026-12-11 · the post-D checkpoint: a scenario slot with a non-default civilisation and a lobby with no `civs`
+  draws that civilisation's palette while the lobby button shows the default; no shipped scenario sets one, so it is
+  a follow-up (spec §10.4), not fixed. Undo: n/a.
 - 2026-12-10 · part checkpoints: a stuck give-up tells the player (`STUCK` notice, GIVE_UP count) only when the
   order really finishes as failed; a handler that keeps the order (a unit waiting for its hull, a patrol skipping a
   leg, a follow, a guard halting, a breach) sends neither. Undo: `Stuck.giveUp` publishing the notice directly.
