@@ -9,6 +9,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.move.FollowRanking;
 import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -43,7 +44,7 @@ final class FollowTicketCapTest {
 
     private static MatchRules rules(int followTickets) {
         return MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(64)
                 .withFollowTickets(followTickets);
     }
@@ -118,7 +119,7 @@ final class FollowTicketCapTest {
                     .as("follow pages wanted at tick %d", h.tick())
                     .isLessThanOrEqualTo(cap);
             probe.rank(s);
-            s.drainFollowPages(drained);
+            s.terrain().drainFollowPages(drained);
             drained.clear();
             Set<Integer> pages = new HashSet<>();
             boolean ungranted = false;
@@ -225,7 +226,7 @@ final class FollowTicketCapTest {
                 .hasSize(2);
         FollowRanking probe = new FollowRanking();
         probe.rank(s);
-        s.drainFollowPages(new BitSet());
+        s.terrain().drainFollowPages(new BitSet());
         assertThat(probe.groups()).isEqualTo(3);
         int blocked = 0;
         for (int g = 0; g < probe.groups(); g++) {

@@ -2,9 +2,11 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.Hasher;
+import dev.strategos.core.sim.nav.HaloStrip;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.space.ChunkMask;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -35,6 +37,9 @@ public final class PageResidency {
     private final long[] lastOccupied;
     private final @Nullable PageSummary[] infantrySummaries;
     private final @Nullable PageSummary[] largeSummaries;
+    /** PATH-14: kept only for pages evicted while the water grid existed, or restored from a store that had them. */
+    private @Nullable PageSummary @Nullable [] waterSummaries; // allocated by the first one
+
     private final int[] candidates;
     private int residentCount;
 
@@ -106,6 +111,25 @@ public final class PageResidency {
         return largeSummaries[page];
     }
 
+    @Nullable PageSummary waterSummary(int page) {
+        return waterSummaries == null ? null : waterSummaries[page];
+    }
+
+    /** The water summaries of every page that has one, for a water grid built after those pages were evicted. */
+    List<PageSummary> waterSummaries() {
+        List<PageSummary> out = new ArrayList<>();
+        if (waterSummaries == null) {
+            return out;
+        }
+        for (int p = 0; p < total; p++) {
+            PageSummary summary = waterSummaries[p];
+            if (summary != null && state[p] == SUMMARY) {
+                out.add(summary);
+            }
+        }
+        return out;
+    }
+
     void touchOccupied(int page, long tick) {
         if (state[page] != OUTSIDE) {
             lastOccupied[page] = tick;
@@ -118,6 +142,9 @@ public final class PageResidency {
             lastOccupied[page] = tick;
             infantrySummaries[page] = null;
             largeSummaries[page] = null;
+            if (waterSummaries != null) {
+                waterSummaries[page] = null;
+            }
             residentCount++;
         }
     }
@@ -189,14 +216,26 @@ public final class PageResidency {
         return ta != tb ? ta < tb : a < b;
     }
 
-    void markEvicted(int[] victims, PageSummary[] infantry, PageSummary[] large) {
+    /** {@code water} holds a summary for each victim the water grid had, else null. */
+    void markEvicted(int[] victims, PageSummary[] infantry, PageSummary[] large, @Nullable PageSummary[] water) {
         for (int k = 0; k < victims.length; k++) {
             int p = victims[k];
             state[p] = SUMMARY;
             infantrySummaries[p] = infantry[k];
             largeSummaries[p] = large[k];
+            setWater(p, water[k]);
             residentCount--;
         }
+    }
+
+    private void setWater(int page, @Nullable PageSummary summary) {
+        if (summary == null && waterSummaries == null) {
+            return;
+        }
+        if (waterSummaries == null) {
+            waterSummaries = new PageSummary[total];
+        }
+        waterSummaries[page] = summary;
     }
 
     long mix(long h) {
@@ -211,7 +250,8 @@ public final class PageResidency {
 
     /**
      * Saved residency metadata of a masked match (M13 §2.3): summary bitset, last-occupied ticks, and each summary
-     * page's infantry and large {@link PageSummary#hash()} in ascending page order.
+     * page's infantry and large {@link PageSummary#hash()} in ascending page order. {@code waterHashes} (PATH-14) is
+     * empty unless the match has naval content, then holds each summary page's water hash, 0 for none.
      */
     @CoreApi
     public record Saved(
@@ -219,12 +259,23 @@ public final class PageResidency {
             List<Long> lastOccupied,
             List<Long> infantryHashes,
             List<Long> largeHashes,
-            @Nullable Nav nav) {
+            @Nullable Nav nav,
+            List<Long> waterHashes) {
         public Saved {
             summaryBits = List.copyOf(summaryBits);
             lastOccupied = List.copyOf(lastOccupied);
             infantryHashes = List.copyOf(infantryHashes);
             largeHashes = List.copyOf(largeHashes);
+            waterHashes = List.copyOf(waterHashes);
+        }
+
+        public Saved(
+                List<Long> summaryBits,
+                List<Long> lastOccupied,
+                List<Long> infantryHashes,
+                List<Long> largeHashes,
+                @Nullable Nav nav) {
+            this(summaryBits, lastOccupied, infantryHashes, largeHashes, nav, List.of());
         }
 
         public Saved(
@@ -234,7 +285,7 @@ public final class PageResidency {
 
         /** The same residency with {@code navigation} left waiting (absent when nothing waits). */
         Saved with(@Nullable Nav navigation) {
-            return new Saved(summaryBits, lastOccupied, infantryHashes, largeHashes, navigation);
+            return new Saved(summaryBits, lastOccupied, infantryHashes, largeHashes, navigation, waterHashes);
         }
     }
 
@@ -263,35 +314,46 @@ public final class PageResidency {
         }
     }
 
-    Saved save() {
+    Saved save(boolean naval) {
         long[] words = new long[(total + 63) >>> 6];
         List<Long> inf = new ArrayList<>();
         List<Long> lrg = new ArrayList<>();
+        List<Long> wtr = new ArrayList<>();
         List<Long> ticks = new ArrayList<>(total);
         for (int p = 0; p < total; p++) {
             ticks.add(lastOccupied[p]);
             if (state[p] == SUMMARY) {
                 words[p >>> 6] |= 1L << (p & 63);
                 inf.add(Objects.requireNonNull(infantrySummaries[p]).hash());
-                lrg.add(Objects.requireNonNull(largeSummaries[p]).hash());
+                lrg.add(summaryHash(Objects.requireNonNull(largeSummaries[p])));
+                if (naval) {
+                    PageSummary water = waterSummary(p);
+                    wtr.add(water == null ? 0L : water.hash());
+                }
             }
         }
         List<Long> bits = new ArrayList<>(words.length);
         for (long w : words) {
             bits.add(w);
         }
-        return new Saved(bits, ticks, inf, lrg);
+        return new Saved(bits, ticks, inf, lrg, null, wtr);
     }
 
     /**
      * Restores residency from {@code saved} and {@code summaries}; returns the count of summary pages whose summaries
-     * were missing or mismatched (those pages fall back to {@link #UNPUBLISHED}).
+     * were missing or mismatched (those pages fall back to {@link #UNPUBLISHED}). With {@code naval} content a page's
+     * water summary must be the saved one too (or absent when none was saved), so none is planned over a stale slot.
+     * An empty water list on a naval-content match is a save from before water summaries (PATH-14): its land summaries
+     * restore as ever and its pages have no water summary, computed again when a page next becomes resident and is
+     * evicted.
      */
-    int restore(Saved saved, SummarySource summaries) {
+    int restore(Saved saved, SummarySource summaries, boolean naval) {
         Arrays.fill(infantrySummaries, null);
         Arrays.fill(largeSummaries, null);
+        waterSummaries = null;
         int summaryIndex = 0;
         int missing = 0;
+        boolean predatesWater = naval && saved.waterHashes().isEmpty();
         for (int p = 0; p < total; p++) {
             lastOccupied[p] = saved.lastOccupied().get(p);
             if (state[p] == OUTSIDE) {
@@ -301,22 +363,35 @@ public final class PageResidency {
             if (isSummary) {
                 long expectedInfHash = saved.infantryHashes().get(summaryIndex);
                 long expectedLrgHash = saved.largeHashes().get(summaryIndex);
+                long expectedWtrHash =
+                        naval && summaryIndex < saved.waterHashes().size()
+                                ? saved.waterHashes().get(summaryIndex)
+                                : -1L; // -1: not saved, never matches a real summary
                 summaryIndex++;
                 PageSummary inf = summaries.summary(p, MobilityClass.INFANTRY);
                 PageSummary lrg = summaries.summary(p, MobilityClass.LARGE);
                 int px = p % pagesX;
                 int pz = p / pagesX;
-                if (inf != null
+                PageSummary wtr = summaries.summary(p, MobilityClass.NAVAL);
+                if (wtr != null && (wtr.coord().x() != px || wtr.coord().z() != pz)) {
+                    wtr = null;
+                }
+                boolean waterOk = !naval
+                        || predatesWater
+                        || (wtr == null ? expectedWtrHash == 0L : wtr.hash() == expectedWtrHash);
+                if (waterOk
+                        && inf != null
                         && lrg != null
                         && inf.coord().x() == px
                         && inf.coord().z() == pz
                         && lrg.coord().x() == px
                         && lrg.coord().z() == pz
                         && inf.hash() == expectedInfHash
-                        && lrg.hash() == expectedLrgHash) {
+                        && summaryHash(lrg) == expectedLrgHash) {
                     state[p] = SUMMARY;
                     infantrySummaries[p] = inf;
                     largeSummaries[p] = lrg;
+                    setWater(p, predatesWater ? null : wtr);
                 } else {
                     state[p] = UNPUBLISHED;
                     missing++;
@@ -327,6 +402,27 @@ public final class PageResidency {
         }
         residentCount = 0;
         return missing;
+    }
+
+    static List<Integer> indices(IntList queue) {
+        List<Integer> out = new ArrayList<>(queue.size());
+        for (int k = 0; k < queue.size(); k++) {
+            out.add(queue.getInt(k));
+        }
+        return out;
+    }
+
+    static List<Integer> indices(BitSet set) {
+        List<Integer> out = new ArrayList<>(set.cardinality());
+        for (int i = set.nextSetBit(0); i >= 0; i = set.nextSetBit(i + 1)) {
+            out.add(i);
+        }
+        return out;
+    }
+
+    private static long summaryHash(PageSummary summary) {
+        HaloStrip halo = summary.halo();
+        return halo == null ? summary.hash() : halo.mixInto(summary.hash());
     }
 
     /** Validates {@code saved} against {@code bounds} and {@code tick}; returns an error message or null. */
@@ -367,6 +463,9 @@ public final class PageResidency {
                 }
                 summaryCount++;
             }
+        }
+        if (!saved.waterHashes().isEmpty() && saved.waterHashes().size() != summaryCount) {
+            return "residency water hash count " + saved.waterHashes().size() + ", expected " + summaryCount;
         }
         if (saved.infantryHashes().size() != summaryCount || saved.largeHashes().size() != summaryCount) {
             return "residency summary hash count mismatch: bits=" + summaryCount

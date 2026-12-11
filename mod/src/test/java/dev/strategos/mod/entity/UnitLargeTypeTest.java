@@ -41,4 +41,19 @@ class UnitLargeTypeTest {
         assertThat(ModEntityTypes.forTemplate(set, ram.netIndex())).isSameAs(ModEntityTypes.UNIT_LARGE.get());
         assertThat(ram.bodyType()).isEqualTo("strategos:unit_large");
     }
+
+    @Test
+    void theCatapultsTemplateNamesTheLargeBodyAndItsOwnModel() {
+        TemplateSet set = TemplateSet.builtin();
+        var catapult = set.byId(new TemplateId("strategos:unit/catapult"));
+
+        assertThat(catapult).isNotNull();
+        assertThat(ModEntityTypes.forTemplate(set, catapult.netIndex())).isSameAs(ModEntityTypes.UNIT_LARGE.get());
+        assertThat(catapult.bodyType()).isEqualTo("strategos:unit_large");
+        assertThat(set.text(
+                        catapult.netIndex(),
+                        set.tokenPaths().byPath("Body/model").id()))
+                .as("CMB-15: the large renderer picks the catapult's model by this")
+                .isEqualTo("catapult");
+    }
 }

@@ -361,6 +361,17 @@ final class BuiltinTechs {
             }
             """;
 
+    static final String CARTOGRAPHY = """
+            {
+              "name": "strategos.tech.cartography",
+              "icon": "minecraft:map",
+              "cost": { "food": 100, "wood": 100, "iron": 50 },
+              "time": 40,
+              "requires": { "phase": "town" },
+              "effects": []
+            }
+            """;
+
     static final String GUILD_LUMBER = """
             {
               "name": "strategos.tech.guild_lumber",
@@ -443,7 +454,7 @@ final class BuiltinTechs {
                 { "path": "Health/max", "op": "mul", "value": 1.1, "filter": "Structure+!Field" },
                 { "path": "Vision/range", "op": "add", "value": 2, "filter": "Structure+!Field" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:iron_weapons +strategos:chainmail +strategos:diamond_weapons +strategos:iron_armour", "filter": "Barracks" },
-                { "path": "Builder/buildings", "op": "tokens", "tokens": "+strategos:building/tower +strategos:building/arsenal +strategos:building/temple", "filter": "Builder" },
+                { "path": "Builder/buildings", "op": "tokens", "tokens": "+strategos:building/tower +strategos:building/arsenal +strategos:building/temple +strategos:building/market +strategos:building/stone_wall +strategos:building/stone_wall_gate +strategos:building/stone_tower", "filter": "Builder" },
                 { "path": "Limit/count", "op": "add", "value": 1, "filter": "CivicCentre" },
                 { "path": "Capturable/garrisonRegen", "op": "add", "value": 0.5, "filter": "Structure" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:phase_city", "filter": "CivicCentre" },
@@ -451,7 +462,7 @@ final class BuiltinTechs {
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:gather_farm_2", "filter": "Farmstead" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:masonry_1 +strategos:arrow_slits +strategos:carpentry", "filter": "Arsenal" }
               ],
-              "unlocks": ["strategos:iron_weapons", "strategos:chainmail", "strategos:building/tower", "strategos:building/arsenal", "strategos:building/temple", "strategos:phase_city", "strategos:diamond_weapons", "strategos:iron_armour", "strategos:gather_wood_2", "strategos:gather_stone_2", "strategos:gather_iron_2", "strategos:carry_2", "strategos:gather_farm_2", "strategos:masonry_1", "strategos:arrow_slits", "strategos:carpentry"]
+              "unlocks": ["strategos:iron_weapons", "strategos:chainmail", "strategos:building/tower", "strategos:building/arsenal", "strategos:building/temple", "strategos:building/market", "strategos:building/stone_wall", "strategos:building/stone_wall_gate", "strategos:building/stone_tower", "strategos:phase_city", "strategos:diamond_weapons", "strategos:iron_armour", "strategos:gather_wood_2", "strategos:gather_stone_2", "strategos:gather_iron_2", "strategos:carry_2", "strategos:gather_farm_2", "strategos:masonry_1", "strategos:arrow_slits", "strategos:carpentry"]
             }
             """;
 
@@ -470,9 +481,12 @@ final class BuiltinTechs {
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:gather_wood_3 +strategos:gather_stone_3 +strategos:gather_iron_3 +strategos:carry_3", "filter": "Storehouse" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:gather_farm_3", "filter": "Farmstead" },
                 { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:netherite_weapons +strategos:diamond_armour", "filter": "Barracks" },
-                { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:masonry_2", "filter": "Arsenal" }
+                { "path": "Researcher/techs", "op": "tokens", "tokens": "+strategos:masonry_2", "filter": "Arsenal" },
+                { "path": "Trainer/units", "op": "tokens", "tokens": "+strategos:unit/catapult", "filter": "Arsenal" },
+                { "path": "Trainer/units", "op": "tokens", "tokens": "+strategos:unit/hero_strategos +strategos:unit/hero_quartermaster +strategos:unit/hero_shieldbearer", "filter": "CivicCentre" },
+                { "path": "Builder/buildings", "op": "tokens", "tokens": "+strategos:building/wonder", "filter": "Builder" }
               ],
-              "unlocks": ["strategos:gather_wood_3", "strategos:gather_stone_3", "strategos:gather_iron_3", "strategos:carry_3", "strategos:gather_farm_3", "strategos:netherite_weapons", "strategos:diamond_armour", "strategos:masonry_2"]
+              "unlocks": ["strategos:gather_wood_3", "strategos:gather_stone_3", "strategos:gather_iron_3", "strategos:carry_3", "strategos:gather_farm_3", "strategos:netherite_weapons", "strategos:diamond_armour", "strategos:masonry_2", "strategos:unit/catapult", "strategos:unit/hero_strategos", "strategos:unit/hero_quartermaster", "strategos:unit/hero_shieldbearer", "strategos:building/wonder"]
             }
             """;
 

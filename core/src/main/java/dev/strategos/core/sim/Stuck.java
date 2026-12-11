@@ -15,4 +15,19 @@ public record Stuck(int handle, int rung) implements BusMessage, AiMessage {
             throw new IllegalArgumentException("stuck rung " + rung + " outside 1.." + GIVE_UP);
         }
     }
+
+    /**
+     * Delivers the last rung to unit {@code i}, whose handle is {@code handle}: its handler may keep the order (a unit
+     * waiting for its hull does); only a handler that fails the order tells {@code text} as a STUCK notice and counts
+     * the rung, when the order finishes. Called from a phase only, never from a bus handler: inside a dispatch the
+     * message would be queued and delivered after the disarm, so the notice and the count would be lost.
+     */
+    public static void giveUp(MatchState s, int i, int handle, String text) {
+        if (!s.bus().idle()) {
+            throw new IllegalStateException("Stuck.giveUp inside a bus dispatch");
+        }
+        s.scratch().armGiveUp(i, text);
+        s.bus().publish(new Stuck(handle, GIVE_UP));
+        s.scratch().disarmGiveUp();
+    }
 }

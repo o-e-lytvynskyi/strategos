@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.combat;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.TemplateSet;
@@ -57,7 +58,7 @@ class TowerTest {
     static final double RANGE = 28;
 
     final SimHarness h = SimHarness.builder()
-            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
             .size(96, 64)
             .yBand(0, 31, 1)
             .factions(3)

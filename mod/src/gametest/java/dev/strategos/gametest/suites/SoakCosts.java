@@ -29,6 +29,7 @@ final class SoakCosts {
     private final @Nullable Depth depth;
     private final @Nullable Fog fog;
     private final java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks;
+    private final @Nullable Expansion expansion;
 
     /** PERF-15: per sampled tick, vision system nanoseconds, tracker refresh nanoseconds and targeted pair updates. */
     static final class Fog {
@@ -69,6 +70,20 @@ final class SoakCosts {
             long charges,
             long researches,
             String[] phases) {}
+
+    /**
+     * PERF-18: per sampled tick in nanoseconds, the splash resolution, the naval grid's builds and updates, and trade's
+     * work; and the scene's own account: the squads set ashore, the waves spawned, the units spawned again.
+     */
+    record Expansion(
+            long[] splash,
+            long[] naval,
+            long[] trade,
+            long navalBeforeWindow,
+            int crossings,
+            int waves,
+            int replacements,
+            java.util.Map<String, Integer> givenUp) {}
 
     /**
      * PERF-16: per sampled tick in nanoseconds, the territory system's run, the tick thread's wait on its recompute job,
@@ -142,7 +157,9 @@ final class SoakCosts {
             @Nullable Territory territory,
             @Nullable Depth depth,
             @Nullable Fog fog,
-            java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks) {
+            java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks,
+            @Nullable Expansion expansion) {
+        this.expansion = expansion;
         this.writer = writer;
         this.fx = fx;
         this.adapter = adapter;
@@ -166,6 +183,11 @@ final class SoakCosts {
     /** PERF-11: the computers' thinks within the sampled window; null when the scene does not measure them. */
     java.util.@Nullable List<dev.strategos.core.diag.AiTimers.Think> thinks() {
         return thinks;
+    }
+
+    /** PERF-18: the splash, naval and trade times; null for the other scenes. */
+    @Nullable Expansion expansion() {
+        return expansion;
     }
 
     long[] writer() {

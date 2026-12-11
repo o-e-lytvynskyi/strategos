@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.civ;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.mojang.serialization.Dynamic;
@@ -57,7 +58,7 @@ class LandmarkMercenaryTest {
     private SimHarness match(int populationMax) {
         EconomyRules resources = ProbeCiv.withPremium(EconomyRules.DEFAULTS);
         MatchRules rules = MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false))
+                .withPlay(new PlayRules(Victory.NONE, true, true, false))
                 .withEconomy(new EconomyRules(resources.resources(), populationMax));
         SimHarness h = SimHarness.builder()
                 .templates(ProbeCiv.signatureSet())

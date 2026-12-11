@@ -86,12 +86,12 @@ class SavedTemplatesTest {
         int handle = building(state, HOUSE);
         state.buildings().queues().enqueue(handle, FIRST + 1);
         TemplateSet before = state.templates();
-        state.swapTemplates(without(before, CUSTOM_UNIT));
+        MatchStateIo.swapTemplates(state, without(before, CUSTOM_UNIT));
         assertThat(state.templates()).isSameAs(before);
         assertThat(state.buildings().queues().queue(handle)).containsExactly(FIRST + 1);
-        state.swapTemplates(custom(true));
+        MatchStateIo.swapTemplates(state, custom(true));
         assertThat(state.templates()).isSameAs(before);
-        state.swapTemplates(before);
+        MatchStateIo.swapTemplates(state, before);
         assertThat(state.templates()).isSameAs(before);
     }
 
@@ -194,7 +194,7 @@ class SavedTemplatesTest {
         state.nodes().setTemplate(node, state.templates().byId(deposit).netIndex());
         TemplateSet before = state.templates();
         assertThat(state.templateSwapProblem(without(before, deposit))).contains(deposit.value());
-        state.swapTemplates(without(before, deposit));
+        MatchStateIo.swapTemplates(state, without(before, deposit));
         assertThat(state.templates()).isSameAs(before);
         assertThat(state.nodes().template(node)).isEqualTo(before.byId(deposit).netIndex());
         var changed = before.all().stream()
@@ -204,7 +204,7 @@ class SavedTemplatesTest {
         TemplateSet wrongKind =
                 TemplateCompiler.fromFlattened(changed, techFlats(before)).set();
         assertThat(state.templateSwapProblem(wrongKind)).contains("kind");
-        state.swapTemplates(wrongKind);
+        MatchStateIo.swapTemplates(state, wrongKind);
         assertThat(state.templates()).isSameAs(before);
     }
 

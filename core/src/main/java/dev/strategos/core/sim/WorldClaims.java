@@ -6,14 +6,16 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.DamageStages;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.econ.Shoals;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.victory.Sites;
 import dev.strategos.core.sim.world.WritePriority;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The blocks the core owns, as they must stand (MATCH-04, ADR-0018), for the mod's reconciler after a resume: each
- * building's, as built so far and less what its damage stage took down, owned by it; and each block a felled tree or a
+ * building's, as built so far and less what its damage stage took down, owned by it; each shoal's sea pickle or restored water; and each block a felled tree or a
  * quarried rock gave up, as air. Everything else in the world is the world's, which the terrain capture brings in.
  */
 public final class WorldClaims {
@@ -79,6 +81,8 @@ public final class WorldClaims {
         }
         out.addAll(WaveCamps.claims(s));
         for (var p : s.play().treasures().piles()) out.add(p.marker());
+        for (int id = 0; id < s.play().sites().count(); id++) out.addAll(Sites.blocks(s, id));
+        Shoals.claims(s, out);
         return out;
     }
 

@@ -12,7 +12,8 @@ import java.util.List;
  * unit's slot in its group (0 until ORD-03's slots). An attack also holds the unit it attacks, and its slot is the
  * attacker's place round that unit (CMB-02); its place on the ground is where the attacker walks to, which the machine
  * moves as the target does. A patrol also holds the points it loops through, its anchors, and its slot is the leg it is
- * on (ORD-07). The first is the current order, which the unit's machine carries out; the others wait
+ * on (ORD-07); a ground attack holds its cell as its one anchor and its place is where the
+ * unit walks to fire from (CMB-15). The first is the current order, which the unit's machine carries out; the others wait
  * their turn. Replaces M0's single order, which is a queue of one.
  */
 public final class OrderQueues {
@@ -124,7 +125,7 @@ public final class OrderQueues {
         return count[i] == 0 ? 0 : targets[at(i, 0)];
     }
 
-    /** How many anchors the current order holds: a patrol's points, 0 for any other order. */
+    /** How many anchors the current order holds: a patrol's points, a ground attack's cell, 0 for any other order. */
     public int anchorCount(int i) {
         return count[i] == 0 ? 0 : anchors[at(i, 0)].length;
     }

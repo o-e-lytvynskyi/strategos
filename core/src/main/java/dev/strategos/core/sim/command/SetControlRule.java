@@ -20,7 +20,7 @@ final class SetControlRule implements CommandRule<SetControl> {
         var authority = state.diplomacy();
         int primary = authority.primaryFaction(envelope.issuer());
         if (primary < 0) return Tally.rejectAll(envelope, kind(), 0, RejectReason.NOT_PERMITTED);
-        if (!authority.teamsLocked()) return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
+        if (!authority.teamPlay()) return Tally.rejectAll(envelope, kind(), 0, RejectReason.UNSUPPORTED);
         int recipient = authority.primaryFaction(command.recipient());
         if (recipient < 0
                 || recipient == primary

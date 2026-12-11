@@ -18,6 +18,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.mod.StrategosServer;
@@ -153,7 +154,7 @@ final class RtsFrameScenario implements Scenario {
      * M6's shroud: every cell explored and none revealed, so the shroud draws over all ground out of sight (FOW-07,
      * budget F with the shroud).
      */
-    static final PlayRules EXPLORED = new PlayRules(PlayRules.Victory.NONE, false, true, false);
+    static final PlayRules EXPLORED = new PlayRules(Victory.NONE, false, true, false);
 
     private final String name;
     private final PlayRules play;

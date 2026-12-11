@@ -51,7 +51,9 @@ final class ShotFx {
                         f.toX(),
                         f.toY() - originY,
                         f.toZ(),
-                        flight(f.landTick() - f.launchTick())));
+                        flight(f.landTick() - f.launchTick()),
+                        (int) Math.min(
+                                Fx.MAX_SPLASH_BLOCKS, (f.splashMilli() + 999L) / 1000))); // whole blocks, rounded up
             } else if (output instanceof ShotLanded l) {
                 ShotStore.Release from = l.from();
                 events.add(

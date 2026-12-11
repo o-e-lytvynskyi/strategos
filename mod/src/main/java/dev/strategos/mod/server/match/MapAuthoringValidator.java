@@ -183,7 +183,7 @@ public final class MapAuthoringValidator {
 
         NavOverlay overlay = obstacles.build();
         Map<MobilityClass, SurfaceGrid> grids = new EnumMap<>(MobilityClass.class);
-        for (MobilityClass mobility : MobilityClass.values()) {
+        for (MobilityClass mobility : MobilityClass.land()) {
             PageBuilder builder = new PageBuilder(mobility);
             List<SurfacePage> pages = new ArrayList<>(pagesX * pagesZ);
             for (int px = 0; px < pagesX; px++) {

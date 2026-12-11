@@ -62,7 +62,14 @@ class AbilityCardTest {
 
     private static List<CommandCard.Button> abilities(
             TemplateSet templates, List<Integer> units, Map<Integer, Integer> cooldowns, long food) {
-        CommandCard card = CommandCard.of(
+        return card(templates, units, cooldowns, food).buttons().stream()
+                .filter(b -> b.kind() == CommandCard.Kind.ABILITY)
+                .toList();
+    }
+
+    private static CommandCard card(
+            TemplateSet templates, List<Integer> units, Map<Integer, Integer> cooldowns, long food) {
+        return CommandCard.of(
                 new CommandCard.Input(
                         templates,
                         CommandCardTest.RESOURCES,
@@ -75,9 +82,6 @@ class AbilityCardTest {
                         null,
                         cooldowns),
                 null);
-        return card.buttons().stream()
-                .filter(b -> b.kind() == CommandCard.Kind.ABILITY)
-                .toList();
     }
 
     @Test
@@ -108,6 +112,31 @@ class AbilityCardTest {
     void aMixedSelectionShowsTheAbilitiesOfWhoeverHasThem() {
         assertThat(abilities(WITH, List.of(WORKER, INFANTRY, INFANTRY), Map.of(), 50_000))
                 .hasSize(3);
+    }
+
+    @Test
+    void abilitiesKeepTheirCellsAndTheTopRowFormationsTakeOnlyFreeOnes() {
+        List<CommandCard.Button> crowded = card(WITH, List.of(WORKER, INFANTRY, INFANTRY), Map.of(), 50_000)
+                .buttons();
+        assertThat(crowded).extracting(CommandCard.Button::slot).doesNotHaveDuplicates();
+        assertThat(crowded)
+                .filteredOn(b -> b.kind() == CommandCard.Kind.ABILITY)
+                .hasSize(3);
+        assertThat(crowded)
+                .filteredOn(b -> b.kind() == CommandCard.Kind.FORMATION)
+                .extracting(CommandCard.Button::slot)
+                .containsExactlyInAnyOrder(FormationCard.BOX_SLOT, FormationCard.LINE_SLOT);
+        List<CommandCard.Button> roomy =
+                card(WITHOUT, List.of(INFANTRY, INFANTRY), Map.of(), 50_000).buttons();
+        assertThat(roomy).extracting(CommandCard.Button::slot).doesNotHaveDuplicates();
+        assertThat(roomy)
+                .filteredOn(b -> b.kind() == CommandCard.Kind.FORMATION)
+                .extracting(CommandCard.Button::slot)
+                .containsExactlyInAnyOrder(
+                        FormationCard.BOX_SLOT,
+                        FormationCard.LINE_SLOT,
+                        FormationCard.STAGGERED_SLOT,
+                        FormationCard.FLANK_SLOT);
     }
 
     @Test

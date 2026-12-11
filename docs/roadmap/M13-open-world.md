@@ -116,4 +116,5 @@ has built it.
   1. Budgets A–C hold (L6).
   2. Chunk loading stays within the area policy (L6).
 - **Tests:** L6 · **Depends on:** CORE-09, PATH-13 · **Size:** S · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-09 (M14 T2) — criterion 1: `perftests.m_13_open_world` A p99 6.41 ms, C p95 8.57 ms, and its cap variant `m_13_open_world_cap` A p99 8.65 ms (10.41 in M13), C p95 11.14 ms, both within A–C at a valid foreign load (3.3 % and 3.8 % of 7.5 %, quiet Mac 2026-12-09); the halo strips that close the cap variant pinned by `HaloStripTest` (L1: an evicted neighbour leaves a page's surfaces and portals identical, live and restored); criterion 2: the chunk policy as in M13 (`m_13_open_world`); spec M14 T2.

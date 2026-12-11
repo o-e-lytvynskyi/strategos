@@ -107,3 +107,10 @@ restored one goes directly. Look by enumerating columns and surfaces around the 
 unit diverged; and for each "something blocks the columns" check that the restore does the same.
 The rule: a restore that derives the state anew takes the same conditions as the step-by-step
 logic; any "temporary" list that hashed state depends on is saved.
+
+## Template merging: every key ending in `/classes` is a token list
+
+`MergeOps.merge` treats any JSON pointer ending in `/classes` as `Identity/classes`' `+`/`-` token list and normalises
+it, so a new section with its own `classes` field (M14 T9's `Auras/<id>/classes`, a class filter) had a malformed
+`+Infantry` silently stripped to `Infantry` instead of rejected. A new template section with a `classes` key is
+excluded from the token merge by its pointer prefix, and linted itself.

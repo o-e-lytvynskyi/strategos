@@ -3,14 +3,22 @@ package dev.strategos.core.sim;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.sim.ability.AbilityStore;
+import dev.strategos.core.sim.aura.AuraStore;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.TreasureStore;
 import dev.strategos.core.sim.formation.FormationStore;
 import dev.strategos.core.sim.garrison.GarrisonStore;
+import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.scenario.ScenarioRuntime;
+import dev.strategos.core.sim.trade.MarketBook;
+import dev.strategos.core.sim.trade.TradeRoutes;
+import dev.strategos.core.sim.victory.RelicStore;
+import dev.strategos.core.sim.victory.SiteStore;
+import dev.strategos.core.sim.victory.VictoryState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -51,17 +59,190 @@ public record PlaySnapshot(
             ExperienceStore.Saved experience,
             FormationStore.Saved formations,
             TreasureStore.Saved treasures,
-            ScenarioRuntime.Saved scenario) {
+            ScenarioRuntime.Saved scenario,
+            AuraStore.Saved auras,
+            HeroRoster.Saved heroes,
+            VictoryState.Saved victory,
+            RelicStore.Saved relics,
+            SiteStore.Saved sites,
+            HerdStore.Saved herds,
+            MarketBook.Saved market,
+            TradeRoutes.Saved trade) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics,
+                SiteStore.Saved sites,
+                HerdStore.Saved herds,
+                MarketBook.Saved market,
+                TradeRoutes.Saved trade) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    ScenarioRuntime.Saved.EMPTY,
+                    auras,
+                    heroes,
+                    victory,
+                    relics,
+                    sites,
+                    herds,
+                    market,
+                    trade);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                ScenarioRuntime.Saved scenario) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    scenario,
+                    AuraStore.Saved.EMPTY,
+                    HeroRoster.Saved.EMPTY,
+                    VictoryState.Saved.EMPTY,
+                    RelicStore.Saved.EMPTY,
+                    SiteStore.Saved.EMPTY,
+                    HerdStore.Saved.EMPTY,
+                    MarketBook.Saved.EMPTY,
+                    TradeRoutes.Saved.EMPTY);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics,
+                SiteStore.Saved sites,
+                HerdStore.Saved herds) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    auras,
+                    heroes,
+                    victory,
+                    relics,
+                    sites,
+                    herds,
+                    MarketBook.Saved.EMPTY,
+                    TradeRoutes.Saved.EMPTY);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics,
+                SiteStore.Saved sites) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    auras,
+                    heroes,
+                    victory,
+                    relics,
+                    sites,
+                    HerdStore.Saved.EMPTY);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics) {
+            this(abilities, experience, formations, treasures, auras, heroes, victory, relics, SiteStore.Saved.EMPTY);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    auras,
+                    heroes,
+                    victory,
+                    RelicStore.Saved.EMPTY,
+                    SiteStore.Saved.EMPTY);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes) {
+            this(abilities, experience, formations, treasures, auras, heroes, VictoryState.Saved.EMPTY);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras) {
+            this(abilities, experience, formations, treasures, auras, HeroRoster.Saved.EMPTY, VictoryState.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
                 FormationStore.Saved formations,
                 TreasureStore.Saved treasures) {
-            this(abilities, experience, formations, treasures, ScenarioRuntime.Saved.EMPTY);
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    AuraStore.Saved.EMPTY,
+                    HeroRoster.Saved.EMPTY,
+                    VictoryState.Saved.EMPTY);
         }
 
         public Depth(AbilityStore.Saved abilities, ExperienceStore.Saved experience, FormationStore.Saved formations) {
-            this(abilities, experience, formations, TreasureStore.Saved.EMPTY);
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    TreasureStore.Saved.EMPTY,
+                    AuraStore.Saved.EMPTY,
+                    HeroRoster.Saved.EMPTY,
+                    VictoryState.Saved.EMPTY);
         }
 
         public static final Depth EMPTY =
@@ -95,6 +276,42 @@ public record PlaySnapshot(
 
     public FormationStore.Saved formations() {
         return depth.formations();
+    }
+
+    public ScenarioRuntime.Saved scenario() {
+        return depth.scenario();
+    }
+
+    public AuraStore.Saved auras() {
+        return depth.auras();
+    }
+
+    public HeroRoster.Saved heroes() {
+        return depth.heroes();
+    }
+
+    public VictoryState.Saved victory() {
+        return depth.victory();
+    }
+
+    public RelicStore.Saved relics() {
+        return depth.relics();
+    }
+
+    public SiteStore.Saved sites() {
+        return depth.sites();
+    }
+
+    public HerdStore.Saved herds() {
+        return depth.herds();
+    }
+
+    public MarketBook.Saved market() {
+        return depth.market();
+    }
+
+    public TradeRoutes.Saved trade() {
+        return depth.trade();
     }
 
     /** A play without diplomacy and presentation: the enclosing snapshot supplies them (schema 4, 7). */

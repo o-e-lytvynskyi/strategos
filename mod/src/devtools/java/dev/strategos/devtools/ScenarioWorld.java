@@ -6,6 +6,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.command.StrategosCommands;
@@ -23,7 +24,7 @@ final class ScenarioWorld {
     private ScenarioWorld() {}
 
     /** The rules every scenario made before M6 plays under: the map revealed, so the scene shows all, no shroud. */
-    static final PlayRules REVEALED = new PlayRules(PlayRules.Victory.NONE, true, false, false);
+    static final PlayRules REVEALED = new PlayRules(Victory.NONE, true, false, false);
 
     /**
      * {@code count} units of {@code template} one by one on a grid of {@code columns} columns, {@code pitch} blocks

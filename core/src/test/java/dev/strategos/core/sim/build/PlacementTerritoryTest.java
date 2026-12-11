@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.build;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.protocol.CommandOutcome;
@@ -33,7 +34,7 @@ class PlacementTerritoryTest {
     static final TechId TOWN = new TechId("strategos:phase_town");
 
     final SimHarness h = SimHarness.builder()
-            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
             .size(320, 160)
             .yBand(0, 31, 1)
             .factions(2)

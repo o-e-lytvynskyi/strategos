@@ -10,13 +10,16 @@ import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.protocol.RelicState;
 import dev.strategos.core.protocol.ScenarioObjectivesView;
 import dev.strategos.core.protocol.TerritoryUpdate;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.protocol.VisionDelta;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,10 +32,15 @@ import org.jspecify.annotations.Nullable;
  * points from {@code unit_hud}, whole until told otherwise; and the details its {@code ui_query} asked for.
  */
 public final class ClientMatchModel {
+    /** An active hold-to-win countdown shown in the HUD (MATCH-10). */
+    public record Countdown(int condition, int holder, long endTick) {}
+
     private final TreeMap<Integer, FactionState> factionStates = new TreeMap<>();
     private @Nullable BuildingState buildings;
     private @Nullable BuildingMemoryState buildingMemory;
     private @Nullable DepositState deposits;
+    private @Nullable RelicState relics;
+    private boolean groundRelic;
     private @Nullable MatchNews end;
     private @Nullable MatchNews alert;
     private @Nullable MatchNews wave;
@@ -42,6 +50,8 @@ public final class ClientMatchModel {
     private int phases;
     private int clears;
     private long defeatedMask;
+    private final List<Countdown> countdowns = new ArrayList<>();
+    private long latestTick = -1;
 
     private int matchId = -1;
     private @Nullable ScenarioObjectivesView objectives;
@@ -69,6 +79,7 @@ public final class ClientMatchModel {
         }
         matchId = frame.matchId();
         tick = frame.tick();
+        latestTick = Math.max(latestTick, frame.tick());
         units = frame.units();
         int most = -1;
         for (int k = 0; k < units.size(); k++) {
@@ -124,6 +135,7 @@ public final class ClientMatchModel {
         FactionState last = factionStates.get(state.faction());
         if (last == null || state.tick() >= last.tick()) {
             factionStates.put(state.faction(), state);
+            latestTick = Math.max(latestTick, state.tick());
         }
     }
 
@@ -133,6 +145,7 @@ public final class ClientMatchModel {
         if (state.matchId() == joinedMatch
                 && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
             buildings = state;
+            latestTick = Math.max(latestTick, state.tick());
         }
     }
 
@@ -145,7 +158,7 @@ public final class ClientMatchModel {
         }
     }
 
-    /** Takes the match's deposits: the joined match's, newer ticks only (ECO-08). */
+    /** Takes newer objective revisions for the joined match. */
     public void accept(ScenarioObjectivesView view, int joinedMatch) {
         ScenarioObjectivesView last = objectives;
         if (view.matchId() == joinedMatch
@@ -158,6 +171,7 @@ public final class ClientMatchModel {
         return objectives;
     }
 
+    /** Takes the match's deposits: the joined match's, newer ticks only (ECO-08). */
     public void accept(DepositState state, int joinedMatch) {
         DepositState last = deposits;
         if (state.matchId() == joinedMatch
@@ -166,8 +180,32 @@ public final class ClientMatchModel {
         }
     }
 
+    /** Takes the match's relics: the joined match's, newer ticks only (MATCH-10). */
+    public void accept(RelicState state, int joinedMatch) {
+        RelicState last = relics;
+        if (state.matchId() == joinedMatch
+                && (last == null || last.matchId() != joinedMatch || state.tick() >= last.tick())) {
+            relics = state;
+            groundRelic = state.relics().stream().anyMatch(r -> r.kind() == RelicState.GROUND);
+        }
+    }
+
+    /** Whether a relic lies on the ground, as of the last relic state: kept as it comes, so a card build asks for free. */
+    public boolean relicOnGround() {
+        return groundRelic;
+    }
+
+    /** The match's relics and where each is, as the server last sent them; empty before the first state or without relics. */
+    public List<RelicState.Entry> relics() {
+        RelicState r = relics;
+        return r == null ? List.of() : r.relics();
+    }
+
     /** A late join or reload receives the same terminal result through match_state, without replaying old news. */
     public void accept(MatchStateMsg state, int joinedMatch) {
+        if (state.matchId() == joinedMatch) {
+            latestTick = Math.max(latestTick, state.tick());
+        }
         var result = state.results();
         if (state.matchId() == joinedMatch && state.lifecycle() == MatchStateMsg.Lifecycle.ENDED && result != null) {
             accept(
@@ -185,13 +223,14 @@ public final class ClientMatchModel {
     }
 
     /**
-     * Takes match news (MATCH-01, UI-12): the joined match's defeats, its end, its alerts and its phase notices
-     * (TECH-02), which the feed shows (UI-21).
+     * Takes match news (MATCH-01, UI-12, MATCH-10): the joined match's defeats, its end, its alerts, its phase
+     * notices (TECH-02) and active victory countdowns.
      */
     public void accept(MatchNews news, int joinedMatch) {
         if (news.matchId() != joinedMatch) {
             return;
         }
+        latestTick = Math.max(latestTick, news.tick());
         if (news.kind() == MatchNews.ENDED) {
             end = news;
         } else if (news.kind() == MatchNews.WAVE) {
@@ -205,7 +244,24 @@ public final class ClientMatchModel {
             phases++;
         } else if (news.kind() == MatchNews.DEFEATED && news.faction() >= 0 && news.faction() < 64) {
             defeatedMask |= 1L << news.faction();
+        } else if (news.kind() == MatchNews.COUNTDOWN_START) {
+            removeCountdown(news.condition(), news.faction());
+            countdowns.add(new Countdown(news.condition(), news.faction(), news.ticks()));
+            countdowns.sort(Comparator.comparingLong(Countdown::endTick)
+                    .thenComparingInt(Countdown::condition)
+                    .thenComparingInt(Countdown::holder));
+        } else if (news.kind() == MatchNews.COUNTDOWN_CANCEL) {
+            removeCountdown(news.condition(), news.faction());
         }
+    }
+
+    private void removeCountdown(int condition, int holder) {
+        countdowns.removeIf(c -> c.condition() == condition && c.holder() == holder);
+    }
+
+    /** Active victory countdowns in display order (soonest to finish first). */
+    public List<Countdown> countdowns() {
+        return List.copyOf(countdowns);
     }
 
     /** The match's end, once it came; null while it goes on. */
@@ -435,6 +491,8 @@ public final class ClientMatchModel {
         buildings = null;
         buildingMemory = null;
         deposits = null;
+        relics = null;
+        groundRelic = false;
         end = null;
         alert = null;
         alerts = 0;
@@ -443,6 +501,8 @@ public final class ClientMatchModel {
         phase = null;
         phases = 0;
         defeatedMask = 0;
+        countdowns.clear();
+        latestTick = -1;
         matchId = -1;
         tick = -1;
         units = List.of();
@@ -464,5 +524,10 @@ public final class ClientMatchModel {
 
     public long tick() {
         return tick;
+    }
+
+    /** Latest simulation tick observed from any joined-match payload (including states/news when no unit moved). */
+    public long latestTick() {
+        return latestTick;
     }
 }

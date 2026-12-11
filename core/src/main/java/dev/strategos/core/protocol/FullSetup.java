@@ -6,6 +6,7 @@ import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.MapGeneratorVersion;
+import dev.strategos.core.shared.Victory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -63,25 +64,6 @@ public record FullSetup(
         private final String id;
 
         MapKind(int code, String id) {
-            this.code = code;
-            this.id = id;
-        }
-
-        public String id() {
-            return id;
-        }
-    }
-
-    @CoreApi
-    public enum Victory {
-        CONQUEST(0, "conquest"),
-        CIVIC_CENTRE(1, "civic_centre"),
-        NONE(2, "none");
-
-        private final int code;
-        private final String id;
-
-        Victory(int code, String id) {
             this.code = code;
             this.id = id;
         }
@@ -176,13 +158,13 @@ public record FullSetup(
                     .writeLong(setup.seed())
                     .writeByte(setup.generatorVersion())
                     .writeByte(setup.players())
-                    .writeByte(setup.victory().code)
+                    .writeByte(setup.victory().wireCode())
                     .writeString(base.map(), MAX_MAP_BYTES)
                     .writeByte(base.level().code())
                     .writeByte(base.resources().code())
                     .writeVarInt(base.populationCap())
                     .writeByte(base.visibility().code())
-                    .writeBoolean(base.dayNight())
+                    .writeByte(SkirmishSetup.flags(base))
                     .writeByte(base.civs().size());
             base.civs().forEach(civ -> out.writeString(civ.value(), CivId.MAX_BYTES));
             out.writeByte(setup.teams().size());
@@ -210,7 +192,7 @@ public record FullSetup(
                 validateGeneratorVersion(mapKind, generatorVersion);
                 int players = in.readUnsignedByte();
                 validatePlayers(players);
-                Victory victory = pick(Victory.values(), in.readUnsignedByte(), rule -> rule.code, "victory");
+                Victory victory = Victory.fromWireCode(in.readUnsignedByte());
                 SkirmishSetup base = readBase(in, players);
                 List<Integer> teams = readTeams(in, players);
                 return new FullSetup(
@@ -234,14 +216,22 @@ public record FullSetup(
                 pick(StartResources.values(), in.readUnsignedByte(), StartResources::code, "resources");
         int cap = in.readVarInt(SkirmishSetup.MAX_POPULATION);
         Visibility visibility = pick(Visibility.values(), in.readUnsignedByte(), Visibility::code, "visibility");
-        boolean dayNight = in.readBoolean();
+        int flags = in.readUnsignedByte();
+        if ((flags & ~15) != 0) {
+            throw new WireException("unknown setup flags " + flags);
+        }
+        boolean dayNight = (flags & 1) != 0;
+        boolean commanderHero = (flags & 2) != 0;
+        boolean openDiplomacy = (flags & 4) != 0;
+        boolean techVision = (flags & 8) != 0;
         int count = in.readUnsignedByte();
         validateCivCount(count, players);
         List<CivId> civs = new ArrayList<>(count);
         for (int slot = 0; slot < count; slot++) {
             civs.add(new CivId(in.readString(CivId.MAX_BYTES)));
         }
-        return new SkirmishSetup(map, level, resources, cap, visibility, civs, dayNight);
+        return new SkirmishSetup(
+                map, level, resources, cap, visibility, civs, dayNight, commanderHero, openDiplomacy, techVision);
     }
 
     private static List<Integer> readTeams(WireReader in, int players) {

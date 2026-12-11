@@ -16,6 +16,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.KernelAccess;
@@ -109,7 +110,7 @@ class GuardTest {
     void aGuardDefendsItsChargeThenReturnsToIt() {
         SimHarness h = SimHarness.builder()
                 .size(120, 64)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         int c = charge(h, TemplateSet.DEBUG_WALKER, new Vec2d(30, 32));
         int[] guards = spawn(h, TemplateSet.INFANTRY, F0, new Vec2d(26, 32), 3);
@@ -173,7 +174,7 @@ class GuardTest {
     void anEnemyChargeAnUnknownOneAndOneselfAreRefused() {
         SimHarness h = SimHarness.builder()
                 .size(120, 32)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         int[] mine = spawn(h, TemplateSet.INFANTRY, F0, new Vec2d(20, 16), 2);
         int[] theirs = spawn(h, TemplateSet.INFANTRY, F1, new Vec2d(60, 16), 1);
@@ -201,7 +202,7 @@ class GuardTest {
     void aGuardStandsBesideABuildingAndDefendsIt() {
         SimHarness h = SimHarness.builder()
                 .size(120, 64)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(new TemplateId("strategos:building/house"), F0, 40, 30, 0));
         h.step();

@@ -33,17 +33,40 @@ public final class ShotStore {
             double targetVz,
             double speed,
             double spread,
-            Damage damage) {
+            Damage damage,
+            int splashRadius,
+            boolean splashFriendlyFire) {
         public Launch {
             for (double value :
                     new double[] {fromX, fromY, fromZ, targetX, targetY, targetZ, targetVx, targetVz, speed, spread}) {
                 if (!Double.isFinite(value)) throw new IllegalArgumentException("nonfinite shot launch");
             }
-            if (speed <= 0 || spread < 0) throw new IllegalArgumentException("invalid shot speed or spread");
+            if (speed <= 0 || spread < 0 || splashRadius < 0) {
+                throw new IllegalArgumentException("invalid shot speed, spread or splash radius");
+            }
             Objects.requireNonNull(damage);
+            if (splashRadius == 0) {
+                splashFriendlyFire = false;
+            }
         }
 
-        /** A launch whose release height is the target's. */
+        /** A launch without splash. */
+        public Launch(
+                double fromX,
+                double fromY,
+                double fromZ,
+                double targetX,
+                double targetY,
+                double targetZ,
+                double targetVx,
+                double targetVz,
+                double speed,
+                double spread,
+                Damage damage) {
+            this(fromX, fromY, fromZ, targetX, targetY, targetZ, targetVx, targetVz, speed, spread, damage, 0, false);
+        }
+
+        /** A launch whose release height is the target's, without splash. */
         public Launch(
                 double fromX,
                 double fromZ,
@@ -55,7 +78,7 @@ public final class ShotStore {
                 double speed,
                 double spread,
                 Damage damage) {
-            this(fromX, targetY, fromZ, targetX, targetY, targetZ, targetVx, targetVz, speed, spread, damage);
+            this(fromX, targetY, fromZ, targetX, targetY, targetZ, targetVx, targetVz, speed, spread, damage, 0, false);
         }
     }
 
@@ -69,11 +92,14 @@ public final class ShotStore {
             double landingY,
             double landingZ,
             Damage damage,
-            @Nullable Release release) {
+            @Nullable Release release,
+            int splashRadius,
+            boolean splashFriendlyFire) {
         public Shot {
             Objects.requireNonNull(damage);
             if (id <= 0
                     || landTick < 0
+                    || splashRadius < 0
                     || !Double.isFinite(landingX)
                     || !Double.isFinite(landingY)
                     || !Double.isFinite(landingZ)) {
@@ -82,9 +108,26 @@ public final class ShotStore {
             if (shooter != damage.attacker() || target != damage.target()) {
                 throw new IllegalArgumentException("shot handles differ from its frozen damage");
             }
+            if (splashRadius == 0) {
+                splashFriendlyFire = false;
+            }
         }
 
-        /** A shot without a frozen release (saved before releases existed). */
+        /** A shot without splash. */
+        public Shot(
+                long id,
+                int shooter,
+                int target,
+                long landTick,
+                double landingX,
+                double landingY,
+                double landingZ,
+                Damage damage,
+                @Nullable Release release) {
+            this(id, shooter, target, landTick, landingX, landingY, landingZ, damage, release, 0, false);
+        }
+
+        /** A shot without a frozen release or splash (saved before releases existed). */
         public Shot(
                 long id,
                 int shooter,
@@ -94,7 +137,7 @@ public final class ShotStore {
                 double landingY,
                 double landingZ,
                 Damage damage) {
-            this(id, shooter, target, landTick, landingX, landingY, landingZ, damage, null);
+            this(id, shooter, target, landTick, landingX, landingY, landingZ, damage, null, 0, false);
         }
     }
 
@@ -128,7 +171,9 @@ public final class ShotStore {
                 aim.landingY(),
                 aim.landingZ(),
                 damage,
-                new Release(launch.fromX(), launch.fromY(), launch.fromZ(), tick));
+                new Release(launch.fromX(), launch.fromY(), launch.fromZ(), tick),
+                launch.splashRadius(),
+                launch.splashFriendlyFire());
         rows.add(shot);
         nextId++;
         return shot;

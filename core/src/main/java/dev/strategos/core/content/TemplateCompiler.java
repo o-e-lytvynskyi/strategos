@@ -155,6 +155,7 @@ public final class TemplateCompiler {
         }
         List<UnitTemplate> units = new ArrayList<>();
         List<JsonObject> unitJson = new ArrayList<>();
+        int heroCount = 0;
         for (Map.Entry<TemplateId, JsonObject> e : flattened.entrySet()) {
             if (isAbstract(e.getValue())) {
                 continue;
@@ -163,6 +164,11 @@ public final class TemplateCompiler {
             String file = Objects.requireNonNull(byId.get(e.getKey().value())).file();
             UnitTemplate unit = decode(e.getKey(), units.size(), json, file, problems);
             if (unit != null) {
+                if (!unit.isBuilding() && unit.classes().contains("Hero") && ++heroCount > Long.SIZE) {
+                    problems.add(TemplateProblem.error(
+                            file, "/Identity/classes", "too many hero templates (over " + Long.SIZE + ")"));
+                    continue;
+                }
                 units.add(unit);
                 unitJson.add(json);
             }
@@ -179,6 +185,7 @@ public final class TemplateCompiler {
                     units.get(k).isBuilding()));
         }
         AbilityChecks.cross(sources, problems);
+        AuraChecks.cross(sources, problems);
         PromotionChecks.cross(sources, problems);
         List<TechDef> drafts = new ArrayList<>();
         Map<String, RawTech> techById = new TreeMap<>();
@@ -238,10 +245,16 @@ public final class TemplateCompiler {
         List<Flat> kept = new ArrayList<>();
         Map<TemplateId, JsonObject> flattened = new LinkedHashMap<>();
         List<TemplateId> ids = new ArrayList<>();
+        int heroCount = 0;
         for (Flat f : flats) {
             flattened.put(f.id(), f.json().deepCopy());
             UnitTemplate unit = decode(f.id(), f.netIndex(), f.json(), f.id().value(), problems);
             if (unit != null) {
+                if (!unit.isBuilding() && unit.classes().contains("Hero") && ++heroCount > Long.SIZE) {
+                    problems.add(TemplateProblem.error(
+                            f.id().value(), "/Identity/classes", "too many hero templates (over " + Long.SIZE + ")"));
+                    continue;
+                }
                 units.add(unit);
                 kept.add(f);
             }
@@ -255,6 +268,7 @@ public final class TemplateCompiler {
                     units.get(k).isBuilding()));
         }
         AbilityChecks.cross(sources, problems);
+        AuraChecks.cross(sources, problems);
         PromotionChecks.cross(sources, problems);
         int top = kept.stream().mapToInt(Flat::netIndex).max().orElse(-1);
         for (int k = 0; k <= top; k++) {
@@ -540,11 +554,13 @@ public final class TemplateCompiler {
                         "crush",
                         "fire",
                         "range",
+                        "minRange",
                         "prepare",
                         "repeat",
                         "speed",
                         "spread",
                         "highGround",
+                        "splash",
                         "preferred");
                 f.preferred(ranged, "/Attack/Ranged");
                 JsonObject high = f.object(ranged, "/Attack/Ranged", "highGround", false);
@@ -554,12 +570,19 @@ public final class TemplateCompiler {
                         f.rangedNumber(high, path);
                     }
                 }
+                JsonObject splash = f.object(ranged, "/Attack/Ranged", "splash", false);
+                if (splash != null) {
+                    f.known(splash, "/Attack/Ranged/splash", "radius", "friendlyFire");
+                    f.rangedNumber(splash, CorePaths.RANGED_SPLASH_RADIUS);
+                    f.rangedNumber(splash, CorePaths.RANGED_SPLASH_FRIENDLY_FIRE);
+                }
                 for (String path : List.of(
                         CorePaths.RANGED_HACK,
                         CorePaths.RANGED_PIERCE,
                         CorePaths.RANGED_CRUSH,
                         CorePaths.RANGED_FIRE,
                         CorePaths.RANGED_RANGE,
+                        CorePaths.RANGED_MIN_RANGE,
                         CorePaths.RANGED_PREPARE,
                         CorePaths.RANGED_REPEAT,
                         CorePaths.RANGED_SPEED,
@@ -578,15 +601,23 @@ public final class TemplateCompiler {
         if (behaviour != null) {
             f.stance(behaviour);
         }
+        JsonObject deploy = f.object(json, "", "Deploy", false);
+        if (deploy != null) {
+            f.known(deploy, "/Deploy", "packTicks", "unpackTicks");
+            f.rangedNumber(deploy, CorePaths.DEPLOY_PACK_TICKS);
+            f.rangedNumber(deploy, CorePaths.DEPLOY_UNPACK_TICKS);
+        }
         String name = identity == null ? id.value() : f.string(identity, "/Identity", "name", id.value());
         String classes = identity == null ? "" : f.string(identity, "/Identity", "classes", "");
         double walkSpeed = motion == null ? 0 : f.positive(motion, "/UnitMotion", "walkSpeed", null);
         double turnRate =
                 motion == null ? 0 : f.positive(motion, "/UnitMotion", "turnRate", UnitTemplate.DEFAULT_TURN_RATE);
         String mobility = motion == null ? "" : f.string(motion, "/UnitMotion", "mobility", "infantry");
-        if (motion != null && !mobility.equals("infantry") && !mobility.equals("large")) {
+        if (motion != null && !mobility.equals("infantry") && !mobility.equals("large") && !mobility.equals("naval")) {
             problems.add(TemplateProblem.error(
-                    file, "/UnitMotion/mobility", "unknown mobility '" + mobility + "'; expected infantry or large"));
+                    file,
+                    "/UnitMotion/mobility",
+                    "unknown mobility '" + mobility + "'; expected infantry, large or naval"));
         }
         String entityType = body == null ? "" : f.string(body, "/Body", "entityType", null);
         String model = body == null ? "" : f.string(body, "/Body", "model", "humanoid");
@@ -604,6 +635,7 @@ public final class TemplateCompiler {
             problems.add(TemplateProblem.error(file, "/Body/radius", "large mobility needs a radius of at least 0.7"));
         }
         AbilityChecks.template(json, file, false, problems);
+        AuraChecks.template(json, file, false, problems);
         PromotionChecks.template(json, file, false, problems);
         if (problems.size() > before) {
             return null;
@@ -653,6 +685,7 @@ public final class TemplateCompiler {
             }
         }
         AbilityChecks.template(json, file, true, problems);
+        AuraChecks.template(json, file, true, problems);
         PromotionChecks.template(json, file, true, problems);
         if (problems.size() > before) {
             return null;

@@ -15,6 +15,7 @@ import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.combat.Engagement;
 import dev.strategos.core.sim.combat.Siege;
+import dev.strategos.core.sim.econ.HerdStore;
 import dev.strategos.core.sim.econ.Livestock;
 import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.order.OrderKind;
@@ -44,7 +45,7 @@ final class AttackRule implements CommandRule<Attack> {
         }
         int target = attack.target();
         if (BuildingStore.isBuilding(target)) {
-            return burn(envelope, attack, state);
+            return building(envelope, attack, state);
         }
         if (Engagement.gone(state, target)
                 || (Ownership.enforcesTargetVisibility(state)
@@ -74,16 +75,32 @@ final class AttackRule implements CommandRule<Attack> {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
                 continue;
             }
+            if (state.diplomacy().neutral(state.identity().faction(i), targetFaction)) {
+                tally.reject(RejectReason.NOT_HOSTILE); // a neutral is never fired on without war, force or not
+                continue;
+            }
             if (state.stats().restricts(i, state.stats().classes(t))) {
                 tally.reject(RejectReason.UNSUPPORTED); // a ram's blows are for buildings (CMB-09)
                 continue;
             }
-            boolean slaughter = !state.stats().canAttack(i)
-                    && meat != 0
+            // a domestic animal (ECO-12) is its herd owner's to slaughter: a fighter of the owner's that gathers meat
+            // slaughters it too, and nobody else's gatherer may
+            int herd = meat == 0 ? HerdStore.NONE : state.play().herds().owner(target);
+            boolean foreign = herd != HerdStore.NONE && herd != state.identity().faction(i);
+            boolean slaughter = meat != 0
+                    && !foreign
+                    && (!state.stats().canAttack(i) || herd != HerdStore.NONE)
                     && state.canGather(i, nodes.resource(meat), nodes.subtype(meat));
             if (!state.stats().canAttack(i) && !slaughter) {
                 tally.reject(RejectReason.UNSUPPORTED);
                 continue;
+            }
+            if (!slaughter && !state.stats().canMelee(i) && state.stats().canRanged(i)) {
+                double minRange = state.stats().deploy().minRange(i);
+                if (minRange > 0 && Engagement.gap(state, i, t) < minRange - 1e-9) {
+                    tally.reject(RejectReason.BELOW_MIN_RANGE);
+                    continue;
+                }
             }
             // a gatherer that cannot fight is sent to the animal's meat: it slaughters it, then gathers it
             int kind = slaughter ? OrderKind.GATHER : OrderKind.ATTACK;
@@ -113,15 +130,15 @@ final class AttackRule implements CommandRule<Attack> {
 
     private static boolean friendlyTarget(MatchState state, int attacker, int targetFaction, boolean force) {
         int attackerFaction = state.identity().faction(attacker);
-        return (state.diplomacy().teamsLocked() && state.diplomacy().alliedFactions(attackerFaction, targetFaction))
+        return (state.diplomacy().teamPlay() && state.diplomacy().alliedFactions(attackerFaction, targetFaction))
                 || (attackerFaction == targetFaction && !force);
     }
 
     /**
-     * An attack on a building (CMB-03): each owned unit with a torch burns it ({@link OrderKind#BURN}), from a place
-     * round its footprint; a unit without one is unsupported, the issuer's own building an invalid argument unless forced.
+     * An attack on a building (CMB-03, CMB-09, CMB-15): ranged {@code Siege} units (catapults) fire at range
+     * ({@link OrderKind#ATTACK}); other units with a torch or log burn it ({@link OrderKind#BURN}).
      */
-    private CommandResult burn(CommandEnvelope envelope, Attack attack, MatchState state) {
+    private CommandResult building(CommandEnvelope envelope, Attack attack, MatchState state) {
         UnitSet units = attack.units();
         int target = attack.target();
         BuildingStore buildings = state.buildings();
@@ -147,18 +164,38 @@ final class AttackRule implements CommandRule<Attack> {
                 tally.reject(RejectReason.INVALID_ARGUMENT);
                 continue;
             }
-            if (!Siege.canStrike(state, i, target)) {
-                tally.reject(RejectReason.UNSUPPORTED);
+            if (state.diplomacy().neutral(state.identity().faction(i), buildings.faction(target))) {
+                tally.reject(RejectReason.NOT_HOSTILE);
                 continue;
+            }
+            boolean rangedSiege =
+                    state.stats().canRanged(i) && state.stats().classes(i).contains("Siege");
+            int orderKind;
+            int slot;
+            if (rangedSiege) {
+                double minRange = state.stats().deploy().minRange(i);
+                if (minRange > 0 && Engagement.buildingGap(state, i, target) < minRange - 1e-9) {
+                    tally.reject(RejectReason.BELOW_MIN_RANGE);
+                    continue;
+                }
+                orderKind = OrderKind.ATTACK;
+                slot = -1;
+            } else {
+                if (!Siege.canStrike(state, i, target)) {
+                    tally.reject(RejectReason.UNSUPPORTED);
+                    continue;
+                }
+                orderKind = OrderKind.BURN;
+                slot = 0;
             }
             int before = orders.size(i);
             boolean joined = switch (attack.mode()) {
                 case REPLACE -> {
-                    orders.replace(i, OrderKind.BURN, x, z, 0, 0, target);
+                    orders.replace(i, orderKind, x, z, 0, slot, target);
                     yield true;
                 }
-                case QUEUE -> orders.queue(i, OrderKind.BURN, x, z, 0, 0, target);
-                case PUSH_FRONT -> orders.pushFront(i, OrderKind.BURN, x, z, 0, 0, target);
+                case QUEUE -> orders.queue(i, orderKind, x, z, 0, slot, target);
+                case PUSH_FRONT -> orders.pushFront(i, orderKind, x, z, 0, slot, target);
             };
             if (!joined) {
                 tally.reject(RejectReason.QUEUE_FULL);

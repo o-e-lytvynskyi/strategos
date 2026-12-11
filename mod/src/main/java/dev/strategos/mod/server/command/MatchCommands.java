@@ -101,7 +101,8 @@ final class MatchCommands {
                                                 "revealMap",
                                                 "explored",
                                                 "aiVision",
-                                                "dayNight"),
+                                                "dayNight",
+                                                "commanderHero"),
                                         builder))
                                 .then(Commands.argument("value", StringArgumentType.word())
                                         .executes(ctx -> withMatchAtSource(ctx.getSource(), rt -> {
@@ -342,6 +343,7 @@ final class MatchCommands {
         int population = d.populationCap();
         List<CivId> civs = d.civs();
         boolean dayNight = d.dayNight();
+        boolean commanderHero = d.commanderHero();
         for (String token : options.trim().split("\\s+", -1)) {
             if (token.isEmpty()) {
                 continue;
@@ -357,6 +359,7 @@ final class MatchCommands {
                     case "population" -> population = Integer.parseInt(value);
                     case "civ" -> civs = civs(token.substring(eq + 1));
                     case "daynight" -> dayNight = onOff(value);
+                    case "commanderhero" -> commanderHero = onOff(value);
                     default -> throw new MatchRefusedException("unknown skirmish option " + key);
                 }
             } catch (IllegalArgumentException e) {
@@ -364,7 +367,8 @@ final class MatchCommands {
             }
         }
         try {
-            return new SkirmishSetup(map.toString(), level, resources, population, visibility, civs, dayNight);
+            return new SkirmishSetup(
+                    map.toString(), level, resources, population, visibility, civs, dayNight, commanderHero);
         } catch (IllegalArgumentException e) {
             throw new MatchRefusedException(String.valueOf(e.getMessage()));
         }

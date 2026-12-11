@@ -10,6 +10,7 @@ import dev.strategos.core.sim.nav.SliceMaterials;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import dev.strategos.core.sim.nav.WaterCells;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -151,6 +152,30 @@ public final class VoxelWorld {
             for (int px = 0; px < grid.pagesX(); px++) {
                 PageCoord page = new PageCoord(px, pz);
                 pages.add(builder.build(slices[pz * grid.pagesX() + px], overlay, page, columns));
+            }
+        }
+        return grid.publishAll(pages);
+    }
+
+    /**
+     * The naval class's grid with every page built as the match builds it (PATH-14): a shore mark reads the land across
+     * a page's edge, which {@link #grid(MobilityClass, NavOverlay)} for the naval class does not.
+     */
+    public SurfaceGrid waterGrid(NavOverlay overlay) {
+        SurfaceGrid grid = SurfaceGrid.empty(sizeX, sizeZ, MobilityClass.NAVAL);
+        PageBuilder builder = new PageBuilder(MobilityClass.NAVAL);
+        VoxelSlice[] slices = new VoxelSlice[grid.pagesX() * grid.pagesZ()];
+        for (int pz = 0; pz < grid.pagesZ(); pz++) {
+            for (int px = 0; px < grid.pagesX(); px++) {
+                slices[pz * grid.pagesX() + px] = slice(new PageCoord(px, pz));
+            }
+        }
+        PageBuilder.Shore shore = (x, z, floor) -> grid.inside(x, z)
+                && WaterCells.landFloor(slices[(z >> 4) * grid.pagesX() + (x >> 4)], x & 15, z & 15, floor) >= 0;
+        List<SurfacePage> pages = new ArrayList<>(slices.length);
+        for (int pz = 0; pz < grid.pagesZ(); pz++) {
+            for (int px = 0; px < grid.pagesX(); px++) {
+                pages.add(builder.buildWater(slices[pz * grid.pagesX() + px], overlay, new PageCoord(px, pz), shore));
             }
         }
         return grid.publishAll(pages);

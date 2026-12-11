@@ -7,6 +7,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.ComputerPlayer;
@@ -66,7 +67,7 @@ public class AiThinkBench {
                 .size(FirstSkirmish.SIZE, FirstSkirmish.SIZE)
                 .yBand(0, FirstSkirmish.HEIGHT, 16)
                 .seed(SEED)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.CONQUEST, false, false, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.CONQUEST, false, false, false)))
                 .starts(ground.startSlots())
                 .build();
         h.publishAll(ground.voxels());

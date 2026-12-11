@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import dev.strategos.core.content.MapManifest;
+import dev.strategos.core.content.MapWaypoint;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.TerrainJob;
@@ -175,6 +176,94 @@ final class MapScriptsTest {
         // Each starting package has 53 trees (the original five plus 48 opening trees), with nine leaves each.
         assertThat(overridden.measures())
                 .contains("resource food within 48: [837.0, 837.0]", "resource wood within 48: [4240.0, 4240.0]");
+    }
+
+    /** A 128 x 16 flat land at 3 with a lake of two-deep water over each x range of {@code lakes}, z 2..13. */
+    private static GeneratedMap lakeland(Map<String, MapWaypoint> waypoints, int[]... lakes) {
+        int width = 128;
+        int depth = 16;
+        int height = 16;
+        MapManifest manifest = new MapManifest(
+                "strategos:test",
+                width,
+                depth,
+                48,
+                height,
+                "minecraft:stone",
+                16,
+                List.of("minecraft:air", "minecraft:stone", "minecraft:grass_block", "minecraft:water"),
+                List.of(new StartSlot(16, 4, 8, 0), new StartSlot(115, 4, 8, 0)),
+                waypoints,
+                1,
+                "0".repeat(64),
+                List.of(),
+                List.of());
+        int[] tops = new int[width * depth];
+        Arrays.fill(tops, 3);
+        byte[] voxels = new byte[width * depth * height];
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
+                int offset = GeneratedMap.offset(x, 0, z, depth, height);
+                Arrays.fill(voxels, offset, offset + 3, (byte) 1);
+                voxels[offset + 3] = 2;
+            }
+        }
+        for (int[] lake : lakes) {
+            for (int x = lake[0]; x <= lake[1]; x++) {
+                for (int z = 2; z <= 13; z++) {
+                    int offset = GeneratedMap.offset(x, 0, z, depth, height);
+                    voxels[offset + 2] = 3;
+                    voxels[offset + 3] = 3;
+                    tops[z * width + x] = 1;
+                }
+            }
+        }
+        return new GeneratedMap(manifest, new HeightField(width, depth, height, tops), voxels);
+    }
+
+    private static Map<String, MapWaypoint> docks(String... names) {
+        Map<String, MapWaypoint> docks = new java.util.TreeMap<>();
+        int x = 30;
+        for (String name : names) {
+            docks.put(name, new MapWaypoint(x, 4, 8));
+            x += 10;
+        }
+        return docks;
+    }
+
+    @Test
+    void aMapThatDeclaresDocksHasItsWaterGridChecked() {
+        GeneratedMap one = lakeland(docks("dock_0", "dock_1"), new int[] {24, 60});
+        var report = GeneratedMapChecker.check(one, TEMPLATES, YIELDS, CLASSES, EconomyRules.DEFAULTS);
+        assertThat(report.problems()).isEmpty();
+        assertThat(report.measures()).contains("reach NAVAL: 2 of 2 directed dock site pairs");
+
+        GeneratedMap two = lakeland(docks("dock_0", "dock_1"), new int[] {24, 35}, new int[] {38, 60});
+        assertThat(GeneratedMapChecker.check(two, TEMPLATES, YIELDS, CLASSES, EconomyRules.DEFAULTS)
+                        .problems())
+                .anyMatch(problem -> problem.contains("is not reached from dock site"));
+    }
+
+    @Test
+    void aBadDockWaypointIsReportedNotThrown() {
+        for (String bad : List.of("dock_", "dock_x", "dock_1a", "dock_-1", "dock_99999999999")) {
+            var report = GeneratedMapChecker.check(
+                    lakeland(docks("dock_0", bad), new int[] {24, 60}),
+                    TEMPLATES,
+                    YIELDS,
+                    CLASSES,
+                    EconomyRules.DEFAULTS);
+            assertThat(report.problems())
+                    .as(bad)
+                    .anyMatch(problem -> problem.contains("'" + bad + "' is no dock site"));
+        }
+        var twice = GeneratedMapChecker.check(
+                lakeland(docks("dock_01", "dock_1"), new int[] {24, 60}),
+                TEMPLATES,
+                YIELDS,
+                CLASSES,
+                EconomyRules.DEFAULTS);
+        assertThat(twice.problems()).anyMatch(problem -> problem.contains("name dock site 1"));
     }
 
     @Test

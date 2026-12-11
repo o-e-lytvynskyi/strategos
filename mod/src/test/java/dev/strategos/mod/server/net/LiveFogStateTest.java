@@ -10,6 +10,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.replicate.ReplicationService;
@@ -28,7 +29,7 @@ class LiveFogStateTest {
         var h = SimHarness.builder()
                 .size(128, 128)
                 .yBand(0, 31, 1)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, explored, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, explored, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CENTRE, ENEMY, 96, 96, 0));
@@ -68,7 +69,7 @@ class LiveFogStateTest {
         var h = SimHarness.builder()
                 .size(256, 256)
                 .yBand(0, 31, 1)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(256, 256, 32, 1));
         for (int i = 0; i < DepositState.MAX_DEPOSITS; i++) {
@@ -95,7 +96,7 @@ class LiveFogStateTest {
         var h = SimHarness.builder()
                 .size(256, 256)
                 .yBand(0, 31, 1)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(256, 256, 32, 1));
         for (int i = 0; i < BuildingState.MAX_BUILDINGS; i++) {

@@ -59,14 +59,14 @@ class AlliedDamageTest {
         Scene f = scene();
         MatchState s = f.state();
         double before = s.health().damage(Handle.index(f.ally()));
-        s.restoreDiplomacy(teams(false));
+        MatchStateIo.restoreDiplomacy(s, teams(false));
         s.queueDamage(Damage.of(f.ally(), f.source(), DamageType.HACK, 10));
-        s.restoreDiplomacy(teams(true));
+        MatchStateIo.restoreDiplomacy(s, teams(true));
         new CombatSystem().run(s);
         assertThat(s.health().damage(Handle.index(f.ally()))).isEqualTo(before);
 
         s.queueDamage(Damage.of(f.ally(), f.source(), DamageType.HACK, 10));
-        s.restoreDiplomacy(teams(false));
+        MatchStateIo.restoreDiplomacy(s, teams(false));
         new CombatSystem().run(s);
         assertThat(s.health().damage(Handle.index(f.ally()))).isGreaterThan(before);
     }

@@ -46,6 +46,7 @@ public final class AiView {
     private final MatchQueries q;
     private final int faction;
     private final int hostileFactions;
+    private final int alliedFactions;
     private final AiBudget budget;
     private final WaveForecast waves;
     private final BuildingMemory memory;
@@ -107,12 +108,15 @@ public final class AiView {
         this.omniscient = topDifficulty && q.config().rules().play().aiVision();
         this.scoutedStarts = scoutedStarts;
         var diplomacy = q.diplomacy();
-        int team = diplomacy.teamOf(new FactionSlot(faction));
         int hostile = 0;
+        int allied = 0;
         for (int candidate = 0; candidate < diplomacy.factions(); candidate++) {
-            if (diplomacy.teamOf(new FactionSlot(candidate)) != team) hostile |= 1 << candidate;
+            if (candidate == faction) continue;
+            if (diplomacy.hostile(faction, candidate)) hostile |= 1 << candidate; // the matrix of an open match
+            if (diplomacy.allied(new FactionSlot(faction), new FactionSlot(candidate))) allied |= 1 << candidate;
         }
         hostileFactions = hostile;
+        alliedFactions = allied;
     }
 
     public int faction() {
@@ -125,13 +129,13 @@ public final class AiView {
     }
 
     public boolean hasAlliedFaction() {
-        return Integer.bitCount(hostileFactions) < q.config().factions() - 1;
+        return alliedFactions != 0;
     }
 
     public long latestAlliedLaunch(long wave) {
         long latest = 0;
         for (int ally = 0; ally < q.config().factions(); ally++) {
-            if (ally != faction && !hostileFaction(ally)) {
+            if (ally != faction && (alliedFactions & (1 << ally)) != 0) {
                 latest = Math.max(latest, waves.launch(ally, wave));
             }
         }

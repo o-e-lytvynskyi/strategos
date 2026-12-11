@@ -36,5 +36,15 @@ public enum RejectReason {
     /** A building outside its faction's territory, or a civic centre on another's (TERR-02). */
     OUTSIDE_TERRITORY,
     /** An ability that has not yet rested the ticks of its cooldown (UNIT-10). */
-    ON_COOLDOWN
+    ON_COOLDOWN,
+    /** A ranged attack on a target nearer than the attacker's minimum range (CMB-15). */
+    BELOW_MIN_RANGE,
+    /** The faction already has a living hero (CMB-14). */
+    HERO_ALIVE,
+    /** That hero has already been trained or spawned in this match (CMB-14). */
+    HERO_USED,
+    /** Another hero is already queued at one of the faction's buildings (CMB-14). */
+    HERO_QUEUED,
+    /** An attack or capture on a faction that is neither an enemy nor an ally: war is declared first (MATCH-11). */
+    NOT_HOSTILE
 }

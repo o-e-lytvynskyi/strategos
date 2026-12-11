@@ -23,7 +23,7 @@ final class FrozenDamageSources implements MigrationStep {
         var diplomacy = play.get("diplomacy")
                 .result()
                 .orElseThrow(() -> new IllegalArgumentException("schema 4 snapshot needs diplomacy"));
-        boolean locked = DiplomacyCodec.STATE.parse(diplomacy).getOrThrow().teamsLocked();
+        boolean locked = DiplomacyCodec.STATE.parse(diplomacy).getOrThrow().teamPlay();
         var savedRows = rows.asStreamOpt().getOrThrow().toList();
         if (savedRows.isEmpty()) return input;
 

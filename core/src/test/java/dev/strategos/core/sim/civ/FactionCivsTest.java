@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.civ;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -176,7 +177,7 @@ class FactionCivsTest {
             SimHarness h = SimHarness.builder()
                     .templates(templates)
                     .catalogue(TestRules.catalogue())
-                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, true)))
+                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, true)))
                     .size(64, 64)
                     .yBand(0, 31, 1)
                     .factions(2)

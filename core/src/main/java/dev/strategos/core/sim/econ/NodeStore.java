@@ -147,6 +147,7 @@ public final class NodeStore {
 
     public void setUnit(int id, int handle) {
         unit[at(id)] = handle;
+        touch(at(id)); // the herd the node shows follows the animal (ECO-12)
     }
 
     /** Whether discovery ran: it runs once, when every page of the match space is first published. */
@@ -406,6 +407,18 @@ public final class NodeStore {
         }
         touch(k);
         return given;
+    }
+
+    /** The shoal (a {@link MaterialKind#FISH} node, which has no block) whose column is ({@code x}, {@code z}), or 0. */
+    public int shoalAt(int x, int z) {
+        for (int k = 0; k < count; k++) {
+            if (kind[k] == MaterialKind.FISH
+                    && (int) Math.floor(anchorX[k]) == x
+                    && (int) Math.floor(anchorZ[k]) == z) {
+                return k + 1;
+            }
+        }
+        return 0;
     }
 
     /** The node one of whose standing blocks is at {@code packed}, or 0. */

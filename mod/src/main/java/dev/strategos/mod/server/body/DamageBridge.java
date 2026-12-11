@@ -32,7 +32,7 @@ public final class DamageBridge {
         Entity by = source.getEntity();
         int faction = Damage.UNATTRIBUTED;
         var core = target.core();
-        if (core != null && core.queries().diplomacy().teamsLocked()) {
+        if (core != null && core.queries().diplomacy().teamPlay()) {
             if (by instanceof ServerPlayer player) {
                 var seat = matches.seatOf(player.getUUID());
                 if (seat == null || seat.match() != target || seat.slot().isAdmin()) return null;

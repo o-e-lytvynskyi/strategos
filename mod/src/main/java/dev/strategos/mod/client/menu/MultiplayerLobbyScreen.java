@@ -2,6 +2,8 @@ package dev.strategos.mod.client.menu;
 
 import dev.strategos.core.content.CivilisationArt;
 import dev.strategos.core.protocol.SkirmishSetup;
+import dev.strategos.core.shared.CivId;
+import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.server.match.MatchLobby;
 import dev.strategos.mod.server.net.LobbyAction;
 import dev.strategos.mod.server.net.LobbyConfiguration;
@@ -209,24 +211,19 @@ public final class MultiplayerLobbyScreen extends Screen {
                                         s.player(), s.kind(), s.faction(), v, s.civilisation(), s.colour()))));
         team.active = edit && seat.kind().plays();
         if (!compact) {
-            String civilisationKey = switch (seat.civilisation()) {
-                case CivilisationArt.PLACEHOLDER -> "civilisation_default";
-                case CivilisationArt.ROMAN -> "civilisation_roman";
-                default -> "civilisation_server";
-            };
             var civilisation = addRenderableWidget(Button.builder(
-                            text(civilisationKey),
-                            b -> changeFaction(
-                                    seat.player(),
-                                    s -> new LobbyConfiguration.Seat(
-                                            s.player(),
-                                            s.kind(),
-                                            s.faction(),
-                                            s.team(),
-                                            s.civilisation().equals(CivilisationArt.PLACEHOLDER)
-                                                    ? CivilisationArt.ROMAN
-                                                    : CivilisationArt.PLACEHOLDER,
-                                            s.colour())))
+                            civilisationLabel(model.state().configuration(), seat), b -> {
+                                var choices = LobbyCivChoices.of(
+                                        StrategosClient.templates().civs());
+                                edit(config -> {
+                                    var current = config.seats().stream()
+                                            .filter(s -> s.player() == seat.player())
+                                            .findFirst()
+                                            .orElseThrow();
+                                    return LobbyCivChoices.apply(
+                                            config, current.faction(), LobbyCivChoices.next(choices, config, current));
+                                });
+                            })
                     .bounds(column(4), y, columns[4], 20)
                     .build());
             civilisation.active = edit && seat.kind().plays();
@@ -283,6 +280,20 @@ public final class MultiplayerLobbyScreen extends Screen {
                         .map(s -> s.player() == player ? change.apply(s) : s)
                         .toList(),
                 config.setup()));
+    }
+
+    private Component civilisationLabel(LobbyConfiguration config, LobbyConfiguration.Seat seat) {
+        var civ = config.setup().civ(seat.faction());
+        if (!civ.equals(CivId.DEFAULT)) {
+            var def = StrategosClient.templates().civ(civ);
+            return def == null ? Component.literal(civ.value()) : Component.translatable(def.name());
+        }
+        return text(
+                switch (seat.civilisation()) {
+                    case CivilisationArt.PLACEHOLDER -> "civilisation_default";
+                    case CivilisationArt.ROMAN -> "civilisation_roman";
+                    default -> "civilisation_server";
+                });
     }
 
     private void changeFaction(int player, UnaryOperator<LobbyConfiguration.Seat> change) {

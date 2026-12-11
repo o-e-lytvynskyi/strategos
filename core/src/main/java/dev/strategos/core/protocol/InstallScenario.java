@@ -30,6 +30,6 @@ public record InstallScenario(String script) implements Command {
 
     @Override
     public void hashInto(Hasher h) {
-        h.putByte((byte) 42).putString(script);
+        h.putByte((byte) 53).putString(script);
     }
 }

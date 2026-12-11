@@ -11,6 +11,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.OutputEvent;
@@ -66,7 +67,7 @@ class ActivityTierTest {
     @Test
     void aLongIdleUnitAnswersAnOrderAndABlowWithinATick() {
         SimHarness h = SimHarness.builder()
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         int idle = spawn(h, TemplateSet.INFANTRY, new FactionSlot(0), new Vec2d(10.5, 10.5));
         for (int k = 0; k < 400; k++) {

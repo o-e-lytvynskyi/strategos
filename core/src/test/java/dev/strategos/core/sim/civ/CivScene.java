@@ -14,6 +14,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
@@ -120,7 +121,7 @@ final class CivScene {
                 set,
                 civs,
                 RuleCatalogue.DEFAULT,
-                MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false)));
+                MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false)));
     }
 
     /** As {@link #match(TemplateSet, List)}, the rules drawn from {@code catalogue} and the match run by {@code rules}. */

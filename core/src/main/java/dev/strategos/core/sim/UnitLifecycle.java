@@ -2,7 +2,10 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
+import dev.strategos.core.sim.econ.Loot;
+import dev.strategos.core.sim.naval.Carriers;
 import dev.strategos.core.sim.unitai.UnitAi;
+import dev.strategos.core.sim.victory.Relics;
 
 /** A unit's coming and going (ECO-06): every store reset on spawn, population and claims given back on removal. */
 final class UnitLifecycle {
@@ -10,10 +13,24 @@ final class UnitLifecycle {
 
     static void remove(MatchState m, int handle) {
         int i = Handle.index(handle);
+        if (m.garrison().anyCarried()) {
+            Carriers.sink(
+                    m, handle, Handle.NONE, Loot.NONE, false); // a hull gone by any other way takes its cargo with it
+        }
         int faction = m.identity().faction(i);
         if (faction < m.config().factions()) { // Gaia has no population
             m.population().remove(faction, m.unitPopulation(i));
+            if (m.templates().isHero(m.identity().templateIndex(i))) {
+                boolean regicideActive = m.config().rules().play().victory().hasRegicide()
+                        && !m.outcome().ended();
+                m.play().heroes().onDeath(faction, handle, regicideActive);
+            }
         }
+        if (!m.play().relics().empty()) {
+            Relics.onUnitRemoved(m, handle); // a carried relic lies where its carrier fell (MATCH-10)
+        }
+        m.play().herds().remove(handle); // a domestic animal leaves its herd (ECO-12)
+        m.play().trade().remove(handle); // a trader's cargo is lost with it (ECO-13)
         m.health().reset(i);
         m.play().experience().reset(i);
         m.stances().clear(i);
@@ -22,6 +39,7 @@ final class UnitLifecycle {
         dropLoad(m, i);
         m.mobilityCache().removing(i);
         m.entities().destroy(handle);
+        m.play().auras().onUnitRemoved(m, handle);
     }
 
     static int spawn(MatchState m, int template, int faction, double x, double y, double z, float yaw) {
@@ -40,9 +58,19 @@ final class UnitLifecycle {
         m.stances().clear(index);
         m.garrison().remove(index);
         m.ai().reset(index, UnitAi.IDLE);
+        m.play().auras().onUnitSpawned(m.templates(), template);
         boolean player = faction < m.config().factions();
         if (player) {
             m.population().add(faction, m.unitPopulation(index));
+            if (m.templates().isHero(template)) {
+                m.play()
+                        .heroes()
+                        .onSpawn(
+                                faction,
+                                handle,
+                                m.templates().heroIndex(template),
+                                m.config().rules().play().victory().hasRegicide());
+            }
         }
         m.outputs().add(new UnitCreated(handle, template, new FactionSlot(faction), x, y, z, yaw));
         if (player) {

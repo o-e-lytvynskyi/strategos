@@ -14,6 +14,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.nav.AbstractTravel;
 import dev.strategos.core.sim.nav.CoarseStretch;
 import dev.strategos.core.sim.nav.MobilityClass;
@@ -55,7 +56,7 @@ final class AbstractTravelTest {
 
     private static MatchRules rules(int cap) {
         return MatchRules.DEFAULTS
-                .withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false))
+                .withPlay(new PlayRules(Victory.NONE, false, true, false))
                 .withResidentPages(cap);
     }
 
@@ -119,7 +120,7 @@ final class AbstractTravelTest {
         MatchState s = state(abstractRun);
         int pagesHeld = 0;
         for (int p = 0; p < PAGES_X; p++) {
-            if (!s.residency().isSummary(p)) {
+            if (!s.terrain().residency().isSummary(p)) {
                 pagesHeld++;
             }
         }
@@ -166,7 +167,7 @@ final class AbstractTravelTest {
 
         int[] mates2 = new int[2];
         SimHarness full = scene(4096, mates2);
-        assertThat(state(full).residency().residentCount()).isEqualTo(PAGES_X * PAGES_Z);
+        assertThat(state(full).terrain().residency().residentCount()).isEqualTo(PAGES_X * PAGES_Z);
         int[] group2 = full.spawn(F0, START, GROUP, 3.0);
         long residentTicks = march(full, group2, GOAL, limit);
         assertThat(residentTicks).as("the all-resident march arrives").isPositive();
@@ -222,7 +223,7 @@ final class AbstractTravelTest {
         int[] unit = h.spawn(F0, START, 1, 0);
         int i = Handle.index(unit[0]);
         MatchState s = state(h);
-        assertThat(s.residency().isSummary(goalPage)).isTrue();
+        assertThat(s.terrain().residency().isSummary(goalPage)).isTrue();
         int wantedBefore = h.events(PageWanted.class).size();
         h.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(unit), goal));
         boolean waited = h.runUntil(() -> s.abstractTravel().waiting(i), 20_000);
@@ -281,7 +282,8 @@ final class AbstractTravelTest {
         assertThat(first.px())
                 .as("the page the unit stands on, within sight of the enemy")
                 .isEqualTo((int) Math.floor(s.motion().x(i)) >> 4);
-        assertThat(s.residency().isSummary(first.pz() * PAGES_X + first.px())).isTrue();
+        assertThat(s.terrain().residency().isSummary(first.pz() * PAGES_X + first.px()))
+                .isTrue();
         assertThat(h.events(UnitHurt.class)).hasSize(hurt);
         assertThat(h.queries().unit(enemy[0]).state()).isNotEqualTo(UnitState.COMBAT);
     }
@@ -298,6 +300,7 @@ final class AbstractTravelTest {
         Map<Long, byte[]> slices = new TreeMap<>();
         Map<Integer, PageSummary> infantry = new TreeMap<>();
         Map<Integer, PageSummary> large = new TreeMap<>();
+        Map<Integer, PageSummary> water = new TreeMap<>();
         MatchQueries q = live.queries();
         for (int p = 0; p < PAGES_X * PAGES_Z; p++) {
             MatchQueries.PageState st = q.pageState(p);
@@ -306,9 +309,13 @@ final class AbstractTravelTest {
             } else if (st == MatchQueries.PageState.SUMMARY) {
                 infantry.put(p, q.pageSummary(p, MobilityClass.INFANTRY));
                 large.put(p, q.pageSummary(p, MobilityClass.LARGE));
+                water.put(p, q.pageSummary(p, MobilityClass.NAVAL));
             }
         }
-        SummarySource source = (page, mobility) -> (mobility == MobilityClass.INFANTRY ? infantry : large).get(page);
+        SummarySource source = (page, mobility) -> (mobility == MobilityClass.INFANTRY
+                        ? infantry
+                        : mobility == MobilityClass.NAVAL ? water : large)
+                .get(page);
         return SimHarness.restore(decoded, TemplateSet.builtin(), slices::get, source);
     }
 

@@ -19,8 +19,16 @@ public interface Allies {
     /** Whether two factions are allied; symmetric; false whenever either is Gaia or outside the match. */
     boolean allied(int a, int b);
 
-    /** Two player factions that are not allied. */
+    /**
+     * Whether {@code a} and {@code b} fight (MATCH-11): "not allied" unless the match has neutral relations, where a
+     * neutral pair is neither allied nor hostile. Symmetric; true when either is Gaia or outside the match.
+     */
+    default boolean hostile(int a, int b) {
+        return !allied(a, b);
+    }
+
+    /** Two player factions at war. */
     default boolean enemies(int a, int b, int players) {
-        return a >= 0 && a < players && b >= 0 && b < players && !allied(a, b);
+        return a >= 0 && a < players && b >= 0 && b < players && hostile(a, b);
     }
 }

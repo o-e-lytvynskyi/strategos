@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.journal;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -78,7 +79,7 @@ class ReplaySeekTest {
     @Test
     void seeksFromAnActiveCheckpointAcrossPlacementAfterAFoggedTerrainEdit() {
         var templates = TemplateSet.builtin();
-        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
         var h = SimHarness.builder()
                 .templates(templates)
                 .rules(rules)

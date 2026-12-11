@@ -18,6 +18,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.KernelAccess;
@@ -46,7 +47,7 @@ class CancelTest {
         SimHarness h = SimHarness.builder()
                 .size(64, 64)
                 .yBand(0, 31, 1)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
         h.submit(

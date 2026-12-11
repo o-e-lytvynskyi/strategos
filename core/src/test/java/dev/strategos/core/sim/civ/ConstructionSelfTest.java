@@ -19,6 +19,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
@@ -63,7 +64,7 @@ class ConstructionSelfTest {
                 CivScene.with(TestRules.civ(rules)),
                 LEAN_VS_DEFAULT,
                 RuleCatalogue.DEFAULT,
-                MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)));
+                MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)));
     }
 
     private static CommandResult place(SimHarness h, PlayerSlot who, TemplateId t, int x, int z, int... builders) {
@@ -232,8 +233,8 @@ class ConstructionSelfTest {
                 CivScene.with(TestRules.civ(SELF2)),
                 LEAN_VS_DEFAULT,
                 RuleCatalogue.DEFAULT,
-                dev.strategos.core.sim.MatchRules.DEFAULTS.withPlay(new dev.strategos.core.sim.PlayRules(
-                        dev.strategos.core.sim.PlayRules.Victory.NONE, true, true, false)),
+                dev.strategos.core.sim.MatchRules.DEFAULTS.withPlay(
+                        new dev.strategos.core.sim.PlayRules(Victory.NONE, true, true, false)),
                 world);
         place(h, P0, HOUSE, 20, 20);
         place(h, P1, HOUSE, 42, 42, workers(h, 1, 2, 46.5, 46.5));

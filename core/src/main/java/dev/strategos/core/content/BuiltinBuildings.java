@@ -150,6 +150,42 @@ final class BuiltinBuildings {
             }
             """;
 
+    static final String STONE_WALL = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.stone_wall", "icon": "minecraft:stone_bricks", "classes": "+Wall +Decoration +Fortification" },
+              "Building": { "blueprint": "strategos:stone_wall" },
+              "Health": { "max": 2400 },
+              "Loot": { "resources": { "stone": 8 } },
+              "Cost": { "resources": { "stone": 40 }, "time": 20 },
+              "Wall": { "segment": 4, "tower": 12, "towerTemplate": "strategos:building/stone_tower", "top": 4 }
+            }
+            """;
+
+    static final String STONE_WALL_GATE = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.stone_wall_gate", "icon": "minecraft:iron_bars", "classes": "+Wall +Decoration +Fortification" },
+              "Building": { "blueprint": "strategos:stone_wall_gate" },
+              "Health": { "max": 3000 },
+              "Loot": { "resources": { "stone": 10, "iron": 2 } },
+              "Cost": { "resources": { "stone": 50, "iron": 10 }, "time": 21 },
+              "Wall": { "segment": 4, "gate": 1, "gateLayers": 3, "gateBlock": "minecraft:iron_bars", "top": 4 }
+            }
+            """;
+
+    static final String STONE_TOWER = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.stone_tower", "icon": "minecraft:stone_brick_stairs", "classes": "+Wall +Decoration +Fortification" },
+              "Building": { "blueprint": "strategos:stone_tower" },
+              "Health": { "max": 3600 },
+              "Loot": { "resources": { "stone": 24, "wood": 4 } },
+              "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 },
+              "Wall": { "top": 4, "stair": 1 }
+            }
+            """;
+
     static final String ARSENAL = """
             {
               "parent": "strategos:template/building_base",
@@ -176,6 +212,34 @@ final class BuiltinBuildings {
               "Loot": { "resources": { "wood": 20, "stone": 40 } },
               "Cost": { "resources": { "wood": 150, "stone": 100 }, "time": 80 },
               "Trainer": { "units": "strategos:unit/healer", "batchExponent": 0.8 }
+            }
+            """;
+    static final String MARKET = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.market", "icon": "minecraft:emerald", "classes": "+Market +Town" },
+              "Building": { "blueprint": "strategos:market" },
+              "Capturable": { "points": 800, "regen": 10, "garrisonRegen": 1 },
+              "TerritoryInfluence": { "weight": 400, "radius": 24, "root": 0 },
+              "Health": { "max": 1500 },
+              "Loot": { "resources": { "wood": 60 } },
+              "Cost": { "resources": { "wood": 300 }, "time": 50 },
+              "Market": { "barterFee": 100, "barterStep": 20, "barterRecover": 10, "barterRecoverTicks": 200, "priceMin": 250, "priceMax": 4000, "tradeGain": 5, "alliedBonus": 250 },
+              "Researcher": { "techs": "strategos:cartography" },
+              "Trainer": { "units": "strategos:unit/trader", "batchExponent": 0.8 }
+            }
+            """;
+    static final String WONDER = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.wonder", "icon": "minecraft:gold_block", "classes": "+Wonder +City" },
+              "Building": { "blueprint": "strategos:wonder" },
+              "Capturable": { "points": 2000, "regen": 20, "garrisonRegen": 1 },
+              "TerritoryInfluence": { "weight": 800, "radius": 32, "root": 0 },
+              "Health": { "max": 5000 },
+              "Vision": { "light": 16 },
+              "Loot": { "resources": { "wood": 160, "stone": 200, "iron": 120 } },
+              "Cost": { "resources": { "wood": 800, "stone": 1000, "iron": 600 }, "time": 240 }
             }
             """;
     static final String HEALER = """
@@ -255,6 +319,35 @@ final class BuiltinBuildings {
               "Dropsite": { "resources": "food" },
               "Reseeder": { "reach": 24 },
               "Researcher": { "techs": "strategos:gather_farm_1" }
+            }
+            """;
+    static final String CORRAL = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.corral", "icon": "minecraft:crimson_fence", "classes": "+Corral +Village" },
+              "Building": { "blueprint": "strategos:corral" },
+              "Capturable": { "points": 300, "regen": 5, "garrisonRegen": 1 },
+              "TerritoryInfluence": { "weight": 400, "radius": 20, "root": 0 },
+              "Health": { "max": 500 },
+              "Loot": { "resources": { "wood": 20 } },
+              "Cost": { "resources": { "wood": 100 }, "time": 30 },
+              "Trainer": { "units": "strategos:unit/sheep strategos:unit/pig", "batchExponent": 0.8 }
+            }
+            """;
+    static final String DOCK = """
+            {
+              "parent": "strategos:template/building_base",
+              "Identity": { "name": "strategos.building.dock", "icon": "minecraft:oak_boat", "classes": "+Dock +Village" },
+              "Building": { "blueprint": "strategos:dock", "material": "wood" },
+              "Placement": { "shore": 1 },
+              "Capturable": { "points": 400, "regen": 5, "garrisonRegen": 1 },
+              "TerritoryInfluence": { "weight": 400, "radius": 20, "root": 0 },
+              "Resistance": { "fire": 0 },
+              "Health": { "max": 1200 },
+              "Loot": { "resources": { "wood": 30 } },
+              "Cost": { "resources": { "wood": 150 }, "time": 40 },
+              "Dropsite": { "resources": "food" },
+              "Trainer": { "units": "strategos:unit/fishing_boat strategos:unit/transport strategos:unit/warship", "batchExponent": 0.8 }
             }
             """;
     static final String QUARRY = """

@@ -34,7 +34,8 @@ import java.util.List;
  * in, as its {@link TemplateSetView}, whose version is checked when read; 5 the tick's agents, a count and each one's
  * id and six floats; 6 damage a body took, as its handle, kind, amount and source kind; 7 a leader pose;
  * 8 a sampled terrain page; 9 a bounded, canonical first-tick diplomacy setup; 10 external damage with its
- * authenticated source faction; 11 public first-tick faction presentation; 12 trusted faction expiry.
+ * authenticated source faction; 11 public first-tick faction presentation; 12 trusted faction expiry; 13 an open
+ * match's first-tick diplomacy setup, tag 9's body then its relation matrix.
  * Existing tags never change meaning.
  */
 final class InputCodec {
@@ -52,6 +53,7 @@ final class InputCodec {
     private static final int ATTRIBUTED_EXTERNAL_DAMAGE = 10;
     private static final int PRESENTATION_SETUP = 11;
     private static final int FACTION_EXPIRY = 12;
+    private static final int OPEN_DIPLOMACY_SETUP = 13;
 
     private InputCodec() {}
 
@@ -112,8 +114,8 @@ final class InputCodec {
                 FactionPresentation.WIRE.write(out, setup.presentation());
             }
             case DiplomacySetup setup -> {
-                out.writeByte(DIPLOMACY_SETUP);
                 var saved = setup.snapshot();
+                out.writeByte(saved.relations().isEmpty() ? DIPLOMACY_SETUP : OPEN_DIPLOMACY_SETUP);
                 out.writeVarInt(saved.teams().size());
                 for (int team : saved.teams()) out.writeVarInt(team);
                 out.writeBoolean(saved.teamsLocked());
@@ -126,6 +128,9 @@ final class InputCodec {
                 for (var grant : saved.grants()) {
                     out.writeVarInt(grant.faction().value())
                             .writeVarInt(grant.recipient().value());
+                }
+                if (!saved.relations().isEmpty()) {
+                    for (int stance : saved.relations()) out.writeByte(stance);
                 }
             }
             case JobDelivery delivery -> {
@@ -140,7 +145,7 @@ final class InputCodec {
         }
     }
 
-    private static DiplomacySetup readDiplomacy(WireReader in) {
+    private static DiplomacySetup readDiplomacy(WireReader in, boolean open) {
         int n = in.readVarInt(FactionSlot.MAX + 1);
         if (n == 0) throw new WireException("empty diplomacy factions");
         List<Integer> teams = new ArrayList<>(n);
@@ -158,8 +163,12 @@ final class InputCodec {
             grants.add(new DiplomacyState.Grant(
                     new FactionSlot(in.readVarInt(FactionSlot.MAX)), new PlayerSlot(in.readVarInt(FactionSlot.MAX))));
         }
+        List<Integer> relations = new ArrayList<>();
+        if (open) {
+            for (int k = 0; k < n * n; k++) relations.add(in.readUnsignedByte());
+        }
         try {
-            return new DiplomacySetup(new DiplomacyState.Snapshot(teams, bindings, grants, locked));
+            return new DiplomacySetup(new DiplomacyState.Snapshot(teams, bindings, grants, locked, relations));
         } catch (IllegalArgumentException e) {
             throw new WireException("invalid diplomacy input: " + e.getMessage());
         }
@@ -262,7 +271,8 @@ final class InputCodec {
                 yield new JobDelivery(ids);
             }
             case FACTION_EXPIRY -> new FactionExpiry(new FactionSlot(in.readVarInt(FactionSlot.MAX)));
-            case DIPLOMACY_SETUP -> readDiplomacy(in);
+            case DIPLOMACY_SETUP -> readDiplomacy(in, false);
+            case OPEN_DIPLOMACY_SETUP -> readDiplomacy(in, true);
             case PRESENTATION_SETUP -> new PresentationSetup(FactionPresentation.WIRE.read(in));
             default -> throw new WireException("unknown input kind " + kind);
         };

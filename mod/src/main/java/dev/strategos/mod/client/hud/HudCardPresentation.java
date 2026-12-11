@@ -1,10 +1,12 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CardBreakdown;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.content.AbilityDef;
+import dev.strategos.core.content.MarketRules;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TechEffect;
 import dev.strategos.core.content.TemplateSet;
@@ -53,6 +55,7 @@ final class HudCardPresentation {
             case RESEED -> tr("strategos.card.reseed");
             case BUILD_PAGE -> tr("strategos.card.build_page");
             case BACK -> tr("strategos.card.back");
+            case MORE -> tr("strategos.card.more_buildings");
             case STOP -> tr("strategos.card.stop");
             case AUTO_RESEED -> tr(b.on() ? "strategos.card.auto_reseed.on" : "strategos.card.auto_reseed.off");
             case CANCEL_BUILDING -> tr("strategos.card.cancel_building");
@@ -70,6 +73,17 @@ final class HudCardPresentation {
             case CANCEL_NEXT -> tr("strategos.card.cancel_next");
             case AUTO_RESEED_ENABLE -> tr("strategos.card.auto_reseed.enable");
             case AUTO_RESEED_DISABLE -> tr("strategos.card.auto_reseed.disable");
+            case ATTACK_GROUND -> tr("strategos.card.attack_ground");
+            case PICK_UP -> tr("strategos.card.pick_up");
+            case UNLOAD -> tr("strategos.card.unload");
+            case BARTER_SELL, BARTER_BUY -> {
+                MarketRules market = MarketRules.of(templates);
+                yield BarterCard.describe(
+                        b,
+                        resources,
+                        StrategosClient.model().faction(),
+                        market == null ? 100 : market.fee());
+            }
         };
         StringBuilder text = new StringBuilder(what);
         for (int k = 0; k < b.cost().size(); k++) {

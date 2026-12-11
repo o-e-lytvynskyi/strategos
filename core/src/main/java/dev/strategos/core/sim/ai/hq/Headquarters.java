@@ -271,6 +271,7 @@ public final class Headquarters implements AiModule {
                     || !view.explored(n.anchorX(), n.anchorZ()) // AI-18: a deposit in the fog is not known
                     || n.kind() == MaterialKind.CROP
                     || n.kind() == MaterialKind.CARCASS
+                    || n.kind() == MaterialKind.FISH
                     || !inReach(centres, n.anchorX(), n.anchorZ())) {
                 continue;
             }

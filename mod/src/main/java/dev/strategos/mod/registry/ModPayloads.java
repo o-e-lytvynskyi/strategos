@@ -27,6 +27,7 @@ import dev.strategos.mod.server.net.payload.ModeSwitchPayload;
 import dev.strategos.mod.server.net.payload.PayloadArrived;
 import dev.strategos.mod.server.net.payload.PingPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
+import dev.strategos.mod.server.net.payload.RelicStatePayload;
 import dev.strategos.mod.server.net.payload.ScenarioObjectivesPayload;
 import dev.strategos.mod.server.net.payload.SkirmishPayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
@@ -55,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ModPayloads {
     /** The payload protocol's version: a client of another version cannot join. */
-    public static final String VERSION = "12";
+    public static final String VERSION = "13";
 
     private ModPayloads() {}
 
@@ -88,6 +89,7 @@ public final class ModPayloads {
         registrar.playToClient(
                 ScenarioObjectivesPayload.TYPE, ScenarioObjectivesPayload.STREAM_CODEC, PayloadArrived::post);
         registrar.playToClient(DepositStatePayload.TYPE, DepositStatePayload.STREAM_CODEC, PayloadArrived::post);
+        registrar.playToClient(RelicStatePayload.TYPE, RelicStatePayload.STREAM_CODEC, PayloadArrived::post);
         registrar.playToClient(UnitDetailPayload.TYPE, UnitDetailPayload.STREAM_CODEC, PayloadArrived::post);
         registrar.playToClient(FxPayload.TYPE, FxPayload.STREAM_CODEC, PayloadArrived::post);
         registrar.playToClient(MatchEventPayload.TYPE, MatchEventPayload.STREAM_CODEC, PayloadArrived::post);
@@ -142,6 +144,7 @@ public final class ModPayloads {
                 BuildingMemoryStatePayload.SPEC,
                 BuildingStatePayload.SPEC,
                 DepositStatePayload.SPEC,
+                RelicStatePayload.SPEC,
                 ScenarioObjectivesPayload.SPEC,
                 UnitDetailPayload.SPEC,
                 FxPayload.SPEC,

@@ -215,9 +215,14 @@ public final class VisionSystem implements MatchSystem {
     private void projectTeams(MatchState state, boolean accumulate) {
         var diplomacy = state.diplomacy();
         int participants = (1 << grids.length) - 1;
+        int researchers = SharedSight.researchers(state, grids.length); // all bits unless sight waits for cartography
         for (int viewer = 0; viewer < grids.length; viewer++) {
             int own = 1 << viewer;
-            int sources = diplomacy.teamsLocked() ? own | (participants & ~diplomacy.enemyMask(viewer)) : own;
+            int allies = diplomacy.hasRelations()
+                    ? participants & diplomacy.allyMask(viewer)
+                    : diplomacy.teamsLocked() ? participants & ~diplomacy.enemyMask(viewer) : 0;
+            // a pair shares when either side has the technology: the viewer's own research opens every ally
+            int sources = own | ((researchers & own) != 0 ? allies : allies & researchers);
             TeamView view = teamViews[viewer];
             if (view == null) {
                 if (sources == own) continue;

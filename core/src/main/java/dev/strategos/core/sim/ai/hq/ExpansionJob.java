@@ -278,6 +278,7 @@ public final class ExpansionJob implements AiJob {
                 if (n.amount() <= 0
                         || n.kind() == MaterialKind.CROP
                         || n.kind() == MaterialKind.CARCASS
+                        || n.kind() == MaterialKind.FISH
                         || cx < 0
                         || cz < 0
                         || cx >= cols

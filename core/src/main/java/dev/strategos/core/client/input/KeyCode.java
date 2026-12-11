@@ -12,6 +12,7 @@ public record KeyCode(Kind kind, int code) {
     }
 
     public static final int SPACE = 32;
+    public static final int APOSTROPHE = 39;
     public static final int COMMA = 44;
     public static final int MINUS = 45;
     public static final int PERIOD = 46;

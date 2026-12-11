@@ -1,11 +1,8 @@
 package dev.strategos.core.sim.move;
 
-import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.DetMath;
-import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
-import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.PathInvalidated;
 import dev.strategos.core.sim.Stuck;
 import dev.strategos.core.sim.nav.PathService;
@@ -109,7 +106,9 @@ public final class StuckLadder {
         if (rung == 0) {
             return;
         }
-        s.scratch().countRung(rung);
+        if (rung != Stuck.GIVE_UP) {
+            s.scratch().countRung(rung); // the last rung is counted when the order is failed
+        }
         switch (rung) {
             case 1 -> {
                 if (!s.paths().repath(i)) {
@@ -119,18 +118,20 @@ public final class StuckLadder {
             case 2 -> step(s, i);
             case 3 -> s.motion().setGhostTicks(i, GHOST_TICKS);
             case 4 -> nudge(s, i, handle);
-            default -> notice(s, i, handle);
+            default -> {
+                giveUp(s, i, handle);
+                return;
+            }
         }
         s.bus().publish(new Stuck(handle, rung));
     }
 
-    private static void notice(MatchState s, int i, int handle) {
-        s.outputs()
-                .add(new Notice(
-                        new FactionSlot(s.identity().faction(i)),
-                        NoticeKind.STUCK,
-                        handle,
-                        "no progress for " + FAIL + " ticks; the order failed"));
+    /**
+     * The last rung: the order's finish tells the notice and counts the rung, if the unit's handler fails the order
+     * (a unit waiting for its hull keeps it, and is told nothing).
+     */
+    private static void giveUp(MatchState s, int i, int handle) {
+        Stuck.giveUp(s, i, handle, "no progress for " + FAIL + " ticks; the order failed");
     }
 
     /**
@@ -185,9 +186,7 @@ public final class StuckLadder {
             // on
         }
         motion.setNet(i, 0, 0, 0);
-        s.scratch().countRung(Stuck.GIVE_UP);
-        notice(s, i, handle);
-        s.bus().publish(new Stuck(handle, Stuck.GIVE_UP));
+        giveUp(s, i, handle);
     }
 
     /**
@@ -283,8 +282,7 @@ public final class StuckLadder {
     private static int component(MatchState s, int i) {
         MotionStore motion = s.motion();
         SurfaceGrid grid = s.surfacesFor(i);
-        int home = PathService.startNode(
-                grid, motion.x(i), motion.y(i), motion.z(i), s.config().bounds().minY());
+        int home = PathService.startNode(s, grid, motion.x(i), motion.y(i), motion.z(i));
         return home < 0 ? -1 : grid.component(home);
     }
 

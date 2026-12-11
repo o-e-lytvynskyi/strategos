@@ -54,7 +54,34 @@ public record SelectionPanel(
             int carried,
             long load,
             boolean own,
-            UnitDetail.Standing standing) {
+            UnitDetail.Standing standing,
+            int cargo) {
+        /** A unit that is no transport, or whose cargo is not known. */
+        public Unit(
+                int handle,
+                int template,
+                int faction,
+                float health,
+                float maxHealth,
+                int state,
+                int carried,
+                long load,
+                boolean own,
+                UnitDetail.Standing standing) {
+            this(
+                    handle,
+                    template,
+                    faction,
+                    health,
+                    maxHealth,
+                    state,
+                    carried,
+                    load,
+                    own,
+                    standing,
+                    UnitDetail.NO_CARGO);
+        }
+
         /** An own unit's, from its {@code unit_detail}. */
         public static Unit of(UnitDetail.Unit d, int faction) {
             return new Unit(
@@ -67,7 +94,8 @@ public record SelectionPanel(
                     d.carried(),
                     d.load(),
                     true,
-                    d.standing());
+                    d.standing(),
+                    d.cargo());
         }
     }
 
@@ -141,10 +169,27 @@ public record SelectionPanel(
     }
 
     /**
+     * The slot of a share that is a faction's past the players': Gaia's, which the ground of a cut-off building pays
+     * (TERR-04), drawn in a neutral grey rather than a player's colour ({@link #captureColour}).
+     */
+    public static final int GAIA_SLOT = -1;
+
+    /**
      * The capture bar's segments, {faction, x, width} by faction index, tiling the bar: each faction's share of the
      * building's capture points. Empty for a building with no capture open.
+     *
+     * <p>{@code factions} is the match's count of player factions: a share in a later slot is Gaia's, and takes the
+     * index {@link #GAIA_SLOT} rather than its slot, so a bar of three slots in a two-player match draws no third colour.
      */
     public static java.util.List<int[]> captureSegments(HudRect bar, BuildingState.Entry building) {
+        return captureSegments(bar, building, Integer.MAX_VALUE);
+    }
+
+    /**
+     * {@link #captureSegments(HudRect, BuildingState.Entry)} in a match of {@code players} player factions: a share in
+     * a slot past theirs — Gaia's — is the segment {@link #GAIA_SLOT}, painted grey.
+     */
+    public static java.util.List<int[]> captureSegments(HudRect bar, BuildingState.Entry building, int players) {
         java.util.List<int[]> out = new java.util.ArrayList<>();
         int total =
                 building.captureShares().stream().mapToInt(Integer::intValue).sum();
@@ -161,11 +206,16 @@ public record SelectionPanel(
             sum += share;
             int to = bar.x() + (int) Math.round((double) bar.width() * sum / total);
             if (to > from) {
-                out.add(new int[] {f, from, to - from});
+                out.add(new int[] {f < players ? f : GAIA_SLOT, from, to - from});
             }
             from = to;
         }
         return out;
+    }
+
+    /** The colour of a capture segment's faction index: a player's from {@code theme}, Gaia's its neutral grey. */
+    public static int captureColour(HudTheme theme, int faction) {
+        return faction == GAIA_SLOT ? theme.dimText() : theme.faction(faction);
     }
 
     /** Queue entry {@code k}'s cell, along the bottom. */

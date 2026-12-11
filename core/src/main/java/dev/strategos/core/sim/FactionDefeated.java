@@ -9,4 +9,5 @@ public record FactionDefeated(FactionSlot faction, int why) implements MatchEven
     public static final int CENTRE_LOST = 0;
     public static final int RESIGNED = 1;
     public static final int CONQUERED = 2;
+    public static final int REGICIDE = 3;
 }

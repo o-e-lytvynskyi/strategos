@@ -119,7 +119,7 @@ public final class RtsScreen extends Screen {
                 in.context(ActionContext.RTS);
             }
             case PAUSE -> {
-                if (!mode.standing().cancel()) { // Escape drops a patrol or guard being targeted first
+                if (!mode.cancelAttackGround() && !mode.standing().cancel()) { // Escape drops a targeting first
                     mc.setScreen(null);
                     mc.pauseGame(false);
                 }
@@ -333,6 +333,7 @@ public final class RtsScreen extends Screen {
                 case JUMP_TO_ALERT -> StrategosClient.hud().jumpToAlert();
                 case CONTROLS -> StrategosClient.hud().toggleControls();
                 case TECH_TREE -> StrategosClient.hud().openTechTree();
+                case DIPLOMACY -> StrategosClient.hud().openDiplomacy();
                 case PAUSE_MATCH -> {
                     var join = StrategosClient.match();
                     if (join == null || join.slot().isAdmin()) continue;

@@ -1,5 +1,6 @@
 package dev.strategos.mod.entity;
 
+import dev.strategos.core.sim.DeployView;
 import dev.strategos.mod.registry.ModEntityTypes;
 import dev.strategos.mod.server.body.BodyEvents;
 import java.util.List;
@@ -31,8 +32,21 @@ public final class UnitEntity extends LivingEntity implements IEntityWithComplex
     private static final EntityDataAccessor<Integer> DATA_RANK =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
 
+    /**
+     * A siege body's arm (CMB-15), a {@link DeployView} packed in one int: synched, so a catapult's trackers raise or
+     * fold it, and a body that comes into view shows the pose it has. 0 (no deploy) on every other body, so a
+     * soldier costs no packet.
+     */
+    private static final EntityDataAccessor<Integer> DATA_DEPLOY =
+            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
+
     private @Nullable UnitSpawnData spawnData;
     private boolean removedByRegistry;
+    private float deployProgress = -1F; // on a client: 0 folded to 1 raised, -1 before its first tick
+    private int clientPacked; // on a client: the packed deploy last unpacked
+    private @Nullable DeployView clientView;
+    private int deployTravel =
+            60; // on a client: the ticks a full raise or fold takes, kept past a phase that sends none
 
     private boolean selectedOnClient;
     private int factionColourOnClient = -1;
@@ -58,6 +72,27 @@ public final class UnitEntity extends LivingEntity implements IEntityWithComplex
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_RANK, 0);
+        builder.define(DATA_DEPLOY, 0);
+    }
+
+    /** The arm as the server last sent it (CMB-15): its phase, how far it was raised then and its travel time. */
+    public DeployView deploy() {
+        return DeployView.unpack(getEntityData().get(DATA_DEPLOY));
+    }
+
+    /** On the server: the siege body's arm changed; a no-op for a body that is not a large unit's. */
+    public void setDeploy(DeployView view) {
+        if (getType().equals(ModEntityTypes.UNIT_LARGE.get())) {
+            getEntityData().set(DATA_DEPLOY, view.pack());
+        }
+    }
+
+    /**
+     * On a client: how far the arm has risen, 0 folded to 1 raised, eased towards where {@link #deploy}'s phase leads
+     * it, at the pace of the travel time the server sent.
+     */
+    public float deployProgress() {
+        return Math.max(0F, deployProgress);
     }
 
     /** The rank this body shows, 0 for none. */
@@ -140,11 +175,14 @@ public final class UnitEntity extends LivingEntity implements IEntityWithComplex
 
     /**
      * A ram's culling box is its hit box grown a block each way (CMB-09): its log swings out past the 2 x 2 box, and a
-     * frame culled while its log is still in view would blink at the screen's edge. Other bodies' are their hit boxes.
+     * frame culled while its log is still in view would blink at the screen's edge. A ship's is grown up for its mast. Other bodies' are their hit boxes.
      */
     @Override
     public AABB getBoundingBoxForCulling() {
         AABB box = super.getBoundingBoxForCulling();
+        if (getType().equals(ModEntityTypes.UNIT_SHIP.get())) {
+            return box.expandTowards(0.0, 1.0, 0.0); // a mast stands a block above the 1-high hit box
+        }
         return getType().equals(ModEntityTypes.UNIT_LARGE.get()) ? box.inflate(1.0, 0.5, 1.0) : box;
     }
 
@@ -170,6 +208,26 @@ public final class UnitEntity extends LivingEntity implements IEntityWithComplex
     public void tick() {
         if (level().isClientSide()) {
             super.tick();
+            if (!getType().equals(ModEntityTypes.UNIT_LARGE.get())) {
+                return; // only a large body carries a deploy
+            }
+            int packed = getEntityData().get(DATA_DEPLOY);
+            if (packed != clientPacked || clientView == null) {
+                clientPacked = packed;
+                clientView = DeployView.unpack(packed);
+            }
+            DeployView view = clientView;
+            if (view.ticks() > 0) {
+                deployTravel = view.ticks();
+            }
+            if (deployProgress < 0F) {
+                deployProgress = view.raised() / 1000F; // a body that comes into view shows its arm as it stands
+            } else {
+                float step = 1F / deployTravel;
+                deployProgress = view.phase().raising()
+                        ? Math.min(1F, deployProgress + step)
+                        : Math.max(0F, deployProgress - step);
+            }
         }
     }
 

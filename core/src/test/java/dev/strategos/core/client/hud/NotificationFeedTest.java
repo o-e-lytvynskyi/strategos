@@ -68,6 +68,19 @@ class NotificationFeedTest {
     }
 
     @Test
+    void aRefusalRepeatsAtMostOncePerTwoSecondsAndHasNoSound() {
+        NotificationFeed f = new NotificationFeed();
+        assertThat(offer(f, Kind.REFUSAL, 0, null, "below_min_range")).isTrue();
+        assertThat(offer(f, Kind.REFUSAL, 39, null, "below_min_range")).isFalse();
+        assertThat(offer(f, Kind.REFUSAL, 40, null, "below_min_range")).isTrue();
+        assertThat(Kind.REFUSAL.alert()).isFalse();
+        assertThat(f.visible(40)).extracting(Entry::kind).containsOnly(Kind.REFUSAL);
+        assertThat(AlertSoundPlan.cue(Kind.REFUSAL))
+                .as("the order's own sound is enough")
+                .isNull();
+    }
+
+    @Test
     void eachEconomyNoticeOncePerFifteenSeconds() {
         NotificationFeed f = new NotificationFeed();
         assertThat(offer(f, Kind.ECONOMY, 0, null, "wood")).isTrue();

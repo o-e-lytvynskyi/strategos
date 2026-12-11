@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
 
@@ -65,6 +66,17 @@ public final class BuildingQueues {
 
     public int queueSize(int handle) {
         return queue[owner.at(handle)].length;
+    }
+
+    /** Whether any entry currently in {@code handle}'s queue matches {@code predicate}, without allocating. */
+    public boolean hasEntry(int handle, IntPredicate predicate) {
+        int[] q = queue[owner.at(handle)];
+        for (int entry : q) {
+            if (predicate.test(entry)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Adds an entry of {@code template} at the queue's end; false when it is full. */

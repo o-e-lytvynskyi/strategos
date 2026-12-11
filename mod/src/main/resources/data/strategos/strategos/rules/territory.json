@@ -1,0 +1,5 @@
+{
+  "decayRate": 10,
+  "garrisonSlow": 500,
+  "maxSlow": 900
+}

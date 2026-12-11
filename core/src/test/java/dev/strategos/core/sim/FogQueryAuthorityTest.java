@@ -26,6 +26,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.ScoutKnowledge;
@@ -53,7 +54,7 @@ import org.junit.jupiter.api.Test;
 /** Public faction queries are not an AI omniscience or implicit observer channel. */
 class FogQueryAuthorityTest {
     private static SimHarness scene(boolean revealed) {
-        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, revealed, false, true));
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, revealed, false, true));
         var h = SimHarness.builder()
                 .size(128, 128)
                 .factions(2)
@@ -140,7 +141,7 @@ class FogQueryAuthorityTest {
     }
 
     private static void assertHiddenTargetsUniformlyReject(boolean explored) {
-        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, explored, false));
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, explored, false));
         var h = SimHarness.builder()
                 .size(128, 128)
                 .factions(2)

@@ -25,6 +25,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.OutputEvent;
@@ -187,7 +188,7 @@ final class M6GoldensScenario implements Scenario {
         ScenarioWorld.run(server, "weather clear");
         int floor = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0);
         // the town's match shows everything, so its scenes are the HUD's; the fog world's is under Fog
-        PlayRules play = fog ? PlayRules.DEFAULTS : new PlayRules(PlayRules.Victory.NONE, true, false, false);
+        PlayRules play = fog ? PlayRules.DEFAULTS : new PlayRules(Victory.NONE, true, false, false);
         int size = fog ? FOG_SIZE : TOWN_SIZE;
         MatchRuntime rt = StrategosServer.get()
                 .matches()

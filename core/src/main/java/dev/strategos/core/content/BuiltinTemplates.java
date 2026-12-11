@@ -47,7 +47,22 @@ final class BuiltinTemplates {
             new TemplateId("strategos:building/temple"), // M10 T13
             new TemplateId("strategos:unit/healer"),
             new TemplateId("strategos:unit/wild_boar"), // M10 T21
-            new TemplateId("strategos:treasure/iron_cache"))); // M12 T10
+            new TemplateId("strategos:treasure/iron_cache"), // M12 T10
+            new TemplateId("strategos:unit/catapult"), // M14 T4
+            new TemplateId("strategos:building/stone_wall"), // M14 T6
+            new TemplateId("strategos:building/stone_wall_gate"),
+            new TemplateId("strategos:building/stone_tower"),
+            new TemplateId("strategos:unit/hero_strategos"), // M14 T10
+            new TemplateId("strategos:unit/hero_quartermaster"),
+            new TemplateId("strategos:unit/hero_shieldbearer"),
+            new TemplateId("strategos:building/wonder"), // M14 T11
+            new TemplateId("strategos:building/corral"), // M14 T15
+            new TemplateId("strategos:building/market"), // M14 T16
+            new TemplateId("strategos:unit/trader"), // M14 T17
+            new TemplateId("strategos:building/dock"), // M14 T22
+            new TemplateId("strategos:unit/fishing_boat"),
+            new TemplateId("strategos:unit/transport"), // M14 T23
+            new TemplateId("strategos:unit/warship")));
 
     /** The indices the built-in techs were given, kept as {@link #PINNED} keeps the templates' (row 20). */
     private static final TechIdTable PINNED_TECHS = new TechIdTable(List.of(
@@ -82,7 +97,8 @@ final class BuiltinTemplates {
             new TechId("strategos:guild_lumber"),
             new TechId("strategos:guild_mining"),
             new TechId("strategos:phalanx"),
-            new TechId("strategos:skirmish_drill"))); // M10 T16
+            new TechId("strategos:skirmish_drill"), // M10 T16
+            new TechId("strategos:cartography"))); // M14 T19
 
     /**
      * The default civilisation (CIV-01, ADR-0028): today's content and behaviour. The mod ships the same definition as
@@ -125,7 +141,8 @@ final class BuiltinTemplates {
           },
           "bonuses": [],
           "rules": {},
-          "ai": { "profile": "skirmish" }
+          "ai": { "profile": "skirmish" },
+          "art": { "palette": "strategos:roman" }
         }
         """;
 
@@ -178,8 +195,8 @@ final class BuiltinTemplates {
                 raw("strategos:unit/archer", BuiltinUnits.ARCHER, withTechs),
                 raw("strategos:unit/horseman", BuiltinUnits.HORSEMAN, withTechs),
                 raw("strategos:unit/worker", BuiltinUnits.WORKER, withTechs),
-                raw("strategos:unit/sheep", BuiltinUnits.SHEEP),
-                raw("strategos:unit/pig", BuiltinUnits.PIG),
+                raw("strategos:unit/sheep", BuiltinUnits.SHEEP, withTechs),
+                raw("strategos:unit/pig", BuiltinUnits.PIG, withTechs),
                 raw("strategos:unit/chicken", BuiltinUnits.CHICKEN),
                 raw("strategos:building/civic_centre", BuiltinBuildings.CIVIC_CENTRE, withTechs),
                 raw("strategos:building/field", BuiltinBuildings.FIELD, withTechs),
@@ -205,6 +222,21 @@ final class BuiltinTemplates {
             templates.add(raw("strategos:unit/healer", BuiltinBuildings.HEALER));
             templates.add(raw("strategos:unit/wild_boar", BuiltinUnits.WILD_BOAR)); // ECO-10
             templates.add(raw("strategos:treasure/iron_cache", TreasureContent.IRON_CACHE)); // ECO-11
+            templates.add(raw("strategos:unit/catapult", BuiltinUnits.CATAPULT)); // CMB-15
+            templates.add(raw("strategos:building/stone_wall", BuiltinBuildings.STONE_WALL)); // BLD-14
+            templates.add(raw("strategos:building/stone_wall_gate", BuiltinBuildings.STONE_WALL_GATE));
+            templates.add(raw("strategos:building/stone_tower", BuiltinBuildings.STONE_TOWER));
+            templates.add(raw("strategos:unit/hero_strategos", BuiltinUnits.HERO_STRATEGOS)); // CMB-14
+            templates.add(raw("strategos:unit/hero_quartermaster", BuiltinUnits.HERO_QUARTERMASTER));
+            templates.add(raw("strategos:unit/hero_shieldbearer", BuiltinUnits.HERO_SHIELDBEARER));
+            templates.add(raw("strategos:building/wonder", BuiltinBuildings.WONDER)); // MATCH-10
+            templates.add(raw("strategos:building/corral", BuiltinBuildings.CORRAL)); // ECO-12
+            templates.add(raw("strategos:building/market", BuiltinBuildings.MARKET)); // ECO-13
+            templates.add(raw("strategos:unit/trader", BuiltinUnits.TRADER)); // ECO-13
+            templates.add(raw("strategos:building/dock", BuiltinBuildings.DOCK)); // UNIT-08
+            templates.add(raw("strategos:unit/fishing_boat", BuiltinUnits.FISHING_BOAT));
+            templates.add(raw("strategos:unit/transport", BuiltinUnits.TRANSPORT)); // UNIT-08
+            templates.add(raw("strategos:unit/warship", BuiltinUnits.WARSHIP));
         }
         TemplateCompiler.Result result = TemplateCompiler.compile(
                 templates,
@@ -240,6 +272,7 @@ final class BuiltinTemplates {
                                 tech("strategos:guild_mining", BuiltinTechs.GUILD_MINING),
                                 tech("strategos:phalanx", BuiltinTechs.PHALANX),
                                 tech("strategos:skirmish_drill", BuiltinTechs.SKIRMISH_DRILL),
+                                tech("strategos:cartography", BuiltinTechs.CARTOGRAPHY),
                                 tech("strategos:phase_city", BuiltinTechs.PHASE_CITY),
                                 tech("strategos:phase_village", BuiltinTechs.PHASE_VILLAGE))
                         : List.of(),
@@ -287,6 +320,9 @@ final class BuiltinTemplates {
                     object.remove("Vision");
                 }
             }
+            if (id.equals("strategos:unit/sheep") || id.equals("strategos:unit/pig")) {
+                object.remove("Cost"); // ECO-12's: an animal is bought at a corral, which the techs' set has
+            }
             if (id.equals("strategos:building/quarry")) { // AI-09's deeper small quarry: the pin keeps its 1000
                 object.getAsJsonObject("Deposit").addProperty("amount", 1000);
             }
@@ -294,7 +330,7 @@ final class BuiltinTemplates {
                 object.getAsJsonObject("Builder").remove("buildings"); // the build list the phases add to (BLD-17)
             }
             JsonObject identity = object.getAsJsonObject("Identity");
-            if (identity != null) { // the soldier base (CMB-11) names no classes
+            if (identity != null && identity.has("classes")) { // the soldier base (CMB-11) names no classes
                 identity.addProperty(
                         "classes",
                         identity.get("classes")
@@ -307,6 +343,9 @@ final class BuiltinTemplates {
                 JsonObject gatherer = object.getAsJsonObject("ResourceGatherer");
                 JsonObject food = gatherer.getAsJsonObject("rates").getAsJsonObject("food");
                 food.remove("hunt");
+                if (id.equals("strategos:unit/horseman")) {
+                    food.remove("meat"); // ECO-12's rate for a rider's own herd
+                }
                 if (food.size() == 0) {
                     object.remove("ResourceGatherer");
                 }

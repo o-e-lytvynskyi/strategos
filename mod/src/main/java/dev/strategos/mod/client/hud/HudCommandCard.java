@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.hud;
 
+import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
@@ -9,6 +10,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.client.rts.RtsMode;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -54,6 +56,7 @@ final class HudCommandCard {
                 case RESEED -> paint.item(g, "minecraft:wheat_seeds", cell);
                 case BUILD_PAGE -> paint.item(g, "minecraft:bricks", cell);
                 case BACK -> paint.item(g, "minecraft:arrow", cell);
+                case MORE -> paint.item(g, "minecraft:spectral_arrow", cell);
                 case STOP -> paint.item(g, "minecraft:barrier", cell);
                 case AUTO_RESEED -> {
                     paint.item(g, "minecraft:hay_block", cell);
@@ -100,10 +103,13 @@ final class HudCommandCard {
                     }
                 }
                 case FORMATION -> {
-                    paint.item(
-                            g,
-                            b.template() == FormationShape.BOX.code() ? "minecraft:white_banner" : "minecraft:lead",
-                            cell);
+                    String icon = switch (FormationShape.ofCode(b.template())) {
+                        case BOX -> "minecraft:white_banner";
+                        case LINE -> "minecraft:lead";
+                        case STAGGERED -> "minecraft:ladder";
+                        case FLANK -> "minecraft:crossbow";
+                    };
+                    paint.item(g, icon, cell);
                     if (b.template() == mode.formationArmed()) { // waiting for its ground click: framed
                         g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
                     }
@@ -112,6 +118,34 @@ final class HudCommandCard {
                     boolean patrol = b.kind() == CommandCard.Kind.PATROL;
                     paint.item(g, patrol ? "minecraft:compass" : "minecraft:shield", cell);
                     if (patrol ? mode.standing().patrolArmed() : mode.standing().guardArmed()) { // waiting for clicks
+                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
+                    }
+                }
+                case ATTACK_GROUND -> {
+                    paint.item(g, "minecraft:cobblestone", cell);
+                    if (mode.attackGroundArmed()) { // waiting for its click: framed
+                        g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
+                    }
+                }
+                case PICK_UP -> paint.item(g, "minecraft:gilded_blackstone", cell);
+                case UNLOAD -> paint.item(g, "minecraft:oak_chest_boat", cell);
+                case BARTER_SELL, BARTER_BUY -> {
+                    List<String> resources = StrategosClient.resources();
+                    String resource = b.template() < resources.size() ? resources.get(b.template()) : "?";
+                    String item = BarterCard.icon(resource);
+                    if (item != null) {
+                        paint.item(g, item, cell);
+                    } else {
+                        String letter = resource.substring(0, 1);
+                        g.drawString(
+                                font,
+                                letter,
+                                cell.x() + (cell.width() - font.width(letter)) / 2,
+                                cell.y() + (cell.height() - font.lineHeight) / 2 + 1,
+                                theme.text(),
+                                false);
+                    }
+                    if (b.kind() == CommandCard.Kind.BARTER_SELL && b.on()) { // the resource picked to sell: framed
                         g.renderOutline(cell.x(), cell.y(), cell.width(), cell.height(), theme.accent());
                     }
                 }

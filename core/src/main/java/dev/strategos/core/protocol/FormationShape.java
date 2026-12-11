@@ -4,16 +4,21 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import java.util.Locale;
 
-/** The shape a formation keeps (ORD-06): a square-ish block, or a wide line of three ranks. */
+/**
+ * The shape a formation keeps (ORD-06, ORD-08): a square-ish block, a wide line of three ranks, a two-rank
+ * checkerboard, or a line with refused flanks.
+ */
 public enum FormationShape {
-    BOX,
-    LINE;
+    BOX(0),
+    LINE(1),
+    STAGGERED(2),
+    FLANK(3);
 
     /** Lower-case names, as in Minecraft's own data. */
     public static final Codec<FormationShape> CODEC =
             Codec.STRING.comapFlatMap(FormationShape::read, FormationShape::id);
 
-    /** One byte: 0 box, 1 line. */
+    /** One byte: 0 box, 1 line, 2 staggered, 3 flank. */
     static final WireCodec<FormationShape> WIRE = new WireCodec<>() {
         @Override
         public void write(WireWriter out, FormationShape value) {
@@ -26,6 +31,8 @@ public enum FormationShape {
             return switch (code) {
                 case 0 -> BOX;
                 case 1 -> LINE;
+                case 2 -> STAGGERED;
+                case 3 -> FLANK;
                 default -> throw new WireException("unknown formation shape " + code);
             };
         }
@@ -36,22 +43,30 @@ public enum FormationShape {
         }
     };
 
+    private final int code;
+
+    FormationShape(int code) {
+        this.code = code;
+    }
+
     public String id() {
         return name().toLowerCase(Locale.ROOT);
     }
 
-    /** The shape stored as {@code code} in a save: 0 box, 1 line. */
+    /** The shape stored as {@code code} in a save: 0 box, 1 line, 2 staggered, 3 flank. */
     public static FormationShape ofCode(int code) {
         return switch (code) {
             case 0 -> BOX;
             case 1 -> LINE;
+            case 2 -> STAGGERED;
+            case 3 -> FLANK;
             default -> throw new IllegalArgumentException("no formation shape " + code);
         };
     }
 
     /** The code a save and the hash keep: never the ordinal's accident, a number assigned once. */
     public int code() {
-        return this == BOX ? 0 : 1;
+        return code;
     }
 
     private static DataResult<FormationShape> read(String id) {

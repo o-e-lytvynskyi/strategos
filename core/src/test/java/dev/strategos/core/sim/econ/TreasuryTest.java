@@ -38,13 +38,52 @@ class TreasuryTest {
     }
 
     @Test
+    void aSitePaysAFlowOfItsOwnThatBalancesSavesAndHashesOnlyOnceItHasPaid() {
+        Treasury plain = new Treasury(2, 4);
+        plain.grant(0, 3, 5_000);
+        long before = plain.mix(77L);
+        long[] legacy = plain.save();
+        assertThat(legacy).hasSize(2 * 4 * 5);
+
+        Treasury t = new Treasury(2, 4);
+        t.grant(0, 3, 5_000);
+        t.site(1, 3, 3_000);
+        t.site(1, 3, 3_000);
+        assertThat(t.sited(1, 3)).isEqualTo(6_000);
+        assertThat(t.stock(1, 3)).isEqualTo(6_000);
+        assertThat(t.broken()).isNull();
+        assertThat(t.view(1).sited().get(3)).isEqualTo(6_000);
+        assertThat(t.mix(77L)).isNotEqualTo(before);
+        long[] saved = t.save();
+        assertThat(saved).as("the looted block is written with it").hasSize(2 * 4 * 7);
+        Treasury back = new Treasury(2, 4);
+        back.restore(saved);
+        assertThat(back.sited(1, 3)).isEqualTo(6_000);
+        assertThat(back.looted(1, 3)).isZero();
+        assertThat(back.mix(77L)).isEqualTo(t.mix(77L));
+        assertThat(back.save()).isEqualTo(saved);
+
+        t.loot(0, 0, 100);
+        assertThat(t.broken()).isNull();
+        Treasury both = new Treasury(2, 4);
+        both.restore(t.save());
+        assertThat(both.mix(5L)).isEqualTo(t.mix(5L));
+        assertThat(both.looted(0, 0)).isEqualTo(100);
+
+        Treasury zero = new Treasury(1, 1);
+        zero.site(0, 0, 0);
+        assertThat(zero.save()).as("a payment of nothing is no payment").hasSize(5);
+    }
+
+    @Test
     void anUnbalancedTreasuryIsFound() {
         Treasury t = new Treasury(1, 2);
         long[] saved = new long[10];
         saved[5] = 7; // resource 1's stock with nothing granted, gathered or refunded
         t.restore(saved);
         assertThat(t.broken())
-                .isEqualTo("faction 0 resource 1: granted 0 + gathered 0 + refunded 0 + looted 0 != stock 7 + spent 0");
+                .isEqualTo(
+                        "faction 0 resource 1: granted 0 + gathered 0 + refunded 0 + looted 0 + sited 0 != stock 7 + spent 0");
 
         t.restore(new long[] {-5, 0, 0, 0, 0, 0, 0, 0, 5, 0});
         assertThat(t.broken()).startsWith("faction 0 resource 0: stock -5 below 0");

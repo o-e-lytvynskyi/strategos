@@ -241,7 +241,8 @@ public final class UnitRenderer extends LivingEntityRenderer<UnitEntity, PlayerM
         return data != null
                 && presentation != null
                 && presentation.matchId() == data.matchId()
-                && presentation.factions().hasCivilisation(data.faction(), CivilisationArt.ROMAN);
+                && CivilisationArt.romanLook(
+                        presentation.factions().style(data.faction()).civilisation());
     }
 
     /** No name tag: vanilla shows one over every living entity within 64 blocks, a crowd of labels from above (UNIT-03). */

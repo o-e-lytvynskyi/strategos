@@ -15,6 +15,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.ai.AiBudget;
@@ -32,7 +33,7 @@ import org.junit.jupiter.api.Test;
  */
 class AiRolesTest {
     private static final MatchRules PLAIN =
-            MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+            MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
     private static final List<CivId> LEAN_VS_DEFAULT = List.of(CivScene.LEAN, CivId.DEFAULT);
     private static final TemplateId BARRACKS = new TemplateId("strategos:building/barracks");
     private static final TemplateId ARSENAL = new TemplateId("strategos:building/arsenal");

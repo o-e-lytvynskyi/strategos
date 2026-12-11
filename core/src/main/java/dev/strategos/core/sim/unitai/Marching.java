@@ -91,8 +91,7 @@ final class Marching {
             return true; // no terrain: a straight walk, and no path
         }
         MotionStore motion = s.motion();
-        int node = PathService.startNode(
-                grid, motion.x(i), motion.y(i), motion.z(i), s.config().bounds().minY());
+        int node = PathService.startNode(s, grid, motion.x(i), motion.y(i), motion.z(i));
         return node >= 0
                 && LineOfWalk.walk(
                                 grid,

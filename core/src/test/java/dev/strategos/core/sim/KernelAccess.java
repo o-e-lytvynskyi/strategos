@@ -34,7 +34,7 @@ public final class KernelAccess {
         for (int f = 0; f < teams.length; f++) {
             d = d.withTeam(new FactionSlot(f), teams[f]);
         }
-        s.restoreDiplomacy(d.lockTeams());
+        MatchStateIo.restoreDiplomacy(s, d.lockTeams());
     }
 
     /**

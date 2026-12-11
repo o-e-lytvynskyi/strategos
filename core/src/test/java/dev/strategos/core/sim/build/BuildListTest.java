@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.build;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.client.hud.CommandCard;
@@ -42,7 +43,7 @@ class BuildListTest {
     static final PlayerSlot P1 = new PlayerSlot(1);
 
     final SimHarness h = SimHarness.builder()
-            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
             .size(96, 96)
             .yBand(0, 31, 1)
             .factions(2)

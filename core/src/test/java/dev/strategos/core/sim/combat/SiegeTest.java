@@ -17,6 +17,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.BuildingDestroyed;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.FlameShown;
@@ -69,7 +70,7 @@ class SiegeTest {
                 .yBand(0, 31, 1)
                 .templates(set)
                 .factions(2)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(80, 80, 32, 1));
         h.step();

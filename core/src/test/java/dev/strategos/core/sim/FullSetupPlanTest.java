@@ -20,7 +20,6 @@ import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.FullSetup.AiChoice;
 import dev.strategos.core.protocol.FullSetup.MapKind;
-import dev.strategos.core.protocol.FullSetup.Victory;
 import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SetAi;
@@ -37,6 +36,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Rng;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.ai.StrategyScript;
 import dev.strategos.core.sim.econ.EconomyRules;
@@ -111,7 +111,7 @@ class FullSetupPlanTest {
     void appliesSelectedRulesAndLockedTeamsToTheActualAuthoredMatch() {
         MatchRules inherited = new MatchRules(13, 2048)
                 .withSearchCap(42)
-                .withPlay(new PlayRules(PlayRules.Victory.CONQUEST, false, true, true, false));
+                .withPlay(new PlayRules(Victory.CONQUEST, false, true, true, false));
         FullSetup selected = setup(Visibility.REVEALED, true, List.of(CivId.DEFAULT));
         FullSetupPlan plan = FullSetupPlan.create(selected, inherited, TEMPLATES);
         MatchConfig config = plan.config(ID, BOUNDS, manifest(MAP, 384, STARTS, Optional.empty()));
@@ -130,7 +130,7 @@ class FullSetupPlanTest {
         assertThat(config.rules())
                 .isEqualTo(inherited
                         .withEconomy(new EconomyRules(inherited.economy().resources(), 175))
-                        .withPlay(new PlayRules(PlayRules.Victory.CIVIC_CENTRE, true, false, false, true)));
+                        .withPlay(new PlayRules(Victory.CIVIC_CENTRE, true, false, false, true)));
         assertThat(plan.authority().snapshot().teams()).containsExactly(1, 0);
         assertThat(plan.authority().snapshot().teamsLocked()).isTrue();
     }
@@ -186,7 +186,7 @@ class FullSetupPlanTest {
             MatchConfig config = plan.config(ID, BOUNDS, generated);
             assertThat(config.seed()).isEqualTo(seed);
             assertThat(config.starts()).containsExactlyElementsOf(STARTS);
-            assertThat(config.rules().play().victory()).isEqualTo(PlayRules.Victory.NONE);
+            assertThat(config.rules().play().victory()).isEqualTo(Victory.NONE);
             assertThatThrownBy(() -> plan.config(ID, BOUNDS, manifest(MAP, 384, STARTS, Optional.of(metadata))))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> plan.config(ID, BOUNDS, manifest(GENERATED, 384, STARTS, Optional.empty())))
@@ -361,7 +361,7 @@ class FullSetupPlanTest {
 
         MatchQueries queries = core.queries();
         assertThat(queries.config().rules().play())
-                .isEqualTo(new PlayRules(PlayRules.Victory.CIVIC_CENTRE, false, true, false, true));
+                .isEqualTo(new PlayRules(Victory.CIVIC_CENTRE, false, true, false, true));
         assertThat(queries.config().rules().economy().populationMax()).isEqualTo(175);
         assertThat(queries.populationCap(new FactionSlot(0))).isBetween(1, 175);
         assertThat(queries.config().civs()).containsExactlyElementsOf(civs);
@@ -594,6 +594,142 @@ class FullSetupPlanTest {
                         .snapshot()
                         .teams())
                 .containsExactly(1, 1);
+    }
+
+    @Test
+    void regicideSpawnsOneCommanderHeroEvenWhenCommanderHeroIsAlsoEnabled() {
+        Victory regicide = Victory.of(Victory.Flag.CONQUEST, Victory.Flag.REGICIDE);
+        for (boolean commanderHero : new boolean[] {false, true}) {
+            FullSetup selected = new FullSetup(
+                    new SkirmishSetup(
+                            MAP, Level.EASY, StartResources.HIGH, 175, Visibility.FOG, List.of(), false, commanderHero),
+                    MapKind.AUTHORED,
+                    256,
+                    0L,
+                    255,
+                    2,
+                    regicide,
+                    List.of(0, 1),
+                    List.of(choice(Level.EASY)));
+            MatchRules inherited = new MatchRules(13, 2048)
+                    .withPlay(new PlayRules(
+                            Victory.CONQUEST,
+                            false,
+                            false,
+                            false,
+                            false,
+                            false,
+                            new dev.strategos.core.sim.victory.VictoryRules(9_000, 9_000, 5)));
+            FullSetupPlan plan = FullSetupPlan.create(selected, inherited, TEMPLATES);
+            MatchConfig config = plan.config(ID, BOUNDS, manifest(MAP, 384, STARTS, Optional.empty()));
+            assertThat(config.rules().play().victory().hasRegicide()).isTrue();
+            assertThat(config.rules().play().victory().hasConquest()).isTrue();
+            assertThat(config.rules().play().victoryRules().wonderHoldTicks()).isEqualTo(9_000);
+            List<Command> commands = plan.commands(
+                    null,
+                    manifest(MAP, 384, STARTS, Optional.empty()),
+                    TEMPLATES,
+                    FullSetupPlan.levelScripts(TEMPLATES, (profile, personality) -> SHIPPED_SCRIPT));
+            List<SpawnUnits> heroes = commands.stream()
+                    .filter(SpawnUnits.class::isInstance)
+                    .map(SpawnUnits.class::cast)
+                    .filter(s -> {
+                        var t = TEMPLATES.byId(s.template());
+                        return t != null && TEMPLATES.isHero(t.netIndex());
+                    })
+                    .toList();
+            assertThat(heroes).hasSize(2);
+            assertThat(heroes).extracting(s -> s.faction().value()).containsExactly(0, 1);
+        }
+    }
+
+    @Test
+    void acceptsRelicsVictoryAloneOrCombined() {
+        for (Victory relics : List.of(Victory.RELICS, Victory.of(Victory.Flag.CONQUEST, Victory.Flag.RELICS))) {
+            FullSetup selected = new FullSetup(
+                    base(Level.EASY, Visibility.FOG, false, List.of()),
+                    MapKind.AUTHORED,
+                    256,
+                    0L,
+                    255,
+                    2,
+                    relics,
+                    List.of(0, 1),
+                    List.of(choice(Level.EASY)));
+            FullSetupPlan plan = FullSetupPlan.create(selected, MatchRules.DEFAULTS, TEMPLATES);
+            assertThat(plan.rules().play().victory()).isEqualTo(relics);
+            assertThat(plan.rules().play().victory().hasRelics()).isTrue();
+        }
+    }
+
+    @Test
+    void regicideSkipsCivWithoutHeroTemplateAndFallsBackToRosterHero() {
+        CivId noHeroCiv = new CivId("test:no_hero");
+        CivId fallbackHeroCiv = new CivId("test:fallback_hero");
+        TemplateSet builtin = TEMPLATES;
+        List<TemplateCompiler.Flat> flats = builtin.all().stream()
+                .map(t -> new TemplateCompiler.Flat(t.id(), t.netIndex(), builtin.flattened(t.id())))
+                .toList();
+        List<TemplateCompiler.TechFlat> techs =
+                builtin.techs().stream().map(TemplateCompiler.TechFlat::of).toList();
+        CivDef defaultCiv = builtin.civ(CivId.DEFAULT);
+        JsonObject defaultJson = defaultCiv.toJson();
+
+        JsonObject noHeroJson = defaultJson.deepCopy();
+        noHeroJson.addProperty("name", "civ.test.no_hero");
+        noHeroJson.getAsJsonObject("roles").remove("hero");
+        var baseTemplates = new com.google.gson.JsonArray();
+        for (UnitTemplate t : builtin.all()) {
+            if (!builtin.isHero(t.netIndex())) {
+                baseTemplates.add(t.id().value());
+            }
+        }
+        noHeroJson.getAsJsonObject("roster").add("templates", baseTemplates.deepCopy());
+
+        JsonObject fallbackJson = defaultJson.deepCopy();
+        fallbackJson.addProperty("name", "civ.test.fallback_hero");
+        fallbackJson.getAsJsonObject("roles").remove("hero");
+        var fallbackTemplates = baseTemplates.deepCopy();
+        fallbackTemplates.add("strategos:unit/hero_quartermaster");
+        fallbackJson.getAsJsonObject("roster").add("templates", fallbackTemplates);
+
+        TemplateCompiler.Result compiled = TemplateCompiler.fromFlattened(
+                flats,
+                techs,
+                List.of(
+                        new RawCiv(CivId.DEFAULT, "default.json", defaultJson),
+                        new RawCiv(noHeroCiv, "no_hero.json", noHeroJson),
+                        new RawCiv(fallbackHeroCiv, "fallback_hero.json", fallbackJson)));
+        assertThat(compiled.problems()).isEmpty();
+        TemplateSet custom = compiled.set();
+
+        FullSetup setup = new FullSetup(
+                base(Level.EASY, Visibility.FOG, false, List.of(fallbackHeroCiv, noHeroCiv)),
+                MapKind.AUTHORED,
+                384,
+                0L,
+                2,
+                Victory.REGICIDE,
+                List.of(0, 1),
+                List.of(choice(Level.EASY)));
+        FullSetupPlan plan = FullSetupPlan.create(setup, MatchRules.DEFAULTS, custom);
+        List<Command> commands = plan.commands(
+                null,
+                manifest(MAP, 384, STARTS, Optional.empty()),
+                custom,
+                FullSetupPlan.levelScripts(custom, (p, pers) -> SHIPPED_SCRIPT));
+        List<SpawnUnits> heroes = commands.stream()
+                .filter(SpawnUnits.class::isInstance)
+                .map(SpawnUnits.class::cast)
+                .filter(s -> {
+                    var t = custom.byId(s.template());
+                    return t != null && custom.isHero(t.netIndex());
+                })
+                .toList();
+        assertThat(heroes).singleElement().satisfies(s -> {
+            assertThat(s.faction()).isEqualTo(new FactionSlot(0));
+            assertThat(s.template()).isEqualTo(new TemplateId("strategos:unit/hero_quartermaster"));
+        });
     }
 
     private static TemplateSet withCustomCiv(CivId id, String aiProfile) {

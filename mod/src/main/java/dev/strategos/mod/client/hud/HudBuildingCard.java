@@ -7,6 +7,7 @@ import dev.strategos.core.client.hud.SelectionPanel;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
+import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.UnitHud;
 import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.mod.client.StrategosClient;
@@ -47,11 +48,18 @@ final class HudBuildingCard {
         };
         String stateLine = b.rally() ? HudCardPresentation.tr("strategos.building.rally_set", state) : state;
         paint.text(g, font, r, 1, stateLine, theme.text());
-        if (!b.captureShares().isEmpty()) { // CMB-10: each faction's share of the capture points
+        if (!b.captureShares().isEmpty()) { // CMB-10: each faction's share of the capture points, Gaia's grey (TERR-04)
             HudRect bar = SelectionPanel.captureBar(r, pad);
             g.fill(bar.x(), bar.y(), bar.right(), bar.bottom(), theme.border());
-            for (int[] seg : SelectionPanel.captureSegments(bar, b)) {
-                g.fill(seg[1], bar.y(), seg[1] + seg[2], bar.bottom(), StrategosClient.colour(seg[0]));
+            for (int[] seg : SelectionPanel.captureSegments(bar, b, players())) {
+                g.fill(
+                        seg[1],
+                        bar.y(),
+                        seg[1] + seg[2],
+                        bar.bottom(),
+                        seg[0] == SelectionPanel.GAIA_SLOT
+                                ? SelectionPanel.captureColour(theme, seg[0])
+                                : StrategosClient.colour(seg[0]));
             }
         }
         if (b.fieldLeft() >= 0) {
@@ -80,6 +88,15 @@ final class HudBuildingCard {
                 g.fill(cell.x(), cell.bottom() - 2, cell.x() + w, cell.bottom(), theme.accent());
             }
         }
+    }
+
+    /**
+     * How many player factions the joined match has: a capture share in a slot past them is Gaia's (TERR-04). Before a
+     * join, or with none listed, the shares' own slots are the players' and none is grey.
+     */
+    private static int players() {
+        MatchJoin join = StrategosClient.match();
+        return join == null ? Integer.MAX_VALUE : join.factions();
     }
 
     /** UI-13: the next phase's leaves above the card, met ones green, the rest with their amounts. */

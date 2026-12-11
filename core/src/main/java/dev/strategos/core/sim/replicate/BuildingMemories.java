@@ -14,6 +14,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MatchSystem;
 import dev.strategos.core.sim.Phase;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.vision.SharedSight;
 import dev.strategos.core.sim.vision.VisionGrid;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -315,7 +316,9 @@ public final class BuildingMemories implements MatchSystem {
     private static boolean friendly(MatchState state, int viewer, int owner) {
         if (owner == viewer) return true;
         var diplomacy = state.diplomacy();
-        return diplomacy.teamsLocked() && diplomacy.alliedFactions(viewer, owner);
+        return diplomacy.teamPlay()
+                && diplomacy.alliedFactions(viewer, owner)
+                && SharedSight.shares(state, viewer, owner); // before cartography an ally's building is seen like any
     }
 
     private static BuildingMemory.Influence influence(MatchState state, int template, int owner, boolean complete) {

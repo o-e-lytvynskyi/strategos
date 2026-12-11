@@ -56,14 +56,14 @@ class GateValidationTest {
     }
 
     @Test
-    void aSixtyFifthGateIsRefused() {
+    void aGatePastTheLimitIsRefused() {
         MatchState s = state();
         for (int k = 0; k < GateOverlay.MAX_GATES; k++) {
-            s.play().addGate(0, new int[] {col(k, 10)});
+            s.play().addGate(0, new int[] {col(k % 90, 10 + k / 90)}); // two rows: the limit is past the width
         }
         assertThatThrownBy(() -> s.play().addGate(0, new int[] {col(0, 20)}))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(s.play().gates().count()).isEqualTo(64);
+        assertThat(s.play().gates().count()).isEqualTo(128);
         assertThat(s.footprintAt(0, 20)).isFalse();
     }
 

@@ -1,0 +1,9 @@
+{
+  "parent": "strategos:template/building_base",
+  "Identity": { "name": "strategos.building.stone_tower", "icon": "minecraft:stone_brick_stairs", "classes": "+Wall +Decoration +Fortification" },
+  "Building": { "blueprint": "strategos:stone_tower" },
+  "Health": { "max": 3600 },
+  "Loot": { "resources": { "stone": 24, "wood": 4 } },
+  "Cost": { "resources": { "stone": 120, "wood": 20 }, "time": 55 },
+  "Wall": { "top": 4, "stair": 1 }
+}

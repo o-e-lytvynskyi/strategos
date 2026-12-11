@@ -46,7 +46,7 @@ public final class MatchFixture {
 
     /** For tests that exercise placement rules over the whole arena independently of scouting. */
     public static MatchOptions revealedOptions(long seed, GameTestHelper h) {
-        return options(seed, h).withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false));
+        return options(seed, h).withPlay(new PlayRules(dev.strategos.core.shared.Victory.NONE, true, true, false));
     }
 
     public static MatchRuntime createRevealed(GameTestHelper h) {

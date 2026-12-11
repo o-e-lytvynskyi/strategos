@@ -4,6 +4,7 @@ import dev.strategos.core.content.TechDef;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.build.WallTops;
 import java.util.List;
 
 /** A snapshot's buildings put back (MATCH-04): their footprints are blocked again. */
@@ -32,6 +33,9 @@ final class BuildingRestore {
                             state, buildings.template(handle), buildings.faction(handle))) { // a field's are walked on
                 for (int cell : state.footprintOf(handle).columns(state.blueprintOf(handle))) {
                     state.restoreColumn(cell >>> 16, cell & 0xFFFF);
+                }
+                if (buildings.state(handle) == BuildingStore.COMPLETE) {
+                    WallTops.raise(state, handle, true); // a finished stone wall's top (BLD-14)
                 }
             }
         }

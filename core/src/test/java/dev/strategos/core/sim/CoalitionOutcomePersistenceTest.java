@@ -16,8 +16,9 @@ class CoalitionOutcomePersistenceTest {
     private static SimHarness terminal(List<Integer> winners) {
         SimHarness h = SimHarness.builder().build();
         if (winners.size() > 1)
-            KernelAccess.state(h.core())
-                    .restoreDiplomacy(dev.strategos.core.sim.diplomacy.DiplomacyState.identity(2)
+            MatchStateIo.restoreDiplomacy(
+                    KernelAccess.state(h.core()),
+                    dev.strategos.core.sim.diplomacy.DiplomacyState.identity(2)
                             .withTeam(new dev.strategos.core.shared.FactionSlot(1), 0)
                             .lockTeams());
         Outcome outcome = KernelAccess.state(h.core()).outcome();

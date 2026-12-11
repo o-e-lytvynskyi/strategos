@@ -40,7 +40,10 @@ public record MatchSnapshot(
         PlaySnapshot play,
         List<TemplateBinding> templateBindings,
         PageResidency.@Nullable Saved residency,
-        List<BaselinePage> baselinePages) {
+        List<BaselinePage> baselinePages,
+        List<Integer> pendingRebuild,
+        List<Integer> pendingFootprints,
+        List<Integer> pendingEdits) {
     /** The original land heights in column order, in sixteenths above the match bottom. */
     public record BaselinePage(int index, IntList floors) {
         static final int NO_LAND = -1;
@@ -58,6 +61,7 @@ public record MatchSnapshot(
             }
         }
     }
+
     /** Saved session indices, resolved by stable id on restore; absent in legacy snapshots. */
     @CoreApi
     public record TemplateBinding(int index, TemplateId id) {}
@@ -109,9 +113,21 @@ public record MatchSnapshot(
             }
             previous = page.index();
         }
+        pendingRebuild = List.copyOf(pendingRebuild);
+        pendingFootprints = List.copyOf(pendingFootprints);
+        pendingEdits = List.copyOf(pendingEdits);
+        if (pendingEdits.size() % 2 != 0) {
+            throw new IllegalArgumentException("pending terrain edits come in pairs");
+        }
+        if (pendingFootprints.size() % 4 != 0) {
+            throw new IllegalArgumentException("pending footprint changes come in fours");
+        }
     }
 
-    /** Snapshot without saved placement baselines. */
+    /**
+     * Snapshot without the pages whose rebuild still waited for the paced tick: the restored match calls no page
+     * change for them (a save from before this section, or one taken with nothing waiting).
+     */
     public MatchSnapshot(
             MatchConfig config,
             long tick,
@@ -150,6 +166,144 @@ public record MatchSnapshot(
                 play,
                 templateBindings,
                 residency,
+                List.of());
+    }
+
+    /** Snapshot from without saved placement baselines. */
+    public MatchSnapshot(
+            MatchConfig config,
+            long tick,
+            long templateSetHash,
+            EntitySlots slots,
+            List<UnitRecord> units,
+            List<CommandEnvelope> pendingCommands,
+            List<PageRef> pages,
+            PathStore.Queue paths,
+            int nextGroup,
+            List<Long> treasury,
+            List<Long> terrainEdits,
+            List<NodeStore.Saved> nodes,
+            List<BuildingStore.Saved> buildings,
+            List<Long> ledger,
+            List<CarryStore.Saved> carried,
+            PlaySnapshot play,
+            List<TemplateBinding> templateBindings,
+            PageResidency.@Nullable Saved residency,
+            List<Integer> pendingRebuild,
+            List<Integer> pendingFootprints,
+            List<Integer> pendingEdits) {
+        this(
+                config,
+                tick,
+                templateSetHash,
+                slots,
+                units,
+                pendingCommands,
+                pages,
+                paths,
+                nextGroup,
+                treasury,
+                terrainEdits,
+                nodes,
+                buildings,
+                ledger,
+                carried,
+                play,
+                templateBindings,
+                residency,
+                List.of(),
+                pendingRebuild,
+                pendingFootprints,
+                pendingEdits);
+    }
+
+    /** Snapshot from before the terrain edits still waiting for their page's rebuild were kept. */
+    public MatchSnapshot(
+            MatchConfig config,
+            long tick,
+            long templateSetHash,
+            EntitySlots slots,
+            List<UnitRecord> units,
+            List<CommandEnvelope> pendingCommands,
+            List<PageRef> pages,
+            PathStore.Queue paths,
+            int nextGroup,
+            List<Long> treasury,
+            List<Long> terrainEdits,
+            List<NodeStore.Saved> nodes,
+            List<BuildingStore.Saved> buildings,
+            List<Long> ledger,
+            List<CarryStore.Saved> carried,
+            PlaySnapshot play,
+            List<TemplateBinding> templateBindings,
+            PageResidency.@Nullable Saved residency,
+            List<Integer> pendingRebuild,
+            List<Integer> pendingFootprints) {
+        this(
+                config,
+                tick,
+                templateSetHash,
+                slots,
+                units,
+                pendingCommands,
+                pages,
+                paths,
+                nextGroup,
+                treasury,
+                terrainEdits,
+                nodes,
+                buildings,
+                ledger,
+                carried,
+                play,
+                templateBindings,
+                residency,
+                pendingRebuild,
+                pendingFootprints,
+                List.of());
+    }
+
+    /** Snapshot from before the footprint changes still waiting for their page's rebuild were kept. */
+    public MatchSnapshot(
+            MatchConfig config,
+            long tick,
+            long templateSetHash,
+            EntitySlots slots,
+            List<UnitRecord> units,
+            List<CommandEnvelope> pendingCommands,
+            List<PageRef> pages,
+            PathStore.Queue paths,
+            int nextGroup,
+            List<Long> treasury,
+            List<Long> terrainEdits,
+            List<NodeStore.Saved> nodes,
+            List<BuildingStore.Saved> buildings,
+            List<Long> ledger,
+            List<CarryStore.Saved> carried,
+            PlaySnapshot play,
+            List<TemplateBinding> templateBindings,
+            PageResidency.@Nullable Saved residency,
+            List<Integer> pendingRebuild) {
+        this(
+                config,
+                tick,
+                templateSetHash,
+                slots,
+                units,
+                pendingCommands,
+                pages,
+                paths,
+                nextGroup,
+                treasury,
+                terrainEdits,
+                nodes,
+                buildings,
+                ledger,
+                carried,
+                play,
+                templateBindings,
+                residency,
+                pendingRebuild,
                 List.of());
     }
 

@@ -31,6 +31,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.FactionDefeated;
@@ -77,9 +78,9 @@ class SeamVariantsTest {
     private static final List<CivId> LEAN_VS_DEFAULT = List.of(CivScene.LEAN, CivId.DEFAULT);
 
     private static final MatchRules CONQUEST_OFF =
-            MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false));
+            MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));
     private static final MatchRules CENTRES =
-            MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.CIVIC_CENTRE, false, true, false));
+            MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.CIVIC_CENTRE, false, true, false));
 
     private static SimHarness lean(String rules) {
         return lean(rules, CONQUEST_OFF);

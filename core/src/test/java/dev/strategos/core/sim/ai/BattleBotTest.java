@@ -14,6 +14,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MatchRules;
@@ -54,7 +55,7 @@ class BattleBotTest {
 
     static SimHarness ground(TemplateSet templates) {
         MatchRules d = MatchRules.DEFAULTS;
-        PlayRules ai = new PlayRules(PlayRules.Victory.NONE, true, true, false);
+        PlayRules ai = new PlayRules(Victory.NONE, true, true, false);
         SimHarness h = SimHarness.builder()
                 .size(128, 128)
                 .rules(d.withEconomy(new EconomyRules(d.economy().resources(), 300))

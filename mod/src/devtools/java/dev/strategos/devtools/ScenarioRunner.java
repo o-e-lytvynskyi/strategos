@@ -114,6 +114,7 @@ public final class ScenarioRunner {
             case "m10_goldens" -> new M10GoldensScenario();
             case "m11_goldens" -> new M11GoldensScenario();
             case M15ReplayUiScenario.NAME -> new M15ReplayUiScenario();
+            case "m14_goldens" -> new M14GoldensScenario();
             case "skirmish_flow" -> new SkirmishFlowScenario();
             case "open_world_camera_clamp" -> new OpenWorldCameraClampScenario();
             case M12AcceptanceScenario.FULL_SETUP -> new M12AcceptanceScenario(false);

@@ -27,18 +27,14 @@ final class HierarchicalSearch {
         UNRESTRICTED
     }
 
-    private static final int START = -1;
-    private static final int GOAL = -2;
+    static final int START = -1;
+    static final int GOAL = -2;
 
     private final Portals.Dijkstra dijkstra = new Portals.Dijkstra();
-    private final ClusterSearch clusterSearch = new ClusterSearch();
+    private final CorridorSearch corridorSearch = new CorridorSearch(this);
     private double[] startCost = new double[64];
     private double[] goalCost = new double[64];
     private int[] fullChain = new int[256];
-    private int[] legScratch = new int[64];
-    private int[] corridorStamp = new int[64];
-    private int corridorEpoch;
-    private int legExpansions;
     private int stageExpansions;
     private int lastRefineExpansions;
     private int failedExpansions;
@@ -96,6 +92,35 @@ final class HierarchicalSearch {
 
     int lastChainLength() {
         return lastChainLength;
+    }
+
+    void setLastRoute(Route route) {
+        lastRoute = route;
+    }
+
+    int stageExpansions() {
+        return stageExpansions;
+    }
+
+    int lastRefineExpansions() {
+        return lastRefineExpansions;
+    }
+
+    int[] fullChain() {
+        return fullChain;
+    }
+
+    void setChainAt(int index, int value) {
+        fullChain = append(fullChain, index, value);
+    }
+
+    int appendChainTail(int fullLen, int[] legScratch, int legLen) {
+        int needed = fullLen + (legLen - 1);
+        if (fullChain.length < needed) {
+            fullChain = Arrays.copyOf(fullChain, Math.max(needed, fullChain.length * 2));
+        }
+        System.arraycopy(legScratch, 1, fullChain, fullLen, legLen - 1);
+        return needed;
     }
 
     private GridAStar.@Nullable Result search(
@@ -168,53 +193,26 @@ final class HierarchicalSearch {
 
         Clusters clusters = clustered ? grid.clusters() : null;
         if (clusters != null) {
-            int startCluster = clusters.clusterOfPage(fromPage % grid.pagesX(), fromPage / grid.pagesX());
-            int goalCluster = clusters.clusterOfPage(goalPage % grid.pagesX(), goalPage / grid.pagesX());
-            // a cluster waiting for its rebuild is absent at level 2: an end in one searches level 1 alone
-            if (startCluster != goalCluster && !clusters.dirty(startCluster) && !clusters.dirty(goalCluster)) {
-                boolean chainFound = clusterSearch.findChain(
-                        grid,
-                        clusters,
-                        from,
-                        fromPage,
-                        goalPage,
-                        goalX,
-                        goalZ,
-                        startCluster,
-                        goalCluster,
-                        startCost,
-                        goalCost);
-                expansions += clusterSearch.lastExpansions();
-                if (chainFound) {
-                    buildCorridor(grid, clusters, startCluster, goalCluster);
-                    GridAStar.Result corridorResult = searchLevel1(
-                            grid,
-                            low,
-                            portals,
-                            clusters,
-                            allowSummaries,
-                            startPage,
-                            from,
-                            goalX,
-                            goalZ,
-                            goalPage,
-                            cap,
-                            expansions);
-                    if (corridorResult != null) {
-                        lastRoute = Route.CORRIDOR;
-                        return corridorResult;
-                    }
-                    expansions += stageExpansions;
-
-                    GridAStar.Result legsResult = refineClusterChain(
-                            grid, low, portals, clusters, startPage, from, goalX, goalZ, goalPage, cap, expansions);
-                    if (legsResult != null) {
-                        lastRoute = Route.LEGS;
-                        return legsResult;
-                    }
-                    expansions += legExpansions;
-                }
+            GridAStar.Result corridorResult = corridorSearch.search(
+                    grid,
+                    low,
+                    portals,
+                    clusters,
+                    allowSummaries,
+                    startPage,
+                    from,
+                    fromPage,
+                    goalX,
+                    goalZ,
+                    goalPage,
+                    cap,
+                    expansions,
+                    startCost,
+                    goalCost);
+            if (corridorResult != null) {
+                return corridorResult;
             }
+            expansions += corridorSearch.lastExpansions();
         }
         GridAStar.Result unrestricted = searchLevel1(
                 grid, low, portals, null, allowSummaries, startPage, from, goalX, goalZ, goalPage, cap, expansions);
@@ -224,234 +222,7 @@ final class HierarchicalSearch {
         return unrestricted;
     }
 
-    private void buildCorridor(SurfaceGrid grid, Clusters clusters, int startCluster, int goalCluster) {
-        int count = clusters.count();
-        if (corridorStamp.length < count) {
-            corridorStamp = new int[count];
-        }
-        if (++corridorEpoch == 0) {
-            Arrays.fill(corridorStamp, 0);
-            corridorEpoch = 1;
-        }
-        markClusterRing(clusters, startCluster);
-        markClusterRing(clusters, goalCluster);
-        int[] l2Chain = clusterSearch.chain();
-        int l2Len = clusterSearch.chainLength();
-        for (int i = 1; i < l2Len - 1; i++) {
-            markClusterRing(clusters, clusters.clusterOf(grid, l2Chain[i]));
-        }
-    }
-
-    private void markClusterRing(Clusters clusters, int clusterIdx) {
-        int cx = clusterIdx % clusters.clustersX();
-        int cz = clusterIdx / clusters.clustersX();
-        int x0 = Math.max(0, cx - 1);
-        int x1 = Math.min(clusters.clustersX() - 1, cx + 1);
-        int z0 = Math.max(0, cz - 1);
-        int z1 = Math.min(clusters.clustersZ() - 1, cz + 1);
-        for (int nz = z0; nz <= z1; nz++) {
-            int row = nz * clusters.clustersX();
-            for (int nx = x0; nx <= x1; nx++) {
-                corridorStamp[row + nx] = corridorEpoch;
-            }
-        }
-    }
-
-    private boolean inCorridor(Clusters clusters, int px, int pz) {
-        return corridorStamp[clusters.clusterOfPage(px, pz)] == corridorEpoch;
-    }
-
-    private GridAStar.@Nullable Result refineClusterChain(
-            SurfaceGrid grid,
-            GridAStar low,
-            Portals portals,
-            Clusters clusters,
-            Portals.Node startPage,
-            int from,
-            int goalX,
-            int goalZ,
-            int goalPage,
-            int cap,
-            int baseExpansions) {
-        legExpansions = 0;
-        int[] l2Chain = clusterSearch.chain();
-        int l2Len = clusterSearch.chainLength();
-        int fullLen = 0;
-        fullChain[fullLen++] = START;
-
-        int firstEnt = l2Chain[1];
-        int startCluster = clusters.clusterOf(grid, firstEnt);
-        int firstLen = searchClusterLeg(
-                grid,
-                portals,
-                clusters,
-                startCluster,
-                START,
-                firstEnt,
-                startPage,
-                from,
-                goalPage,
-                grid.nodeX(firstEnt),
-                grid.nodeZ(firstEnt));
-        if (firstLen < 0) {
-            return null;
-        }
-        fullLen = appendTail(fullLen, firstLen);
-
-        for (int i = 1; i <= l2Len - 3; i++) {
-            int u = l2Chain[i];
-            int v = l2Chain[i + 1];
-            int cu = clusters.clusterOf(grid, u);
-            int cv = clusters.clusterOf(grid, v);
-            if (cu != cv) {
-                fullChain = append(fullChain, fullLen++, v);
-            } else if (u != v) {
-                int len = searchClusterLeg(
-                        grid, portals, clusters, cu, u, v, startPage, from, goalPage, grid.nodeX(v), grid.nodeZ(v));
-                if (len < 0) {
-                    return null;
-                }
-                fullLen = appendTail(fullLen, len);
-            }
-        }
-
-        int lastEnt = l2Chain[l2Len - 2];
-        int goalCluster = clusters.clusterOf(grid, lastEnt);
-        int goalLen = searchClusterLeg(
-                grid, portals, clusters, goalCluster, lastEnt, GOAL, startPage, from, goalPage, goalX, goalZ);
-        if (goalLen < 0) {
-            return null;
-        }
-        fullLen = appendTail(fullLen, goalLen);
-
-        GridAStar.Result result = refineChain(
-                grid,
-                low,
-                portals,
-                from,
-                goalX,
-                goalZ,
-                cap,
-                fullChain,
-                fullLen,
-                PathStatus.OK,
-                baseExpansions + legExpansions);
-        if (result == null) {
-            legExpansions += lastRefineExpansions;
-        }
-        return result;
-    }
-
-    private int appendTail(int fullLen, int legLen) {
-        int needed = fullLen + (legLen - 1);
-        if (fullChain.length < needed) {
-            fullChain = Arrays.copyOf(fullChain, Math.max(needed, fullChain.length * 2));
-        }
-        System.arraycopy(legScratch, 1, fullChain, fullLen, legLen - 1);
-        return needed;
-    }
-
-    /** Runs level-1 A* inside {@code targetCluster} from {@code legFrom} to {@code legTo}; returns leg length or -1. */
-    private int searchClusterLeg(
-            SurfaceGrid grid,
-            Portals portals,
-            Clusters clusters,
-            int targetCluster,
-            int legFrom,
-            int legTo,
-            Portals.Node startPage,
-            int from,
-            int goalPage,
-            int hx,
-            int hz) {
-        int cx = targetCluster % clusters.clustersX();
-        int cz = targetCluster / clusters.clustersX();
-        int px0 = cx * Clusters.SIDE;
-        int px1 = Math.min(px0 + Clusters.SIDE, grid.pagesX());
-        int pz0 = cz * Clusters.SIDE;
-        int pz1 = Math.min(pz0 + Clusters.SIDE, grid.pagesZ());
-
-        size = 0;
-        heapSize = 0;
-        if (++stamp == 0) {
-            Arrays.fill(stamps, 0);
-            stamp = 1;
-        }
-        int startX = legFrom == START ? grid.nodeX(from) : grid.nodeX(legFrom);
-        int startZ = legFrom == START ? grid.nodeZ(from) : grid.nodeZ(legFrom);
-        int startSlot = slot(legFrom, GridAStar.octile(startX, startZ, hx, hz));
-        g[startSlot] = 0;
-        f[startSlot] = h[startSlot];
-        parent[startSlot] = -1;
-        push(startSlot);
-
-        int abstractExpansions = 0;
-        int found = -1;
-        while (heapSize > 0) {
-            int s = pop();
-            abstractExpansions++;
-            if (node[s] == legTo) {
-                found = s;
-                break;
-            }
-            if (abstractExpansions >= ABSTRACT_CAP) {
-                break;
-            }
-            if (node[s] == START) {
-                for (int i = 0; i < startPage.nodes.length; i++) {
-                    if (startCost[i] < Portals.NONE) {
-                        relax(grid, s, startPage.nodes[i], startCost[i], hx, hz);
-                    }
-                }
-                continue;
-            }
-            int at = node[s];
-            int p = page(grid, grid.nodeX(at), grid.nodeZ(at));
-            int px = p % grid.pagesX();
-            int pz = p / grid.pagesX();
-            if (px < px0 || px >= px1 || pz < pz0 || pz >= pz1) {
-                continue;
-            }
-            Portals.Node here = portals.page(p);
-            int i = here.indexOf(at);
-            int k = here.nodes.length;
-            for (int j = 0; j < k; j++) {
-                double c = here.cost[i * k + j];
-                if (j != i && c < Portals.NONE) {
-                    relax(grid, s, here.nodes[j], c, hx, hz);
-                }
-            }
-            for (int e = here.crossStart[i]; e < here.crossStart[i + 1]; e++) {
-                int target = here.crossNode[e];
-                int tp = page(grid, grid.nodeX(target), grid.nodeZ(target));
-                int tpx = tp % grid.pagesX();
-                int tpz = tp / grid.pagesX();
-                if (tpx >= px0 && tpx < px1 && tpz >= pz0 && tpz < pz1) {
-                    relax(grid, s, target, here.crossCost[e], hx, hz);
-                }
-            }
-            if (legTo == GOAL && p == goalPage && goalCost[i] < Portals.NONE) {
-                relax(grid, s, GOAL, goalCost[i], hx, hz);
-            }
-        }
-        legExpansions += abstractExpansions;
-        if (found < 0) {
-            return -1;
-        }
-        int length = 0;
-        for (int s = found; s >= 0; s = parent[s]) {
-            length++;
-        }
-        if (legScratch.length < length) {
-            legScratch = new int[length];
-        }
-        for (int s = found, i = length - 1; s >= 0; s = parent[s], i--) {
-            legScratch[i] = node[s];
-        }
-        return length;
-    }
-
-    private GridAStar.@Nullable Result searchLevel1(
+    GridAStar.@Nullable Result searchLevel1(
             SurfaceGrid grid,
             GridAStar low,
             Portals portals,
@@ -467,17 +238,7 @@ final class HierarchicalSearch {
         int expansions = baseExpansions;
         stageExpansions = 0;
         // A* over the portals; START and GOAL are virtual nodes
-        size = 0;
-        heapSize = 0;
-        if (++stamp == 0) {
-            Arrays.fill(stamps, 0);
-            stamp = 1;
-        }
-        int startSlot = slot(START, GridAStar.octile(grid.nodeX(from), grid.nodeZ(from), goalX, goalZ));
-        g[startSlot] = 0;
-        f[startSlot] = h[startSlot];
-        parent[startSlot] = -1;
-        push(startSlot);
+        int startSlot = startAStar(START, GridAStar.octile(grid.nodeX(from), grid.nodeZ(from), goalX, goalZ));
         int abstractExpansions = 0;
         int found = -1;
         int best = startSlot;
@@ -508,7 +269,7 @@ final class HierarchicalSearch {
             int pz = p / grid.pagesX();
             if ((!allowSummaries && !grid.resident(px, pz))
                     || portals.pending(p)
-                    || (corridorClusters != null && !inCorridor(corridorClusters, px, pz))) {
+                    || (corridorClusters != null && !corridorSearch.inCorridor(corridorClusters, px, pz))) {
                 continue; // unclustered grids skip non-resident pages; clustered grids expand through summaries
             }
             Portals.Node here = portals.page(p);
@@ -527,7 +288,7 @@ final class HierarchicalSearch {
                 int tpz = tp / grid.pagesX();
                 if ((allowSummaries || grid.resident(tpx, tpz))
                         && !portals.pending(tp)
-                        && (corridorClusters == null || inCorridor(corridorClusters, tpx, tpz))) {
+                        && (corridorClusters == null || corridorSearch.inCorridor(corridorClusters, tpx, tpz))) {
                     relax(grid, s, target, here.crossCost[e], goalX, goalZ);
                 }
             }
@@ -547,16 +308,11 @@ final class HierarchicalSearch {
         }
 
         // the chain, START first
-        int length = 0;
-        for (int s = found; s >= 0; s = parent[s]) {
-            length++;
-        }
+        int length = pathLength(found);
         if (fullChain.length < length) {
             fullChain = new int[length];
         }
-        for (int s = found, i = length - 1; s >= 0; s = parent[s], i--) {
-            fullChain[i] = node[s];
-        }
+        fillPath(found, fullChain, length);
         GridAStar.Result result =
                 refineChain(grid, low, portals, from, goalX, goalZ, cap, fullChain, length, status, expansions);
         if (result == null) {
@@ -565,7 +321,7 @@ final class HierarchicalSearch {
         return result;
     }
 
-    private GridAStar.@Nullable Result refineChain(
+    GridAStar.@Nullable Result refineChain(
             SurfaceGrid grid,
             GridAStar low,
             Portals portals,
@@ -726,11 +482,48 @@ final class HierarchicalSearch {
         throw new IllegalStateException("no crossing from " + from + " to " + to);
     }
 
-    private static int page(SurfaceGrid grid, int x, int z) {
+    static int page(SurfaceGrid grid, int x, int z) {
         return (z >> 4) * grid.pagesX() + (x >> 4);
     }
 
-    private void relax(SurfaceGrid grid, int from, int to, double cost, int goalX, int goalZ) {
+    int startAStar(int startNodeId, double startHeuristic) {
+        size = 0;
+        heapSize = 0;
+        if (++stamp == 0) {
+            Arrays.fill(stamps, 0);
+            stamp = 1;
+        }
+        int startSlot = slot(startNodeId, startHeuristic);
+        g[startSlot] = 0;
+        f[startSlot] = h[startSlot];
+        parent[startSlot] = -1;
+        push(startSlot);
+        return startSlot;
+    }
+
+    boolean hasOpen() {
+        return heapSize > 0;
+    }
+
+    int nodeAt(int s) {
+        return node[s];
+    }
+
+    int pathLength(int found) {
+        int length = 0;
+        for (int s = found; s >= 0; s = parent[s]) {
+            length++;
+        }
+        return length;
+    }
+
+    void fillPath(int found, int[] dest, int length) {
+        for (int s = found, i = length - 1; s >= 0; s = parent[s], i--) {
+            dest[i] = node[s];
+        }
+    }
+
+    void relax(SurfaceGrid grid, int from, int to, double cost, int goalX, int goalZ) {
         double hn = to == GOAL ? 0 : GridAStar.octile(grid.nodeX(to), grid.nodeZ(to), goalX, goalZ);
         int s = slot(to, hn);
         if (heapAt[s] == -2) {
@@ -827,7 +620,7 @@ final class HierarchicalSearch {
         up(heapSize++);
     }
 
-    private int pop() {
+    int pop() {
         int top = heap[0];
         heapAt[top] = -2;
         int last = heap[--heapSize];

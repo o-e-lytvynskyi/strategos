@@ -8,6 +8,7 @@ import dev.strategos.core.protocol.CommandKinds;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.TerritoryGrid;
 import dev.strategos.core.sim.ability.AbilitySystem;
+import dev.strategos.core.sim.aura.AuraSystem;
 import dev.strategos.core.sim.capture.CaptureSystem;
 import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.combat.CombatSystem;
@@ -24,7 +25,9 @@ import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.nav.PathService;
 import dev.strategos.core.sim.replicate.BuildingMemory;
 import dev.strategos.core.sim.scenario.ScenarioSystem;
+import dev.strategos.core.sim.territory.Decay;
 import dev.strategos.core.sim.territory.TerritorySystem;
+import dev.strategos.core.sim.trade.MarketSystem;
 import dev.strategos.core.sim.unitai.UnitAiSystem;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.List;
@@ -88,6 +91,7 @@ final class MatchCoreImpl implements MatchCore {
         this.queries = new QueriesImpl(state, paths);
         scheduler.register(new AiSystem(queries)); // computer players, after the commands
         scheduler.register(new AbilitySystem()); // UNIT-10: the tick boundary of cooldowns and buffs, and autocast
+        scheduler.register(new AuraSystem()); // CMB-14: periodic aura covers and personal modifier diffs
         scheduler.register(new FormationSystem()); // ORD-06: the formations walk before their members' machines think
         scheduler.register(
                 new AbstractTravelSystem(state)); // CORE-09: before the machines think and the paths are asked
@@ -100,9 +104,11 @@ final class MatchCoreImpl implements MatchCore {
         scheduler.register(new CombatSystem());
         scheduler.register(new CaptureSystem()); // CMB-10: after the blows, so this tick's damage speeds capture
         scheduler.register(new EconomySystem());
+        scheduler.register(new MarketSystem()); // ECO-13: barter prices heal, after the economy's step
         scheduler.register(new GarrisonSystem()); // BLD-10: heals and ejects, after the tick's blows
         scheduler.register(vision); // FOW-01: the grids and the visibility, before the terrain's edits
         scheduler.register(territory); // TERR-01: after vision, as 04 §10.6 orders the WORLD phase
+        scheduler.register(new Decay()); // TERR-04: after the land it judges, and before the tick ends
         scheduler.register(new TerrainSystem());
         scheduler.register(state.buildingMemories());
         scheduler.register(new GearSystem());

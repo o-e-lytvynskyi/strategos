@@ -69,6 +69,13 @@ public final class DemoCatalog {
             new MarchChapter(),
             new VisitorChapter(),
             new RiverChapter(),
+            new LakesideChapter(),
+            new WonderChapter(),
+            new MarketChapter(),
+            new CatapultsChapter(),
+            new WallsChapter(),
+            new HeroChapter(),
+            new SacredSiteChapter(),
             M15DemoChapters.SCENARIO,
             M15DemoChapters.OBSERVER_FOG,
             M15DemoChapters.ACCESSIBILITY);

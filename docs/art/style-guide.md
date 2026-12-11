@@ -67,6 +67,10 @@ blueprints may replace them later (an owner task); they keep the same ranges.
 | Arsenal (siege) | 9–13 | 6–9 | 250–500 | 11 × 7 × 9, 396 blocks, a doorway three wide for the rams (CMB-09) |
 | Deposit (quarry, iron mine) | 3–6 | 2–4 | 18–90 | 3 × 2 × 3, 18 blocks; 5 × 3 × 5, 59 blocks (ECO-08: spawned, never built) |
 | Wall (palisade segment, gate) | 4 | 3–4 | 12–16 | 4 × 3 × 1, 12 blocks; the gate 4 × 4 × 1, 16 blocks, two fence gates under a lintel (BLD-13) |
+| Wonder (victory) | 11–15 | 9–14 | 500–1000 | 13 × 12 × 13, 629 blocks: a stepped monument larger than the civic centre, readable as the match's goal from any camera height (MATCH-10, M14 T11) |
+| Corral | 5–8 | 2–4 | 45–180 | 7 × 3 × 7: a mud pen inside a two-block crimson fence, its gate a gap in the north side (ECO-12, M14 T15) |
+| Market | 5–9 | 4–6 | 90–250 | 7 × 5 × 7, 114 blocks: an open hall of stalls under one roof (ECO-13, M14 T16) |
+| Fortification (stone wall segment, gate, tower) | 4 | 4–8 | 32–100 | stone bricks; a segment 4 long, 2 thick and 4 high, so a soldier fits on top; the gate the same with three layers of iron bars; a 4 × 4 tower above the wall, holding the stair to the top (BLD-14, M14 §1.6 row 4) |
 
 - **They read at camera heights of 24–64 blocks**: a house is at least 4 blocks high, so its
   silhouette stands out from the ground at the top height; a civic centre is the largest thing in

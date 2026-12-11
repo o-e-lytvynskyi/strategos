@@ -16,6 +16,7 @@ import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.WorldEffect;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.prod.Techs;
@@ -93,6 +94,7 @@ public final class Construction {
                 return false;
             }
         }
+        WallTops.checkFlat(s, handle, buildings.template(handle), buildings.faction(handle), b, at);
         int baseY = buildings.baseY(handle);
         int site = Handle.index(handle);
         MatchBounds bounds = s.config().bounds();
@@ -148,15 +150,17 @@ public final class Construction {
         if (!Placing.inside(bounds, at, b)) {
             return false;
         }
-        PlacementRules.World live = commitWorld(s, handle, at, bounds);
+        boolean shore = Placing.shore(s, template.netIndex(), faction);
+        PlacementRules.World live = commitWorld(s, handle, at, bounds, shore);
         boolean centre = template.classes().contains(s.civs().centreClass(faction));
-        var physical =
-                new PlacementRules.Params(false, 0, PlacementRules.ANYWHERE, true, Placing.maxSpread(template, centre));
+        var physical = new PlacementRules.Params(
+                false, 0, PlacementRules.ANYWHERE, true, Placing.maxSpread(template, centre), shore);
         return PlacementRules.standard(live, b, at, faction, physical).ok()
                 && Placing.baseY(live, bounds, b, at) == buildings.baseY(handle);
     }
 
-    private static PlacementRules.World commitWorld(MatchState s, int handle, Footprint at, MatchBounds bounds) {
+    private static PlacementRules.World commitWorld(
+            MatchState s, int handle, Footprint at, MatchBounds bounds, boolean shore) {
         BuildingStore buildings = s.buildings();
         BitSet taken = new BitSet(at.spanX() * at.spanZ());
         for (int i = 0; i < buildings.capacity(); i++) {
@@ -187,6 +191,7 @@ public final class Construction {
             }
         }
         SurfaceGrid grid = s.surfaces();
+        @Nullable SurfaceGrid water = shore ? s.surfaces(MobilityClass.NAVAL) : null;
         return new PlacementRules.World() {
             @Override
             public int sizeX() {
@@ -204,9 +209,21 @@ public final class Construction {
             }
 
             @Override
+            public double shoreFloor(int x, int z) {
+                return water == null ? PlacementRules.NO_LAND : Placing.shoreFloor(water, bounds, x, z);
+            }
+
+            @Override
+            public boolean roomyWater(int x, int z) {
+                return water != null && Placing.roomyWater(water, x, z);
+            }
+
+            @Override
             public boolean occupied(int x, int z) {
                 return (inside(at, x, z) && taken.get((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ())))
-                        || s.play().treasures().occupied(x, z);
+                        || s.play().treasures().occupied(x, z)
+                        || s.play().relics().groundAt(x, z)
+                        || s.play().sites().occupies(x, z);
             }
 
             @Override
@@ -239,7 +256,7 @@ public final class Construction {
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
             if (inside(at, cx, cz)
-                    || (s.mobility(i) == dev.strategos.core.sim.nav.MobilityClass.LARGE
+                    || (s.mobility(i) == MobilityClass.LARGE
                             && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, at, cx, cz, s.mobility(i)));
             }
@@ -261,8 +278,8 @@ public final class Construction {
             }
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
-            if ((s.footprintAt(cx, cz) && !passingGate(s, i, cx, cz))
-                    || (s.mobility(i) == dev.strategos.core.sim.nav.MobilityClass.LARGE
+            if ((s.footprintAt(cx, cz) && !s.topAt(cx, cz, motion.floor(i)) && !passingGate(s, i, cx, cz))
+                    || (s.mobility(i) == MobilityClass.LARGE
                             && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, new Footprint(cx, cz, 0, 1, 1), cx, cz, s.mobility(i)));
             }
@@ -437,6 +454,7 @@ public final class Construction {
                         java.util.Objects.requireNonNull(s.templates().tech(landmark.tech())));
             }
             WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
+            WallTops.raise(s, handle, false); // a stone wall's top is walkable (BLD-14)
             s.outputs()
                     .add(new Notice(
                             new FactionSlot(s.buildings().faction(handle)),

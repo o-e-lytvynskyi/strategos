@@ -54,4 +54,12 @@ class SkirmishDisclosureTest {
         assertThat(layout.x() + layout.scale() * 240).isLessThanOrEqualTo(310f);
         assertThat(layout.y() + layout.scale() * 98).isLessThan(149f);
     }
+
+    @Test
+    void aToggleShowsTheFullLabelOnlyWhereTheTextAndItsPaddingFit() {
+        assertThat(SkirmishScreen.fullToggleFits(80, 70)).isTrue();
+        assertThat(SkirmishScreen.fullToggleFits(78, 70)).isTrue(); // exactly text plus padding
+        assertThat(SkirmishScreen.fullToggleFits(77, 70)).isFalse();
+        assertThat(SkirmishScreen.fullToggleFits(53, 70)).isFalse();
+    }
 }

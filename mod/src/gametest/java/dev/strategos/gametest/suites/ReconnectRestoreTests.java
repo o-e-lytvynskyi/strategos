@@ -14,6 +14,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
@@ -42,15 +43,15 @@ public final class ReconnectRestoreTests {
 
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
     public static void aRestoredZeroDurationCannotRejoinWhileTheUnexpiredCoopPeerStillCommands(GameTestHelper h) {
-        coop(h, PlayRules.Victory.NONE, "expiry");
+        coop(h, Victory.NONE, "expiry");
     }
 
     @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
     public static void aLiveCoopPrimaryPreventsDefaultDefeatWhenAnotherOwnersGraceExpires(GameTestHelper h) {
-        coop(h, PlayRules.Victory.CONQUEST, "cooplive");
+        coop(h, Victory.CONQUEST, "cooplive");
     }
 
-    private static void coop(GameTestHelper h, PlayRules.Victory victory, String prefix) {
+    private static void coop(GameTestHelper h, Victory victory, String prefix) {
         var server = StrategosServer.get();
         var registry = server.matches();
         var kit = MultiplayerHarness.create(

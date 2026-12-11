@@ -68,10 +68,12 @@ public final class Formations {
 
     /**
      * How far short of the entry of a stretch across summary pages the formation stops and crosses, in blocks: its
-     * farthest place and its look-ahead, so that no place of a member lies on a page the core does not hold.
+     * farthest place and its look-ahead, widened by one slot for a flank formation's refused wings so no place of a
+     * member lies on a page the core does not hold.
      */
     static double crossingMargin(FormationController c) {
-        return c.reach() + FormationController.LOOK + 2;
+        double margin = c.reach() + FormationController.LOOK + 2;
+        return c.shape() == FormationShape.FLANK ? margin + c.slotSpacing() : margin;
     }
 
     /**

@@ -5,12 +5,14 @@ import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
@@ -473,14 +475,16 @@ public final class Skirmishes {
         return def == null ? CivDef.DEFAULT_AI_PROFILE : def.aiProfile();
     }
 
-    /** Conquest under the setup's visibility (MATCH-07) and day and night (MATCH-16); the computer does not see through fog. */
+    /** Conquest under the setup's visibility (MATCH-07), day and night (MATCH-16), commander hero (CMB-14) and shared vision (MATCH-11); the computer does not see through fog. */
     static PlayRules play(SkirmishSetup setup) {
         return new PlayRules(
-                PlayRules.Victory.CONQUEST,
-                setup.visibility() == SkirmishSetup.Visibility.REVEALED,
-                setup.visibility() == SkirmishSetup.Visibility.EXPLORED,
-                false,
-                setup.dayNight());
+                        Victory.CONQUEST,
+                        setup.visibility() == SkirmishSetup.Visibility.REVEALED,
+                        setup.visibility() == SkirmishSetup.Visibility.EXPLORED,
+                        false,
+                        setup.dayNight(),
+                        setup.commanderHero())
+                .withTechVision(setup.techVision());
     }
 
     /** Each server tick, before the matches step: those imported are set up. */
@@ -524,6 +528,21 @@ public final class Skirmishes {
         player.displayClientMessage(Component.translatable("strategos.skirmish.preparing", percent), true);
     }
 
+    /**
+     * The scenario's first {@code factions} slots: a map of four starts (the lake) watched in a match of two seats plays
+     * its first two, as a full setup of two players does, instead of setting up factions the match does not have.
+     */
+    static Scenario fitted(Scenario scenario, int factions) {
+        if (scenario.slots().size() <= factions) {
+            return scenario;
+        }
+        return new Scenario(
+                scenario.map(),
+                scenario.victory(),
+                List.copyOf(scenario.slots().subList(0, factions)),
+                scenario.script());
+    }
+
     private static void watch(StrategosServer server, Pending p, MatchCore core) {
         Scenario scenario = Scenarios.load(server.server(), p.scenario());
         List<Scenario.Slot> computers = new ArrayList<>();
@@ -539,7 +558,9 @@ public final class Skirmishes {
         apply(
                 server,
                 p.match(),
-                new Scenario(scenario.map(), scenario.victory(), computers, scenario.script()),
+                fitted(
+                        new Scenario(scenario.map(), scenario.victory(), computers, scenario.script()),
+                        core.queries().config().factions()),
                 core,
                 p.startsOverride());
         seat(server, p.match(), p.player(), PlayerSlot.ADMIN, p.observerScope());
@@ -576,6 +597,16 @@ public final class Skirmishes {
                         ? Levels.resolve(skirmish, level)
                         : Scenarios.script(server.server(), profile),
                 setup::startResources);
+        if (setup.commanderHero() || Victory.of(scenario.victory()).hasRegicide()) {
+            ResourceLocation map = p.match().map();
+            MapManifest manifest = map == null ? null : MapPackageLoader.manifest(server.server(), map);
+            List<StartSlot> starts = p.startsOverride() != null
+                    ? p.startsOverride()
+                    : (manifest == null ? List.of() : manifest.startSlots());
+            for (Command cmd : ScenarioSetup.commanderHeroes(scenario.slots().size(), starts, templates, civs)) {
+                p.match().submit(PlayerSlot.ADMIN, cmd);
+            }
+        }
         p.match().submit(PlayerSlot.ADMIN, new RuleChange("populationMax", String.valueOf(setup.populationCap())));
         seat(server, p.match(), p.player(), new PlayerSlot(0), ObserverScope.ALL);
     }

@@ -154,7 +154,10 @@ public final class Placement {
         double best = Double.POSITIVE_INFINITY;
         double[] out = {base.x(), base.z()};
         for (NodeView n : view.nodes()) {
-            if (n.resource().equals(near) && n.amount() > 0 && n.kind() != MaterialKind.CROP) {
+            if (n.resource().equals(near)
+                    && n.amount() > 0
+                    && n.kind() != MaterialKind.CROP
+                    && n.kind() != MaterialKind.FISH) {
                 double d = DetMath.length(n.anchorX() - base.x(), n.anchorZ() - base.z());
                 if (d < best) {
                     best = d;

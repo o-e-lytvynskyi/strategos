@@ -4,7 +4,9 @@ import dev.strategos.core.content.CivDef;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.AiDisclosure;
+import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.client.StrategosClient;
 import dev.strategos.mod.server.content.AiDisclosures;
 import java.io.IOException;
@@ -18,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.IntStream;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -26,6 +29,7 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -42,6 +46,7 @@ public final class SkirmishScreen extends Screen {
 
     private static final String PREFIX = "strategos.skirmish.";
     private static final String RANDOM_PERSONALITY = "random";
+    private static final int TOGGLE_PADDING = 8; // a button's text keeps a few pixels clear on each side
     private static final int DISCLOSURE_COLOR = 0xa0a0a0;
     private final Screen parent;
     private final FullSetupEditor edit = new FullSetupEditor();
@@ -102,6 +107,15 @@ public final class SkirmishScreen extends Screen {
         validateDraft();
     }
 
+    /** An authored map's name: the lang key {@code strategos.map.<path>} when there is one, else its id. */
+    private static Component authoredName(String map) {
+        if (map.equals(FullSetupEditor.CUSTOM)) {
+            return label("map_custom");
+        }
+        String key = "strategos.map." + map.substring(map.indexOf(':') + 1);
+        return Language.getInstance().has(key) ? Component.translatable(key) : Component.literal(map);
+    }
+
     private void mapPage(int x, int w) {
         cycle(
                 x,
@@ -116,7 +130,31 @@ public final class SkirmishScreen extends Screen {
                     rebuildWidgets();
                 });
         if (edit.mapKind == FullSetup.MapKind.AUTHORED) {
-            field(x, row(1), w, "map_id", 128, edit.authoredMap, value -> edit.authoredMap = value);
+            boolean custom = edit.custom();
+            int half = (w - 4) / 2;
+            cycle(
+                    x,
+                    row(1),
+                    custom ? half : w,
+                    "map_id",
+                    edit.authoredChoices(),
+                    edit.authoredChoice(),
+                    SkirmishScreen::authoredName,
+                    value -> {
+                        edit.chooseAuthored(value);
+                        rebuildWidgets();
+                    });
+            if (custom) {
+                EditBox box = new EditBox(font, x + half + 4, row(1), w - half - 4, 20, label("map_custom"));
+                box.setMaxLength(128);
+                box.setValue(edit.customId());
+                box.setResponder(value -> {
+                    edit.typeCustom(value);
+                    status = Component.empty();
+                    validateDraft();
+                });
+                addRenderableWidget(box);
+            }
         } else {
             cycle(
                     x,
@@ -129,20 +167,97 @@ public final class SkirmishScreen extends Screen {
                     value -> edit.size = value);
         }
         field(x, row(2), w, "seed", 20, edit.seed, value -> edit.seed = value);
-        cycle(x, row(3), w, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
-            edit.setPlayers(value);
-            slot = Math.min(slot, value - 1);
-            rebuildWidgets();
-        });
+        boolean sixthRowFits = row(5) + 20 <= height - 41;
+        if (sixthRowFits) {
+            cycle(x, row(3), w, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
+                edit.setPlayers(value);
+                slot = Math.min(slot, value - 1);
+                rebuildWidgets();
+            });
+        } else {
+            int playersW = 72; // "Players: 4" fits; the four toggles share the rest (53 pixels at the widest panel)
+            int toggleW = (w - playersW - 16) / 4;
+            cycle(x, row(3), playersW, "players", List.of(2, 4), edit.players(), SkirmishScreen::number, value -> {
+                edit.setPlayers(value);
+                slot = Math.min(slot, value - 1);
+                rebuildWidgets();
+            });
+            addVictoryToggles(x + playersW + 4, row(3), toggleW, true);
+        }
         cycle(
                 x,
                 row(4),
                 w,
                 "victory",
-                List.of(FullSetup.Victory.values()),
-                edit.victory,
+                List.of(Victory.CONQUEST, Victory.CIVIC_CENTRE, Victory.NONE),
+                edit.baseVictory(),
                 value -> label("victory." + value.id()),
-                value -> edit.victory = value);
+                edit::setBaseVictory);
+        if (sixthRowFits) {
+            addVictoryToggles(x, row(5), (w - 12) / 4, false);
+        }
+    }
+
+    /**
+     * The four victory toggles in a row, each {@code each} wide with 4 pixels between them. A {@code compact} row (a short
+     * screen, where each is under 60 pixels) shows only the label, green when on and grey when off, as "Regicide: OFF"
+     * would be cut.
+     */
+    private void addVictoryToggles(int x, int y, int each, boolean shortScreen) {
+        boolean compact = shortScreen || !fullToggleFits(each, widestToggleText());
+        toggle(x, y, each, compact, "wonder", edit.wonder(), label("victory.wonder.tooltip"), edit::setWonder);
+        toggle(
+                x + each + 4,
+                y,
+                each,
+                compact,
+                "regicide",
+                edit.regicide(),
+                label("victory.regicide.tooltip"),
+                edit::setRegicide);
+        toggle(x + 2 * each + 8, y, each, compact, "relics", edit.relics(), relicsTooltip(), edit::setRelics);
+        toggle(x + 3 * each + 12, y, each, compact, "sites", edit.sites(), sitesTooltip(), edit::setSites);
+    }
+
+    /** Pixels the widest full toggle label ("Regicide: OFF") needs, in the current font and language. */
+    private int widestToggleText() {
+        int widest = 0;
+        for (String key : List.of("wonder", "regicide", "relics", "sites")) {
+            Component name = label("victory." + key);
+            for (Component state : List.of(CommonComponents.OPTION_ON, CommonComponents.OPTION_OFF)) {
+                widest = Math.max(widest, font.width(CommonComponents.optionNameValue(name, state)));
+            }
+        }
+        return widest;
+    }
+
+    /** Whether a toggle {@code each} pixels wide holds a label {@code textWidth} wide with its button padding. */
+    static boolean fullToggleFits(int each, int textWidth) {
+        return each >= textWidth + TOGGLE_PADDING;
+    }
+
+    private void toggle(
+            int x,
+            int y,
+            int each,
+            boolean compact,
+            String key,
+            boolean initial,
+            Component tooltip,
+            Consumer<Boolean> set) {
+        Component name = label("victory." + key);
+        CycleButton.Builder<Boolean> builder = compact
+                ? CycleButton.booleanBuilder(
+                                name.copy().withStyle(ChatFormatting.GREEN),
+                                name.copy().withStyle(ChatFormatting.GRAY))
+                        .displayOnlyValue()
+                        .withInitialValue(initial)
+                : CycleButton.onOffBuilder(initial);
+        addRenderableWidget(
+                builder.withTooltip(value -> Tooltip.create(tooltip)).create(x, y, each, 20, name, (button, value) -> {
+                    set.accept(value);
+                    validateDraft();
+                }));
     }
 
     private void rulesPage(int x, int w) {
@@ -165,9 +280,50 @@ public final class SkirmishScreen extends Screen {
                 edit.visibility,
                 value -> label("visibility." + key(value)),
                 value -> edit.visibility = value);
+        boolean sixthRowFits = row(5) + 20 <= height - 41;
+        // a short screen puts day and night and the commander hero side by side, so the diplomacy option always shows
+        int each = sixthRowFits ? w : (w - 4) / 2;
         addRenderableWidget(CycleButton.onOffBuilder(edit.dayNight)
                 .withTooltip(value -> Tooltip.create(label("daynight.tooltip")))
-                .create(x, row(3), w, 20, label("daynight"), (button, value) -> edit.dayNight = value));
+                .create(
+                        x,
+                        row(3),
+                        each,
+                        20,
+                        label(sixthRowFits ? "daynight" : "daynight.short"),
+                        (button, value) -> edit.dayNight = value));
+        addRenderableWidget(CycleButton.onOffBuilder(edit.commanderHero)
+                .withTooltip(value -> Tooltip.create(label("commander_hero.tooltip")))
+                .create(
+                        sixthRowFits ? x : x + each + 4,
+                        sixthRowFits ? row(4) : row(3),
+                        each,
+                        20,
+                        label(sixthRowFits ? "commander_hero" : "commander_hero.short"),
+                        (button, value) -> edit.commanderHero = value));
+        // the diplomacy and shared-vision options share a row side by side unless a seventh row fits
+        boolean seventhRowFits = sixthRowFits && row(6) + 20 <= height - 41;
+        int optionRow = sixthRowFits ? 5 : 4;
+        int optionWidth = seventhRowFits ? w : (w - 4) / 2;
+        String suffix = seventhRowFits ? "" : ".short";
+        cycle(
+                x,
+                row(optionRow),
+                optionWidth,
+                "diplomacy" + (seventhRowFits ? "" : ".short"),
+                List.of(false, true),
+                edit.openDiplomacy,
+                open -> label("diplomacy." + (open ? "open" : "locked") + suffix),
+                value -> edit.openDiplomacy = value);
+        cycle(
+                seventhRowFits ? x : x + optionWidth + 4,
+                row(seventhRowFits ? 6 : optionRow),
+                optionWidth,
+                "sharedvision" + (seventhRowFits ? "" : ".short"),
+                List.of(false, true),
+                edit.techVision,
+                tech -> label("sharedvision." + (tech ? "technology" : "start") + suffix),
+                value -> edit.techVision = value);
     }
 
     private void slotsPage(int x, int w, int half) {
@@ -313,7 +469,7 @@ public final class SkirmishScreen extends Screen {
         } catch (IllegalArgumentException ex) {
             validation = label(edit.validSeed() ? "invalid_map" : "invalid_seed");
         }
-        boolean missingOpponent = edit.victory != FullSetup.Victory.NONE && !hasDistinctTeams();
+        boolean missingOpponent = !edit.victory.equals(Victory.NONE) && !hasDistinctTeams();
         if (valid && missingOpponent) {
             validation = label("invalid_teams");
         }
@@ -383,9 +539,6 @@ public final class SkirmishScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 9, 0xffffff);
         if (page == Page.MAP) {
-            if (edit.mapKind == FullSetup.MapKind.AUTHORED) {
-                graphics.drawString(font, label("map_id"), left(), row(1) + 6, 0xffffff);
-            }
             graphics.drawString(font, label("seed"), left(), row(2) + 6, 0xffffff);
         } else if (page == Page.PRESETS) {
             graphics.drawString(font, label("preset_name"), left(), row(1) + 6, 0xffffff);
@@ -468,6 +621,20 @@ public final class SkirmishScreen extends Screen {
     @Override
     public void onClose() {
         Minecraft.getInstance().setScreen(parent);
+    }
+
+    /** The relics tooltip with the count and the hold the rules file gives (the shipped defaults: the screen has no match yet). */
+    private static Component relicsTooltip() {
+        VictoryRules rules = VictoryRules.DEFAULTS;
+        long minutes = Math.max(1, Math.round(rules.relicHoldTicks() / (20.0 * 60)));
+        return Component.translatable(PREFIX + "victory.relics.tooltip", rules.relicCount(), minutes);
+    }
+
+    /** The sites tooltip with the hold the rules file gives (the shipped defaults: the screen has no match yet). */
+    private static Component sitesTooltip() {
+        VictoryRules rules = VictoryRules.DEFAULTS;
+        long minutes = Math.max(1, Math.round(rules.siteHoldTicks() / (20.0 * 60)));
+        return Component.translatable(PREFIX + "victory.sites.tooltip", minutes);
     }
 
     private static Component label(String name) {

@@ -8,7 +8,8 @@ import java.util.List;
  * The {@code faction_state} payload (ECO-01, UI-07), to its own faction only: per resource of match {@code matchId}, in
  * the match's order and in thousandths, the stock and what was gathered and spent so far; population used and its cap;
  * the idle workers and the workers on each resource. Sent when it changes, at most four times a second. Fields that
- * later cards fill (population from ECO-06, workers from ECO-05) are 0 until then.
+ * later cards fill (population from ECO-06, workers from ECO-05) are 0 until then. {@code prices} are the faction's
+ * barter prices per resource in thousandths (ECO-13), empty until its first deal: every price is then the base, 1,000.
  */
 @CoreApi
 public record FactionState(
@@ -23,7 +24,8 @@ public record FactionState(
         int idleWorkers,
         List<Integer> workers,
         List<Integer> researched,
-        int phase) {
+        int phase,
+        List<Integer> prices) {
     /** The most resources a match has (EconomyRules.MAX). */
     public static final int MAX_RESOURCES = 16;
 
@@ -57,8 +59,39 @@ public record FactionState(
                 0);
     }
 
+    /** A state of a faction that never bartered: no prices. */
+    public FactionState(
+            int matchId,
+            int faction,
+            long tick,
+            List<Long> stock,
+            List<Long> gathered,
+            List<Long> spent,
+            int populationUsed,
+            int populationCap,
+            int idleWorkers,
+            List<Integer> workers,
+            List<Integer> researched,
+            int phase) {
+        this(
+                matchId,
+                faction,
+                tick,
+                stock,
+                gathered,
+                spent,
+                populationUsed,
+                populationCap,
+                idleWorkers,
+                workers,
+                researched,
+                phase,
+                List.of());
+    }
+
     public FactionState {
         stock = List.copyOf(stock);
+        prices = List.copyOf(prices);
         gathered = List.copyOf(gathered);
         spent = List.copyOf(spent);
         workers = List.copyOf(workers);
@@ -66,6 +99,10 @@ public record FactionState(
         if (researched.size() > MAX_RESEARCHED || phase < 0 || phase > 255) {
             throw new IllegalArgumentException(
                     "a faction state of " + researched.size() + " researched techs, phase " + phase);
+        }
+        if (!prices.isEmpty() && prices.size() != stock.size()) {
+            throw new IllegalArgumentException(
+                    "a faction state of " + prices.size() + " prices for " + stock.size() + " resources");
         }
         if (stock.size() > MAX_RESOURCES
                 || gathered.size() != stock.size()
@@ -88,7 +125,8 @@ public record FactionState(
                 && idleWorkers == other.idleWorkers
                 && workers.equals(other.workers)
                 && researched.equals(other.researched)
-                && phase == other.phase;
+                && phase == other.phase
+                && prices.equals(other.prices);
     }
 
     public static final WireCodec<FactionState> WIRE = new WireCodec<>() {
@@ -108,6 +146,10 @@ public record FactionState(
                 out.writeVarInt(tech);
             }
             out.writeByte(s.phase());
+            out.writeVarInt(s.prices().size());
+            for (int price : s.prices()) {
+                out.writeVarInt(price);
+            }
         }
 
         @Override
@@ -135,13 +177,42 @@ public record FactionState(
                 researched.add(in.readVarInt());
             }
             int phase = in.readUnsignedByte();
+            int p = in.readVarInt(MAX_RESOURCES);
+            List<Integer> prices = new ArrayList<>(p);
+            for (int k = 0; k < p; k++) {
+                prices.add(in.readVarInt());
+            }
             return new FactionState(
-                    matchId, faction, tick, stock, gathered, spent, used, cap, idle, workers, researched, phase);
+                    matchId,
+                    faction,
+                    tick,
+                    stock,
+                    gathered,
+                    spent,
+                    used,
+                    cap,
+                    idle,
+                    workers,
+                    researched,
+                    phase,
+                    prices);
         }
 
         @Override
         public int maxSize() {
-            return 5 + 5 + 10 + 1 + MAX_RESOURCES * (10 + 10 + 10 + 5) + 5 + 5 + 5 + 2 + MAX_RESEARCHED * 5 + 1;
+            return 5
+                    + 5
+                    + 10
+                    + 1
+                    + MAX_RESOURCES * (10 + 10 + 10 + 5)
+                    + 5
+                    + 5
+                    + 5
+                    + 2
+                    + MAX_RESEARCHED * 5
+                    + 1
+                    + 5
+                    + MAX_RESOURCES * 5;
         }
     };
 }
