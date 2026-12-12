@@ -450,6 +450,55 @@ class ReplaySeekTest {
     }
 
     @Test
+    void footprintSavedBeforeRebuildAndUnchangedMaskedRecaptureKeepPreBuildingFloors() {
+        var templates = TemplateSet.builtin();
+        var mask = ChunkMask.of(2, 1, (x, z) -> true);
+        var bounds = new MatchBounds(32, 16, 0, 15, 1, mask);
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+        var run1 = SimHarness.builder()
+                .templates(templates)
+                .bounds(bounds)
+                .rules(rules)
+                .build();
+        var world = VoxelFixtures.flat(32, 16, 16, 1);
+        run1.publishAll(world);
+        run1.step();
+        // Place the house alongside a page publication so settleOne is deferred, then save immediately,
+        // exercise an identical masked-map recapture, and check slice-backed restore too.
+        run1.publishAll(world);
+        run1.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 0, 0, 0));
+        run1.step();
+        assertThat(run1.core().snapshot().evictedFloors())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isZero());
+
+        run1.publishAll(world);
+        run1.step();
+        assertThat(run1.core().snapshot().evictedFloors())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isZero());
+
+        var segment = run1.core().journal().segments().getLast();
+        var withSlices = SimHarness.restore(run1.core().snapshot(), templates, segment::slice);
+        assertThat(withSlices.core().snapshot().evictedFloors())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isZero());
+
+        var run2 = SimHarness.restore(withSlices.core().snapshot(), templates);
+        world.fill(0, 1, 0, 2, 3, 2, VoxelFixtures.SOLID);
+        run2.publishAll(world);
+        run2.runTicks(20);
+        var report = ReplayRunner.chain(
+                templates,
+                run2.stateHash(),
+                List.of(run1.core().journal(), run2.core().journal()));
+        assertThat(report.ok()).as(report.message()).isTrue();
+        assertThat(KernelAccess.state(run2.core()).baselineFloor(1, 1)).isEqualTo(1);
+    }
+
+    @Test
     void seeksAcrossGatheringConstructionAndCombat() {
         var templates = TemplateSet.builtin();
         var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));

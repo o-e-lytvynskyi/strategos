@@ -385,6 +385,16 @@ final class MatchTerrain {
         return new MatchSnapshot.BaselinePage(index, land, water);
     }
 
+    private void preserveFootprintFloors(int index) {
+        if (!tracksEvictedFloors(index) || evictedFloors.containsKey(index)) return;
+        VoxelSlice slice = baselineSlice(index);
+        if (slice == null) return;
+        SurfacePage land = hasTerrainOverlay(index)
+                ? originalLand(index, slice)
+                : surfaces.page(index % surfaces.pagesX(), index / surfaces.pagesX());
+        evictedFloors.put(index, placementFloors(index, land, slice));
+    }
+
     private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
         if (original.equals(current)) return;
         baselinePages.put(original.index(), original);
@@ -650,7 +660,7 @@ final class MatchTerrain {
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());
             boolean wasSummary = residency != null && residency.isSummary(index);
-            var evicted = evictedFloors.remove(index);
+            var evicted = evictedFloors.get(index);
             byte[] previousSlice = sliceBytes[index];
             if (residency != null) {
                 if (restoring) {
@@ -723,29 +733,36 @@ final class MatchTerrain {
                     && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
                 continue;
             }
-            if (!restoringSnapshot
-                    && (tracksBaseline(index) || tracksEvictedFloors(index))
-                    && (evicted != null
-                            || (wasPublished && changes)
-                            || terrainEdits.count(index) > 0
-                            || footprints.any(index))) {
-                VoxelSlice original = decodeSlice(previousSlice);
-                VoxelSlice current = publishedWater(decoded, index);
-                if (current != null) {
-                    var before = evicted;
-                    if (before == null) {
-                        before = original == null
-                                ? placementFloors(index, page.page(), VoxelSlice.decode(page.slice()))
-                                : placementFloors(index, terrainSurface(index, original), original);
+            if (!restoringSnapshot) {
+                if ((tracksBaseline(index) || tracksEvictedFloors(index))
+                        && (evicted != null
+                                || (wasPublished && changes)
+                                || terrainEdits.count(index) > 0
+                                || footprints.any(index))) {
+                    VoxelSlice original = decodeSlice(previousSlice);
+                    VoxelSlice current = publishedWater(decoded, index);
+                    if (current != null) {
+                        var before = evicted;
+                        if (before == null) {
+                            before = original == null
+                                    ? placementFloors(index, page.page(), VoxelSlice.decode(page.slice()))
+                                    : placementFloors(index, terrainSurface(index, original), original);
+                        }
+                        if (tracksBaseline(index)
+                                && (evicted != null || (wasPublished && changes) || terrainEdits.count(index) > 0)) {
+                            var after = terrainEdits.count(index) == 0 ? page.page() : terrainSurface(index, current);
+                            captureBaseline(before, placementFloors(index, after, current));
+                        }
+                        if (footprints.any(index) && tracksEvictedFloors(index)) {
+                            evictedFloors.put(index, before);
+                        } else {
+                            evictedFloors.remove(index);
+                        }
+                    } else if (!footprints.any(index)) {
+                        evictedFloors.remove(index);
                     }
-                    if (tracksBaseline(index)
-                            && (evicted != null || (wasPublished && changes) || terrainEdits.count(index) > 0)) {
-                        var after = terrainEdits.count(index) == 0 ? page.page() : terrainSurface(index, current);
-                        captureBaseline(before, placementFloors(index, after, current));
-                    }
-                    if (footprints.any(index) && tracksEvictedFloors(index)) {
-                        evictedFloors.put(index, before);
-                    }
+                } else if (!footprints.any(index)) {
+                    evictedFloors.remove(index);
                 }
             }
             built.add(next);
@@ -847,9 +864,10 @@ final class MatchTerrain {
     /** Blocks a footprint column (BLD-01); its page is rebuilt in this tick's WORLD phase. */
     public void blockColumn(int x, int z) {
         large.beforeChange();
+        int page = footprints.pageOf(x, z);
+        preserveFootprintFloors(page);
         boolean wasBlocked = footprints.blocked(x, z);
         footprints.block(x, z);
-        int page = footprints.pageOf(x, z);
         rebuild.set(page);
         if (wasBlocked != footprints.blocked(x, z)) {
             markSummaryFootprintEdge(page, x & 15, z & 15);
@@ -875,8 +893,10 @@ final class MatchTerrain {
 
     /** Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14); restored: no rebuild. */
     public void raiseTop(int x, int z, int y, boolean restored) {
+        int page = footprints.pageOf(x, z);
+        if (!restored) preserveFootprintFloors(page);
         footprints.raiseTop(x, z, y);
-        if (!restored) rebuild.set(footprints.pageOf(x, z));
+        if (!restored) rebuild.set(page);
     }
 
     /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
