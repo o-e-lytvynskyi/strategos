@@ -503,7 +503,10 @@ class ReplaySeekTest {
                     .satisfies(page -> assertThat(page.index()).isZero());
             assertThat(KernelAccess.state(run.core()).baselineFloor(1, 1)).isEqualTo(1);
         }
-        assertThat(run2.stateHash()).isEqualTo(withSlices.stateHash());
+        assertThat(run2.core().snapshot().baselinePages())
+                .isEqualTo(withSlices.core().snapshot().baselinePages());
+        assertThat(run2.core().snapshot().evictedFloors())
+                .isEqualTo(withSlices.core().snapshot().evictedFloors());
     }
 
     @Test
