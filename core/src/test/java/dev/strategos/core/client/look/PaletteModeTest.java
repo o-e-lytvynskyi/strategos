@@ -30,7 +30,7 @@ class PaletteModeTest {
         {0.004733, 0.691367, 0.303900}
     };
 
-    private static double toLinear(int channel) {
+    private static double toLinear(double channel) {
         double v = channel / 255.0;
         return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     }
@@ -148,9 +148,8 @@ class PaletteModeTest {
     }
 
     @Test
-    void accessibilityBordersContrastWithDarkTerrain() {
+    void compositedBordersContrastWithDarkAndBrightTerrain() {
         for (PaletteMode mode : PaletteMode.values()) {
-            if (mode == PaletteMode.DEFAULT) continue;
             for (int border : new int[] {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()}) {
                 assertThat(contrast(border, 0x2A3B24))
                         .as("%s border %08X on grass", mode, border)
@@ -159,24 +158,27 @@ class PaletteModeTest {
                         .as("%s border %08X on stone", mode, border)
                         .isGreaterThanOrEqualTo(3.0);
             }
-            // The luminance needed for 3:1 on grass exceeds the maximum for 3:1 on bright terrain.
-            assertThat(contrast(mode.enemyBorder(), 0xD8D8D8))
-                    .as("%s enemy border on bright terrain", mode)
-                    .isGreaterThanOrEqualTo(2.65);
         }
+        assertThat(contrast(BorderGeometry.EDGE, 0xD8D8D8)).isGreaterThanOrEqualTo(3.0);
     }
 
-    /** WCAG contrast of the foreground RGB and terrain RGB, before the renderer applies alpha. */
-    private static double contrast(int first, int second) {
-        double a = luminance(first);
-        double b = luminance(second);
+    /** WCAG contrast after compositing the border over the opaque terrain. */
+    private static double contrast(int foreground, int background) {
+        double alpha = (foreground >>> 24) / 255.0;
+        double a = luminance(
+                composite(foreground >> 16, background >> 16, alpha),
+                composite(foreground >> 8, background >> 8, alpha),
+                composite(foreground, background, alpha));
+        double b = luminance((background >> 16) & 0xFF, (background >> 8) & 0xFF, background & 0xFF);
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     }
 
-    private static double luminance(int rgb) {
-        return 0.2126 * toLinear((rgb >> 16) & 0xFF)
-                + 0.7152 * toLinear((rgb >> 8) & 0xFF)
-                + 0.0722 * toLinear(rgb & 0xFF);
+    private static double composite(int foreground, int background, double alpha) {
+        return alpha * (foreground & 0xFF) + (1 - alpha) * (background & 0xFF);
+    }
+
+    private static double luminance(double r, double g, double b) {
+        return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
     }
 
     @Test

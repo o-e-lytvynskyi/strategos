@@ -517,16 +517,33 @@ class FogQueryAuthorityTest {
             assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
             assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
             assertThat(stock.stock(0, wood)).isEqualTo(paid);
-            assertThat(h.runUntil(
-                            () -> !buildings.alive(site) || buildings.state(site) == BuildingStore.CONSTRUCTING, 600))
-                    .isTrue();
             int unit = Handle.index(worker);
-            assertThat(Math.hypot(state.motion().x(unit) - 66.5, state.motion().z(unit) - 66.5))
+            assertThat(h.runUntil(
+                            () -> Math.hypot(
+                                            state.motion().x(unit) - 66.5,
+                                            state.motion().z(unit) - 66.5)
+                                    <= 1.5,
+                            600))
                     .as("worker reached the nearest corner slot")
-                    .isLessThanOrEqualTo(1.5);
+                    .isTrue();
             assertThat(h.queries().visibleCell(0, 77, 77))
                     .as("far corner remains in fog")
                     .isFalse();
+            assertThat(h.runUntil(
+                            () -> {
+                                if (h.queries().visibleCell(0, 77, 77)) return true;
+                                assertThat(buildings.alive(site)).isTrue();
+                                assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
+                                assertThat(buildings.work(site)).isZero();
+                                assertThat(stock.stock(0, wood)).isEqualTo(paid);
+                                return false;
+                            },
+                            120))
+                    .as("the worker scouts the far corner using its own sight")
+                    .isTrue();
+            assertThat(h.runUntil(
+                            () -> !buildings.alive(site) || buildings.state(site) == BuildingStore.CONSTRUCTING, 40))
+                    .isTrue();
             if (blocked) {
                 assertThat(buildings.alive(site)).isFalse();
                 assertThat(stock.stock(0, wood)).isEqualTo(before);
@@ -537,6 +554,44 @@ class FogQueryAuthorityTest {
                 assertThat(stock.stock(0, wood)).isEqualTo(paid);
             }
             assertThat(EconomyChecks.broken(state)).isNull();
+        }
+    }
+
+    @Test
+    void dockPlacementCannotReadAnEditAtTheFoggedEndOfItsWaterChannel() {
+        var faction = new FactionSlot(0);
+        var dock = new TemplateId("strategos:building/dock");
+        for (boolean filled : List.of(false, true)) {
+            var h = SimHarness.builder()
+                    .size(96, 96)
+                    .yBand(0, 15, 4)
+                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false)))
+                    .build();
+            var world = VoxelFixtures.flat(96, 96, 16, 4);
+            // Exactly 16 connected water cells. Only the last one is changed, beyond the dock's footprint.
+            world.fill(32, 2, 31, 47, 3, 31, VoxelFixtures.WATER);
+            h.publishAll(world);
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1_000));
+            h.submit(
+                    PlayerSlot.ADMIN,
+                    new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), faction, 12, 35, 0));
+            assertThat(h.runUntil(() -> h.queries().territoryOwner(36, 38) == 0, 40))
+                    .isTrue();
+
+            if (filled) {
+                world.fill(47, 2, 31, 47, 3, 31, VoxelFixtures.SOLID);
+                h.publishAll(world);
+                h.step();
+            }
+            var state = KernelAccess.state(h.core());
+            int template = Objects.requireNonNull(state.templates().byId(dock)).netIndex();
+            assertThat(h.queries().visibleCell(0, 47, 31)).isFalse();
+            assertThat(Placing.world(state, -1).roomyWater(37, 31)).isEqualTo(!filled);
+            assertThat(h.queries().placementRefusal(template, 32, 31, 0)).isNull();
+
+            h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(46.5, 32.5), 1, 0));
+            assertThat(h.runUntil(() -> h.queries().visibleCell(0, 47, 31), 20)).isTrue();
+            assertThat(h.queries().placementRefusal(template, 32, 31, 0)).isEqualTo(filled ? "LAND" : null);
         }
     }
 

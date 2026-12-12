@@ -44,9 +44,10 @@ public record MatchSnapshot(
         List<Integer> pendingRebuild,
         List<Integer> pendingFootprints,
         List<Integer> pendingEdits) {
-    /** The original land heights in column order, in sixteenths above the match bottom. */
+    /** The original land or navigable water heights in column order, in sixteenths above the match bottom. */
     public record BaselinePage(int index, IntList floors) {
         static final int NO_LAND = -1;
+        static final int WATER_OFFSET = MatchBounds.MAX_HEIGHT * 16 + 9;
 
         public BaselinePage {
             if (index < 0 || floors.size() != SurfacePage.COLUMNS) {
@@ -55,7 +56,7 @@ public record MatchSnapshot(
             floors = new IntImmutableList(floors.toIntArray());
             for (int col = 0; col < floors.size(); col++) {
                 int floor = floors.getInt(col);
-                if (floor < NO_LAND || floor > MatchBounds.MAX_HEIGHT * 16 + 8) {
+                if (floor < NO_LAND || floor >= 2 * WATER_OFFSET) {
                     throw new IllegalArgumentException("invalid baseline floor");
                 }
             }

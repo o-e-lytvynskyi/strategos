@@ -34,7 +34,17 @@ public final class BuildingMemories implements MatchSystem {
     private final InfluenceCache[] influenceByOwner;
 
     // Derived from the current stat service. Cold caches after restore produce the same observations.
-    private record InfluenceCache(StatService stats, long version, BuildingMemory.Influence[] byTemplate) {}
+    private static final class InfluenceCache {
+        private final StatService stats;
+        private final long version;
+        private final BuildingMemory.Influence[] byTemplate;
+
+        private InfluenceCache(StatService stats, long version, int templates) {
+            this.stats = stats;
+            this.version = version;
+            this.byTemplate = new BuildingMemory.Influence[templates];
+        }
+    }
 
     private int[] liveHandles = new int[0];
 
@@ -333,17 +343,14 @@ public final class BuildingMemories implements MatchSystem {
         StatService stats = state.stats();
         long version = stats.version(owner);
         InfluenceCache cache = influenceByOwner[owner];
-        if (cache == null || cache.stats() != stats || cache.version() != version) {
-            cache = new InfluenceCache(
-                    stats,
-                    version,
-                    new BuildingMemory.Influence[state.templates().indexCount()]);
+        if (cache == null || cache.stats != stats || cache.version != version) {
+            cache = new InfluenceCache(stats, version, state.templates().indexCount());
             influenceByOwner[owner] = cache;
         }
-        BuildingMemory.Influence value = cache.byTemplate()[template];
+        BuildingMemory.Influence value = cache.byTemplate[template];
         if (value == null) {
             value = readInfluence(stats, template, owner);
-            cache.byTemplate()[template] = value;
+            cache.byTemplate[template] = value;
         }
         return value;
     }

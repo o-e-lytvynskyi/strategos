@@ -2,13 +2,21 @@ package dev.strategos.mod.server.fog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
+import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.vision.VisionGrid;
+import dev.strategos.mod.server.fog.FogTerrainService.PacketFilter.Guard;
+import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchSpace;
+import dev.strategos.mod.server.match.OfflineMatchFixture;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,9 +26,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -74,7 +84,7 @@ class FogTerrainServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void offThreadTerrainDropsAndDisconnectsWithoutRunningTheFilter(boolean bundled) {
-        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
         var chunk = chunkPacket(0, 0);
         var packet = bundled ? new ClientboundBundlePacket(List.of(chunk)) : chunk;
         var disconnects = new AtomicInteger();
@@ -174,19 +184,20 @@ class FogTerrainServiceTest {
 
     @Test
     void offThreadTerrainOutsideEveryFoggedRealmIsPassedThrough() {
-        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        var viewer = new UUID(0, 3);
+        var connection = new Object();
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of(new Guard(viewer, connection), false));
         var packet = chunkPacket(0, 0);
         var disconnects = new AtomicInteger();
         var filterCalls = new AtomicInteger();
-        Object elsewhere = Level.NETHER;
-        packetFilter.realms(viewer -> elsewhere);
+        packetFilter.realms(ignored -> Level.NETHER);
 
         var result = packetFilter.filterOrDrop(
-                new UUID(0, 3),
-                new Object(),
+                viewer,
+                connection,
                 packet,
                 false,
-                (viewer, original) -> {
+                (target, original) -> {
                     filterCalls.incrementAndGet();
                     return null;
                 },
@@ -201,7 +212,7 @@ class FogTerrainServiceTest {
 
     @Test
     void offThreadTerrainInAFoggedRealmStillFailsClosed() {
-        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
         var packet = chunkPacket(0, 0);
         var disconnects = new AtomicInteger();
         packetFilter.realms(viewer -> Level.OVERWORLD);
@@ -222,7 +233,7 @@ class FogTerrainServiceTest {
 
     @Test
     void offThreadTerrainWithNoKnownRealmFailsClosed() {
-        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
         var packet = chunkPacket(0, 0);
         var disconnects = new AtomicInteger();
 
@@ -264,25 +275,106 @@ class FogTerrainServiceTest {
     @Test
     void inactiveFogAndOmniscientViewersPassAndSnapshotsAreCopied() {
         var viewer = new UUID(0, 10);
+        var connection = new Object();
         var packet = chunkPacket(0, 0);
         var dimensions = new java.util.HashSet<Object>();
         dimensions.add(Level.OVERWORLD);
-        packetFilter.updateActiveFog(dimensions, Set.of(viewer));
+        var viewers = new java.util.HashMap<Guard, Boolean>();
+        viewers.put(new Guard(viewer, connection), true);
+        packetFilter.updateActiveFog(dimensions, viewers);
         dimensions.clear();
+        viewers.clear();
         packetFilter.realms(ignored -> Level.OVERWORLD);
-        assertThat(packetFilter.filterOrDrop(viewer, new Object(), packet, false, (v, p) -> null, v -> {}))
+        assertThat(packetFilter.filterOrDrop(viewer, connection, packet, false, (v, p) -> null, v -> {}))
                 .isSameAs(packetFilter.passThrough);
         assertThat(packetFilter.filterOrDrop(new UUID(0, 11), new Object(), packet, false, (v, p) -> null, v -> {}))
                 .isNull();
-        packetFilter.updateActiveFog(Set.of(), Set.of());
+        packetFilter.updateActiveFog(Set.of(), Map.of());
         assertThat(packetFilter.filterOrDrop(new UUID(0, 12), new Object(), packet, false, (v, p) -> null, v -> {}))
                 .isSameAs(packetFilter.passThrough);
     }
 
     @Test
+    void narrowingAnObserversScopeRevokesOffThreadPassThroughImmediately(@TempDir Path dir) {
+        var viewer = new UUID(0, 14);
+        var connection = new Object();
+        MatchRegistry registry = fixture(dir, viewer, connection);
+        var match = OfflineMatchFixture.registerCreated(registry, space);
+        OfflineMatchFixture.activate(match);
+        registry.join(match, viewer, PlayerSlot.ADMIN);
+        assertThat(offThreadTerrain(viewer, connection)).isSameAs(packetFilter.passThrough);
+
+        registry.join(match, viewer, PlayerSlot.ADMIN, ObserverScope.ofFaction(new FactionSlot(0)));
+
+        assertThat(offThreadTerrain(viewer, connection)).isNull();
+        assertThat(packetFilter.disconnectedViewers()).isOne();
+    }
+
+    @Test
+    void activatingAMatchImmediatelyGuardsItsRealm(@TempDir Path dir) {
+        var viewer = new UUID(0, 15);
+        var connection = new Object();
+        MatchRegistry registry = fixture(dir, viewer, connection);
+        var match = OfflineMatchFixture.registerCreated(registry, space);
+        assertThat(offThreadTerrain(viewer, connection)).isSameAs(packetFilter.passThrough);
+
+        OfflineMatchFixture.activate(match);
+
+        assertThat(offThreadTerrain(viewer, connection)).isNull();
+        assertThat(packetFilter.disconnectedViewers()).isOne();
+    }
+
+    @Test
+    void aNewConnectionCannotInheritAnOmniscientExemption(@TempDir Path dir) {
+        var viewer = new UUID(0, 16);
+        var original = new Object();
+        MatchRegistry registry = fixture(dir, viewer, original);
+        var match = OfflineMatchFixture.registerCreated(registry, space);
+        OfflineMatchFixture.activate(match);
+        registry.join(match, viewer, PlayerSlot.ADMIN);
+        assertThat(offThreadTerrain(viewer, original)).isSameAs(packetFilter.passThrough);
+
+        // Even a connection reporting a realm outside fog must be known.
+        packetFilter.realms(ignored -> Level.NETHER);
+        assertThat(offThreadTerrain(viewer, new Object())).isNull();
+        assertThat(packetFilter.disconnectedViewers()).isOne();
+        assertThat(offThreadTerrain(viewer, original)).isSameAs(packetFilter.passThrough);
+    }
+
+    @Test
+    void anOmniscientConnectionWithAnUnknownRealmFailsClosed() {
+        var viewer = new UUID(0, 17);
+        var connection = new Object();
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of(new Guard(viewer, connection), true));
+
+        assertThat(offThreadTerrain(viewer, connection)).isNull();
+        assertThat(packetFilter.disconnectedViewers()).isOne();
+    }
+
+    private MatchRegistry fixture(Path dir, UUID viewer, Object connection) {
+        var registry = OfflineMatchFixture.registry(dir);
+        packetFilter.rememberConnection(viewer, connection);
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        registry.onFogStateChanged(() -> packetFilter.sync(registry));
+        return registry;
+    }
+
+    private @Nullable List<?> offThreadTerrain(UUID viewer, Object connection) {
+        return packetFilter.filterOrDrop(
+                viewer,
+                connection,
+                chunkPacket(0, 0),
+                false,
+                (v, p) -> {
+                    throw new AssertionError("off-thread traffic ran the server-thread filter");
+                },
+                v -> {});
+    }
+
+    @Test
     void linkageErrorFailsClosed() {
         var disconnects = new AtomicInteger();
-        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
         packetFilter.realms(viewer -> {
             throw new LinkageError("broken resolver");
         });

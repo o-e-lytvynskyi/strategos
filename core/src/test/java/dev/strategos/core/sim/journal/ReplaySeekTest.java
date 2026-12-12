@@ -42,6 +42,7 @@ import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.space.ChunkMask;
@@ -264,6 +265,57 @@ class ReplaySeekTest {
         assertThat(seek.checkpointsMatched()).isTrue();
         assertThat(seek.snapshot().baselinePages()).isEqualTo(original);
         assertThat(seek.stateHash()).isEqualTo(live.stateHash());
+    }
+
+    @Test
+    void editRepublishedAfterCleanEvictionKeepsTheOriginalFogFloorAcrossRestore() {
+        var templates = TemplateSet.builtin();
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+        var bounds = new MatchBounds(144, 128, 0, 15, 1, ChunkMask.of(9, 8, (x, z) -> true));
+        var live = SimHarness.builder()
+                .templates(templates)
+                .bounds(bounds)
+                .rules(rules)
+                .build();
+        var world = VoxelFixtures.flat(144, 128, 16, 1);
+        live.publishAll(world);
+        live.step();
+        live.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", "64"));
+        live.step();
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        assertThat(live.core().snapshot().baselinePages()).isEmpty();
+
+        var slices = live.core().journal().segments().getLast();
+        var resumed = SimHarness.restore(live.core().snapshot(), templates, slices::slice, (page, mobility) -> {
+            var summary = live.queries().pageSummary(page, mobility);
+            return summary == null ? null : PageSummary.decode(summary.encode());
+        });
+        world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
+        for (SimHarness run : List.of(live, resumed)) {
+            var state = KernelAccess.state(run.core());
+            assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
+            run.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", Integer.toString(rules.residentPages())));
+            run.publishAll(world);
+            run.step();
+            assertThat(run.queries().pageState(1)).isEqualTo(PageState.RESIDENT);
+            assertThat(run.queries().visibleCell(0, 24, 10)).isFalse();
+            assertThat(Placing.world(state, -1).floor(24, 10)).isEqualTo(3);
+            assertThat(Placing.world(state, 0).floor(24, 10)).isEqualTo(1);
+            assertThat(run.core().snapshot().baselinePages())
+                    .singleElement()
+                    .satisfies(page -> assertThat(page.index()).isEqualTo(1));
+        }
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+
+        var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
+        var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
+                .getOrThrow();
+        var updatedSlices = live.core().journal().segments().getLast();
+        var restored = SimHarness.restore(decoded, templates, updatedSlices::slice);
+        var restoredState = KernelAccess.state(restored.core());
+        assertThat(Placing.world(restoredState, 0).floor(24, 10)).isEqualTo(1);
+        assertThat(Placing.world(restoredState, -1).floor(24, 10)).isEqualTo(3);
+        assertThat(restored.stateHash()).isEqualTo(live.stateHash());
     }
 
     @Test

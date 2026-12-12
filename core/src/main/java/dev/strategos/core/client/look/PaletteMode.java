@@ -1,6 +1,7 @@
 package dev.strategos.core.client.look;
 
 import dev.strategos.core.client.hud.HudTheme;
+import dev.strategos.core.client.territory.BorderGeometry;
 import dev.strategos.core.shared.CoreApi;
 import java.util.Locale;
 import java.util.Objects;
@@ -56,7 +57,7 @@ public enum PaletteMode {
     /** ARGB colour for own-territory borders on terrain ({@code 0xD0} alpha). */
     public int ownBorder() {
         return switch (this) {
-            case DEFAULT -> 0xD03B82F6;
+            case DEFAULT -> BorderGeometry.OWN;
             case DEUTERANOPIA, PROTANOPIA -> 0xD048A2F0;
             case TRITANOPIA -> 0xD026B0D2;
             case HIGH_CONTRAST -> 0xD0329EFF;
@@ -66,7 +67,7 @@ public enum PaletteMode {
     /** ARGB colour for allied-territory borders on terrain ({@code 0xD0} alpha). */
     public int allyBorder() {
         return switch (this) {
-            case DEFAULT -> 0xD022C55E;
+            case DEFAULT -> BorderGeometry.ALLY;
             case DEUTERANOPIA, PROTANOPIA -> 0xD0F0BE8C;
             case TRITANOPIA -> 0xD096A000;
             case HIGH_CONTRAST -> 0xD000FA14;
@@ -76,10 +77,10 @@ public enum PaletteMode {
     /** ARGB colour for enemy-territory borders on terrain ({@code 0xD0} alpha). */
     public int enemyBorder() {
         return switch (this) {
-            case DEFAULT -> 0xD0EF4444;
-            case DEUTERANOPIA, PROTANOPIA -> 0xD0FF0A5A;
-            case TRITANOPIA -> 0xD0FF1E00;
-            case HIGH_CONTRAST -> 0xD0FF0064;
+            case DEFAULT -> BorderGeometry.ENEMY;
+            case DEUTERANOPIA, PROTANOPIA -> 0xD0FD5A6C;
+            case TRITANOPIA -> 0xD0D97B00;
+            case HIGH_CONTRAST -> 0xD0FD5A6A;
         };
     }
 

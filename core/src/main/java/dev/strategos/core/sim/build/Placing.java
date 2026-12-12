@@ -154,30 +154,90 @@ public final class Placing {
                 return Placing.floor(grid, bounds, x, z);
             }
 
-            @Override
-            public double shoreFloor(int x, int z) {
-                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
-                    return PlacementRules.NO_LAND;
-                }
+            private SurfaceGrid naval() {
                 SurfaceGrid naval = water[0];
                 if (naval == null) {
                     naval = s.surfaces(MobilityClass.NAVAL);
                     water[0] = naval;
                 }
-                return Placing.shoreFloor(naval, bounds, x, z);
+                return naval;
+            }
+
+            @Override
+            public double shoreFloor(int x, int z) {
+                if (!bounds.contains(x, z)) return PlacementRules.NO_LAND;
+                if (legacy || visionGrid == null) return Placing.shoreFloor(naval(), bounds, x, z);
+
+                boolean shoreInSight = visible(visionGrid, x, z);
+                for (int dir = 0; dir < Dir.COUNT && shoreInSight; dir += 2) {
+                    int nx = x + Dir.dx(dir);
+                    int nz = z + Dir.dz(dir);
+                    shoreInSight = !bounds.contains(nx, nz) || visible(visionGrid, nx, nz);
+                }
+                if (shoreInSight) return Placing.shoreFloor(naval(), bounds, x, z);
+
+                double waterFloor = knownWaterFloor(x, z);
+                if (Double.isNaN(waterFloor)) return PlacementRules.NO_LAND;
+                for (int dir = 0; dir < Dir.COUNT; dir += 2) {
+                    int nx = x + Dir.dx(dir);
+                    int nz = z + Dir.dz(dir);
+                    if (!bounds.contains(nx, nz) || !explored(nx, nz)) continue;
+                    double landFloor;
+                    if (visible(visionGrid, nx, nz)) {
+                        if (s.footprintAt(nx, nz)) continue;
+                        landFloor = standFloor(grid, bounds, nx, nz);
+                    } else {
+                        if (occupied(nx, nz)) continue;
+                        landFloor = s.baselineFloor(nx, nz);
+                    }
+                    if (Math.abs(waterFloor - landFloor) <= 1) return waterFloor;
+                }
+                return PlacementRules.NO_LAND;
             }
 
             @Override
             public boolean roomyWater(int x, int z) {
-                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
-                    return false;
+                if (!bounds.contains(x, z)) return false;
+                if (legacy || visionGrid == null) return Placing.roomyWater(naval(), x, z);
+
+                double level = knownWaterFloor(x, z);
+                if (Double.isNaN(level)) return false;
+                // Naval links stay at one level, and diagonals require their orthogonal neighbours.
+                // Flood only within the viewer's knowledge, even when the starting column is visible.
+                int limit = PlacementRules.MIN_WATER_ROOM;
+                int[] cells = new int[limit];
+                cells[0] = (x << 16) | z;
+                int found = 1;
+                for (int head = 0; head < found && found < limit; head++) {
+                    for (int dir = 0; dir < Dir.COUNT && found < limit; dir += 2) {
+                        int nx = (cells[head] >>> 16) + Dir.dx(dir);
+                        int nz = (cells[head] & 0xFFFF) + Dir.dz(dir);
+                        if (!bounds.contains(nx, nz) || !waterAtLevel(nx, nz, level, visionGrid)) continue;
+                        int cell = (nx << 16) | nz;
+                        int seen = 0;
+                        while (seen < found && cells[seen] != cell) seen++;
+                        if (seen == found) cells[found++] = cell;
+                    }
                 }
-                SurfaceGrid naval = water[0];
-                if (naval == null) {
-                    naval = s.surfaces(MobilityClass.NAVAL);
-                    water[0] = naval;
+                return found == limit;
+            }
+
+            private double knownWaterFloor(int x, int z) {
+                if (visionGrid == null || visible(visionGrid, x, z)) {
+                    SurfaceGrid naval = naval();
+                    int count = naval.count(x, z);
+                    return count == 0 ? PlacementRules.NO_LAND : bounds.minY() + naval.absFloor(x, z, count - 1) / 16.0;
                 }
-                return Placing.roomyWater(naval, x, z);
+                return explored(x, z) && !occupied(x, z) ? s.baselineWaterFloor(x, z) : PlacementRules.NO_LAND;
+            }
+
+            private boolean waterAtLevel(int x, int z, double level, VisionGrid viewer) {
+                if (!visible(viewer, x, z)) return knownWaterFloor(x, z) == level;
+                SurfaceGrid naval = naval();
+                for (int layer = naval.count(x, z) - 1; layer >= 0; layer--) {
+                    if (bounds.minY() + naval.absFloor(x, z, layer) / 16.0 == level) return true;
+                }
+                return false;
             }
 
             @Override

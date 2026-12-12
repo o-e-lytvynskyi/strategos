@@ -91,16 +91,7 @@ public final class LobbyPreparation implements LobbyService.Preparation {
         ResourceLocation map = inputs.map();
         var manifest = inputs.manifest();
         LobbyLaunchPlan plan = inputs.plan();
-        MatchOptions options = new MatchOptions(
-                null,
-                plan.factions(),
-                true,
-                MatchSource.GENERATED,
-                null,
-                MetricsSink.none(),
-                ArenaPolicy.FLOOR_Y,
-                null,
-                plan.play());
+        MatchOptions options = options(plan);
         MatchRuntime rt = placer.place(map, options);
         LobbyPreparation preparation =
                 new LobbyPreparation(server, rt, plan, manifest.startSlots(), manifest.terrainHash());
@@ -122,6 +113,20 @@ public final class LobbyPreparation implements LobbyService.Preparation {
         } catch (RuntimeException failure) {
             throw preparation.cleanupAfterFailure(failure);
         }
+    }
+
+    static MatchOptions options(LobbyLaunchPlan plan) {
+        return new MatchOptions(
+                null,
+                plan.factions(),
+                true,
+                MatchSource.GENERATED,
+                null,
+                MetricsSink.none(),
+                ArenaPolicy.FLOOR_Y,
+                null,
+                plan.play(),
+                plan.civs());
     }
 
     public MatchRuntime match() {

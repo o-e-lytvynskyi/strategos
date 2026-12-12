@@ -15,6 +15,7 @@ import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import dev.strategos.core.sim.nav.WaterCells;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
@@ -48,6 +49,8 @@ final class MatchTerrain {
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
     private final @Nullable PageResidency residency;
     private final NavigableMap<Integer, MatchSnapshot.BaselinePage> baselinePages = new TreeMap<>();
+    private byte @Nullable [] waterBaselineBytes;
+    private @Nullable VoxelSlice waterBaselineSlice;
     private long baselineHash;
     private boolean baselineHashDirty;
     private final BitSet wantedPages = new BitSet();
@@ -292,7 +295,12 @@ final class MatchTerrain {
         PageSummary[] inf = new PageSummary[victims.length];
         for (int k = 0; k < victims.length; k++) {
             int v = victims[k];
-            inf[k] = PageSummary.of(surfaces, v);
+            PageSummary summary = PageSummary.of(surfaces, v);
+            if (tracksBaseline(v)) {
+                var page = surfaces.page(v % surfaces.pagesX(), v / surfaces.pagesX());
+                summary = summary.withPlacementFloors(placementFloors(page, waterBaseline(sliceBytes[v])));
+            }
+            inf[k] = summary;
         }
         surfaces = surfaces.evict(victims);
         PageSummary[] lrg = large.evict(victims);
@@ -310,22 +318,46 @@ final class MatchTerrain {
         if (water != null) water.rebuildAround(victims);
     }
 
-    private void captureBaseline(int index, SurfacePage page) {
-        if (state.legacyReplay() || state.config().rules().play().revealMap() || baselinePages.containsKey(index)) {
-            return;
+    private boolean tracksBaseline(int index) {
+        return !state.legacyReplay() && !state.config().rules().play().revealMap() && !baselinePages.containsKey(index);
+    }
+
+    private @Nullable VoxelSlice waterBaseline(byte @Nullable [] raw) {
+        if (raw == null) return null;
+        if (waterBaselineBytes != raw) {
+            waterBaselineSlice = VoxelSlice.decode(raw);
+            waterBaselineBytes = raw;
         }
-        IntList floors = new IntArrayList(SurfacePage.COLUMNS);
-        for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+        return waterBaselineSlice;
+    }
+
+    private static int waterHeight(@Nullable VoxelSlice slice, int x, int z) {
+        if (slice == null) return MatchSnapshot.BaselinePage.NO_LAND;
+        int top = WaterCells.navalTop(slice, x, z);
+        return top < 0 ? MatchSnapshot.BaselinePage.NO_LAND : (slice.base() + top + 1) * 16;
+    }
+
+    private static short[] placementFloors(SurfacePage page, @Nullable VoxelSlice water) {
+        short[] floors = new short[SurfacePage.COLUMNS];
+        for (int col = 0; col < floors.length; col++) {
             int layer = page.count(col) - 1;
-            int height = MatchSnapshot.BaselinePage.NO_LAND;
             if (layer >= 0) {
                 int kind = Surface.kind(page.surface(col, layer));
                 if (kind != Surface.SHALLOW_WATER && kind != Surface.DEEP_WATER) {
-                    height = page.absFloor(col, layer);
+                    floors[col] = (short) page.absFloor(col, layer);
+                    continue;
                 }
             }
-            floors.add(height);
+            int height = waterHeight(water, col >> 4, col & 15);
+            floors[col] = (short) (height < 0 ? height : MatchSnapshot.BaselinePage.WATER_OFFSET + height);
         }
+        return floors;
+    }
+
+    private void captureBaseline(int index, short[] original, short[] current) {
+        if (Arrays.equals(original, current)) return;
+        IntList floors = new IntArrayList(original.length);
+        for (short height : original) floors.add(height);
         baselinePages.put(index, new MatchSnapshot.BaselinePage(index, floors));
         baselineHashDirty = true;
     }
@@ -364,20 +396,47 @@ final class MatchTerrain {
         if (!surfaces.inside(x, z)) {
             return PlacementRules.NO_LAND;
         }
-        if (!baselinePages.isEmpty()) {
-            var base = baselinePages.get((z >> 4) * surfaces.pagesX() + (x >> 4));
-            if (base != null) {
-                int floor = base.floors().getInt(SurfacePage.column(x & 15, z & 15));
-                return floor == MatchSnapshot.BaselinePage.NO_LAND
-                        ? PlacementRules.NO_LAND
-                        : bounds.minY() + floor / 16.0;
-            }
+        int index = (z >> 4) * surfaces.pagesX() + (x >> 4);
+        int column = SurfacePage.column(x & 15, z & 15);
+        int baseline = placementBaseline(index, column);
+        if (baseline == Integer.MIN_VALUE) return Placing.floor(surfaces, bounds, x, z);
+        return baseline < 0 || baseline >= MatchSnapshot.BaselinePage.WATER_OFFSET
+                ? PlacementRules.NO_LAND
+                : bounds.minY() + baseline / 16.0;
+    }
+
+    double baselineWaterFloor(int x, int z) {
+        if (!surfaces.inside(x, z)) return PlacementRules.NO_LAND;
+        int index = (z >> 4) * surfaces.pagesX() + (x >> 4);
+        int column = SurfacePage.column(x & 15, z & 15);
+        int baseline = placementBaseline(index, column);
+        int height = baseline == Integer.MIN_VALUE
+                ? waterHeight(waterBaseline(sliceBytes[index]), x & 15, z & 15)
+                : baseline >= MatchSnapshot.BaselinePage.WATER_OFFSET
+                        ? baseline - MatchSnapshot.BaselinePage.WATER_OFFSET
+                        : MatchSnapshot.BaselinePage.NO_LAND;
+        return height < 0 ? PlacementRules.NO_LAND : state.config().bounds().minY() + height / 16.0;
+    }
+
+    /** The retained placement height for a changed or evicted column, or the sentinel for a live baseline. */
+    private int placementBaseline(int index, int column) {
+        var base = baselinePages.get(index);
+        if (base != null) return base.floors().getInt(column);
+        if (residency != null && residency.isSummary(index)) {
+            var summary = residency.infantrySummary(index);
+            return summary != null && summary.hasPlacementFloors()
+                    ? summary.placementFloor(column)
+                    : MatchSnapshot.BaselinePage.NO_LAND;
         }
-        return Placing.floor(surfaces, bounds, x, z);
+        return Integer.MIN_VALUE;
     }
 
     @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
     private void clearSlice(int page) {
+        if (waterBaselineBytes == sliceBytes[page]) {
+            waterBaselineBytes = null;
+            waterBaselineSlice = null;
+        }
         sliceBytes[page] = null;
     }
 
@@ -533,6 +592,8 @@ final class MatchTerrain {
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());
             boolean wasSummary = residency != null && residency.isSummary(index);
+            PageSummary summary = wasSummary && residency != null ? residency.infantrySummary(index) : null;
+            byte[] previousSlice = sliceBytes[index];
             if (residency != null) {
                 if (restoring) {
                     residency.restoreResident(index);
@@ -603,9 +664,7 @@ final class MatchTerrain {
                     && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
                 continue;
             }
-            if (!restoringSnapshot
-                    && !state.legacyReplay()
-                    && !state.config().rules().play().revealMap()) {
+            if (!restoringSnapshot && tracksBaseline(index)) {
                 SurfacePage previous = previousInBatch.put(index, next);
                 if (previous == null) {
                     previous = wasPublished
@@ -614,8 +673,18 @@ final class MatchTerrain {
                             ? surfaces.page(page.coord().x(), page.coord().z())
                             : page.page();
                 }
-                if (previous.hash() != next.hash()) {
-                    captureBaseline(index, previous);
+                if (summary != null && summary.hasPlacementFloors()) {
+                    short[] original = new short[SurfacePage.COLUMNS];
+                    for (int col = 0; col < original.length; col++) original[col] = (short) summary.placementFloor(col);
+                    captureBaseline(index, original, placementFloors(next, publishedWater(decoded, index)));
+                } else if (previous.hash() != next.hash()
+                        || (wasPublished && changes)
+                        || terrainEdits.count(index) > 0) {
+                    byte[] original = wasPublished && previousSlice != null ? previousSlice : page.slice();
+                    captureBaseline(
+                            index,
+                            placementFloors(previous, waterBaseline(original)),
+                            placementFloors(next, publishedWater(decoded, index)));
                 }
             }
             built.add(next);
@@ -655,6 +724,11 @@ final class MatchTerrain {
     /** Reconcile resource blocks changed outside the core. */
     private void losses(int page, PageCoord coord) {
         MatchResourceDiscovery.losses(state, sliceBytes, terrainEdits, page, coord);
+    }
+
+    private @Nullable VoxelSlice publishedWater(@Nullable VoxelSlice[] decoded, int index) {
+        VoxelSlice effective = decoded[index];
+        return effective == null ? waterBaseline(sliceBytes[index]) : effective;
     }
 
     private SurfacePage rebuilt(int index, PageCoord coord, @Nullable VoxelSlice[] decoded) {
@@ -807,10 +881,13 @@ final class MatchTerrain {
             }
             PageCoord coord = new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX());
             SurfacePage next = rebuilt(i, coord, decoded);
-            if (surfaces.resident(coord.x(), coord.z())) {
+            if (tracksBaseline(i) && surfaces.resident(coord.x(), coord.z())) {
                 SurfacePage previous = surfaces.page(coord.x(), coord.z());
-                if (previous.hash() != next.hash()) {
-                    captureBaseline(i, previous);
+                if (previous.hash() != next.hash() || terrainEdits.count(i) > 0) {
+                    captureBaseline(
+                            i,
+                            placementFloors(previous, waterBaseline(sliceBytes[i])),
+                            placementFloors(next, publishedWater(decoded, i)));
                 }
             }
             built.add(next);

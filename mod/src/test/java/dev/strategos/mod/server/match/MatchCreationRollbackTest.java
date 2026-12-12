@@ -1,0 +1,86 @@
+package dev.strategos.mod.server.match;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.strategos.core.port.JournalSink;
+import dev.strategos.core.sim.MatchLifecycle;
+import dev.strategos.mod.server.persist.DiskJournalFixture;
+import dev.strategos.mod.server.persist.MatchData;
+import dev.strategos.mod.server.persist.RegistryData;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.DimensionDataStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class MatchCreationRollbackTest {
+    @Test
+    void prepareFailureUndoesRegistrationSavedDataTicketsAndJournal(@TempDir Path dir) throws Exception {
+        MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        var space = new MatchSpace(Level.OVERWORLD, new BlockPos(0, 4, 0), 16, 16, 4, 15);
+        var saved = new RegistryData();
+        MatchRuntime rt = OfflineMatchFixture.runtime(registry, space, saved);
+        var id = rt.id();
+        var data = Objects.requireNonNull(rt.data());
+        var storage = new DimensionDataStorage(dir.toFile(), DataFixers.getDataFixer(), RegistryAccess.EMPTY);
+        Path blob = dir.resolve(MatchData.name(id) + ".dat");
+        var record = new MatchRecord(
+                id, space, 1L, MatchLifecycle.CREATED, rt.source(), saved.epoch(), Optional.empty(), Optional.empty());
+        var target = new MatchCreation.SaveTarget(saved, storage, blob, record);
+        var tickets = new HashSet<>();
+        var fogSyncs = new AtomicInteger();
+        registry.onFogStateChanged(fogSyncs::incrementAndGet);
+        var failure = new IllegalStateException("ticket acquisition stopped partway");
+        Path archive = dir.resolve("failed.strj");
+
+        try (var journal = DiskJournalFixture.open(archive)) {
+            registry.persistence().trackJournal(id, journal);
+            assertThatThrownBy(() -> MatchCreation.install(
+                            registry,
+                            rt,
+                            target,
+                            () -> {
+                                tickets.add(id);
+                                storage.save();
+                                assertThat(blob).exists();
+                                assertThat(registry.get(id)).isSameAs(rt);
+                                assertThat(saved.record(id)).isNotNull();
+                                assertThat(registry.persistence().hasOpenJournal(id))
+                                        .isTrue();
+                                throw failure;
+                            },
+                            () -> tickets.remove(id),
+                            () -> {
+                                throw new AssertionError("finish ran after failed prepare");
+                            }))
+                    .isSameAs(failure);
+
+            assertThat(registry.get(id)).isNull();
+            assertThat(registry.regionsOf(space.level()).at(space.origin())).isNull();
+            assertThat(saved.record(id)).isNull();
+            assertThat(storage.get(MatchData.factory(id), MatchData.name(id))).isNull();
+            assertThat(data.state()).isEqualTo(MatchData.State.DISPOSED);
+            storage.save();
+            assertThat(Files.exists(blob)).isFalse();
+            assertThat(tickets).isEmpty();
+            assertThat(registry.persistence().hasOpenJournal(id)).isFalse();
+            // A closed journal rejects publications before evaluating their encoders.
+            var encoderCalls = new AtomicInteger();
+            journal.publish(new JournalSink.Publication(0, 0, 0, 0, false, () -> new byte[0], () -> new byte[0], () -> {
+                encoderCalls.incrementAndGet();
+                return new byte[0];
+            }));
+            assertThat(encoderCalls.get()).isZero();
+            assertThat(fogSyncs.get()).isEqualTo(3);
+        }
+    }
+}

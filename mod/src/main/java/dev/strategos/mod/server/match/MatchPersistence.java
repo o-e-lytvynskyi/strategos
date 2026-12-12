@@ -20,6 +20,7 @@ import dev.strategos.mod.server.world.BlockWriter;
 import dev.strategos.mod.server.world.WorldReconciler;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -157,8 +158,9 @@ final class MatchPersistence {
                 spawnBudget,
                 record.map().map(ResourceLocation::parse).orElse(null),
                 record.areaId().orElse(null),
+                record.areaId().isEmpty(),
                 settings.reconnect().timeoutNanos());
-        rt.onLifecycleChange(() -> recordChanged(rt));
+        rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
         if (core == null) {
             rt.restoredFaulted(String.valueOf(reason));
             recordChanged(rt);
@@ -307,9 +309,10 @@ final class MatchPersistence {
                 spawnBudget,
                 record.map().map(ResourceLocation::parse).orElse(null),
                 record.areaId().orElse(null),
+                false,
                 settings.reconnect().timeoutNanos());
         rt.restoredFaulted(reason);
-        rt.onLifecycleChange(() -> recordChanged(rt));
+        rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
         recordChanged(rt);
         releaseLevelAlive(server.getLevel(record.space().level()), rt);
         new MatchLog(LOG, record.id()).error(-1, "restored FAULTED: " + reason, new IllegalStateException(reason));
@@ -354,21 +357,22 @@ final class MatchPersistence {
 
     /** A disposed saved match: its blob never saves again, its file goes, its record goes. */
     void forget(MatchRuntime rt) {
-        MatchData data = rt.data();
-        if (data != null) {
-            data.dispose();
-        }
         ServerLevel level = server.getLevel(rt.space().level());
-        if (level != null) {
+        forget(rt, persisted, level == null ? null : Quarantine.dataFile(level, MatchData.name(rt.id())));
+    }
+
+    void forget(MatchRuntime rt, @Nullable RegistryData saved, @Nullable Path file) {
+        MatchData data = rt.data();
+        if (data != null) data.dispose();
+        if (saved != null && saved.quarantineReason() == null) {
+            saved.remove(rt.id());
+        }
+        if (file != null) {
             try {
-                Files.deleteIfExists(Quarantine.dataFile(level, MatchData.name(rt.id())));
+                Files.deleteIfExists(file);
             } catch (IOException e) {
                 new MatchLog(LOG, rt.id()).error(rt.tick(), "cannot delete the blob of the disposed match", e);
             }
-        }
-        RegistryData saved = persisted;
-        if (saved != null && saved.quarantineReason() == null) {
-            saved.remove(rt.id());
         }
     }
 
@@ -388,10 +392,16 @@ final class MatchPersistence {
                 persistent,
                 restoring,
                 previous == null ? CompletableFuture.completedFuture(null) : previous.completion());
-        if (sink instanceof DiskJournal journal) {
-            journals.put(id.value(), journal);
-        }
+        if (sink instanceof DiskJournal journal) trackJournal(id, journal);
         return sink;
+    }
+
+    void trackJournal(MatchId id, DiskJournal journal) {
+        journals.put(id.value(), journal);
+    }
+
+    boolean hasOpenJournal(MatchId id) {
+        return journals.containsKey(id.value());
     }
 
     boolean isJournalIncomplete(MatchId id) {

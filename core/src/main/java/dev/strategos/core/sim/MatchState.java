@@ -142,6 +142,11 @@ public final class MatchState {
         return terrain.baselineFloor(x, z);
     }
 
+    /** The original navigable water surface, or NaN where there was none. */
+    public double baselineWaterFloor(int x, int z) {
+        return terrain.baselineWaterFloor(x, z);
+    }
+
     /** The derived grid whose clearance fits this unit, including the large class's page halo. */
     public SurfaceGrid surfacesFor(int index) {
         return terrain.surfaces(mobility(index));

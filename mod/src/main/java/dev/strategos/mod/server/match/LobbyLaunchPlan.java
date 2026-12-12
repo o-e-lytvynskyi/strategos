@@ -38,6 +38,7 @@ public final class LobbyLaunchPlan {
     private final int factions;
     private final long templateSetHash;
     private final PlayRules play;
+    private final List<CivId> civs;
     private final DiplomacySetup authority;
     private final PresentationSetup presentation;
     private final List<Command> commands;
@@ -49,6 +50,7 @@ public final class LobbyLaunchPlan {
             int factions,
             long templateSetHash,
             PlayRules play,
+            List<CivId> civs,
             DiplomacySetup authority,
             PresentationSetup presentation,
             List<Command> commands,
@@ -56,6 +58,7 @@ public final class LobbyLaunchPlan {
         this.factions = factions;
         this.templateSetHash = templateSetHash;
         this.play = play;
+        this.civs = List.copyOf(civs);
         this.authority = authority;
         this.presentation = presentation;
         this.commands = List.copyOf(commands);
@@ -158,6 +161,7 @@ public final class LobbyLaunchPlan {
                 capacity,
                 templates.hash(),
                 Skirmishes.play(setup),
+                effectiveCivs,
                 new DiplomacySetup(
                         (setup.openDiplomacy() ? authority.openRelations() : authority.lockTeams()).snapshot()),
                 new PresentationSetup(new FactionPresentation(styles)),
@@ -184,6 +188,10 @@ public final class LobbyLaunchPlan {
 
     public PlayRules play() {
         return play;
+    }
+
+    List<CivId> civs() {
+        return civs;
     }
 
     public DiplomacySetup authority() {

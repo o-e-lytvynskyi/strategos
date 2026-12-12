@@ -685,8 +685,11 @@ public final class MatchRuntime {
         if (lifecycle.canTransitionTo(MatchLifecycle.FAULTED)) {
             lifecycle = MatchLifecycle.FAULTED;
         }
-        releaseFollowTickets(); // a faulted match steps no more
-        onLifecycleChange.run();
+        try {
+            onLifecycleChange.run();
+        } finally {
+            releaseFollowTickets(); // a faulted match steps no more
+        }
     }
 
     /** A match restored FAULTED: why, as the record or the quarantine says. */

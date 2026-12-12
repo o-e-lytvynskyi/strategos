@@ -145,7 +145,7 @@ public final class FogTerrainService {
      */
     public static final class PacketFilter {
         /** One player on one connection; {@code transport} is null until a player is attached to the connection. */
-        private record Guard(UUID player, @Nullable Object transport) {
+        record Guard(UUID player, @Nullable Object transport) {
             static Guard of(UUID player, @Nullable Object transport) {
                 return new Guard(player, transport);
             }
@@ -156,8 +156,12 @@ public final class FogTerrainService {
         private final AtomicLong filterFailures = new AtomicLong();
         private final AtomicLong disconnectedViewers = new AtomicLong();
         private final AtomicLong lastOffThreadWarning = new AtomicLong();
-        private volatile Set<Object> activeFogDimensions = Set.of();
-        private volatile Set<UUID> omniscientViewers = Set.of();
+
+        private record FogSnapshot(Set<Object> dimensions, Map<Guard, Boolean> viewers) {}
+
+        // Authenticated login/logout and snapshot publication are server-thread only.
+        private final Map<UUID, Object> connections = new HashMap<>();
+        private volatile FogSnapshot fog = new FogSnapshot(Set.of(), Map.of());
         private final Set<Guard> disconnecting = ConcurrentHashMap.newKeySet();
         // The realm a listener sends from; a seam for offline tests, read-only everywhere else.
         private volatile RealmResolver realms = PacketFilter::listenerRealm;
@@ -183,15 +187,8 @@ public final class FogTerrainService {
                     return filtered == null ? passThrough : filtered;
                 }
                 if (!containsTerrain(packet)) return passThrough;
-                // Outside every fogged match realm, or seeing it all, there is no fogged terrain to
-                // disclose.
-                Set<Object> fogDims = activeFogDimensions;
-                if (fogDims.isEmpty() || omniscientViewers.contains(viewerId)) {
-                    offThreadPasses.incrementAndGet();
-                    return passThrough;
-                }
-                @Nullable Object realm = realms.realmOf(viewer);
-                if (realm != null && !fogDims.contains(realm)) {
+                FogSnapshot snapshot = fog;
+                if (snapshot.dimensions().isEmpty() || mayPass(snapshot, guard, realms.realmOf(viewer))) {
                     offThreadPasses.incrementAndGet();
                     return passThrough;
                 }
@@ -213,9 +210,51 @@ public final class FogTerrainService {
             return null;
         }
 
-        void updateActiveFog(Set<? extends Object> dimensions, Set<UUID> omniscient) {
-            this.activeFogDimensions = Set.copyOf(dimensions);
-            this.omniscientViewers = Set.copyOf(omniscient);
+        private static boolean mayPass(FogSnapshot snapshot, Guard guard, @Nullable Object realm) {
+            if (realm == null || guard.transport() == null) return false;
+            Boolean omniscient = snapshot.viewers().get(guard);
+            return omniscient != null && (omniscient || !snapshot.dimensions().contains(realm));
+        }
+
+        public void loggedIn(ServerPlayer player) {
+            var connection = player.connection.getConnection();
+            if (connection != null) rememberConnection(player.getUUID(), connection);
+        }
+
+        public void loggedOut(ServerPlayer player) {
+            connections.remove(player.getUUID(), player.connection.getConnection());
+        }
+
+        void rememberConnection(UUID player, Object transport) {
+            connections.put(player, transport);
+        }
+
+        /** Publish the server-thread fog and authenticated connection state together for the transport hook. */
+        public void sync(MatchRegistry matches) {
+            Set<Object> dimensions = new HashSet<>();
+            for (MatchRuntime match : matches.all()) {
+                var core = match.core();
+                if (match.fogTerrain() != null
+                        && active(match)
+                        && core != null
+                        && !core.queries().config().rules().play().revealMap()) {
+                    dimensions.add(match.space().level());
+                }
+            }
+            Map<PacketFilter.Guard, Boolean> viewers = new HashMap<>();
+            connections.forEach((player, transport) -> {
+                var seat = matches.seatOf(player);
+                viewers.put(
+                        Guard.of(player, transport),
+                        seat != null
+                                && seat.omniscient()
+                                && seat.match().roster().isConnected(player));
+            });
+            updateActiveFog(dimensions, viewers);
+        }
+
+        void updateActiveFog(Set<? extends Object> dimensions, Map<Guard, Boolean> viewers) {
+            fog = new FogSnapshot(Set.copyOf(dimensions), Map.copyOf(viewers));
         }
 
         /** Whether this connection was already dropped and kicked as {@code viewerId}. */
@@ -574,29 +613,19 @@ public final class FogTerrainService {
     }
 
     @SuppressWarnings("ReferenceEquality") // Match ownership is tied to the runtime instance.
-    private static boolean seatStillIn(@Nullable MatchRegistry.Seat seat, MatchRuntime match) {
+    private static boolean seatStillIn(MatchRegistry.@Nullable Seat seat, MatchRuntime match) {
         return seat != null && seat.match() == match;
     }
 
     private record ChunkResend(ServerGamePacketListenerImpl connection, Queue<ChunkPos> chunks) {}
 
     public static void refresh(StrategosServer server) {
+        server.fogPacketFilter().sync(server.matches());
         var players = server.server().getPlayerList().getPlayers();
-        Set<Object> fogDims = new HashSet<>();
-        Set<UUID> omniscient = new HashSet<>();
         for (MatchRuntime match : server.matches().all()) {
             var service = match.fogTerrain();
             if (service == null) continue;
             var core = match.core();
-            if (active(match)
-                    && core != null
-                    && !core.queries().config().rules().play().revealMap()) {
-                fogDims.add(match.space().level());
-                for (ServerPlayer player : players) {
-                    var seat = server.matches().seatOf(player.getUUID());
-                    if (seat != null && seat.omniscient()) omniscient.add(player.getUUID());
-                }
-            }
             if (players.isEmpty() || core == null || !active(match)) {
                 service.resends.clear();
                 continue;
@@ -605,7 +634,6 @@ public final class FogTerrainService {
             var vision = core.vision();
             if (vision != null) service.reveal(server.matches(), match, vision, players);
         }
-        server.fogPacketFilter().updateActiveFog(fogDims, omniscient);
     }
 
     private void reveal(MatchRegistry registry, MatchRuntime match, VisionSystem vision, List<ServerPlayer> players) {

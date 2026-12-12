@@ -84,11 +84,17 @@ public final class MatchRegistry {
     private final Map<Integer, AreaTerrainStore> terrainStores = new HashMap<>();
     private @Nullable AreaRegistry areas;
 
+    private Runnable fogStateChanged = () -> {};
     private Consumer<UUID> unseated = player -> {};
 
     /** Wires the server's area registry so area matches update and restore {@link AreaState}. */
     public void areas(AreaRegistry areas) {
         this.areas = areas;
+    }
+
+    public void onFogStateChanged(Runnable hook) {
+        fogStateChanged = hook;
+        fogStateChanged.run();
     }
 
     public MatchRegistry(
@@ -463,6 +469,7 @@ public final class MatchRegistry {
                 markRoster(old);
             }
         }
+        fogStateChanged.run();
         markRoster(rt);
     }
 
@@ -490,11 +497,13 @@ public final class MatchRegistry {
     /** Authenticated lifecycle metadata; expired reservations cannot reconnect or renew their saved duration. */
     public boolean connection(UUID player, boolean connected) {
         Seat seat = seatOf(player);
-        if (seat == null) return false;
-        if (connected && !seat.match().roster().connect(player)) return false;
-        if (!connected) seat.match().roster().disconnect(player);
-        markRoster(seat.match()); // also while the simulation is paused
-        return true;
+        boolean admitted = seat != null && (!connected || seat.match().roster().connect(player));
+        if (seat != null && admitted) {
+            if (!connected) seat.match().roster().disconnect(player);
+            markRoster(seat.match()); // also while the simulation is paused
+        }
+        fogStateChanged.run();
+        return admitted;
     }
 
     /** The id of the match {@code player} sits in, or 0: what the fog gate asks for every pairing. */
@@ -592,26 +601,34 @@ public final class MatchRegistry {
         matches.put(rt.id().value(), rt);
         regionsOf(rt.space().level()).add(rt.id(), rt.space());
         // A refused restore retains its diagnostic runtime, never publishes its untrusted membership.
-        if (rt.core() == null || rt.lifecycle() == MatchLifecycle.FAULTED) return;
-        for (UUID player : rt.roster().members()) {
-            seated.put(player, rt.id());
+        if (rt.core() != null && rt.lifecycle() != MatchLifecycle.FAULTED) {
+            for (UUID player : rt.roster().members()) {
+                seated.put(player, rt.id());
+            }
         }
+        fogStateChanged.run();
+    }
+
+    void lifecycleChanged(MatchRuntime rt) {
+        if (matches.containsKey(rt.id().value())) fogStateChanged.run();
+        persistence.recordChanged(rt);
     }
 
     void drop(MatchRuntime rt) {
+        matches.remove(rt.id().value());
+        regionsOf(rt.space().level()).remove(rt.id());
+        List<UUID> removed = new ArrayList<>();
+        for (UUID player : rt.roster().members()) {
+            if (seated.remove(player, rt.id())) removed.add(player);
+        }
+        fogStateChanged.run();
         persistence.closeJournal(rt.id());
         AreaTerrainStore store = terrainStores.remove(rt.id().value());
         if (store != null) {
             store.awaitPendingWrites();
         }
         rt.bodies().discardAll();
-        matches.remove(rt.id().value());
-        regionsOf(rt.space().level()).remove(rt.id());
-        for (UUID player : rt.roster().members()) {
-            if (seated.remove(player, rt.id())) {
-                unseated.accept(player);
-            }
-        }
+        removed.forEach(unseated);
     }
 
     MatchRuntime require(MatchId id) {

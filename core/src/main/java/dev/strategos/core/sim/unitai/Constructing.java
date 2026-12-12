@@ -58,8 +58,23 @@ final class Constructing {
     /** The approach's think: a building finished or lost on the way ends the order. */
     static void keepApproaching(Context<MatchState> ctx) {
         MatchState s = ctx.host();
-        if (!workable(s, ctx.unit(), s.orders().target(ctx.unit()))) {
+        int i = ctx.unit();
+        int site = s.orders().target(i);
+        if (!workable(s, i, site)) {
             UnitAi.finishOrder(ctx, false);
+        } else if (scouting(s, i, site)) {
+            if (!needsSight(s, site)) {
+                if (Construction.commit(s, site)) {
+                    approach(ctx);
+                } else {
+                    UnitAi.finishOrder(ctx, true);
+                }
+            } else if (s.motion().latched(i)
+                    || (s.motion().x(i) == s.orders().targetX(i)
+                            && s.motion().z(i) == s.orders().targetZ(i))) {
+                // WORLD has sampled sight since arrival. The scout point could not reveal the whole site.
+                UnitAi.finishOrder(ctx, true);
+            }
         }
     }
 
@@ -68,13 +83,37 @@ final class Constructing {
         MatchState s = ctx.host();
         int i = ctx.unit();
         OrderQueues orders = s.orders();
+        int site = orders.target(i);
+        if (!workable(s, i, site) || scouting(s, i, site)) {
+            return;
+        }
         double d =
                 DetMath.length(s.motion().x(i) - orders.targetX(i), s.motion().z(i) - orders.targetZ(i));
         if (d <= BUILD_REACH) {
-            ctx.go(UnitAi.BUILDING);
+            if (needsSight(s, site)) {
+                Footprint at = s.footprintOf(site);
+                // A central point brings the whole of an 11-by-11 civic centre within a worker's sight.
+                orders.setPlace(i, at.anchorX() + at.spanX() / 2.0, at.anchorZ() + at.spanZ() / 2.0);
+                s.bus().publish(new PlaceMoved(ctx.handle()));
+            } else {
+                ctx.go(UnitAi.BUILDING);
+            }
         } else {
             s.bus().publish(new PlaceMoved(ctx.handle()));
         }
+    }
+
+    private static boolean scouting(MatchState s, int unit, int site) {
+        // Keep the claimed slot while moving to the scout point, including across a snapshot.
+        OrderQueues orders = s.orders();
+        int cell = s.buildings().slot(site, orders.slot(unit));
+        return orders.targetX(unit) != (cell >>> 16) + 0.5 || orders.targetZ(unit) != (cell & 0xFFFF) + 0.5;
+    }
+
+    private static boolean needsSight(MatchState s, int site) {
+        return !s.legacyReplay()
+                && s.buildings().state(site) == BuildingStore.FOUNDATION
+                && !Placing.hasPlacementSight(s, s.buildings().faction(site), s.footprintOf(site), s.blueprintOf(site));
     }
 
     /** Entering BUILDING: the first builder commits a foundation; the builder faces the footprint's middle. */
@@ -85,7 +124,7 @@ final class Constructing {
         if (!workable(s, i, site)) {
             return; // its think ends the order
         }
-        if (!Construction.commit(s, site, true)) {
+        if (!Construction.commit(s, site)) {
             UnitAi.finishOrder(ctx, true);
             return;
         }
@@ -109,6 +148,10 @@ final class Constructing {
         int site = s.orders().target(i);
         if (!workable(s, i, site)) {
             UnitAi.finishOrder(ctx, false);
+            return;
+        }
+        if (s.buildings().state(site) == BuildingStore.FOUNDATION) {
+            ctx.go(UnitAi.BUILD_APPROACHING);
             return;
         }
         int path = s.stats().path(Construction.RATE);
