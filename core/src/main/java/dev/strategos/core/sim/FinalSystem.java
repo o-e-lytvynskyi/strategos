@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.diag.PhaseTimers;
 import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.port.MetricsSink;
+import dev.strategos.core.sim.journal.Journal;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.core.sim.journal.JournalWriter;
@@ -55,12 +56,36 @@ final class FinalSystem implements MatchSystem {
         }
         if (journal.segmentDue()) {
             if (sink.writes()) {
-                sink.write(
-                        tick, JournalFormat.encode(new JournalExport(journal.view(), tick, StateHasher.hash(state))));
+                Journal ring = journal.view();
+                Journal.Segment closing = ring.segments().getLast();
+                journal.startSegment(Snapshots.take(state));
+                publish(state, ring, closing, true);
+            } else {
+                journal.startSegment(Snapshots.take(state));
             }
-            journal.startSegment(Snapshots.take(state));
         }
         metrics.onTick(tick, timers.currentPhaseNanos());
+    }
+
+    void flushJournal(MatchState state) {
+        if (sink.writes()) {
+            Journal ring = journal.view();
+            publish(state, ring, ring.segments().getLast(), false);
+        }
+    }
+
+    private void publish(MatchState state, Journal ring, Journal.Segment segment, boolean closed) {
+        long tick = state.tick();
+        long hash = StateHasher.hash(state);
+        sink.publish(new JournalSink.Publication(
+                segment.startTick(),
+                tick,
+                journal.checkpointEvery(),
+                hash,
+                closed,
+                () -> JournalFormat.segmentRecords(segment),
+                () -> JournalFormat.segmentRecords(journal.current()),
+                () -> JournalFormat.encode(new JournalExport(ring, tick, hash))));
     }
 
     /** What the last step built. */

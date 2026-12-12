@@ -13,6 +13,7 @@ import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import dev.strategos.core.sim.trade.MarketBook;
 import dev.strategos.core.sim.trade.TradeRoutes;
 import dev.strategos.core.sim.victory.RelicStore;
@@ -58,6 +59,7 @@ public record PlaySnapshot(
             ExperienceStore.Saved experience,
             FormationStore.Saved formations,
             TreasureStore.Saved treasures,
+            ScenarioRuntime.Saved scenario,
             AuraStore.Saved auras,
             HeroRoster.Saved heroes,
             VictoryState.Saved victory,
@@ -66,6 +68,57 @@ public record PlaySnapshot(
             HerdStore.Saved herds,
             MarketBook.Saved market,
             TradeRoutes.Saved trade) {
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                AuraStore.Saved auras,
+                HeroRoster.Saved heroes,
+                VictoryState.Saved victory,
+                RelicStore.Saved relics,
+                SiteStore.Saved sites,
+                HerdStore.Saved herds,
+                MarketBook.Saved market,
+                TradeRoutes.Saved trade) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    ScenarioRuntime.Saved.EMPTY,
+                    auras,
+                    heroes,
+                    victory,
+                    relics,
+                    sites,
+                    herds,
+                    market,
+                    trade);
+        }
+
+        public Depth(
+                AbilityStore.Saved abilities,
+                ExperienceStore.Saved experience,
+                FormationStore.Saved formations,
+                TreasureStore.Saved treasures,
+                ScenarioRuntime.Saved scenario) {
+            this(
+                    abilities,
+                    experience,
+                    formations,
+                    treasures,
+                    scenario,
+                    AuraStore.Saved.EMPTY,
+                    HeroRoster.Saved.EMPTY,
+                    VictoryState.Saved.EMPTY,
+                    RelicStore.Saved.EMPTY,
+                    SiteStore.Saved.EMPTY,
+                    HerdStore.Saved.EMPTY,
+                    MarketBook.Saved.EMPTY,
+                    TradeRoutes.Saved.EMPTY);
+        }
+
         public Depth(
                 AbilityStore.Saved abilities,
                 ExperienceStore.Saved experience,
@@ -223,6 +276,10 @@ public record PlaySnapshot(
 
     public FormationStore.Saved formations() {
         return depth.formations();
+    }
+
+    public ScenarioRuntime.Saved scenario() {
+        return depth.scenario();
     }
 
     public AuraStore.Saved auras() {

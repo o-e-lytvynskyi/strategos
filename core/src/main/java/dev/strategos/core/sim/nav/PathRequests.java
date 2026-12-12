@@ -73,6 +73,11 @@ final class PathRequests {
             if (s.ai().state(i) != UnitState.WALKING || orders.kind(i) == OrderKind.NONE) {
                 continue;
             }
+            if (orders.kind(i) == OrderKind.BUILD
+                    && orders.anchorCount(i) > 0
+                    && s.motion().latched(i)) {
+                continue; // arrived at a scouting point; wait for WORLD sight refresh and keepApproaching
+            }
             if (wanted) {
                 IntList group = groups.get(groupKey(s, i));
                 if (group == null || !group.contains(i)) {

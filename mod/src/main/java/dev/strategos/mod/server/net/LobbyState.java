@@ -84,8 +84,11 @@ public record LobbyState(
         for (Member member : members) {
             if (!occupied.add(member.player())
                     || configuration.seats().stream()
-                            .noneMatch(
-                                    s -> s.player() == member.player() && s.kind() == LobbyConfiguration.Kind.HUMAN)) {
+                            .noneMatch(s -> s.player() == member.player()
+                                    && (s.kind() == LobbyConfiguration.Kind.HUMAN
+                                            || (s.kind() == LobbyConfiguration.Kind.OBSERVER
+                                                    && !member.ready()
+                                                    && !member.host())))) {
                 throw new IllegalArgumentException("invalid projected lobby membership");
             }
             if (member.host()) hosts++;

@@ -78,6 +78,7 @@ final class MatchLifecycleOps {
                 return;
             }
             rt.log().info(rt.tick(), "map {} imported in {} ms", String.valueOf(rt.map()), importer.millis());
+            rt.captureFogTerrain(level);
             prewarm(registry, level, rt, terrain);
             MapPopulation population = importer.map().manifest().population();
             if (rt.needsStartupStep(population)) {
@@ -238,6 +239,8 @@ final class MatchLifecycleOps {
 
     /** A test hook: drops the runtime and its bodies as a server stop does, keeping its record and blob. */
     static void unload(MatchRegistry registry, MatchId id) {
-        registry.drop(registry.require(id));
+        MatchRuntime rt = registry.require(id);
+        registry.persistence().writeJournal(rt);
+        registry.drop(rt);
     }
 }

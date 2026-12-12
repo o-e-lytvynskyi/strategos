@@ -68,7 +68,8 @@ class CommandKindsTest {
                         "strategos:tribute",
                         "strategos:spawn_shoals",
                         "strategos:load",
-                        "strategos:unload");
+                        "strategos:unload",
+                        "strategos:install_scenario");
     }
 
     @Test
@@ -106,7 +107,8 @@ class CommandKindsTest {
                         CommandKinds.SPAWN_TREASURE,
                         CommandKinds.SPAWN_RELICS,
                         CommandKinds.SPAWN_SITES,
-                        CommandKinds.SPAWN_SHOALS);
+                        CommandKinds.SPAWN_SHOALS,
+                        CommandKinds.INSTALL_SCENARIO);
     }
 
     @Test

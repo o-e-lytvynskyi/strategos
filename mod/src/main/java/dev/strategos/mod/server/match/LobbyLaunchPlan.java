@@ -11,6 +11,8 @@ import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
+import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.PlayRules;
@@ -24,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,23 +38,31 @@ public final class LobbyLaunchPlan {
     private final int factions;
     private final long templateSetHash;
     private final PlayRules play;
+    private final List<CivId> civs;
     private final DiplomacySetup authority;
     private final PresentationSetup presentation;
     private final List<Command> commands;
+    private final List<Admission> admissions;
+
+    record Admission(UUID member, PlayerSlot slot, ObserverScope observerScope) {}
 
     private LobbyLaunchPlan(
             int factions,
             long templateSetHash,
             PlayRules play,
+            List<CivId> civs,
             DiplomacySetup authority,
             PresentationSetup presentation,
-            List<Command> commands) {
+            List<Command> commands,
+            List<Admission> admissions) {
         this.factions = factions;
         this.templateSetHash = templateSetHash;
         this.play = play;
+        this.civs = List.copyOf(civs);
         this.authority = authority;
         this.presentation = presentation;
         this.commands = List.copyOf(commands);
+        this.admissions = List.copyOf(admissions);
     }
 
     public static LobbyLaunchPlan create(
@@ -80,7 +91,7 @@ public final class LobbyLaunchPlan {
         for (int f = 0; f < capacity; f++) {
             MatchLobby.@Nullable Seat first = null;
             for (MatchLobby.Seat seat : lobby.seats()) {
-                if (seat.kind() == MatchLobby.Kind.CLOSED || seat.faction().value() != f) continue;
+                if (!seat.kind().plays() || seat.faction().value() != f) continue;
                 if (!civilisations.contains(seat.civilisation())) {
                     throw new IllegalArgumentException("unsupported civilisation " + seat.civilisation());
                 }
@@ -120,7 +131,7 @@ public final class LobbyLaunchPlan {
                 ? Levels.resolve(
                         Objects.requireNonNull(aiJson), setup.level().name().toLowerCase(Locale.ROOT))
                 : null;
-        Scenario scenario = new Scenario(source.map(), source.victory(), slots);
+        Scenario scenario = new Scenario(source.map(), source.victory(), slots, source.script());
         List<CivId> effectiveCivs =
                 slotCivs.stream().allMatch(CivId.DEFAULT::equals) ? List.of() : List.copyOf(slotCivs);
         List<Command> commands = new ArrayList<>(ScenarioSetup.commands(
@@ -139,14 +150,23 @@ public final class LobbyLaunchPlan {
             }
         }
         commands.add(new RuleChange("populationMax", String.valueOf(setup.populationCap())));
+        List<Admission> admissions = new ArrayList<>();
+        for (MatchLobby.Seat seat : lobby.seats()) {
+            UUID member = seat.occupant();
+            if (member == null) continue;
+            PlayerSlot slot = seat.kind() == MatchLobby.Kind.OBSERVER ? PlayerSlot.ADMIN : seat.player();
+            admissions.add(new Admission(member, slot, seat.observerScope()));
+        }
         return new LobbyLaunchPlan(
                 capacity,
                 templates.hash(),
                 Skirmishes.play(setup),
+                effectiveCivs,
                 new DiplomacySetup(
                         (setup.openDiplomacy() ? authority.openRelations() : authority.lockTeams()).snapshot()),
                 new PresentationSetup(new FactionPresentation(styles)),
-                commands);
+                commands,
+                admissions);
     }
 
     /**
@@ -170,12 +190,20 @@ public final class LobbyLaunchPlan {
         return play;
     }
 
+    List<CivId> civs() {
+        return civs;
+    }
+
     public DiplomacySetup authority() {
         return authority;
     }
 
     public PresentationSetup presentation() {
         return presentation;
+    }
+
+    List<Admission> admissions() {
+        return admissions;
     }
 
     public List<Command> commands() {

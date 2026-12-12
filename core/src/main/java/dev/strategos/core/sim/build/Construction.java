@@ -2,6 +2,8 @@ package dev.strategos.core.sim.build;
 
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.PlacementRules;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.DetMath;
@@ -13,8 +15,14 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MotionStore;
 import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.WorldEffect;
+import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.prod.Production;
+import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.sim.world.WritePriority;
+import java.util.BitSet;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,17 +71,29 @@ public final class Construction {
     }
 
     /**
-     * The foundation becomes a site (the first builder arrived): its columns block units, the units standing on them
-     * are moved to the nearest free ground outside, and the writer clears its volume and fills its columns down to the
-     * ground.
+     * Attempts to commit a fully scouted foundation. A physically blocked site cancels and refunds. A successful
+     * commit evicts units and prepares the columns. Returns whether the site survived, including while awaiting sight.
      */
-    public static void commit(MatchState s, int handle) {
+    public static boolean commit(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
+        if (!buildings.alive(handle)) {
+            return false;
+        }
         if (buildings.state(handle) != BuildingStore.FOUNDATION) {
-            return;
+            return true;
         }
         Blueprint b = s.blueprintOf(handle);
         Footprint at = s.footprintOf(handle);
+        if (!s.legacyReplay()) {
+            if (!Placing.hasPlacementSight(s, buildings.faction(handle), at, b)) {
+                return true;
+            }
+            if (!canCommit(s, handle, b, at)) {
+                BuildingLife.cancelFoundation(s, handle);
+                return false;
+            }
+        }
+        WallTops.checkFlat(s, handle, buildings.template(handle), buildings.faction(handle), b, at);
         int baseY = buildings.baseY(handle);
         int site = Handle.index(handle);
         MatchBounds bounds = s.config().bounds();
@@ -118,6 +138,110 @@ public final class Construction {
             evict(s, at);
         }
         buildings.setState(handle, BuildingStore.CONSTRUCTING, buildings.progress(handle));
+        return true;
+    }
+
+    private static boolean canCommit(MatchState s, int handle, Blueprint b, Footprint at) {
+        BuildingStore buildings = s.buildings();
+        int faction = buildings.faction(handle);
+        var template = s.templates().byIndex(buildings.template(handle));
+        MatchBounds bounds = s.config().bounds();
+        if (!Placing.inside(bounds, at, b)) {
+            return false;
+        }
+        boolean shore = Placing.shore(s, template.netIndex(), faction);
+        PlacementRules.World live = commitWorld(s, handle, at, bounds, shore);
+        boolean centre = template.classes().contains(s.civs().centreClass(faction));
+        var physical = new PlacementRules.Params(
+                false, 0, PlacementRules.ANYWHERE, true, Placing.maxSpread(template, centre), shore);
+        return PlacementRules.standard(live, b, at, faction, physical).ok()
+                && Placing.baseY(live, bounds, b, at) == buildings.baseY(handle);
+    }
+
+    private static PlacementRules.World commitWorld(
+            MatchState s, int handle, Footprint at, MatchBounds bounds, boolean shore) {
+        BuildingStore buildings = s.buildings();
+        BitSet taken = new BitSet(at.spanX() * at.spanZ());
+        for (int i = 0; i < buildings.capacity(); i++) {
+            int other = buildings.handleAt(i);
+            if (other == 0 || other == handle || buildings.state(other) == BuildingStore.FOUNDATION) {
+                continue;
+            }
+            Footprint otherAt = s.footprintOf(other);
+            if (overlaps(at, otherAt)) {
+                Blueprint otherB = s.blueprintOf(other);
+                for (int k = 0; k < otherB.count(); k++) {
+                    int x = otherAt.worldX(otherB.x(k), otherB.z(k));
+                    int z = otherAt.worldZ(otherB.x(k), otherB.z(k));
+                    if (inside(at, x, z)) {
+                        taken.set((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ()));
+                    }
+                }
+            }
+        }
+        for (int id = 1; id <= s.nodes().count(); id++) {
+            long[] blocks = s.nodes().blocks(id);
+            for (int k = s.nodes().gone(id); k < blocks.length; k++) {
+                int x = NodeStore.x(blocks[k]);
+                int z = NodeStore.z(blocks[k]);
+                if (inside(at, x, z)) {
+                    taken.set((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ()));
+                }
+            }
+        }
+        SurfaceGrid grid = s.surfaces();
+        PlacementRules.@Nullable World water = shore ? Placing.world(s, buildings.faction(handle)) : null;
+        return new PlacementRules.World() {
+            @Override
+            public int sizeX() {
+                return bounds.sizeX();
+            }
+
+            @Override
+            public int sizeZ() {
+                return bounds.sizeZ();
+            }
+
+            @Override
+            public double floor(int x, int z) {
+                return Placing.floor(grid, bounds, x, z);
+            }
+
+            @Override
+            public double shoreFloor(int x, int z) {
+                return water == null ? PlacementRules.NO_LAND : water.shoreFloor(x, z);
+            }
+
+            @Override
+            public boolean roomyWater(int x, int z) {
+                return water != null && water.roomyWater(x, z);
+            }
+
+            @Override
+            public boolean occupied(int x, int z) {
+                return (inside(at, x, z) && taken.get((x - at.anchorX()) * at.spanZ() + (z - at.anchorZ())))
+                        || s.play().treasures().occupied(x, z)
+                        || s.play().relics().groundAt(x, z)
+                        || s.play().sites().occupies(x, z);
+            }
+
+            @Override
+            public boolean explored(int x, int z) {
+                return true;
+            }
+
+            @Override
+            public List<PlacementRules.Centre> civicCentres() {
+                return List.of();
+            }
+        };
+    }
+
+    private static boolean overlaps(Footprint a, Footprint b) {
+        return a.anchorX() < b.anchorX() + b.spanX()
+                && b.anchorX() < a.anchorX() + a.spanX()
+                && a.anchorZ() < b.anchorZ() + b.spanZ()
+                && b.anchorZ() < a.anchorZ() + a.spanZ();
     }
 
     /** Units whose clearance overlaps a footprint go to the nearest free ground, nearest first, the lower cell first. */
@@ -130,9 +254,7 @@ public final class Construction {
             }
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
-            if (inside(at, cx, cz)
-                    || (s.mobility(i) == dev.strategos.core.sim.nav.MobilityClass.LARGE
-                            && !largeFootprintFits(s, cx, cz))) {
+            if (inside(at, cx, cz) || (s.mobility(i) == MobilityClass.LARGE && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, at, cx, cz, s.mobility(i)));
             }
         }
@@ -154,8 +276,7 @@ public final class Construction {
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
             if ((s.footprintAt(cx, cz) && !s.topAt(cx, cz, motion.floor(i)) && !passingGate(s, i, cx, cz))
-                    || (s.mobility(i) == dev.strategos.core.sim.nav.MobilityClass.LARGE
-                            && !largeFootprintFits(s, cx, cz))) {
+                    || (s.mobility(i) == MobilityClass.LARGE && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, new Footprint(cx, cz, 0, 1, 1), cx, cz, s.mobility(i)));
             }
         }
@@ -271,11 +392,17 @@ public final class Construction {
      */
     public static void step(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
+        var rule = s.civs().rules(buildings.faction(handle)).construction();
+        if (buildings.state(handle) == BuildingStore.FOUNDATION
+                && (rule.buildsUnattended() || buildings.tickBuilders(handle) > 0)
+                && !commit(s, handle)) {
+            return; // cancellation removed the handle
+        }
         if (buildings.state(handle) != BuildingStore.CONSTRUCTING) {
             buildings.clearTick(handle);
             return;
         }
-        long add = s.civs().rules(buildings.faction(handle)).construction().progress(s, handle);
+        long add = rule.progress(s, handle);
         buildings.clearTick(handle);
         if (add == 0) {
             return;
@@ -308,7 +435,20 @@ public final class Construction {
                 done >= need ? BuildingStore.FULL : progress);
         if (finished) {
             s.matchStats().buildingBuilt(s.buildings().faction(handle));
+            s.scenario().signal(Event.BUILDING_COMPLETED);
             Production.finished(s, handle); // its housing counts and a field ripens, as an instant building's do
+            int faction = buildings.faction(handle);
+            var landmark = s.civs().rules(faction).phase().nextLandmark(s, faction);
+            if (landmark != null
+                    && landmark.building()
+                            .equals(s.templates()
+                                    .byIndex(buildings.template(handle))
+                                    .id())) {
+                Techs.complete(
+                        s,
+                        faction,
+                        java.util.Objects.requireNonNull(s.templates().tech(landmark.tech())));
+            }
             WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
             WallTops.raise(s, handle, false); // a stone wall's top is walkable (BLD-14)
             s.outputs()

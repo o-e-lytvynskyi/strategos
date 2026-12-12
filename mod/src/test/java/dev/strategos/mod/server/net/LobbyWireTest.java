@@ -31,6 +31,7 @@ class LobbyWireTest {
                 new LobbyAction.Edit(configuration()),
                 new LobbyAction.Join(3),
                 new LobbyAction.JoinAvailable(),
+                new LobbyAction.Watch(),
                 new LobbyAction.Cancel(),
                 new LobbyAction.Ready(true, Long.MAX_VALUE),
                 new LobbyAction.Ready(false, 0),
@@ -65,6 +66,33 @@ class LobbyWireTest {
             assertThat(bytes).hasSizeLessThanOrEqualTo(LobbyState.WIRE.maxSize());
             assertThat(WireCodec.decode(LobbyState.WIRE, bytes)).isEqualTo(state);
         }
+    }
+
+    @Test
+    void observerScopesRoundTripThroughIntentsAndLobbyViews() {
+        var human = configuration().seats().getFirst();
+        var all = new LobbyConfiguration.Seat(2, LobbyConfiguration.Kind.OBSERVER, -1, 0, "a:b", 0);
+        var team = new LobbyConfiguration.Seat(3, LobbyConfiguration.Kind.OBSERVER, 1, 0, "a:b", 0);
+        var config = new LobbyConfiguration(2, List.of(human, all, team), SkirmishSetup.DEFAULTS);
+        LobbyAction edit = new LobbyAction.Edit(config);
+        assertThat(WireCodec.decode(LobbyAction.WIRE, WireCodec.encode(LobbyAction.WIRE, edit)))
+                .isEqualTo(edit);
+
+        var host = new LobbyState.Member(0, "host", true, true);
+        var observer = new LobbyState.Member(3, "observer", false, false);
+        var state = new LobbyState(config, List.of(host, observer), 3, false, 1, 1, LobbyState.Phase.EDITING, "");
+        assertThat(WireCodec.decode(LobbyState.WIRE, WireCodec.encode(LobbyState.WIRE, state)))
+                .isEqualTo(state);
+        assertThatThrownBy(() -> new LobbyConfiguration(1, List.of(human, team), SkirmishSetup.DEFAULTS))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LobbyConfiguration.Seat(3, LobbyConfiguration.Kind.OBSERVER, -2, 0, "a:b", 0))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        byte[] invalidFaction = WireCodec.encode(
+                LobbyConfiguration.WIRE, new LobbyConfiguration(2, List.of(all), SkirmishSetup.DEFAULTS));
+        invalidFaction[4] = (byte) 254;
+        assertThatThrownBy(() -> WireCodec.decode(LobbyConfiguration.WIRE, invalidFaction))
+                .isInstanceOf(WireException.class);
     }
 
     @Test

@@ -75,7 +75,10 @@ public final class DemoCatalog {
             new CatapultsChapter(),
             new WallsChapter(),
             new HeroChapter(),
-            new SacredSiteChapter());
+            new SacredSiteChapter(),
+            M15DemoChapters.SCENARIO,
+            M15DemoChapters.OBSERVER_FOG,
+            M15DemoChapters.ACCESSIBILITY);
 
     private DemoCatalog() {}
 

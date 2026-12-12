@@ -9,6 +9,7 @@ import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.EconomyNotices;
 import dev.strategos.core.client.hud.GroupBar;
 import dev.strategos.core.client.hud.HudLayout;
+import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.hud.Income;
 import dev.strategos.core.client.hud.Minimap;
@@ -21,6 +22,7 @@ import dev.strategos.core.client.hud.SelectionSummary;
 import dev.strategos.core.client.hud.TechTreeModel;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.pick.Picking;
+import dev.strategos.core.client.replay.ReplayBarModel;
 import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
 import dev.strategos.core.content.TemplateSet;
@@ -31,6 +33,7 @@ import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
+import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.Tribute;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
@@ -59,6 +62,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.IEventBus;
@@ -403,39 +407,43 @@ public final class RtsHud {
         }
         templateOfUnit = templateOf;
         BuildingState.Entry own = selection.building() == null ? null : shown;
-        card = CommandCard.of(
-                new CommandCard.Input(
-                        templates,
-                        StrategosClient.resources(),
-                        StrategosClient.model().faction(),
-                        unitTemplates,
-                        controller.buildPage(),
-                        StrategosClient.model().buildings(),
-                        own != null && controller.demolishAsked(own.handle()),
-                        CardController.shared(stances),
-                        StrategosClient.viewerCiv(),
-                        CommandCard.cooldowns(templates, unitTemplates, restingOf),
-                        controller.buildPageNo(),
-                        StrategosClient.model().relicOnGround()),
-                own,
-                faction -> {
-                    MatchJoin current = StrategosClient.match();
-                    return current != null && current.controlsFaction(faction);
-                });
-        controller.barterState(StrategosClient.model().faction());
-        card = BarterCard.with( // ECO-13: an own finished market's barter rows
-                card,
-                templates,
-                own,
-                StrategosClient.model().faction(),
-                StrategosClient.resources(),
-                controller.barterSell());
-        card = CarrierCard.with(
-                card,
-                templates,
-                selection.handles(),
-                h -> templateOf.getOrDefault(h, -1),
-                h -> aboard.getOrDefault(h, -1));
+        MatchJoin join = StrategosClient.match();
+        var viewerRules = StrategosClient.viewerRules();
+        card = join != null && join.slot().isAdmin()
+                ? CommandCard.EMPTY
+                : CommandCard.of(
+                        new CommandCard.Input(
+                                templates,
+                                StrategosClient.resources(),
+                                StrategosClient.model().faction(),
+                                unitTemplates,
+                                controller.buildPage(),
+                                StrategosClient.model().buildings(),
+                                own != null && controller.demolishAsked(own.handle()),
+                                CardController.shared(stances),
+                                StrategosClient.viewerCiv(),
+                                CommandCard.cooldowns(templates, unitTemplates, restingOf),
+                                controller.buildPageNo(),
+                                StrategosClient.model().relicOnGround()),
+                        own,
+                        faction -> join != null && join.controlsFaction(faction),
+                        StrategosClient::civ);
+        if (join == null || !join.slot().isAdmin()) {
+            controller.barterState(StrategosClient.model().faction());
+            card = BarterCard.with( // ECO-13: an own finished market's barter rows
+                    card,
+                    templates,
+                    own,
+                    StrategosClient.model().faction(),
+                    StrategosClient.resources(),
+                    controller.barterSell());
+            card = CarrierCard.with(
+                    card,
+                    templates,
+                    selection.handles(),
+                    h -> templateOf.getOrDefault(h, -1),
+                    h -> aboard.getOrDefault(h, -1));
+        }
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(
@@ -458,7 +466,7 @@ public final class RtsHud {
             news.notices().population(faction.populationUsed(), faction.populationCap());
         }
         shownNotices = news.notices().shown(clientTicks);
-        ResourceRule used = StrategosClient.viewerRules().resource();
+        ResourceRule used = viewerRules.resource();
         int slot = faction == null ? 0 : faction.faction();
         resources = ResourceBar.of(faction, StrategosClient.resources(), income, r -> used.uses(slot, r));
         segments = ResourceBarSegments.of(mc.font, layout().resourceBar(), resources);
@@ -601,13 +609,17 @@ public final class RtsHud {
                     known = u;
                 }
             }
-            detail = known == null
-                    ? "…"
-                    : Math.round(known.health()) + " / " + Math.round(known.maxHealth()) + " · "
-                            + UnitState.ofCode(known.state()).id();
+            if (known == null) {
+                detail = "…";
+            } else {
+                String state = UnitState.ofCode(known.state()).id();
+                detail = HudCardPresentation.tr(
+                        "strategos.hud.inspect.own", Math.round(known.health()), Math.round(known.maxHealth()), state);
+            }
         } else {
             int health = StrategosClient.model().health(Handle.index(data.handle()));
-            detail = Math.round(100.0 * health / UnitHud.WHOLE) + " %";
+            long pct = Math.round(100.0 * health / UnitHud.WHOLE);
+            detail = HudCardPresentation.tr("strategos.hud.inspect.other", pct);
         }
         return new Inspect(
                 HudCardPresentation.name(StrategosClient.templates(), data.templateIndex()),
@@ -645,11 +657,65 @@ public final class RtsHud {
                 body.spawnData().faction());
     }
 
+    /** Draws playback controls, also used by client scenarios with an explicitly supplied replay state. */
+    public static void drawReplayBar(GuiGraphics graphics, HudLayout.ReplayBarLayout layout, ReplayBarModel bar) {
+        fillReplay(graphics, layout.panel(), 0xEF101821);
+        replayButton(
+                graphics,
+                layout.play(),
+                Component.translatable(bar.paused() ? "strategos.replay.play" : "strategos.replay.pause"));
+        replayButton(graphics, layout.speed(), Component.translatable("strategos.replay.speed", bar.speed()));
+        replayButton(graphics, layout.exit(), Component.translatable("strategos.replay.exit"));
+        HudRect timeline = layout.timeline();
+        int mid = timeline.y() + timeline.height() / 2;
+        int handle = timeline.x() + Math.round((timeline.width() - 1) * bar.fraction());
+        int trackHalf = Math.round(timeline.height() / 8f);
+        int knobHalf = Math.round(timeline.height() * 5 / 16f);
+        graphics.fill(timeline.x(), mid - trackHalf, timeline.right(), mid + trackHalf, 0xFF405164);
+        graphics.fill(timeline.x(), mid - trackHalf, handle + 1, mid + trackHalf, 0xFF8CCEE8);
+        graphics.fill(
+                Math.max(timeline.x(), handle - trackHalf),
+                mid - knobHalf,
+                Math.min(timeline.right(), handle + trackHalf + 1),
+                mid + knobHalf,
+                0xFFF8F3E9);
+        HudRect time = layout.time();
+        graphics.drawCenteredString(
+                Minecraft.getInstance().font,
+                Component.translatable(
+                        "strategos.replay.time",
+                        replayTime(bar.visibleTick() - bar.startTick()),
+                        replayTime(bar.endTick() - bar.startTick())),
+                time.x() + time.width() / 2,
+                replayTextY(time),
+                0xF8F3E9);
+    }
+
+    private static void replayButton(GuiGraphics graphics, HudRect rect, Component label) {
+        fillReplay(graphics, rect, 0xFF293747);
+        graphics.drawCenteredString(
+                Minecraft.getInstance().font, label, rect.x() + rect.width() / 2, replayTextY(rect), 0xF8F3E9);
+    }
+
+    private static int replayTextY(HudRect rect) {
+        return rect.y() + (rect.height() - Minecraft.getInstance().font.lineHeight + 1) / 2;
+    }
+
+    private static void fillReplay(GuiGraphics graphics, HudRect rect, int colour) {
+        graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), colour);
+    }
+
+    private static String replayTime(long ticks) {
+        long seconds = ticks / 20;
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
+    }
+
     /** The HUD's parts for the window as it is now. */
     public static HudLayout layout() {
         Minecraft mc = Minecraft.getInstance();
         int scale = (int) Math.round(mc.getWindow().getGuiScale());
-        return HudLayout.compute(mc.getWindow().getWidth(), mc.getWindow().getHeight(), Math.max(1, scale));
+        return HudLayout.compute(
+                mc.getWindow().getWidth(), mc.getWindow().getHeight(), Math.max(1, scale), StrategosClient.hudScale());
     }
 
     private void drawSelection(GuiGraphics g, DeltaTracker delta) {
@@ -767,7 +833,50 @@ public final class RtsHud {
             Step step = tutorial.step();
             if (step != null && step != Step.COMPLETE) tutorial.draw(g);
             overlays.draw(g, step == null);
+            if (step == null) drawScenarioObjectives(g);
         }
+    }
+
+    private void drawScenarioObjectives(GuiGraphics g) {
+        var current = StrategosClient.match();
+        var view = StrategosClient.model().scenarioObjectives();
+        MatchStateMsg state = StrategosClient.state();
+        Minecraft mc = Minecraft.getInstance();
+        if (current == null
+                || view == null
+                || current.matchId() != view.matchId()
+                || view.objectives().isEmpty()
+                || mc.isPaused()
+                || StrategosClient.model().end() != null
+                || (state != null && state.lifecycle() != MatchStateMsg.Lifecycle.RUNNING)) return;
+        layout().scenarioObjectives(1 + Math.min(6, view.objectives().size())).ifPresent(rect -> {
+            paint.panel(g, rect);
+            paint.text(
+                    g,
+                    mc.font,
+                    rect,
+                    0,
+                    Component.translatable("strategos.scenario.objectives").getString(),
+                    0xffefdaaf);
+            int rows = (rect.height() - 6) / 10 - 1;
+            int shown = view.objectives().size() > rows ? rows - 1 : rows;
+            for (int i = 0; i < shown; i++) {
+                var objective = view.objectives().get(i);
+                String key = switch (objective.state()) {
+                    case ACTIVE -> "strategos.scenario.objective.active";
+                    case COMPLETED -> "strategos.scenario.objective.completed";
+                    case FAILED -> "strategos.scenario.objective.failed";
+                    case HIDDEN -> throw new IllegalStateException("hidden objective in visible view");
+                };
+                Component text = Component.translatable(key, Component.translatable(objective.titleKey()));
+                paint.text(g, mc.font, rect, i + 1, text.getString(), 0xffeeeeee);
+            }
+            if (shown < view.objectives().size()) {
+                Component more = Component.translatable(
+                        "strategos.scenario.objective.more", view.objectives().size() - shown);
+                paint.text(g, mc.font, rect, shown + 1, more.getString(), 0xffb9b9b9);
+            }
+        });
     }
 
     private void drawEnd(GuiGraphics g, DeltaTracker delta) {

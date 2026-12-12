@@ -83,14 +83,45 @@ public final class WallGates {
         return -1;
     }
 
+    /** Admission counts foundations and completed gates using the current match rules. */
+    public static int remaining(MatchState s, int faction) {
+        var gates = s.play().gates();
+        if (s.legacyReplay()) {
+            return GateOverlay.MAX_GATES - gates.count() - foundations(s, -1);
+        }
+        if (s.config().rules().play().revealMap()) {
+            return Math.min(GateOverlay.MAX_GATES - gates.count() - foundations(s, -1), completionSlots(s, faction));
+        }
+        return completionSlots(s, faction)
+                - (GateOverlay.MAX_GATES - GateOverlay.MAX_GATES / s.config().factions());
+    }
+
+    static int completionSlots(MatchState s, int faction) {
+        return s.play().gates().freeSlots(faction) - foundations(s, faction);
+    }
+
+    private static int foundations(MatchState s, int faction) {
+        int count = 0;
+        BuildingStore buildings = s.buildings();
+        for (int handle : buildings.handles()) {
+            if ((faction < 0 || buildings.faction(handle) == faction)
+                    && buildings.state(handle) != BuildingStore.COMPLETE
+                    && isGate(s, handle)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** Building {@code handle} now stands finished or changed hands: a gate template becomes its owner's gate. */
     public static void finished(MatchState s, int handle) {
         if (!isGate(s, handle) || s.buildings().state(handle) != BuildingStore.COMPLETE) {
             return;
         }
         int[] columns = columns(s, handle);
-        if (find(s, columns) < 0 && s.play().gates().count() < GateOverlay.MAX_GATES) {
-            s.play().addGate(s.buildings().faction(handle), columns);
+        int faction = s.buildings().faction(handle);
+        if (find(s, columns) < 0 && (!s.legacyReplay() || s.play().gates().count() < GateOverlay.MAX_GATES)) {
+            s.play().addGate(faction, columns);
         }
     }
 

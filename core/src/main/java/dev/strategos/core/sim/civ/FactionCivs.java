@@ -59,6 +59,14 @@ public final class FactionCivs {
             if (!rules.isEmpty()) {
                 return "faction " + f + "'s civilisation " + def.id() + ": " + rules.get(0);
             }
+            CivRules bound = catalogue.resolve(def);
+            String problem = bound.phase() instanceof LandmarkPhase landmarks ? landmarks.problem(def, set) : null;
+            if (problem == null) {
+                problem = bound.mercenary().problem(def, set, config.rules().economy());
+            }
+            if (problem != null) {
+                return "faction " + f + "'s civilisation " + def.id() + ": " + problem;
+            }
         }
         return null;
     }
@@ -109,6 +117,20 @@ public final class FactionCivs {
             }
         }
         return new FactionCivs(defs, templates, techs, rules);
+    }
+
+    /** Live signature bindings must survive reloads, including the prices of mercenaries already paid for. */
+    public @Nullable String signatureSwapProblem(MatchConfig config, TemplateSet next, RuleCatalogue catalogue) {
+        for (int faction = 0; faction < rules.length; faction++) {
+            CivRules before = rules[faction];
+            CivRules after = catalogue.resolve(next.civ(config.civ(faction)));
+            if (!before.mercenary().equals(after.mercenary())
+                    || ((before.phase() instanceof LandmarkPhase || after.phase() instanceof LandmarkPhase)
+                            && !before.phase().equals(after.phase()))) {
+                return "faction " + faction + "'s landmark and mercenary bindings must stay fixed during the match";
+            }
+        }
+        return null;
     }
 
     /** Faction {@code faction}'s civilisation; null for a faction outside the match. */

@@ -9,12 +9,13 @@ import dev.strategos.core.protocol.CommandKinds;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.UnitSet;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchState;
-import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.Placing;
-import dev.strategos.core.sim.build.WallTops;
+import dev.strategos.core.sim.build.WallGates;
 import dev.strategos.core.sim.econ.Deposits;
 
 /**
@@ -56,9 +57,17 @@ final class PlaceBuildingRule implements CommandRule<PlaceBuilding> {
             return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.REQUIREMENTS); // not yet on the list
         }
         Footprint at = Footprint.of(b, place.x(), place.z(), place.rotation());
+        boolean legacy = state.legacyReplay();
+        if (!legacy && !Placing.inside(state.config().bounds(), at, b)) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.OUT_OF_BOUNDS);
+        }
+        if (!legacy && !Placing.allExplored(state, faction, at, b)) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.NOT_EXPLORED);
+        }
+        PlacementRules.World world = Placing.world(state, faction);
         PlacementRules.Verdict verdict = PlacementRules.check(
                 state.civs().rules(faction).placement(),
-                Placing.world(state, faction),
+                world,
                 b,
                 at,
                 faction,
@@ -73,12 +82,24 @@ final class PlaceBuildingRule implements CommandRule<PlaceBuilding> {
         if (failed != null) {
             return Tally.rejectAll(envelope, kind(), builders.size(), reason(failed));
         }
-        state.treasury().pay(faction, cost);
-        int handle = state.buildings()
-                .create(template.netIndex(), faction, at, Placing.baseY(state, b, at), BuildingStore.FOUNDATION, 0);
-        WallTops.checkFlat(state, handle, template.netIndex(), faction, b, at);
-        state.buildings().setSlots(handle, Placing.slots(state, at));
-        state.civs().rules(faction).construction().onPlaced(state, handle);
+        if (!legacy
+                && Placing.isGate(state, template.netIndex(), faction)
+                && WallGates.remaining(state, faction) <= 0) {
+            return Tally.rejectAll(envelope, kind(), builders.size(), RejectReason.LIMIT);
+        }
+        int baseY = legacy
+                ? Placing.baseY(state, b, at)
+                : Placing.baseY(world, state.config().bounds(), b, at);
+        int handle = BuildingLife.placeFoundation(state, template.netIndex(), faction, at, baseY, cost);
+        if (handle == Handle.NONE) {
+            long[] missing = state.treasury().missing(faction, cost);
+            return Tally.unaffordable(
+                    envelope, kind(), builders.size(), missing == null ? new long[0] : missing, state, faction);
+        }
+        if (!state.buildings().alive(handle)) {
+            // A self-building site that cancelled itself on arrival: its cost is refunded and no builder is sent.
+            return Tally.acceptAll(envelope, kind(), 0);
+        }
         Tally tally = Builders.assign(envelope, state, builders, handle, at, place.mode());
         if (builders.size() == 0) {
             return Tally.acceptAll(envelope, kind(), 0); // a foundation for later, with no builder yet

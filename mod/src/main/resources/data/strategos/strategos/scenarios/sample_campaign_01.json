@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "map": "strategos:first_skirmish",
+  "victory": "none",
+  "slots": [
+    {
+      "player": "human",
+      "resources": {
+        "food": 300
+      },
+      "entities": [
+        {
+          "template": "strategos:building/civic_centre"
+        },
+        {
+          "template": "strategos:unit/worker",
+          "dz": 9
+        }
+      ]
+    },
+    {
+      "player": "human",
+      "entities": []
+    }
+  ],
+  "objectives": [
+    {
+      "id": "settlement",
+      "titleKey": "strategos.campaign.sample_campaign_01.settlement",
+      "initialState": "ACTIVE",
+      "order": 10
+    },
+    {
+      "id": "reinforcement",
+      "titleKey": "strategos.campaign.sample_campaign_01.reinforcement",
+      "faction": 0,
+      "order": 20
+    }
+  ],
+  "triggers": [
+    {
+      "id": "settled",
+      "event": "BUILDING_COMPLETED",
+      "conditions": [
+        {
+          "type": "OWN_COUNT",
+          "faction": 0,
+          "target": "strategos:building/civic_centre",
+          "minCount": 1
+        }
+      ],
+      "actions": [
+        {
+          "type": "COMPLETE_OBJECTIVE",
+          "objectiveId": "settlement"
+        },
+        {
+          "type": "SHOW_OBJECTIVE",
+          "objectiveId": "reinforcement"
+        }
+      ]
+    },
+    {
+      "id": "reinforced",
+      "event": "UNIT_CREATED",
+      "conditions": [
+        {
+          "type": "OBJECTIVE_STATE",
+          "objectiveId": "reinforcement",
+          "state": "ACTIVE"
+        },
+        {
+          "type": "OWN_COUNT",
+          "faction": 0,
+          "target": "strategos:unit/worker",
+          "minCount": 2
+        }
+      ],
+      "actions": [
+        {
+          "type": "COMPLETE_OBJECTIVE",
+          "objectiveId": "reinforcement"
+        },
+        {
+          "type": "END_MATCH",
+          "winnerFaction": 0
+        }
+      ]
+    }
+  ]
+}

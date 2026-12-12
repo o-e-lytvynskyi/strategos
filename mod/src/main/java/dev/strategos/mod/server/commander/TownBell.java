@@ -4,6 +4,7 @@ import dev.strategos.core.protocol.RingBell;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.mod.StrategosServer;
+import dev.strategos.mod.server.net.IngressReason;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.BellBlock;
@@ -28,7 +29,10 @@ public final class TownBell {
             return 0;
         }
         var seat = server.matches().seatOf(player.getUUID());
-        if (seat == null || !seat.match().space().contains(pos) || seat.match().core() == null) {
+        if (seat == null
+                || seat.slot().isAdmin()
+                || !seat.match().space().contains(pos)
+                || seat.match().core() == null) {
             return 0;
         }
         var space = seat.match().space();
@@ -55,7 +59,9 @@ public final class TownBell {
             return;
         }
         var seat = server.matches().seatOf(player.getUUID());
-        if (seat == null) {
+        if (seat == null) return;
+        if (seat.slot().isAdmin()) {
+            server.net().rejected(player, IngressReason.OBSERVER);
             return;
         }
         if (!server.commanders().mayRing(player, player.serverLevel().getGameTime())) {

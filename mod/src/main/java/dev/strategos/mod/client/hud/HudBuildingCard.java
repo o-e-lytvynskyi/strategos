@@ -13,7 +13,6 @@ import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.mod.client.StrategosClient;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,22 +39,38 @@ final class HudBuildingCard {
         paint.text(
                 g, font, r, 0, HudCardPresentation.name(templates, b.template()), StrategosClient.colour(b.faction()));
         String state = switch (b.state()) {
-            case 0 -> "Foundation";
-            case 1 -> "Building " + b.progress() / 10 + " %";
-            default -> Math.round(100.0 * b.health() / UnitHud.WHOLE) + " % HP";
+            case 0 -> HudCardPresentation.tr("strategos.building.foundation");
+            case 1 -> HudCardPresentation.tr("strategos.building.building", b.progress() / 10);
+            default -> {
+                long hp = Math.round(100.0 * b.health() / UnitHud.WHOLE);
+                yield HudCardPresentation.tr("strategos.building.hp", hp);
+            }
         };
-        paint.text(g, font, r, 1, b.rally() ? state + " · rally set" : state, theme.text());
+        String stateLine = b.rally() ? HudCardPresentation.tr("strategos.building.rally_set", state) : state;
+        paint.text(g, font, r, 1, stateLine, theme.text());
         if (!b.captureShares().isEmpty()) { // CMB-10: each faction's share of the capture points, Gaia's grey (TERR-04)
             HudRect bar = SelectionPanel.captureBar(r, pad);
             g.fill(bar.x(), bar.y(), bar.right(), bar.bottom(), theme.border());
             for (int[] seg : SelectionPanel.captureSegments(bar, b, players())) {
-                g.fill(seg[1], bar.y(), seg[1] + seg[2], bar.bottom(), SelectionPanel.captureColour(theme, seg[0]));
+                g.fill(
+                        seg[1],
+                        bar.y(),
+                        seg[1] + seg[2],
+                        bar.bottom(),
+                        seg[0] == SelectionPanel.GAIA_SLOT
+                                ? SelectionPanel.captureColour(theme, seg[0])
+                                : StrategosClient.colour(seg[0]));
             }
         }
         if (b.fieldLeft() >= 0) {
-            String crop = b.fieldRipening() > 0
-                    ? "Ripening, " + (b.fieldRipening() + 19) / 20 + " s"
-                    : b.fieldLeft() > 0 ? b.fieldLeft() / 1000 + " food left" : "Empty: reseed it";
+            String crop;
+            if (b.fieldRipening() > 0) {
+                crop = HudCardPresentation.tr("strategos.building.crop_ripening", (b.fieldRipening() + 19) / 20);
+            } else if (b.fieldLeft() > 0) {
+                crop = HudCardPresentation.tr("strategos.building.crop_left", b.fieldLeft() / 1000);
+            } else {
+                crop = HudCardPresentation.tr("strategos.building.crop_empty");
+            }
             paint.text(g, font, r, 2, crop, theme.dimText());
             return;
         }
@@ -96,15 +111,10 @@ final class HudBuildingCard {
         paint.panel(g, r);
         int x = r.x() + theme.padding();
         int y = r.y() + theme.padding();
-        g.drawString(
-                font,
-                Component.translatable(p.title(StrategosClient.viewerCiv())).getString() + " — "
-                        + (p.rows().isEmpty() ? "ready" : "needs"),
-                x,
-                y,
-                0xFFFFD040,
-                false);
-        String tree = Component.translatable("strategos.techtree.button").getString();
+        String headerKey = p.rows().isEmpty() ? "strategos.building.phase_ready" : "strategos.building.phase_needs";
+        String phaseName = HudCardPresentation.tr(p.title(StrategosClient.viewerCiv()));
+        g.drawString(font, HudCardPresentation.tr(headerKey, phaseName), x, y, 0xFFFFD040, false);
+        String tree = HudCardPresentation.tr("strategos.techtree.button");
         int w = font.width(tree) + 8;
         treeButton = new HudRect(r.right() - w - theme.padding(), r.y() + 2, w, font.lineHeight + 2);
         g.fill(treeButton.x(), treeButton.y(), treeButton.right(), treeButton.bottom(), theme.border());

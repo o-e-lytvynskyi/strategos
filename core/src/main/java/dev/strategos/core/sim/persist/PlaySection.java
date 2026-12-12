@@ -29,6 +29,7 @@ import dev.strategos.core.sim.hero.HeroRoster;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import dev.strategos.core.sim.trade.MarketBook;
 import dev.strategos.core.sim.trade.TradeRoutes;
 import dev.strategos.core.sim.victory.RelicStore;
@@ -292,6 +293,9 @@ final class PlaySection {
                     TreasureCodec.SAVED
                             .optionalFieldOf("treasures", TreasureStore.Saved.EMPTY)
                             .forGetter(PlaySnapshot.Depth::treasures),
+                    ScenarioRuntime.Saved.CODEC
+                            .optionalFieldOf("scenario", ScenarioRuntime.Saved.EMPTY)
+                            .forGetter(PlaySnapshot.Depth::scenario),
                     AURAS.optionalFieldOf("auras", AuraStore.Saved.EMPTY).forGetter(PlaySnapshot.Depth::auras),
                     HEROES.optionalFieldOf("heroes", HeroRoster.Saved.EMPTY).forGetter(PlaySnapshot.Depth::heroes),
                     VICTORY.optionalFieldOf("victory", VictoryState.Saved.EMPTY).forGetter(PlaySnapshot.Depth::victory),
@@ -377,6 +381,9 @@ final class PlaySection {
                         snapshot.config().bounds(),
                         snapshot.config().rules().economy().size())) {
             return DataResult.error(() -> "invalid saved treasure records");
+        }
+        if (!snapshot.play().scenario().validAt(snapshot.tick())) {
+            return DataResult.error(() -> "invalid saved scenario runtime");
         }
         List<Long> outcome = snapshot.play().outcome();
         if (!outcome.isEmpty()) {

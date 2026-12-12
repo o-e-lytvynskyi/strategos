@@ -2,9 +2,16 @@ package dev.strategos.core.sim.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.ai.board.AiState;
 import dev.strategos.core.sim.ai.board.JobCursor;
+import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -69,6 +76,38 @@ final class SiteJobTest {
         assertThat(step.found()).isTrue();
         assertThat(state.isEmpty()).isTrue();
         assertThat(budget.spent()).isLessThanOrEqualTo(AiJob.STEP_ALLOWANCE);
+    }
+
+    @Test
+    void aWantedPointInExploredFogFindsASiteInOneThink() {
+        SimHarness h = SimHarness.builder()
+                .size(160, 160)
+                .yBand(0, 8, 1)
+                .rules(MatchRules.DEFAULTS.withPlay(HeadlessMatch.FOGGED))
+                .build();
+        h.publishAll(VoxelFixtures.flat(160, 160, 8, 1));
+        h.step();
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(DepthScene.CENTRE, DepthScene.OWN, 20, 20, 0));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(DepthScene.CENTRE, DepthScene.ENEMY, 120, 120, 0));
+        h.step();
+        Objects.requireNonNull(KernelAccess.state(h.core()).visionSystem())
+                .grid(DepthScene.OWN.value())
+                .exploreAll();
+
+        AiState state = new AiState();
+        AiBudget budget = new AiBudget(AiBudget.CAP);
+        AiView v = new AiView(h.core().queries(), DepthScene.OWN.value(), budget);
+        Base base = Base.of(v);
+        double wantX = base.x() + SiteFinder.REACH;
+        assertThat(v.positivelySees(wantX, base.z())).isFalse();
+        assertThat(v.explored(wantX, base.z())).isTrue();
+
+        SiteJob job = SiteJob.site(SiteJob.KIND_STEP, base, DepthScene.HOUSE, wantX, base.z(), -1, false);
+        AiJob.Step step = AiJob.drive(state, job, v, budget);
+
+        assertThat(step.found()).isTrue();
+        assertThat(state.isEmpty()).isTrue();
+        assertThat(v.placementRefusal(DepthScene.HOUSE, step.x(), step.z())).isNull();
     }
 
     @Test

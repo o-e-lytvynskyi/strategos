@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.diag.MatchLog;
@@ -38,6 +39,7 @@ import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
 import dev.strategos.core.sim.replicate.BuildingMemories;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
 import dev.strategos.core.sim.spatial.SpatialQueries;
 import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.vision.VisionSystem;
@@ -66,6 +68,7 @@ public final class MatchState {
     private final ShotStore shots = new ShotStore();
     private final MatchEconomy economy;
     private final List<Damage> damage = new ArrayList<>();
+    private final ScenarioRuntime scenario = new ScenarioRuntime();
     private final MatchBus bus = new MatchBus();
     private final StatService stats;
     private @Nullable VisionSystem visionSystem;
@@ -79,6 +82,8 @@ public final class MatchState {
     private TickInputs input;
     private int nextGroup = FIRST_GROUP;
     private final MatchTerrain terrain;
+    private final boolean legacyReplay;
+    private final boolean territoryDecayEnabled;
     private final RuleCatalogue catalogue;
     private FactionCivs civs;
     private final MobilityCache mobilityCache = new MobilityCache(this);
@@ -92,7 +97,20 @@ public final class MatchState {
     }
 
     MatchState(MatchConfig config, TemplateSet templates, RuleCatalogue catalogue, EntityStore entities, MatchLog log) {
+        this(config, templates, catalogue, entities, log, false, true);
+    }
+
+    MatchState(
+            MatchConfig config,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            EntityStore entities,
+            MatchLog log,
+            boolean legacyReplay,
+            boolean recordedTemplates) {
         this.config = config;
+        this.legacyReplay = legacyReplay;
+        this.territoryDecayEnabled = !legacyReplay || recordedTemplates;
         this.buildingMemories = new BuildingMemories(config);
         this.catalogue = catalogue;
         this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
@@ -112,9 +130,29 @@ public final class MatchState {
         MatchStateIo.init(this, entities.highWater());
     }
 
+    /** Whether recorded inputs are replaying under the pre-M15 fog and placement rules. */
+    public boolean legacyReplay() {
+        return legacyReplay;
+    }
+
+    /** A legacy recording replayed with newer content cannot acquire newer template-driven decay. */
+    public boolean territoryDecayEnabled() {
+        return territoryDecayEnabled;
+    }
+
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */
     public SurfaceGrid surfaces() {
         return terrain.surfaces();
+    }
+
+    /** The initial floor at match-local (x, z) before hidden edits or footprints, or live floor if unchanged. */
+    public double baselineFloor(int x, int z) {
+        return terrain.baselineFloor(x, z);
+    }
+
+    /** The original navigable water surface, or NaN where there was none. */
+    public double baselineWaterFloor(int x, int z) {
+        return terrain.baselineWaterFloor(x, z);
     }
 
     /** The derived grid whose clearance fits this unit, including the large class's page halo. */
@@ -510,7 +548,9 @@ public final class MatchState {
      * store reset; it takes its population (ECO-06). Its handle; {@link UnitCreated} tells the mod.
      */
     public int spawnUnit(int template, int faction, double x, double y, double z, float yaw) {
-        return UnitLifecycle.spawn(this, template, faction, x, y, z, yaw);
+        int handle = UnitLifecycle.spawn(this, template, faction, x, y, z, yaw);
+        scenario.signal(Event.UNIT_CREATED);
+        return handle;
     }
 
     /**
@@ -727,6 +767,16 @@ public final class MatchState {
     /** Every unit's numbers, through the modifier pipeline (ADR-0013). */
     public StatService stats() {
         return stats;
+    }
+
+    public ScenarioRuntime scenario() {
+        return scenario;
+    }
+
+    public void endScenario(int winnerFaction) {
+        outcome().hold(winnerFaction);
+        outcome().clearDefeat(winnerFaction);
+        VictoryResolution.end(this, List.of(winnerFaction));
     }
 
     public MatchBus bus() {

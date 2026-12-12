@@ -2,6 +2,7 @@ package dev.strategos.core.sim;
 
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.shared.Winners;
+import java.util.List;
 
 /**
  * Evaluates every active defeat rule in FINAL before resolving victory once, so mutual eliminations and simultaneous
@@ -63,7 +64,11 @@ final class VictoryResolution {
             if (!state.diplomacy().teamPlay()) return;
             if (!state.diplomacy().pairwiseAllied(standing)) return; // one coalition, or the match goes on
         }
-        var winners = Winners.fromMask(standing);
+        end(state, Winners.fromMask(standing));
+    }
+
+    static void end(MatchState state, List<Integer> winners) {
+        if (state.outcome().ended()) return;
         state.outcome().end(winners, state.tick());
         state.outputs().add(new MatchEnded(winners, state.tick()));
     }

@@ -29,14 +29,21 @@ final class PlacementQueries {
             return "UNSUPPORTED";
         }
         Footprint at = Footprint.of(b, x, z, 0);
-        PlacementRules.Rule failed = PlacementRules.check(
-                        state.civs().rules(faction).placement(),
-                        world(faction),
-                        b,
-                        at,
-                        faction,
-                        Placing.params(state, template, faction))
-                .failed();
+        PlacementRules.Rule failed;
+        if (!Placing.inside(state.config().bounds(), at, b)) {
+            failed = PlacementRules.Rule.INSIDE;
+        } else if (!Placing.allExplored(state, faction, at, b)) {
+            failed = PlacementRules.Rule.EXPLORED;
+        } else {
+            failed = PlacementRules.check(
+                            state.civs().rules(faction).placement(),
+                            world(faction),
+                            b,
+                            at,
+                            faction,
+                            Placing.params(state, template, faction))
+                    .failed();
+        }
         IntConsumer watcher = probe;
         if (watcher != null) {
             watcher.accept(template << 8 | faction << 4 | (failed == null ? 15 : failed.rank()));

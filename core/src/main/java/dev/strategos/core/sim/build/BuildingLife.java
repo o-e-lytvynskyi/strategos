@@ -3,6 +3,7 @@ package dev.strategos.core.sim.build;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.WorldEffect;
@@ -12,6 +13,7 @@ import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.trade.Markets;
 import dev.strategos.core.sim.victory.Relics;
 import dev.strategos.core.sim.world.WritePriority;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A building's life in the core that touches the rest of the match: its hit points, its instant placement and its
@@ -38,6 +40,20 @@ public final class BuildingLife {
         return full * Math.max(1, s.buildings().progress(handle)) / BuildingStore.FULL;
     }
 
+    /** Pays and places a foundation, or returns {@link Handle#NONE} if the faction cannot pay. */
+    public static int placeFoundation(MatchState s, int template, int faction, Footprint at, int baseY, long[] cost) {
+        boolean paid = s.treasury().pay(faction, cost);
+        if (!paid && !s.legacyReplay()) return Handle.NONE;
+        BuildingStore buildings = s.buildings();
+        int handle = buildings.create(template, faction, at, baseY, BuildingStore.FOUNDATION, 0);
+        if (!s.legacyReplay()) {
+            buildings.recordFoundationCost(handle, cost);
+        }
+        buildings.setSlots(handle, Placing.slots(s, at));
+        s.civs().rules(faction).construction().onPlaced(s, handle);
+        return handle;
+    }
+
     /**
      * A finished building at once (BLD-01's instant placement, for scenarios and tests): its footprint's columns are
      * blocked for units, and the writer is asked to clear its volume and place its blocks in build order. Its handle.
@@ -53,17 +69,28 @@ public final class BuildingLife {
             }
         }
         writeBlueprint(s, Handle.index(handle), handle, b, at, baseY);
+        s.scenario().signal(Event.BUILDING_COMPLETED);
         Production.finished(s, handle); // its housing counts (ECO-06)
         WallGates.finished(s, handle); // a palisade gate opens its way (BLD-13)
         WallTops.raise(s, handle, false); // a stone wall's top is walkable (BLD-14)
         return handle;
     }
 
+    /** A transfer to another capacity pool must leave its existing foundations' slots reserved. */
+    public static boolean canTransfer(MatchState s, int handle, int to) {
+        if (s.legacyReplay() || to == s.gaia()) return true;
+        if (!Placing.isGate(s, s.buildings().template(handle), to)) return true;
+        if (s.config().rules().play().revealMap() && WallGates.isGate(s, handle)) {
+            return WallGates.completionSlots(s, to) > 0;
+        }
+        return WallGates.remaining(s, to) > 0;
+    }
+
     /**
      * Building {@code handle} changes owner to faction {@code to} (CMB-10, M9 spec §2.5), the one way a building does:
      * the units inside come out; the old owner loses its housing and gets its queue refunded; the rally point is
      * cleared; then the new owner holds it and its housing. Vision, territory and stats follow the faction on their
-     * own (they read it each tick). Limits are not checked: a captured second centre stays.
+     * own (they read it each tick). Gates require a slot in the new owner's capacity pool.
      *
      * <p>{@code to} is a player faction or Gaia (TERR-04, M14 spec §2.8): a building decaying away from its owner turns
      * Gaia. Its queue is refunded to the old owner and its garrison comes out as for any new owner; from then on
@@ -73,7 +100,7 @@ public final class BuildingLife {
      */
     public static void transfer(MatchState s, int handle, int to) {
         BuildingStore b = s.buildings();
-        if (b.faction(handle) == to) {
+        if (b.faction(handle) == to || !canTransfer(s, handle, to)) {
             return;
         }
         if (!s.garrison().empty()) {
@@ -90,6 +117,29 @@ public final class BuildingLife {
     }
 
     /**
+     * Cancels an uncommitted foundation without touching world blocks or footprint columns, and refunds its full cost.
+     */
+    public static void cancelFoundation(MatchState s, int handle) {
+        BuildingStore buildings = s.buildings();
+        int faction = buildings.faction(handle);
+        s.treasury().refund(faction, cancellationRefund(s, handle));
+        Production.lost(s, handle);
+        WallGates.lost(s, handle);
+        buildings.remove(handle);
+    }
+
+    /** Calculates an uncommitted foundation's refund from its paid price. Older saves and active sites use today's price. */
+    public static long[] cancellationRefund(MatchState s, int handle) {
+        BuildingStore buildings = s.buildings();
+        long @Nullable [] paid = buildings.foundationCost(handle);
+        if (paid != null) {
+            return paid.clone();
+        }
+        long[] cost = s.costs().of(s.stats(), buildings.template(handle), buildings.faction(handle));
+        return refund(cost, buildings.progress(handle));
+    }
+
+    /**
      * Building {@code handle} falls (BLD-01: 0 hit points): its blocks above its floor layer go, the floor stays as a
      * foundation; its columns are released, and the core's terrain gets the air the writer will leave.
      */
@@ -103,27 +153,31 @@ public final class BuildingLife {
         Markets.lost(s, handle); // the trade routes that name it end (ECO-13)
         Production.lost(s, handle); // its housing and its queue (ECO-06, PROD-01)
         WallGates.lost(s, handle); // its gate is gone (BLD-13)
-        WallTops.lower(s, handle); // so is its top (BLD-14)
-        Blueprint b = s.blueprintOf(handle);
-        Footprint at = s.footprintOf(handle);
-        int baseY = s.buildings().baseY(handle);
-        int site = Handle.index(handle);
-        for (int k = b.count() - 1; k >= 0; k--) { // top-down, the reverse of the build order
-            if (b.y(k) == 0) {
-                continue;
+        if (s.legacyReplay() || s.buildings().state(handle) != BuildingStore.FOUNDATION) {
+            WallTops.lower(s, handle); // so is its top (BLD-14)
+            Blueprint b = s.blueprintOf(handle);
+            Footprint at = s.footprintOf(handle);
+            int baseY = s.buildings().baseY(handle);
+            int site = Handle.index(handle);
+            for (int k = b.count() - 1; k >= 0; k--) { // top-down, the reverse of the build order
+                if (b.y(k) == 0) {
+                    continue;
+                }
+                int x = at.worldX(b.x(k), b.z(k));
+                int z = at.worldZ(b.x(k), b.z(k));
+                s.outputs()
+                        .add(new WorldEffect(
+                                site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
+                s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
             }
-            int x = at.worldX(b.x(k), b.z(k));
-            int z = at.worldZ(b.x(k), b.z(k));
-            s.outputs()
-                    .add(new WorldEffect(site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
-            s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
-        }
-        if (!s.play().relics().empty()) {
-            Relics.onBuildingFallen(s, at, b, baseY + 1); // a relic lying on its wall top comes down (MATCH-10)
-        }
-        if (Placing.obstructs(s, s.buildings().template(handle), s.buildings().faction(handle))) {
-            for (int cell : at.columns(b)) {
-                s.releaseColumn(cell >>> 16, cell & 0xFFFF);
+            if (!s.play().relics().empty()) {
+                Relics.onBuildingFallen(s, at, b, baseY + 1); // a relic lying on its wall top comes down (MATCH-10)
+            }
+            if (Placing.obstructs(
+                    s, s.buildings().template(handle), s.buildings().faction(handle))) {
+                for (int cell : at.columns(b)) {
+                    s.releaseColumn(cell >>> 16, cell & 0xFFFF);
+                }
             }
         }
         s.buildings().remove(handle);
@@ -137,7 +191,10 @@ public final class BuildingLife {
         long left = BuildingStore.FULL - Math.max(0, Math.min(BuildingStore.FULL, progress));
         long[] out = new long[cost.length];
         for (int r = 0; r < cost.length; r++) {
-            out[r] = Math.multiplyExact(cost[r], left) / BuildingStore.FULL;
+            // Scale the quotient and remainder separately so the intermediate product fits in a long.
+            long whole = cost[r] / BuildingStore.FULL;
+            long remainder = cost[r] % BuildingStore.FULL;
+            out[r] = whole * left + remainder * left / BuildingStore.FULL;
         }
         return out;
     }

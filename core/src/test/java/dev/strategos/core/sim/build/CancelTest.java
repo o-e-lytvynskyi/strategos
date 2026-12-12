@@ -2,9 +2,15 @@ package dev.strategos.core.sim.build;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.JsonOps;
+import dev.strategos.core.content.TemplateCompiler;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.CancelBuilding;
+import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.Demolish;
 import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.PlaceWall;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SpawnBuilding;
@@ -14,14 +20,19 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
+import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.persist.MatchSnapshotCodec;
+import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * BLD-09.1 in L1: a cancelled foundation gives back its whole cost, a construction cancelled at x thousandths built
@@ -71,6 +82,7 @@ class CancelTest {
         assertThat(BuildingLife.refund(new long[] {80_000, 0, 1}, 0)).containsExactly(80_000, 0, 1);
         assertThat(BuildingLife.refund(new long[] {80_000, 0, 1}, 333)).containsExactly(53_360, 0, 0);
         assertThat(BuildingLife.refund(new long[] {80_000}, 1_000)).containsExactly(0);
+        assertThat(BuildingLife.refund(new long[] {Long.MAX_VALUE}, 500)).containsExactly(Long.MAX_VALUE / 2);
 
         SimHarness h = match();
         MatchState s = KernelAccess.state(h.core());
@@ -92,12 +104,94 @@ class CancelTest {
         }
         long progress = s.buildings().progress(site);
         assertThat(progress).isBetween(400L, 999L);
+        assertThat(h.core().snapshot().buildings().getLast().site().paidCost()).isEmpty();
         long paid = s.treasury().stock(0, 1);
         h.submit(P0, new CancelBuilding(site));
         h.step();
         assertThat(s.treasury().stock(0, 1) - paid)
                 .as("cancelled at %d thousandths", progress)
                 .isEqualTo(80_000 * (1_000 - progress) / 1_000);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,80", "true,14", "false,0", "false,10000000000000"})
+    void uncommittedFoundationRefundsItsPaidPriceAfterReloadAndRestore(boolean wall, long openingPrice) {
+        SimHarness h = match();
+        MatchState state = KernelAccess.state(h.core());
+        TemplateId template = wall ? new TemplateId("strategos:building/palisade") : HOUSE;
+        if (openingPrice != (wall ? 14 : 80)) {
+            h.schedule(h.tick() + 1, new ContentSwap(withPrice(template, openingPrice)));
+            h.step();
+            state.treasury().grant(0, 1, openingPrice * 1_000L);
+        }
+        long openingStock = state.treasury().stock(0, 1);
+        Command place = wall
+                ? new PlaceWall(template, 30, 30, 33, 30, List.of(), UnitSet.of())
+                : new PlaceBuilding(template, 30, 30, 0, UnitSet.of(), QueueMode.REPLACE);
+        h.submit(P0, place);
+        assertThat(result(h, wall ? "strategos:place_wall" : "strategos:place_building")
+                        .rejected())
+                .isZero();
+        assertThat(state.treasury().stock(0, 1)).isEqualTo(openingStock - openingPrice * 1_000L);
+        int handle = state.buildings().handles()[1];
+        assertThat(state.buildings().state(handle)).isEqualTo(BuildingStore.FOUNDATION);
+
+        TemplateSet repriced = withPrice(template, 200);
+        h.schedule(h.tick() + 1, new ContentSwap(repriced));
+        h.step();
+        assertThat(h.queries().templates().hash()).isEqualTo(repriced.hash());
+        var snapshot = h.core().snapshot();
+        var encoded = MatchSnapshotCodec.encode(JsonOps.INSTANCE, snapshot);
+        var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), Migrations.production())
+                .getOrThrow();
+        var segment = h.core().journal().segments().getLast();
+        SimHarness restored = SimHarness.restore(decoded, repriced, segment::slice);
+        assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+
+        MatchState resumed = KernelAccess.state(restored.core());
+        BuildingLife.cancelFoundation(resumed, handle);
+        assertThat(resumed.buildings().alive(handle)).isFalse();
+        assertThat(resumed.treasury().stock(0, 1)).isEqualTo(openingStock);
+        assertThat(restored.core().snapshot().buildings().getLast().site().paidCost())
+                .isEmpty();
+
+        encoded.getAsJsonObject()
+                .getAsJsonArray("buildings")
+                .get(1)
+                .getAsJsonObject()
+                .getAsJsonObject("site")
+                .remove("paidCost");
+        var older = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), Migrations.production())
+                .getOrThrow();
+        SimHarness legacySave = SimHarness.restore(older, repriced, segment::slice);
+        assertThat(legacySave.stateHash()).isNotEqualTo(h.stateHash());
+        MatchState old = KernelAccess.state(legacySave.core());
+        BuildingLife.cancelFoundation(old, handle);
+        assertThat(old.treasury().refunded(0, 1)).isEqualTo(200_000);
+
+        h.submit(P0, new CancelBuilding(handle));
+        assertThat(result(h, "strategos:cancel_building").accepted()).isOne();
+        assertThat(state.treasury().stock(0, 1)).isEqualTo(openingStock);
+    }
+
+    private static TemplateSet withPrice(TemplateId template, long price) {
+        TemplateSet builtin = TemplateSet.builtin();
+        var flats = builtin.all().stream()
+                .map(unit -> {
+                    var json = builtin.flattened(unit.id());
+                    if (unit.id().equals(template)) {
+                        json.getAsJsonObject("Cost")
+                                .getAsJsonObject("resources")
+                                .addProperty("wood", price);
+                    }
+                    return new TemplateCompiler.Flat(unit.id(), unit.netIndex(), json);
+                })
+                .toList();
+        var compiled = TemplateCompiler.fromFlattened(
+                flats,
+                builtin.techs().stream().map(TemplateCompiler.TechFlat::of).toList());
+        assertThat(compiled.ok()).isTrue();
+        return compiled.set();
     }
 
     @Test

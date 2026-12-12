@@ -6,6 +6,7 @@ import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
+import dev.strategos.mod.server.fog.FogTerrainBaseline;
 import dev.strategos.mod.server.match.MatchRoster;
 import java.util.TreeSet;
 import java.util.function.LongSupplier;
@@ -23,6 +24,7 @@ import org.jspecify.annotations.Nullable;
  * snapshot in the core's schema with its own {@code "v"}, and disconnected-session durations in the roster.
  * Version 1 migrates legacy membership with a full reclaim window; version 2 retains explicit session durations.
  * Version 3 also requires a canonical completed-expiry envelope, independent of current computer control.
+ * Fogged arenas can store a match-start terrain palette alongside the simulation snapshot.
  * Loading never throws (guard 1 of ADR-0018): a blob that does not decode is QUARANTINED, keeps its raw tag and is
  * never dirty, so the file stays as it was.
  */
@@ -45,6 +47,7 @@ public final class MatchData extends SavedData {
     private @Nullable Supplier<MatchSnapshot> snapshot;
     private @Nullable LongSupplier epoch;
     private @Nullable MatchSnapshot loaded;
+    private @Nullable FogTerrainBaseline fogTerrain;
     private long loadedEpoch;
     private @Nullable CompoundTag raw;
     private @Nullable String quarantineReason;
@@ -137,6 +140,13 @@ public final class MatchData extends SavedData {
             }
             MatchData data = new MatchData(id, State.LOADED, new MatchRoster(clock, reclaimNanos));
             data.loaded = snapshot;
+            if (tag.contains("fogTerrain")) {
+                if (!(tag.get("fogTerrain") instanceof ListTag palette)
+                        || (!palette.isEmpty() && palette.getElementType() != Tag.TAG_COMPOUND)) {
+                    return quarantined(id, tag, "invalid fog terrain baseline");
+                }
+                data.fogTerrain = FogTerrainBaseline.load(palette);
+            }
             data.loadedEpoch = tag.getLong("epoch");
             Tag rosterTag = tag.get("roster");
             if (version >= 2 && rosterTag == null) {
@@ -152,6 +162,10 @@ public final class MatchData extends SavedData {
                         : MatchRoster.loadSessions(listed, clock, reclaimNanos);
                 for (var member : data.roster.members()) {
                     var slot = data.roster.slotOf(member);
+                    if (data.roster.observerScopeOf(member).faction()
+                            >= snapshot.config().factions()) {
+                        return quarantined(id, tag, "a roster observer scope is outside the match");
+                    }
                     if (slot == null
                             || (!slot.isAdmin()
                                     && snapshot.diplomacy().factionOf(slot).isEmpty())) {
@@ -196,6 +210,15 @@ public final class MatchData extends SavedData {
 
     public @Nullable MatchSnapshot loadedSnapshot() {
         return loaded;
+    }
+
+    public @Nullable FogTerrainBaseline fogTerrain() {
+        return fogTerrain;
+    }
+
+    public void fogTerrain(FogTerrainBaseline baseline) {
+        fogTerrain = baseline;
+        setDirty();
     }
 
     /** The epoch the loaded blob was saved in. */
@@ -265,6 +288,7 @@ public final class MatchData extends SavedData {
         snapshot = null;
         epoch = null;
         loaded = null;
+        fogTerrain = null;
         setDirty(false);
     }
 
@@ -297,6 +321,9 @@ public final class MatchData extends SavedData {
                 return kept == null ? tag : kept.copy();
             }
             case DISPOSED -> {}
+        }
+        if (fogTerrain != null && state != State.DISPOSED) {
+            tag.put("fogTerrain", fogTerrain.save());
         }
         return tag;
     }

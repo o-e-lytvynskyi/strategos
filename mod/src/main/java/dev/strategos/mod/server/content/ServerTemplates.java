@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -100,11 +101,24 @@ public final class ServerTemplates {
             RegistryAccess registries,
             Collection<MatchRuntime> matches,
             Map<String, Blueprint> blueprints) {
+        return load(raws, techs, civs, readProblems, registries, matches, blueprints, set -> List.of());
+    }
+
+    public Outcome load(
+            List<RawTemplate> raws,
+            List<RawTech> techs,
+            List<RawCiv> civs,
+            List<TemplateProblem> readProblems,
+            RegistryAccess registries,
+            Collection<MatchRuntime> matches,
+            Map<String, Blueprint> blueprints,
+            Function<TemplateSet, List<TemplateProblem>> scenarioLint) {
         loads++;
         TemplateCompiler.Result result = TemplateCompiler.compile(raws, techs, civs, table, techTable, blueprints);
         List<TemplateProblem> found = new ArrayList<>(readProblems);
         found.addAll(result.problems());
         found.addAll(TemplateLint.check(result.set(), registries, t -> fileOf(raws, t), t -> techFileOf(techs, t)));
+        found.addAll(scenarioLint.apply(result.set()));
         found.addAll(treasureBlocks(result.set(), raws));
         for (CivDef civ : result.set().civs()) { // an unknown rule id or bad parameters never load (CIV-05)
             found.addAll(RuleCatalogue.DEFAULT.problems(civ, civFileOf(civs, civ)));

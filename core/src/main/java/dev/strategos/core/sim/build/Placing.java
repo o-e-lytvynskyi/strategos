@@ -1,11 +1,14 @@
 package dev.strategos.core.sim.build;
 
 import dev.strategos.core.content.Blueprint;
+import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.PlacementRules;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.TerritoryGrid;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
@@ -14,16 +17,23 @@ import dev.strategos.core.sim.nav.Dir;
 import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
+import dev.strategos.core.sim.nav.SurfacePage;
+import dev.strategos.core.sim.replicate.BuildingMemories;
+import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.territory.TerritorySources;
 import dev.strategos.core.sim.territory.TerritorySystem;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.sim.vision.VisionSystem;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The server's side of placement (BLD-02): the match as {@link PlacementRules.World} reads it (the surface grid's top
- * floors, water no land; every building's footprint, foundations included, and every standing node block taken), a
+ * floors, water no land; known footprints and visible standing node blocks taken), a
  * template's {@link PlacementRules.Params}, the height a building's floor layer takes, and its builder slots.
  */
 @CoreApi
@@ -63,51 +73,43 @@ public final class Placing {
     public static PlacementRules.World world(MatchState s, int faction) {
         MatchBounds bounds = s.config().bounds();
         BitSet taken = new BitSet(bounds.sizeX() * bounds.sizeZ());
-        BitSet maskedFloor = null;
         List<PlacementRules.Centre> centres = new ArrayList<>();
         BuildingStore buildings = s.buildings();
         PlayRules play = s.config().rules().play();
-        VisionSystem vision = s.visionSystem();
-        VisionGrid visionGrid = faction >= 0
-                        && faction < s.config().factions()
-                        && !play.revealMap()
-                        && !play.explored()
-                        && vision != null
-                ? vision.grid(faction)
-                : null;
+        boolean legacy = s.legacyReplay();
+        VisionGrid visionGrid = legacy && play.explored() ? null : placementVision(s, faction);
+        BitSet maskedFloor = legacy && visionGrid != null ? new BitSet() : null;
         for (int handle : buildings.handles()) {
             Footprint at = s.footprintOf(handle);
-            Blueprint b = s.blueprintOf(handle);
             int owner = buildings.faction(handle);
-            int[] columns = at.columns(b);
-            if (visionGrid != null
-                    && owner != faction
-                    && !(s.diplomacy().teamPlay() && s.diplomacy().alliedFactions(faction, owner))
-                    && !anyExplored(visionGrid, columns)) {
-                if (maskedFloor == null) {
-                    maskedFloor = new BitSet(bounds.sizeX() * bounds.sizeZ());
-                }
-                for (int cell : columns) {
-                    int x = cell >>> 16;
-                    int z = cell & 0xFFFF;
-                    if (x < bounds.sizeX() && z < bounds.sizeZ()) {
-                        maskedFloor.set(x * bounds.sizeZ() + z);
+            Blueprint blueprint = s.blueprintOf(handle);
+            if (visionGrid != null && !knownOwner(s, faction, owner)) {
+                if (maskedFloor != null && !anyExplored(visionGrid, at, blueprint)) {
+                    for (int column : at.columns(blueprint)) {
+                        int x = column >>> 16;
+                        int z = column & 0xFFFF;
+                        if (bounds.contains(x, z)) maskedFloor.set(x * bounds.sizeZ() + z);
                     }
+                    continue;
                 }
-                continue;
+                if (!legacy && !anyVisible(visionGrid, at)) continue;
             }
-            for (int cell : columns) {
-                int x = cell >>> 16;
-                int z = cell & 0xFFFF;
-                if (x < bounds.sizeX() && z < bounds.sizeZ()) {
-                    taken.set(x * bounds.sizeZ() + z);
-                }
-            }
-            if (s.templates()
-                    .byIndex(buildings.template(handle))
-                    .classes()
-                    .contains(s.civs().centreClass(owner))) {
-                centres.add(new PlacementRules.Centre(at, owner));
+            include(s, bounds, taken, centres, buildings.template(handle), owner, at, blueprint);
+        }
+        if (!legacy && visionGrid != null) {
+            for (var seen : s.buildingMemories().get(new FactionSlot(faction)).buildings()) {
+                if (knownOwner(s, faction, seen.owner())) continue;
+                UnitTemplate template = s.templates().byId(seen.template());
+                if (template == null) continue;
+                Blueprint blueprint = s.templates().blueprint(template.netIndex());
+                if (blueprint == null) continue;
+                Footprint at = Footprint.of(blueprint, seen.x(), seen.z(), seen.rotation());
+                // Memory is cleared by positive scouting. A visible current footprint supersedes its old
+                // location.
+                int handle = seen.handle();
+                if (buildings.alive(handle) && anyVisible(visionGrid, s.footprintOf(handle))) continue;
+                if (allVisible(visionGrid, at, blueprint)) continue;
+                include(s, bounds, taken, centres, template.netIndex(), seen.owner(), at, blueprint);
             }
         }
         for (int id = 1; id <= s.nodes().count(); id++) {
@@ -115,19 +117,22 @@ public final class Placing {
             for (int k = s.nodes().gone(id); k < blocks.length; k++) {
                 int x = NodeStore.x(blocks[k]);
                 int z = NodeStore.z(blocks[k]);
-                if (x < bounds.sizeX() && z < bounds.sizeZ()) {
+                if (x < bounds.sizeX()
+                        && z < bounds.sizeZ()
+                        && (legacy || visionGrid == null || visible(visionGrid, x, z))) {
                     taken.set(x * bounds.sizeZ() + z);
                 }
             }
         }
         SurfaceGrid grid = s.surfaces();
         List<PlacementRules.Centre> civic = List.copyOf(centres);
-        BitSet masked = maskedFloor;
         // the water grid is built by the first shore question, not by every placement
-        SurfaceGrid[] water = new SurfaceGrid[1];
+        @Nullable SurfaceGrid[] water = new SurfaceGrid[1];
         TerritorySystem territorySystem = s.play().territorySystem();
         TerritoryGrid land =
                 territorySystem == null || territorySystem.recomputes() == 0 ? null : territorySystem.grid();
+        KnownTerritory known =
+                legacy || visionGrid == null ? KnownTerritory.NONE : knownTerritory(s, faction, visionGrid, buildings);
         return new PlacementRules.World() {
             @Override
             public int sizeX() {
@@ -141,50 +146,116 @@ public final class Placing {
 
             @Override
             public double floor(int x, int z) {
-                if (masked != null
-                        && x >= 0
-                        && z >= 0
-                        && x < bounds.sizeX()
-                        && z < bounds.sizeZ()
-                        && masked.get(x * bounds.sizeZ() + z)) {
+                if (maskedFloor != null && bounds.contains(x, z) && maskedFloor.get(x * bounds.sizeZ() + z)) {
                     return bounds.flatFloorY();
+                }
+                if (!legacy && visionGrid != null && !visible(visionGrid, x, z)) {
+                    return s.baselineFloor(x, z);
                 }
                 return Placing.floor(grid, bounds, x, z);
             }
 
+            private SurfaceGrid naval() {
+                SurfaceGrid naval = water[0];
+                if (naval == null) {
+                    naval = s.surfaces(MobilityClass.NAVAL);
+                    water[0] = naval;
+                }
+                return naval;
+            }
+
             @Override
             public double shoreFloor(int x, int z) {
-                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
-                    return PlacementRules.NO_LAND;
+                if (!bounds.contains(x, z)) return PlacementRules.NO_LAND;
+                SurfaceGrid naval = naval();
+                if (legacy || visionGrid == null) return Placing.shoreFloor(naval, bounds, x, z);
+
+                boolean shoreInSight = visible(visionGrid, x, z);
+                for (int dir = 0; dir < Dir.COUNT && shoreInSight; dir += 2) {
+                    int nx = x + Dir.dx(dir);
+                    int nz = z + Dir.dz(dir);
+                    shoreInSight = !bounds.contains(nx, nz) || visible(visionGrid, nx, nz);
                 }
-                if (water[0] == null) {
-                    water[0] = s.surfaces(MobilityClass.NAVAL);
+                if (shoreInSight) return Placing.shoreFloor(naval, bounds, x, z);
+
+                double waterFloor = knownWaterFloor(x, z);
+                if (Double.isNaN(waterFloor)) return PlacementRules.NO_LAND;
+                for (int dir = 0; dir < Dir.COUNT; dir += 2) {
+                    int nx = x + Dir.dx(dir);
+                    int nz = z + Dir.dz(dir);
+                    if (!bounds.contains(nx, nz) || !explored(nx, nz)) continue;
+                    double landFloor;
+                    if (visible(visionGrid, nx, nz)) {
+                        if (s.footprintAt(nx, nz)) continue;
+                        landFloor = standFloor(grid, bounds, nx, nz);
+                    } else {
+                        if (occupied(nx, nz)) continue;
+                        landFloor = s.baselineFloor(nx, nz);
+                    }
+                    if (Math.abs(waterFloor - landFloor) <= 1) return waterFloor;
                 }
-                return Placing.shoreFloor(water[0], bounds, x, z);
+                return PlacementRules.NO_LAND;
             }
 
             @Override
             public boolean roomyWater(int x, int z) {
-                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
-                    return false;
+                if (!bounds.contains(x, z)) return false;
+                if (legacy || visionGrid == null) return Placing.roomyWater(naval(), x, z);
+
+                double level = knownWaterFloor(x, z);
+                if (Double.isNaN(level)) return false;
+                // Naval links stay at one level, and diagonals require their orthogonal neighbours.
+                // Flood only within the viewer's knowledge, even when the starting column is visible.
+                int limit = PlacementRules.MIN_WATER_ROOM;
+                int[] cells = new int[limit];
+                cells[0] = (x << 16) | z;
+                int found = 1;
+                for (int head = 0; head < found && found < limit; head++) {
+                    for (int dir = 0; dir < Dir.COUNT && found < limit; dir += 2) {
+                        int nx = (cells[head] >>> 16) + Dir.dx(dir);
+                        int nz = (cells[head] & 0xFFFF) + Dir.dz(dir);
+                        if (!bounds.contains(nx, nz) || !waterAtLevel(nx, nz, level, visionGrid)) continue;
+                        int cell = (nx << 16) | nz;
+                        int seen = 0;
+                        while (seen < found && cells[seen] != cell) seen++;
+                        if (seen == found) cells[found++] = cell;
+                    }
                 }
-                if (water[0] == null) {
-                    water[0] = s.surfaces(MobilityClass.NAVAL);
+                return found == limit;
+            }
+
+            private double knownWaterFloor(int x, int z) {
+                if (visionGrid == null || visible(visionGrid, x, z)) {
+                    SurfaceGrid naval = naval();
+                    int count = naval.count(x, z);
+                    return count == 0 ? PlacementRules.NO_LAND : bounds.minY() + naval.absFloor(x, z, count - 1) / 16.0;
                 }
-                return Placing.roomyWater(water[0], x, z);
+                return explored(x, z) && !occupied(x, z) ? s.baselineWaterFloor(x, z) : PlacementRules.NO_LAND;
+            }
+
+            private boolean waterAtLevel(int x, int z, double level, VisionGrid viewer) {
+                if (!visible(viewer, x, z)) return knownWaterFloor(x, z) == level;
+                SurfaceGrid naval = naval();
+                for (int layer = naval.count(x, z) - 1; layer >= 0; layer--) {
+                    if (bounds.minY() + naval.absFloor(x, z, layer) / 16.0 == level) return true;
+                }
+                return false;
             }
 
             @Override
             public boolean occupied(int x, int z) {
                 return taken.get(x * bounds.sizeZ() + z)
-                        || (s.play().treasures().occupied(x, z) && explored(x, z))
-                        || s.play().relics().groundAt(x, z) // a relic on the ground is no one's to build over
-                        || s.play().sites().occupies(x, z); // nor a sacred site's pad
+                        || ((legacy ? explored(x, z) : visionGrid == null || visible(visionGrid, x, z))
+                                && s.play().treasures().occupied(x, z))
+                        || s.play().relics().groundAt(x, z)
+                        || s.play().sites().occupies(x, z);
             }
 
             @Override
             public boolean explored(int x, int z) {
-                return visionGrid == null || visionGrid.isExplored(VisionGrid.cellOf(x), VisionGrid.cellOf(z));
+                return visionGrid == null
+                        || play.explored()
+                        || visionGrid.isExplored(VisionGrid.cellOf(x), VisionGrid.cellOf(z));
             }
 
             @Override
@@ -194,18 +265,228 @@ public final class Placing {
 
             @Override
             public int territory(int x, int z) {
-                return land == null ? PlacementRules.NO_GRID : land.ownerAt(x, z);
+                if (land == null) {
+                    return PlacementRules.NO_GRID;
+                }
+                if (legacy || visionGrid == null || visible(visionGrid, x, z)) {
+                    return land.ownerAt(x, z);
+                }
+                // Explored but not visible: the live grid would tell of a hidden enemy centre that
+                // encroached on
+                // the viewer's land, so only the territory its own known sources claim is told here.
+                return known.ownerAt(x, z);
             }
         };
     }
 
-    private static boolean anyExplored(VisionGrid grid, int[] columns) {
-        for (int cell : columns) {
-            if (grid.isExplored(VisionGrid.cellOf(cell >>> 16), VisionGrid.cellOf(cell & 0xFFFF))) {
-                return true;
+    private static boolean anyExplored(VisionGrid grid, Footprint at, Blueprint blueprint) {
+        for (int column : at.columns(blueprint)) {
+            if (grid.isExplored(VisionGrid.cellOf(column >>> 16), VisionGrid.cellOf(column & 0xFFFF))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The territory sources of faction {@code viewer}'s match as it knows them: its own and its allies' complete
+     * buildings, the enemy buildings it can see, and the ones its {@link BuildingMemory} remembers (the pair the
+     * placement rules' {@link PlacementRules.World#civicCentres()} is made of), each at the values
+     * {@code TerritorySystem} recomputes the grid from. A hidden enemy building's source never enters it.
+     */
+    private static KnownTerritory knownTerritory(
+            MatchState s, int viewer, VisionGrid visionGrid, BuildingStore buildings) {
+        int radiusPath = s.stats().path(CorePaths.TERRITORY_RADIUS);
+        int weightPath = s.stats().path(CorePaths.TERRITORY_WEIGHT);
+        List<KnownTerritory.Source> sources = new ArrayList<>();
+        var observed = new IntOpenHashSet();
+        if (radiusPath >= 0) {
+            for (int handle : buildings.handles()) {
+                int owner = buildings.faction(handle);
+                if (owner < 0 || owner >= s.gaia()) continue;
+                Footprint at = s.footprintOf(handle);
+                if ((knownOwner(s, viewer, owner) || anyVisible(visionGrid, at))
+                        && buildings.state(handle) == BuildingStore.COMPLETE) {
+                    addSource(s, sources, buildings.template(handle), owner, at, radiusPath, weightPath);
+                    observed.add(handle);
+                }
+            }
+        }
+        for (var seen : s.buildingMemories().get(new FactionSlot(viewer)).buildings()) {
+            int owner = seen.owner();
+            if (!seen.complete() || seen.influence().radius() == 0 || owner >= s.gaia() || knownOwner(s, viewer, owner))
+                continue;
+            if (observed.contains(seen.handle()) || BuildingMemories.fullyVisible(visionGrid, seen)) continue;
+            sources.add(new KnownTerritory.Source(
+                    owner,
+                    2 * seen.x() + seen.spanX(),
+                    2 * seen.z() + seen.spanZ(),
+                    seen.influence().weight(),
+                    seen.influence().radius()));
+        }
+        return new KnownTerritory(sources); // a recorded memory is a fresh observation: it may tell an enemy's land
+    }
+
+    /**
+     * Adds the territory source of a complete building of {@code template} at {@code at}, if its template has a
+     * territory radius.
+     */
+    private static void addSource(
+            MatchState s,
+            List<KnownTerritory.Source> out,
+            int template,
+            int owner,
+            Footprint at,
+            int radiusPath,
+            int weightPath) {
+        // TerritorySystem gathers complete buildings of a playing faction only, at the values it
+        // recomputes the grid
+        // from, so a source added here claims exactly the land the same building claims on the live
+        // grid.
+        double radius = s.stats().blockValue(template, owner, radiusPath);
+        if (Double.isNaN(radius) || radius < 1) {
+            return;
+        }
+        double weight = weightPath < 0 ? Double.NaN : s.stats().blockValue(template, owner, weightPath);
+        out.add(new KnownTerritory.Source(
+                owner,
+                2 * at.anchorX() + at.spanX(),
+                2 * at.anchorZ() + at.spanZ(),
+                Double.isNaN(weight) ? 1 : (int) Math.round(weight),
+                (int) Math.round(radius)));
+    }
+
+    private static @Nullable VisionGrid placementVision(MatchState s, int faction) {
+        VisionSystem vision = s.visionSystem();
+        return faction < 0
+                        || faction >= s.config().factions()
+                        || s.config().rules().play().revealMap()
+                        || vision == null
+                ? null
+                : vision.grid(faction);
+    }
+
+    private static boolean knownOwner(MatchState s, int viewer, int owner) {
+        return viewer == owner || (s.diplomacy().teamPlay() && s.diplomacy().alliedFactions(viewer, owner));
+    }
+
+    private static void include(
+            MatchState s,
+            MatchBounds bounds,
+            BitSet taken,
+            List<PlacementRules.Centre> centres,
+            int template,
+            int owner,
+            Footprint at,
+            Blueprint blueprint) {
+        for (int i = 0; i < blueprint.count(); i++) {
+            int x = at.worldX(blueprint.x(i), blueprint.z(i));
+            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
+            if (bounds.contains(x, z)) {
+                taken.set(x * bounds.sizeZ() + z);
+            }
+        }
+        if (s.templates().byIndex(template).classes().contains(s.civs().centreClass(owner))) {
+            centres.add(new PlacementRules.Centre(at, owner));
+        }
+    }
+
+    private static boolean visible(VisionGrid grid, int x, int z) {
+        return grid.count(VisionGrid.cellOf(x), VisionGrid.cellOf(z)) > 0;
+    }
+
+    private static boolean anyVisible(VisionGrid grid, Footprint at) {
+        for (int x = at.anchorX(); x < at.anchorX() + at.spanX(); x++) {
+            for (int z = at.anchorZ(); z < at.anchorZ() + at.spanZ(); z++) {
+                if (visible(grid, x, z)) return true;
             }
         }
         return false;
+    }
+
+    private static boolean allVisible(VisionGrid grid, Footprint at, Blueprint blueprint) {
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (blueprint.covers(x, z) && !visible(grid, at.worldX(x, z), at.worldZ(x, z))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Whether the faction currently sees every occupied column of this footprint. */
+    public static boolean hasPlacementSight(MatchState s, int faction, Footprint at, Blueprint blueprint) {
+        VisionGrid vision = placementVision(s, faction);
+        return vision == null || allVisible(vision, at, blueprint);
+    }
+
+    /** Nearest unseen covered column the builder has yet to scout, with ties in blueprint order. */
+    public static @Nullable Vec2d nextScoutPoint(MatchState s, int site, int unit) {
+        VisionGrid vision = placementVision(s, s.buildings().faction(site));
+        if (vision == null) return null;
+        Footprint at = s.footprintOf(site);
+        Blueprint blueprint = s.blueprintOf(site);
+        var orders = s.orders();
+        double startX = s.motion().x(unit);
+        double startZ = s.motion().z(unit);
+        double bestDistance = Double.POSITIVE_INFINITY;
+        @Nullable Vec2d best = null;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (!blueprint.covers(x, z)) continue;
+                int wx = at.worldX(x, z);
+                int wz = at.worldZ(x, z);
+                if (visible(vision, wx, wz)) continue;
+                double dx = wx + 0.5 - startX;
+                double dz = wz + 0.5 - startZ;
+                double distance = dx * dx + dz * dz;
+                if (distance >= bestDistance) continue;
+                Vec2d point = new Vec2d(wx + 0.5, wz + 0.5);
+                int checked = 0;
+                while (checked < orders.anchorCount(unit) && !point.equals(orders.anchor(unit, checked))) checked++;
+                if (checked == orders.anchorCount(unit)) {
+                    bestDistance = distance;
+                    best = point;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Checks coordinates before consulting the viewer's sight or live placement state. */
+    public static boolean inside(MatchBounds bounds, Footprint at, Blueprint blueprint) {
+        if (!bounds.contains(at.anchorX(), at.anchorZ())) return false;
+        if (at.anchorX() + at.spanX() <= bounds.sizeX() && at.anchorZ() + at.spanZ() <= bounds.sizeZ()) {
+            return true;
+        }
+        for (int i = 0; i < blueprint.count(); i++) {
+            int x = blueprint.x(i);
+            int z = blueprint.z(i);
+            if (!bounds.contains(at.worldX(x, z), at.worldZ(x, z))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Whether every column of {@code blueprint} at {@code at} has been explored by {@code faction} (zero allocation).
+     * Unexplored ground must refuse before inspecting live occupancy, terrain, or territory.
+     */
+    public static boolean allExplored(MatchState s, int faction, Footprint at, Blueprint blueprint) {
+        if (s.config().rules().play().explored()) {
+            return true;
+        }
+        VisionGrid vision = placementVision(s, faction);
+        if (vision == null) {
+            return true;
+        }
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (blueprint.covers(x, z)
+                        && !vision.isExplored(VisionGrid.cellOf(at.worldX(x, z)), VisionGrid.cellOf(at.worldZ(x, z)))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Whether a building of {@code template} blocks units on its columns: {@code Footprint/obstructs}, yes unless 0. */
@@ -230,6 +511,21 @@ public final class Placing {
             return PlacementRules.NO_LAND;
         }
         return bounds.minY() + grid.absFloor(x, z, n - 1) / 16.0;
+    }
+
+    /** The height a unit stands at on {@code page}'s column (x, z), or no land under water or with no surface. */
+    public static double floor(SurfacePage page, MatchBounds bounds, int x, int z) {
+        int col = SurfacePage.column(x & 15, z & 15);
+        int n = page.count(col);
+        if (n == 0) {
+            return PlacementRules.NO_LAND;
+        }
+        int top = page.surface(col, n - 1);
+        int kind = Surface.kind(top);
+        if (kind == Surface.SHALLOW_WATER || kind == Surface.DEEP_WATER) {
+            return PlacementRules.NO_LAND;
+        }
+        return bounds.minY() + page.absFloor(col, n - 1) / 16.0;
     }
 
     /**
@@ -300,14 +596,23 @@ public final class Placing {
         long[] cost = s.costs().of(s.stats(), template, faction);
         boolean centre =
                 t.classes().contains(s.civs().centreClass(faction)); // its civilisation's centre class (CIV-01)
-        boolean large = centre || t.classes().contains(PlacementRules.WALL_CLASS);
         return new PlacementRules.Params(
                 centre,
                 value(s, template, faction, SPACING),
                 (int) Math.round(value(s, template, faction, TERRITORY)),
                 s.treasury().missing(faction, cost) == null,
-                large ? PlacementRules.MAX_SPREAD_LARGE : PlacementRules.MAX_SPREAD,
-                value(s, template, faction, SHORE) > 0);
+                maxSpread(t, centre),
+                shore(s, template, faction));
+    }
+
+    static boolean shore(MatchState s, int template, int faction) {
+        return value(s, template, faction, SHORE) > 0;
+    }
+
+    static double maxSpread(UnitTemplate template, boolean civicCentre) {
+        return civicCentre || template.classes().contains(PlacementRules.WALL_CLASS)
+                ? PlacementRules.MAX_SPREAD_LARGE
+                : PlacementRules.MAX_SPREAD;
     }
 
     private static double value(MatchState s, int template, int faction, String path) {
@@ -331,6 +636,12 @@ public final class Placing {
         if (!s.civs().hasTemplate(faction, template)) { // outside the faction's civilisation's roster (CIV-01)
             return false;
         }
+        if (!s.civs()
+                .rules(faction)
+                .phase()
+                .mayBuild(s, faction, s.templates().byIndex(template).id())) {
+            return false;
+        }
         int path = s.stats().tokenPath(BUILD_LIST);
         if (path < 0) {
             return true;
@@ -345,6 +656,11 @@ public final class Placing {
             }
         }
         return false;
+    }
+
+    /** Whether the template becomes a gate when completed. */
+    public static boolean isGate(MatchState s, int template, int faction) {
+        return value(s, template, faction, WallGates.GATE) > 0;
     }
 
     /** How many buildings of {@code template} faction {@code faction} has, foundations and sites among them. */
@@ -377,6 +693,23 @@ public final class Placing {
     }
 
     /**
+     * Viewer-safe variant of {@link #baseY(MatchState, Blueprint, Footprint)} reading floors from {@code world}.
+     */
+    public static int baseY(PlacementRules.World world, MatchBounds bounds, Blueprint b, Footprint at) {
+        double stand = Double.NEGATIVE_INFINITY;
+        for (int cell : at.columns(b)) {
+            double f = world.floor(cell >>> 16, cell & 0xFFFF);
+            if (!Double.isNaN(f)) {
+                stand = Math.max(stand, f);
+            }
+        }
+        if (stand == Double.NEGATIVE_INFINITY) {
+            stand = bounds.flatFloorY();
+        }
+        return (int) Math.round(stand) - 1;
+    }
+
+    /**
      * The builder slots of a footprint: the cells just outside it that touch it along an edge or at a corner, inside
      * the match, ascending; whether a unit can stand there is the builder's check.
      */
@@ -395,5 +728,77 @@ public final class Placing {
             }
         }
         return out.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * The territory the viewer's known sources claim (TERR-02), for the column (x, z) whose live grid owner the viewer
+     * cannot see: the sum of every source's influence on the tile under the column, by faction, at the integers
+     * {@code TerritoryKernel} recomputes the live grid with, so a cell both know is claimed by the same faction. A tie
+     * at the top, or no source at all, is nobody's. Which faction is told from it is the caller's.
+     */
+    private static final class KnownTerritory {
+        static final KnownTerritory NONE = new KnownTerritory(List.of());
+
+        /** The half-width of a tile's centre offset from its corner: {@code TerritoryGrid.TILE} half-blocks. */
+        private static final int TILE2 = 2 * TerritoryGrid.TILE;
+
+        /** One claiming building, as {@link TerritorySystem} gathers them: centre in half-blocks, radius in blocks. */
+        private record Source(int faction, int centreX2, int centreZ2, int weight, int radius) {}
+
+        private final int[] faction;
+        private final int[] centreX2;
+        private final int[] centreZ2;
+        private final int[] weight;
+        private final int[] radius;
+        private final long[] sums; // by faction, reused: the column is asked for many times
+
+        KnownTerritory(List<Source> sources) {
+            faction = new int[sources.size()];
+            centreX2 = new int[sources.size()];
+            centreZ2 = new int[sources.size()];
+            weight = new int[sources.size()];
+            radius = new int[sources.size()];
+            int factions = 0;
+            for (int i = 0; i < faction.length; i++) {
+                Source source = sources.get(i);
+                faction[i] = source.faction();
+                centreX2[i] = source.centreX2();
+                centreZ2[i] = source.centreZ2();
+                weight[i] = source.weight();
+                radius[i] = source.radius();
+                factions = Math.max(factions, faction[i] + 1);
+            }
+            sums = new long[factions];
+        }
+
+        /** The owner of the tile under column (x, z), or -1 for neutral. */
+        int ownerAt(int x, int z) {
+            if (faction.length == 0) {
+                return -1;
+            }
+            int tileX2 = TILE2 * Math.floorDiv(x, TerritoryGrid.TILE) + TerritoryGrid.TILE;
+            int tileZ2 = TILE2 * Math.floorDiv(z, TerritoryGrid.TILE) + TerritoryGrid.TILE;
+            Arrays.fill(sums, 0L);
+            for (int i = 0; i < faction.length; i++) {
+                long dx = (long) tileX2 - centreX2[i];
+                long dz = (long) tileZ2 - centreZ2[i];
+                long v = TerritorySources.influence(weight[i], radius[i], dx * dx + dz * dz);
+                if (v > 0) {
+                    sums[faction[i]] += v;
+                }
+            }
+            long best = 0;
+            int owner = -1;
+            for (int f = 0; f < sums.length; f++) {
+                long v = sums[f];
+                if (v > best) {
+                    best = v;
+                    owner = f;
+                } else if (v == best && v > 0) {
+                    owner = -1; // a tie at the top is nobody's
+                }
+            }
+            return owner;
+        }
     }
 }

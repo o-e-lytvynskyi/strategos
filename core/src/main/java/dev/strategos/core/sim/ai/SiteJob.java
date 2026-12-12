@@ -6,6 +6,7 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
@@ -139,6 +140,7 @@ public final class SiteJob implements AiJob {
         int firstLooks = looks;
         Footprint seed = base.centre().footprint();
         SiteFinder.Reach before = null;
+        boolean needsSight = !view.needs(AiHint.NEEDS_BUILDERS);
         for (; next < candidates.length; next++) {
             if (looks == limit) {
                 return Step.none();
@@ -159,6 +161,9 @@ public final class SiteJob implements AiJob {
                 if (view.territoryOwner(x + probe.spanX() / 2, z + probe.spanZ() / 2) != -1) {
                     continue; // on someone's land: not a look
                 }
+                if (needsSight && !Placement.footprintVisible(view, bp, x, z, 0)) {
+                    continue;
+                }
                 looks++;
                 if (view.placementRefusal(building, x, z) == null) {
                     return Step.found(x, z);
@@ -172,6 +177,9 @@ public final class SiteJob implements AiJob {
             if (SiteFinder.crowded(view, x, z, probe) || coversSlot(slots, x, z, probe)) {
                 continue;
             }
+            if (needsSight && !Placement.footprintVisible(view, bp, x, z, 0)) {
+                continue;
+            }
             if (view.placementRefusal(building, x, z) != null) { // charged by the view: AiBudget.PROBE
                 continue;
             }
@@ -183,10 +191,14 @@ public final class SiteJob implements AiJob {
                 return Step.found(x, z);
             }
             int walks = before == null ? 2 : 1; // the centre's own ground is walked once a think, then once a look
-            // The first look of an advance walks even when its walks overrun the allowance, as long as the allowance is
-            // not already spent and the think's cap holds them: where the listing and the nodes' work slots round the
-            // base leave less than two walks (savanna: 2,780 left, 2,800 asked), a search that waits for the
-            // allowance never walks, never finishes and begins again each 600 ticks (M13 T15). The overrun is under
+            // The first look of an advance walks even when its walks overrun the allowance, as long as
+            // the allowance is
+            // not already spent and the think's cap holds them: where the listing and the nodes' work
+            // slots round the
+            // base leave less than two walks (savanna: 2,780 left, 2,800 asked), a search that waits for
+            // the
+            // allowance never walks, never finishes and begins again each 600 ticks (M13 T15). The
+            // overrun is under
             // one look's walks: a step spends at most STEP_ALLOWANCE + 2 * WALK.
             boolean first = looks - 1 == firstLooks;
             boolean fits = first

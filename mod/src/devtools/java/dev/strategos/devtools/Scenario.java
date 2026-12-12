@@ -25,6 +25,14 @@ interface Scenario {
         return true;
     }
 
+    /** Runs the tick and frame hooks directly after title preparation, without opening a world. */
+    default boolean runsWithoutWorld() {
+        return false;
+    }
+
+    /** Releases client-side state before the runner finishes. */
+    default void cleanup() {}
+
     /**
      * After title preparation, before each world: true when the scenario opened a world itself (the runner then waits for
      * it to load); false for the runner's flat creative world named {@link #worldName()}.

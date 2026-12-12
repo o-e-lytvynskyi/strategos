@@ -4,6 +4,7 @@ import dev.strategos.core.client.camera.CameraRig;
 import dev.strategos.core.client.hud.HudLayout;
 import dev.strategos.core.client.hud.HudRect;
 import dev.strategos.core.client.model.ClientMatchModel;
+import dev.strategos.core.client.tutorial.TutorialObjectiveAdapter;
 import dev.strategos.core.client.tutorial.TutorialProgress;
 import dev.strategos.core.client.tutorial.TutorialProgress.Observation;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
@@ -157,7 +158,10 @@ final class TutorialHud {
         TutorialProgress before = progress;
         boolean allowCurrentSelection = !paused && before != null && before.step() == Step.SELECT;
         Observation sample = sample(match, rig, selection, model, allowCurrentSelection);
-        progress = (before == null ? TutorialProgress.start(sample) : before).observe(sample, paused);
+        TutorialProgress current = before == null ? TutorialProgress.start(sample) : before;
+        boolean completed =
+                TutorialObjectiveAdapter.completed(model.scenarioObjectives(), match.matchId(), current.step());
+        progress = current.observe(sample, paused, completed);
     }
 
     private Observation sample(

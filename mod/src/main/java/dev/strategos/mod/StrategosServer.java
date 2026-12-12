@@ -7,6 +7,7 @@ import dev.strategos.core.content.RawCiv;
 import dev.strategos.core.content.RawTech;
 import dev.strategos.core.content.RawTemplate;
 import dev.strategos.core.content.TemplateProblem;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.JobExecutor;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.territory.TerritoryRules;
@@ -17,6 +18,7 @@ import dev.strategos.mod.server.area.Pregeneration;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.commander.CommanderService;
+import dev.strategos.mod.server.content.Campaigns;
 import dev.strategos.mod.server.content.ResourceFiles;
 import dev.strategos.mod.server.content.ServerTemplates;
 import dev.strategos.mod.server.content.TemplateFiles;
@@ -26,6 +28,7 @@ import dev.strategos.mod.server.content.TerritoryRuleFiles;
 import dev.strategos.mod.server.content.VictoryRuleFiles;
 import dev.strategos.mod.server.debug.DebugFeed;
 import dev.strategos.mod.server.debug.PerfDump;
+import dev.strategos.mod.server.fog.FogTerrainService;
 import dev.strategos.mod.server.fog.InterestSets;
 import dev.strategos.mod.server.fog.TrackerRefresher;
 import dev.strategos.mod.server.jobs.PathThreads;
@@ -39,6 +42,7 @@ import dev.strategos.mod.server.match.Skirmishes;
 import dev.strategos.mod.server.match.Tutorials;
 import dev.strategos.mod.server.net.NetGateway;
 import dev.strategos.mod.server.net.Replication;
+import dev.strategos.mod.server.persist.ReplayFiles;
 import dev.strategos.mod.server.tick.BetweenTicks;
 import dev.strategos.mod.server.tick.FaultBarrier;
 import dev.strategos.mod.server.world.ArenaWorld;
@@ -56,6 +60,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
@@ -102,6 +107,8 @@ public final class StrategosServer {
     private final Tutorials tutorials = new Tutorials();
     private final MatchSky sky = new MatchSky();
     private final ServerLobby lobby;
+    private final FogTerrainService.PacketFilter fogPacketFilter = new FogTerrainService.PacketFilter();
+    private final ReplayFiles replayFiles = new ReplayFiles();
     private final NetGateway net;
     private final ReconnectService reconnects;
     private final InterestSets interest = new InterestSets();
@@ -129,10 +136,13 @@ public final class StrategosServer {
                 this::blockClasses,
                 this::materials,
                 jobs,
+                replayFiles,
                 () -> templates.set(),
                 this::economy,
                 this::victoryRules,
                 this::territoryRules);
+        this.matches.onSeatingRevocation(fogPacketFilter::revokeBeforeSeating);
+        this.matches.onFogStateChanged(() -> fogPacketFilter.sync(matches));
         this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
         this.matches.areas(this.areas);
         this.areas.onReleaseMatch(this.matches::disposeAreaMatch);
@@ -175,6 +185,14 @@ public final class StrategosServer {
 
     public static @Nullable StrategosServer getOrNull() {
         return current;
+    }
+
+    public FogTerrainService.PacketFilter fogPacketFilter() {
+        return fogPacketFilter;
+    }
+
+    public ReplayFiles replayFiles() {
+        return replayFiles;
     }
 
     public MinecraftServer server() {
@@ -259,7 +277,34 @@ public final class StrategosServer {
             List<RawCiv> civs,
             List<TemplateProblem> problems,
             Map<String, Blueprint> blueprints) {
-        return report(templates.load(raws, techs, civs, problems, server.registryAccess(), matches.all(), blueprints));
+        return loadTemplates(raws, techs, civs, problems, blueprints, server.getResourceManager());
+    }
+
+    /** Compiles and lints the candidate against the resources supplied by the reload. */
+    public ServerTemplates.Outcome loadTemplates(
+            List<RawTemplate> raws,
+            List<RawTech> techs,
+            List<RawCiv> civs,
+            List<TemplateProblem> problems,
+            Map<String, Blueprint> blueprints,
+            ResourceManager resources) {
+        return report(templates.load(
+                raws,
+                techs,
+                civs,
+                problems,
+                server.registryAccess(),
+                matches.all(),
+                blueprints,
+                set -> lintReloadResources(resources, set)));
+    }
+
+    /** Validates scenarios and campaigns against the candidate reload's resource catalogue. */
+    public static List<TemplateProblem> lintReloadResources(ResourceManager resources, TemplateSet templates) {
+        List<String> economyProblems = new ArrayList<>();
+        EconomyRules candidateEconomy = ResourceFiles.read(resources, economyProblems);
+        economyProblems.forEach(p -> LOG.error("Resources: {}", p));
+        return Campaigns.lint(resources, templates, candidateEconomy);
     }
 
     /** The blueprints of the loaded data packs, read now on this thread. */
@@ -349,7 +394,8 @@ public final class StrategosServer {
                 problems,
                 server.registryAccess(),
                 List.of(),
-                TemplateFiles.blueprints(read, problems)));
+                TemplateFiles.blueprints(read, problems),
+                set -> Campaigns.lint(server.getResourceManager(), set, economy())));
     }
 
     /** The technologies of the loaded data packs, read now on this thread; the files' problems go to {@code problems}. */
@@ -487,6 +533,7 @@ public final class StrategosServer {
             s.debug.tick();
             s.replication.tick();
             s.trackerRefresher.tick();
+            FogTerrainService.refresh(s);
             s.net.flush();
             s.betweenTicks.tickEnds(System.nanoTime() - start);
         }
@@ -514,7 +561,10 @@ public final class StrategosServer {
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         StrategosServer s = current;
         if (s != null && event.getEntity() instanceof ServerPlayer player) {
+            if (!s.net.acceptsLogin(player)) return;
             s.reconnects.loggedIn(player);
+            s.fogPacketFilter.loggedIn(player);
+            s.fogPacketFilter.sync(s.matches);
         }
     }
 
@@ -523,6 +573,7 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null && event.getEntity() instanceof ServerPlayer player) {
             if (!s.net.acceptsLogout(player)) return;
+            s.fogPacketFilter.loggedOut(player);
             s.matches.connection(player.getUUID(), false);
             s.net.forget(player);
             s.commanders.forget(player);

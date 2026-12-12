@@ -3,6 +3,7 @@ package dev.strategos.mod;
 import dev.strategos.mod.registry.ModDataMaps;
 import dev.strategos.mod.registry.ModEntityTypes;
 import dev.strategos.mod.registry.ModPayloads;
+import dev.strategos.mod.registry.ModSounds;
 import dev.strategos.mod.registry.ModTickets;
 import dev.strategos.mod.server.body.BodyEvents;
 import dev.strategos.mod.server.command.DebugCommands;
@@ -63,6 +64,7 @@ public final class Strategos {
     public Strategos(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, StrategosConfig.SPEC, StrategosConfig.FILE);
         ModEntityTypes.register(modBus);
+        ModSounds.register(modBus);
         ModDataMaps.register(modBus);
         ModTickets.register(modBus);
         ModPayloads.register(modBus);

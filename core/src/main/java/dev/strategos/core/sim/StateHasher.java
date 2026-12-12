@@ -90,8 +90,11 @@ public final class StateHasher {
                 if (!motion.untouched(i)) {
                     h = mixMotion(h, motion, i);
                 }
-                if (orders.size(i) > 1 || orders.group(i) != 0 || orders.slot(i) != 0) {
-                    h = mixQueue(h, orders, i); // only once a unit queues or groups, so older states keep their hashes
+                if (orders.size(i) > 1
+                        || orders.group(i) != 0
+                        || orders.slot(i) != 0
+                        || (orders.kind(i) == OrderKind.BUILD && orders.anchorCount(i) != 0)) {
+                    h = mixQueue(h, orders, i); // ordinary single orders keep their original hash
                 }
                 if (s.health().damage(i) != 0) { // only once a unit is hurt, so older states keep their hashes
                     h = Hasher.mix(h, Double.doubleToLongBits(s.health().damage(i)));
@@ -136,6 +139,7 @@ public final class StateHasher {
         if (!s.terrainEdits().empty()) { // only once the core edited its terrain (M3)
             h = s.terrainEdits().mix(h);
         }
+        h = s.terrain().mixBaseline(h);
         if (s.nodes().count() > 0) { // only once a match found resource nodes (ECO-02)
             h = s.nodes().mix(h);
         }
@@ -318,7 +322,7 @@ public final class StateHasher {
             h = s.diplomacy().mixHash(h);
         }
         if (!s.presentation().isLegacy()) h = s.presentation().mixHash(h);
-        return Hasher.finish(h);
+        return Hasher.finish(s.scenario().mix(h));
     }
 
     private static long mixBuildingMemories(long h, MatchState state) {
@@ -348,7 +352,7 @@ public final class StateHasher {
             if (OrderKind.targets(o.kind())) { // only attacks and follows hold one: older queues hash as before
                 h = Hasher.mix(h, o.target());
             }
-            if (!o.anchors().isEmpty()) { // only a patrol holds points: older queues hash as before
+            if (!o.anchors().isEmpty()) { // orders without anchor points keep their original hash
                 h = Hasher.mix(h, o.anchors().size());
                 for (Vec2d anchor : o.anchors()) {
                     h = Hasher.mix(h, Double.doubleToLongBits(anchor.x()));

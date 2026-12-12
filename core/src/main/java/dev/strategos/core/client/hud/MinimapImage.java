@@ -2,6 +2,7 @@ package dev.strategos.core.client.hud;
 
 import dev.strategos.core.client.fog.ShroudExtract;
 import dev.strategos.core.shared.TerritoryGrid;
+import java.util.function.IntUnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -103,6 +104,22 @@ public final class MinimapImage {
             int cz,
             int sizeX,
             int sizeZ) {
+        return tile(columns, fog, grid, theme::faction, cx, cz, sizeX, sizeZ);
+    }
+
+    /**
+     * The 16 × 16 pixels of chunk ({@code cx}, {@code cz}) under {@code fog} with territory borders coloured by
+     * {@code factionColour}, whatever the fog. A null {@code grid} draws none.
+     */
+    public static int[] tile(
+            Columns columns,
+            Fog fog,
+            @Nullable TerritoryGrid grid,
+            IntUnaryOperator factionColour,
+            int cx,
+            int cz,
+            int sizeX,
+            int sizeZ) {
         int[] out = tile(columns, fog, cx, cz, sizeX, sizeZ);
         if (grid == null) {
             return out;
@@ -112,7 +129,7 @@ public final class MinimapImage {
                 int x = cx * 16 + dx;
                 int z = cz * 16 + dz;
                 if (x < sizeX && z < sizeZ) {
-                    int border = borderPixel(grid, theme, x, z);
+                    int border = borderPixel(grid, factionColour, x, z);
                     if (border != 0) {
                         out[dz * 16 + dx] = border;
                     }
@@ -124,6 +141,11 @@ public final class MinimapImage {
 
     /** Column ({@code x}, {@code z})'s border pixel, ARGB, or 0 when it lies on no border. */
     public static int borderPixel(TerritoryGrid grid, HudTheme theme, int x, int z) {
+        return borderPixel(grid, theme::faction, x, z);
+    }
+
+    /** Column ({@code x}, {@code z})'s border pixel, ARGB from {@code factionColour}, or 0 when not on a border. */
+    public static int borderPixel(TerritoryGrid grid, IntUnaryOperator factionColour, int x, int z) {
         int tx = x / TerritoryGrid.TILE;
         int tz = z / TerritoryGrid.TILE;
         int owner = grid.owner(tx, tz);
@@ -137,7 +159,7 @@ public final class MinimapImage {
                 || (ox == last && grid.owner(tx + 1, tz) != owner)
                 || (oz == 0 && grid.owner(tx, tz - 1) != owner)
                 || (oz == last && grid.owner(tx, tz + 1) != owner);
-        return edge ? theme.faction(owner) : 0;
+        return edge ? factionColour.applyAsInt(owner) : 0;
     }
 
     /** The whole image, row by row, {@code sizeX} wide. */

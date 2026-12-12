@@ -7,6 +7,7 @@ import dev.strategos.core.client.input.KeyCode;
 import dev.strategos.core.client.input.Modifiers;
 import dev.strategos.core.client.input.ScreenKeys;
 import dev.strategos.core.client.pick.Picking;
+import dev.strategos.core.client.replay.ReplayPlaybackController;
 import dev.strategos.core.client.select.Seen;
 import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.select.UnitRole;
@@ -15,6 +16,7 @@ import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.MatchControl;
 import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.mod.client.StrategosClient;
+import dev.strategos.mod.client.hud.RtsHud;
 import dev.strategos.mod.client.net.ClientPayloads;
 import dev.strategos.mod.server.net.payload.MatchControlPayload;
 import java.util.List;
@@ -43,7 +45,7 @@ public final class RtsScreen extends Screen {
     private boolean hudPress;
 
     RtsScreen(RtsMode mode) {
-        super(Component.literal("Strategos"));
+        super(Component.translatable("strategos.screen.rts"));
         this.mode = mode;
     }
 
@@ -62,6 +64,12 @@ public final class RtsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        ReplayPlaybackController playback = mode.replay();
+        if (playback != null) {
+            mode.drawReplayMap(graphics, width, height);
+            RtsHud.drawReplayBar(graphics, RtsHud.layout().replayBar(), playback.bar());
+            return;
+        }
         InputState in = mode.input();
         if (in == null) {
             return;
@@ -83,7 +91,16 @@ public final class RtsScreen extends Screen {
         if (in == null) {
             return false;
         }
-        // placing a building is the placement context, however it was armed: Escape disarms it, not pause
+        if (mode.replay() != null) {
+            if (keyCode == KeyCode.ESCAPE) {
+                mode.exitReplay();
+            } else {
+                in.keyDown(KeyCode.key(keyCode), modifiers, Util.getMillis());
+            }
+            return true;
+        }
+        // placing a building is the placement context, however it was armed: Escape disarms it, not
+        // pause
         ActionContext context = mode.placement().armed() ? ActionContext.PLACEMENT : in.context();
         switch (ScreenKeys.route(keyCode, context)) {
             case HIDE_GUI -> mc.options.hideGui = !mc.options.hideGui;
@@ -142,6 +159,26 @@ public final class RtsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        ReplayPlaybackController playback = mode.replay();
+        if (playback != null) {
+            var layout = RtsHud.layout().replayBar();
+            if (button == 0 && layout.panel().contains(mouseX, mouseY)) {
+                if (layout.timeline().contains(mouseX, mouseY)) {
+                    playback.previewSeek(layout.fractionAt(mouseX));
+                } else if (layout.play().contains(mouseX, mouseY)) {
+                    playback.togglePause();
+                } else if (layout.speed().contains(mouseX, mouseY)) {
+                    int speed = playback.bar().speed();
+                    playback.setSpeed(speed == 4 ? 1 : speed * 2);
+                } else if (layout.exit().contains(mouseX, mouseY)) {
+                    mode.exitReplay();
+                }
+            } else if (button == 2) {
+                InputState in = mode.input();
+                if (in != null) in.mouseDown(button, mouseX, mouseY, modifiers(), Util.getMillis());
+            }
+            return true;
+        }
         if (StrategosClient.hud().click(mouseX, mouseY, button)) {
             hudPress = true;
             return true;
@@ -155,6 +192,16 @@ public final class RtsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        ReplayPlaybackController playback = mode.replay();
+        if (playback != null) {
+            if (button == 0 && playback.previewing()) {
+                mode.commitReplaySeek(RtsHud.layout().replayBar().fractionAt(mouseX));
+            } else if (button == 2) {
+                InputState in = mode.input();
+                if (in != null) in.mouseUp(button, mouseX, mouseY, modifiers(), Util.getMillis());
+            }
+            return true;
+        }
         if (hudPress) {
             hudPress = false;
             return true;
@@ -177,7 +224,12 @@ public final class RtsScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        mouseMoved(mouseX, mouseY);
+        ReplayPlaybackController playback = mode.replay();
+        if (playback != null && button == 0 && playback.previewing()) {
+            playback.previewSeek(RtsHud.layout().replayBar().fractionAt(mouseX));
+        } else {
+            mouseMoved(mouseX, mouseY);
+        }
         return true;
     }
 
@@ -197,7 +249,8 @@ public final class RtsScreen extends Screen {
             switch (e.action()) {
                 case SELECT -> {
                     if (mode.fireArmed(x(e.x()), y(e.y()), shift)) {
-                        // an armed ability (UNIT-10), formation march (ORD-06) or patrol or guard (ORD-07) took the
+                        // an armed ability (UNIT-10), formation march (ORD-06) or patrol or guard (ORD-07) took
+                        // the
                         // click
                     } else if (!mode.placement().place(shift)) {
                         RtsMode.Pick pick = pickAt(e.x(), e.y());
@@ -282,12 +335,16 @@ public final class RtsScreen extends Screen {
                 case TECH_TREE -> StrategosClient.hud().openTechTree();
                 case DIPLOMACY -> StrategosClient.hud().openDiplomacy();
                 case PAUSE_MATCH -> {
+                    var join = StrategosClient.match();
+                    if (join == null || join.slot().isAdmin()) continue;
                     MatchStateMsg state = StrategosClient.state();
                     boolean paused = state != null && state.lifecycle() == MatchStateMsg.Lifecycle.PAUSED;
                     ClientPayloads.toServer(
                             new MatchControlPayload(paused ? MatchControl.RESUME_NOW : MatchControl.PAUSE_NOW));
                 }
                 case SLOWER, FASTER -> {
+                    var join = StrategosClient.match();
+                    if (join == null || join.slot().isAdmin()) continue;
                     float now = Minecraft.getInstance().level == null
                             ? MatchControl.NORMAL
                             : Minecraft.getInstance().level.tickRateManager().tickrate() / 20;

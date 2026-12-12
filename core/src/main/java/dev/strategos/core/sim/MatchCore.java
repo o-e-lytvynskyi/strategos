@@ -28,6 +28,9 @@ public interface MatchCore {
     /** A read-only copy of the in-memory journal. */
     Journal journal();
 
+    /** Publishes the journal to its configured sink on save or disposal. */
+    default void flushJournal() {}
+
     PhaseTimers timers();
 
     default @Nullable VisionSystem vision() {
@@ -118,6 +121,27 @@ public interface MatchCore {
                 ports,
                 slices,
                 summaries,
+                false,
+                Journal.DEFAULT_CHECKPOINT_EVERY,
+                ports.journal().keepTicks());
+    }
+
+    /** Restores a journal segment with the simulation rules selected by its recording format. */
+    static MatchCore restoreReplay(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            CorePorts ports,
+            SliceSource slices,
+            boolean legacyReplay) {
+        return MatchCoreImpl.restore(
+                snapshot,
+                templates,
+                catalogue,
+                ports,
+                slices,
+                SummarySource.NONE,
+                legacyReplay,
                 Journal.DEFAULT_CHECKPOINT_EVERY,
                 ports.journal().keepTicks());
     }

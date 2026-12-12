@@ -1,19 +1,26 @@
 package dev.strategos.mod.server.content;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
+import dev.strategos.core.content.ContentSchema;
 import dev.strategos.core.content.Herd;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
+import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import dev.strategos.mod.server.match.MatchRuntime;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -52,12 +59,33 @@ public final class Scenarios {
                 .getResource(file)
                 .orElseThrow(() -> new IllegalArgumentException("no scenario " + id));
         try (Reader reader = resource.openAsReader()) {
-            return Scenario.CODEC
-                    .parse(JsonOps.INSTANCE, JsonParser.parseReader(reader))
-                    .getOrThrow(message -> new IllegalArgumentException("scenario " + id + ": " + message));
+            return parse(JsonParser.parseReader(reader), file.toString(), "scenario " + id);
         } catch (IOException e) {
             throw new IllegalArgumentException("scenario " + id + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Parses and migrates a scenario JSON document, failing clearly on unsupported {@code schemaVersion}. */
+    static Scenario parse(JsonElement element, String file, String label) {
+        List<TemplateProblem> problems = new ArrayList<>();
+        Scenario scenario = parse(element, file, problems);
+        if (scenario == null || problems.stream().anyMatch(p -> p.severity() == TemplateProblem.Severity.ERROR)) {
+            throw new IllegalArgumentException(label + ": " + problems);
+        }
+        return scenario;
+    }
+
+    static @Nullable Scenario parse(JsonElement element, String file, List<TemplateProblem> problems) {
+        if (!element.isJsonObject()) {
+            problems.add(TemplateProblem.error(file, "/", "expected a scenario object"));
+            return null;
+        }
+        JsonObject migrated =
+                ContentSchema.migrate(ContentSchema.Kind.SCENARIO, element.getAsJsonObject(), file, problems);
+        if (migrated == null) return null;
+        var parsed = Scenario.CODEC.parse(JsonOps.INSTANCE, migrated);
+        parsed.error().ifPresent(error -> problems.add(TemplateProblem.error(file, "/", error.message())));
+        return parsed.result().orElse(null);
     }
 
     /** The data packs' computer strategies: {@code data/<ns>/strategos/ai/<profile>.json}. */
@@ -103,12 +131,28 @@ public final class Scenarios {
             Function<String, @Nullable String> scripts,
             UnaryOperator<Map<String, Long>> scale) {
         MatchCore core = rt.core();
-        List<CivId> civs = core == null ? List.of() : core.queries().config().civs();
+        MatchConfig config = core == null ? null : core.queries().config();
+        if (config != null) {
+            validateScript(scenario, config, templates);
+        }
+        List<CivId> civs = config == null ? List.of() : config.civs();
         List<Command> commands = ScenarioSetup.commands(scenario, starts, templates, scripts, civs, scale);
         for (Command c : commands) {
             rt.submit(PlayerSlot.ADMIN, c);
         }
         return commands;
+    }
+
+    static void validateScript(Scenario scenario, MatchConfig config, TemplateSet templates) {
+        if (scenario.script().empty()) return;
+        var problems = ScenarioValidation.problems(
+                scenario.script(),
+                "scenario",
+                config.factions(),
+                templates,
+                config.rules().economy(),
+                config.bounds());
+        if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
     }
 
     /**

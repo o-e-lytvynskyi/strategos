@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "strategos:sample_campaign_01",
+  "titleKey": "strategos.campaign.sample_campaign_01.title",
+  "descriptionKey": "strategos.campaign.sample_campaign_01.description",
+  "chapters": [
+    {
+      "scenarioId": "strategos:sample_campaign_01",
+      "titleKey": "strategos.campaign.sample_campaign_01.chapter"
+    }
+  ]
+}

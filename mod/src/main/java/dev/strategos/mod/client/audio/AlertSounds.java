@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.audio;
 
+import dev.strategos.core.client.audio.Sounds;
 import dev.strategos.core.client.hud.AlertSoundPlan;
 import dev.strategos.core.client.hud.NotificationFeed;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -26,11 +27,15 @@ public final class AlertSounds {
         if (cue == null) {
             return false;
         }
-        SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(cue.sound()));
+        return play(player, Sounds.alertSound(kind, cue.sound()), cue.category(), cue.volume(), cue.pitch());
+    }
+
+    static boolean play(FxPlayer player, String id, AlertSoundPlan.Category category, float volume, float pitch) {
+        SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(id));
         if (sound == null) {
             return false;
         }
-        player.local(sound, source(cue.category()), cue.volume(), cue.pitch());
+        player.local(sound, source(category), volume, pitch);
         return true;
     }
 

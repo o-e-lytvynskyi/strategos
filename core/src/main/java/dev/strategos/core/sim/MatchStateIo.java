@@ -91,7 +91,16 @@ final class MatchStateIo {
     static boolean canGather(MatchState state, int i, int resource, int subtype) {
         int faction = state.identity().faction(i);
         return state.gatherRates().gathers(state.stats(), i, resource, subtype)
-                && state.civs().rules(faction).resource().uses(faction, resource);
+                && state.civs().rules(faction).resource().uses(faction, resource)
+                && !state.civs()
+                        .rules(faction)
+                        .mercenary()
+                        .premium(state.config()
+                                .rules()
+                                .economy()
+                                .resources()
+                                .get(resource)
+                                .id());
     }
 
     static void configurePresentation(MatchState state, PresentationSetup setup) {

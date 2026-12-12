@@ -23,6 +23,7 @@ import dev.strategos.core.sim.prod.Production;
 import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.sim.rank.ExperienceStore;
 import dev.strategos.core.sim.rank.Ranks;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import dev.strategos.core.sim.unitai.StateId;
 import dev.strategos.core.sim.unitai.UnitAi;
 import java.util.ArrayList;
@@ -111,6 +112,7 @@ final class Snapshots {
                                 ranked,
                                 s.play().formations().save(),
                                 s.play().treasures().save(),
+                                s.scenario().save(),
                                 s.play().auras().save(s),
                                 s.play().heroes().save(s.templates()),
                                 s.play().victory().save(),
@@ -132,6 +134,8 @@ final class Snapshots {
                                 .map(t -> new MatchSnapshot.TemplateBinding(t.netIndex(), t.id()))
                                 .toList(),
                 residency,
+                s.legacyReplay() ? List.of() : s.terrain().saveBaselinePages(),
+                s.legacyReplay() ? List.of() : s.terrain().saveEvictedFloors(),
                 pendingRebuild(s),
                 s.savePendingFootprints(),
                 pendingEdits(s));
@@ -281,12 +285,30 @@ final class Snapshots {
             MatchLog log,
             SliceSource slices,
             SummarySource summaries) {
+        return restore(snapshot, templates, catalogue, log, slices, summaries, false);
+    }
+
+    static MatchState restore(
+            MatchSnapshot snapshot,
+            TemplateSet templates,
+            RuleCatalogue catalogue,
+            MatchLog log,
+            SliceSource slices,
+            SummarySource summaries,
+            boolean legacyReplay) {
         int[] alive = new int[snapshot.units().size()];
         for (int i = 0; i < alive.length; i++) {
             alive[i] = snapshot.units().get(i).handle();
         }
         EntityStore entities = EntityStore.restore(snapshot.slots(), alive);
-        MatchState state = new MatchState(snapshot.config(), templates, catalogue, entities, log);
+        MatchState state = new MatchState(
+                snapshot.config(),
+                templates,
+                catalogue,
+                entities,
+                log,
+                legacyReplay,
+                snapshot.templateSetHash() == templates.hash());
         state.setTick(snapshot.tick());
         MatchStateIo.restoreDiplomacy(state, snapshot.diplomacy());
         MatchStateIo.restorePresentation(state, snapshot.presentation());
@@ -368,6 +390,18 @@ final class Snapshots {
         }
         state.play().restoreGates(snapshot.play().gates()); // before the pages too (PATH-12)
         state.outcome().restore(snapshot.play().outcome());
+        var scenario = snapshot.play().depth().scenario();
+        if (!scenario.script().empty()) {
+            var problems = ScenarioValidation.problems(
+                    scenario.script(),
+                    "saved scenario",
+                    state.config().factions(),
+                    templates,
+                    state.config().rules().economy());
+            if (!problems.isEmpty())
+                throw new IllegalArgumentException(problems.getFirst().toString());
+            state.scenario().restore(scenario);
+        }
         state.aiSlots().restore(snapshot.play().ai(), snapshot.play().aiWake());
         AiHandicap.reapply(state); // the stats start empty: each computer player's open handicap (AI-05)
         CivBonuses.reapply(state); // and each civilisation's bonuses (CIV-01)
@@ -436,9 +470,14 @@ final class Snapshots {
         PageResidency residency = state.terrain().residency();
         int pagesX = residency != null ? residency.pagesX() : 0;
         List<TerrainPage> pages = new ArrayList<>();
+        if (!legacyReplay) {
+            state.terrain().restoreBaselinePages(snapshot.baselinePages());
+            state.terrain().restoreEvictedFloors(snapshot.evictedFloors());
+        }
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
                 state.terrain().expect(ref);
+                state.terrain().restoreEvictedFloors(ref, slices);
                 if (residency == null || !residency.isSummary(ref.z() * pagesX + ref.x())) {
                     missing++;
                 }
@@ -460,7 +499,7 @@ final class Snapshots {
         checkPendingFootprints(state, snapshot.pendingFootprints());
         state.undoPendingFootprints(snapshot.pendingFootprints()); // the pages are as the live ones stood
         List<Long> held = holdBackEdits(state, snapshot.pendingEdits());
-        state.publishAll(pages);
+        state.terrain().publishAll(pages, true);
         redoFootprints(state, snapshot.pendingFootprints());
         for (int k = 0; k < held.size(); k += 4) {
             state.terrain()

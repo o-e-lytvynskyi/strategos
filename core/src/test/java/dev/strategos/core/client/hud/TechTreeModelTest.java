@@ -78,21 +78,25 @@ class TechTreeModelTest {
                         .mapToLong(r -> r.cells().stream().mapToLong(List::size).sum())
                         .sum())
                 .isEqualTo(techs);
-        assertThat(tree.rows().stream().map(TechTreeModel.Row::line)).contains("gather_wood", "carry", "guild_lumber");
+        assertThat(tree.rows().stream().map(TechTreeModel.Row::nameKey))
+                .contains(
+                        "strategos.tech.branch.gather_wood",
+                        "strategos.tech.branch.carry",
+                        "strategos.tech.branch.guild_lumber");
     }
 
     @Test
     void aPairSharesARowAndATierChainSharesOne() {
         TechTreeModel tree = tree(List.of(), List.of());
         TechTreeModel.Row guilds = tree.rows().stream()
-                .filter(r -> r.line().equals("guild_lumber"))
+                .filter(r -> r.nameKey().equals("strategos.tech.branch.guild_lumber"))
                 .findFirst()
                 .orElseThrow();
         assertThat(guilds.cells().get(1))
                 .extracting(c -> c.tech().id().value())
                 .containsExactlyInAnyOrder("strategos:guild_lumber", "strategos:guild_mining");
         TechTreeModel.Row wood = tree.rows().stream()
-                .filter(r -> r.line().equals("gather_wood"))
+                .filter(r -> r.nameKey().equals("strategos.tech.branch.gather_wood"))
                 .findFirst()
                 .orElseThrow();
         assertThat(wood.cells().stream().mapToInt(List::size)).containsExactly(1, 1, 1);
@@ -149,6 +153,9 @@ class TechTreeModelTest {
                 .isEqualTo("strategos.building.storehouse");
         assertThat(wood2.cost()).isEqualTo(def.cost());
         assertThat(wood2.time()).isEqualTo(45.0);
-        assertThat(wood2.effects()).containsExactly("ResourceGatherer/rates/wood/tree mul 1.4 for Worker");
+        assertThat(wood2.tech().effects()).singleElement().satisfies(effect -> {
+            assertThat(effect.filter()).isEqualTo("Worker");
+            assertThat(CommandCard.effectValue(effect)).isEqualTo("1.4");
+        });
     }
 }

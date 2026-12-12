@@ -124,4 +124,3 @@ A base that counts its "spare" workers to lend or move must skip garrisoned ones
 workers inside; counted as spare, they were moved to another base on paper, and the raided base then looked starved
 (M11 T11: `BaseStarvationTest` red on a siege). Count only workers that can take an order now
 (`Headquarters.movable`), and pause a starvation clock while the base is under attack.
-

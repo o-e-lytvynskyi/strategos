@@ -8,7 +8,12 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
+import dev.strategos.core.sim.scenario.ScenarioRuntime;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class MigrationsTest {
@@ -45,6 +50,26 @@ class MigrationsTest {
         assertThat(bindings.getLast().get("index").asInt(-1)).isEqualTo(4);
         assertThat(bindings.getLast().get("id").asString("")).isEqualTo("strategos:building/civic_centre");
         assertThat(Migrations.production().migrate(migrated, 2).error()).isPresent();
+    }
+
+    @Test
+    void schemaTenSuppliesEmptyScenarioStateWithoutInterpretingTheLegacyField() throws IOException {
+        try (InputStream stream =
+                Objects.requireNonNull(MigrationsTest.class.getResourceAsStream("/fixtures/match_v9.json"))) {
+            var old = json(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            var migrated =
+                    Migrations.production().migrate(old, SchemaVersion.CURRENT).getOrThrow();
+            assertThat(migrated.get("v").asInt(-1)).isEqualTo(10);
+            assertThat(migrated.get("play").get("scenario").result()).isEmpty();
+            assertThat(migrated.get("play").get("legacyMetadata").get("source").asString(""))
+                    .isEqualTo("fixture");
+            assertThat(MatchSnapshotCodec.decode(old, Migrations.production())
+                            .getOrThrow()
+                            .play()
+                            .depth()
+                            .scenario())
+                    .isEqualTo(ScenarioRuntime.Saved.EMPTY);
+        }
     }
 
     @Test

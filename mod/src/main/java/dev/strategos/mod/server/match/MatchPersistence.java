@@ -1,12 +1,12 @@
 package dev.strategos.mod.server.match;
 
 import dev.strategos.core.diag.MatchLog;
+import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchSnapshot;
-import dev.strategos.mod.StrategosConfig;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.body.BodyInvariant;
 import dev.strategos.mod.server.body.SpawnBudget;
@@ -15,12 +15,17 @@ import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.Quarantine;
 import dev.strategos.mod.server.persist.RegistryData;
+import dev.strategos.mod.server.persist.ReplayFiles;
 import dev.strategos.mod.server.world.BlockWriter;
 import dev.strategos.mod.server.world.WorldReconciler;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -41,20 +46,27 @@ final class MatchPersistence {
     private final SpawnBudget spawnBudget;
     private final BlockWriter writer;
     private final Supplier<dev.strategos.core.content.TemplateSet> templates;
+    private final ReplayFiles replayFiles;
+    private final Map<Integer, DiskJournal> journals = new HashMap<>();
+    private final Map<Integer, ClosingJournal> closingJournals = new HashMap<>();
     private @Nullable RegistryData persisted;
     private int nextId = 1; // ids while no registry blob is usable; such matches are never saved
+
+    private record ClosingJournal(DiskJournal journal, CompletableFuture<Void> completion) {}
 
     MatchPersistence(
             MinecraftServer server,
             StrategosSettings settings,
             SpawnBudget spawnBudget,
             BlockWriter writer,
-            Supplier<dev.strategos.core.content.TemplateSet> templates) {
+            Supplier<dev.strategos.core.content.TemplateSet> templates,
+            ReplayFiles replayFiles) {
         this.server = server;
         this.settings = settings;
         this.spawnBudget = spawnBudget;
         this.writer = writer;
         this.templates = templates;
+        this.replayFiles = replayFiles;
     }
 
     @Nullable RegistryData persisted() {
@@ -71,6 +83,15 @@ final class MatchPersistence {
         if (registry.matchesMap().containsKey(record.id().value())) {
             throw new MatchRefusedException(record.id() + " is already loaded");
         }
+        try {
+            return restoreUnregistered(registry, level, record, data);
+        } finally {
+            if (registry.get(record.id()) == null) closeJournal(record.id());
+        }
+    }
+
+    private MatchRuntime restoreUnregistered(
+            MatchRegistry registry, ServerLevel level, MatchRecord record, MatchData data) {
         level.getDataStorage().set(MatchData.name(record.id()), data);
         MatchLog log = new MatchLog(LOG, record.id());
         MatchCore core = null;
@@ -108,16 +129,18 @@ final class MatchPersistence {
                     core = MatchCore.restore(
                             snapshot,
                             templates.get(),
-                            registry.ports(MetricsSink.none(), record.id()),
+                            registry.ports(MetricsSink.none(), record.id(), true, true),
                             loadedStore.sliceSource(),
                             loadedStore.summarySource());
                     loadedStore.releaseRestoreCache();
                     registry.terrainStores().put(record.id().value(), loadedStore);
                 } else {
                     core = MatchCore.restore(
-                            snapshot, templates.get(), registry.ports(MetricsSink.none(), record.id()));
+                            snapshot, templates.get(), registry.ports(MetricsSink.none(), record.id(), true, true));
                 }
             } catch (RuntimeException e) {
+                closeJournal(record.id());
+                core = null;
                 if (loadedStore != null) {
                     loadedStore.releaseRestoreCache();
                 }
@@ -135,8 +158,9 @@ final class MatchPersistence {
                 spawnBudget,
                 record.map().map(ResourceLocation::parse).orElse(null),
                 record.areaId().orElse(null),
+                record.areaId().isEmpty(),
                 settings.reconnect().timeoutNanos());
-        rt.onLifecycleChange(() -> recordChanged(rt));
+        rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
         if (core == null) {
             rt.restoredFaulted(String.valueOf(reason));
             recordChanged(rt);
@@ -241,13 +265,36 @@ final class MatchPersistence {
 
     /** At server stop, after the levels unloaded every body: forgets every match without touching the world. */
     void shutdown(MatchRegistry registry) {
-        for (AreaTerrainStore store : registry.terrainStores().values()) {
-            store.awaitPendingWrites();
+        try {
+            registry.terrainStores().forEach((id, store) -> {
+                try {
+                    store.awaitPendingWrites();
+                } catch (RuntimeException e) {
+                    LOG.warn("Cannot finish terrain writes for match {}", id, e);
+                }
+            });
+            journals.forEach((id, journal) -> {
+                try {
+                    finishJournal(id, journal);
+                } catch (RuntimeException e) {
+                    LOG.warn("Cannot close replay archive {}", journal.archivePath(), e);
+                }
+            });
+            closingJournals.forEach((id, closing) -> {
+                try {
+                    closing.completion().join();
+                } catch (RuntimeException e) {
+                    LOG.warn("Cannot finish closing the replay archive for match {}", id, e);
+                }
+            });
+        } finally {
+            registry.terrainStores().clear();
+            journals.clear();
+            closingJournals.clear();
+            registry.matchesMap().clear();
+            registry.regionsMap().clear();
+            persisted = null;
         }
-        registry.terrainStores().clear();
-        registry.matchesMap().clear();
-        registry.regionsMap().clear();
-        persisted = null;
     }
 
     private MatchRuntime registerFaulted(MatchRegistry registry, MatchRecord record, String reason) {
@@ -262,9 +309,10 @@ final class MatchPersistence {
                 spawnBudget,
                 record.map().map(ResourceLocation::parse).orElse(null),
                 record.areaId().orElse(null),
+                false,
                 settings.reconnect().timeoutNanos());
         rt.restoredFaulted(reason);
-        rt.onLifecycleChange(() -> recordChanged(rt));
+        rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
         recordChanged(rt);
         releaseLevelAlive(server.getLevel(record.space().level()), rt);
         new MatchLog(LOG, record.id()).error(-1, "restored FAULTED: " + reason, new IllegalStateException(reason));
@@ -284,6 +332,16 @@ final class MatchPersistence {
 
     /** A saved match's record follows its lifecycle; dispose removes the record itself. */
     void recordChanged(MatchRuntime rt) {
+        DiskJournal journal = journals.get(rt.id().value());
+        if (journal != null && rt.lifecycle() == MatchLifecycle.ENDED) {
+            try {
+                writeJournal(rt);
+            } finally {
+                finishJournal(rt.id().value(), journal);
+            }
+        } else if (journal != null && rt.lifecycle() == MatchLifecycle.FAULTED) {
+            finishJournal(rt.id().value(), journal);
+        }
         RegistryData saved = persisted;
         if (!rt.persistent()
                 || saved == null
@@ -299,29 +357,82 @@ final class MatchPersistence {
 
     /** A disposed saved match: its blob never saves again, its file goes, its record goes. */
     void forget(MatchRuntime rt) {
-        MatchData data = rt.data();
-        if (data != null) {
-            data.dispose();
-        }
         ServerLevel level = server.getLevel(rt.space().level());
-        if (level != null) {
+        forget(rt, persisted, level == null ? null : Quarantine.dataFile(level, MatchData.name(rt.id())));
+    }
+
+    void forget(MatchRuntime rt, @Nullable RegistryData saved, @Nullable Path file) {
+        MatchData data = rt.data();
+        if (data != null) data.dispose();
+        if (saved != null && saved.quarantineReason() == null) {
+            saved.remove(rt.id());
+        }
+        if (file != null) {
             try {
-                Files.deleteIfExists(Quarantine.dataFile(level, MatchData.name(rt.id())));
+                Files.deleteIfExists(file);
             } catch (IOException e) {
                 new MatchLog(LOG, rt.id()).error(rt.tick(), "cannot delete the blob of the disposed match", e);
             }
         }
-        RegistryData saved = persisted;
-        if (saved != null && saved.quarantineReason() == null) {
-            saved.remove(rt.id());
-        }
     }
 
-    /** With {@code journal = disk}, the match's journal is written once more when it is disposed or saved. */
+    JournalSink journalSink(MatchId id, boolean persistent, boolean restoring) {
+        closingJournals
+                .entrySet()
+                .removeIf(entry -> !journals.containsKey(entry.getKey())
+                        && entry.getValue().completion().isDone());
+        ClosingJournal previous = closingJournals.get(id.value());
+        JournalSink sink = DiskJournal.sink(
+                settings.journal(),
+                server,
+                replayFiles,
+                id,
+                settings.journalRingMinutes(),
+                settings.recordFullReplays(),
+                persistent,
+                restoring,
+                previous == null ? CompletableFuture.completedFuture(null) : previous.completion());
+        if (sink instanceof DiskJournal journal) trackJournal(id, journal);
+        return sink;
+    }
+
+    void trackJournal(MatchId id, DiskJournal journal) {
+        journals.put(id.value(), journal);
+    }
+
+    boolean hasOpenJournal(MatchId id) {
+        return journals.containsKey(id.value());
+    }
+
+    boolean isJournalIncomplete(MatchId id) {
+        DiskJournal journal = journals.get(id.value());
+        return journal != null && journal.isIncomplete();
+    }
+
+    void closeJournal(MatchId id) {
+        DiskJournal journal = journals.remove(id.value());
+        if (journal != null) finishJournal(id.value(), journal);
+    }
+
+    private void finishJournal(int id, DiskJournal journal) {
+        ClosingJournal previous = closingJournals.get(id);
+        if (previous != null && previous.journal() == journal) return;
+        CompletableFuture<Void> completion = journal.closeAsync().whenComplete((unused, failure) -> {
+            if (journal.isIncomplete()) {
+                LOG.warn("Closed incomplete replay archive {}", journal.archivePath());
+            }
+            if (failure != null) {
+                LOG.warn("Cannot close replay archive {}", journal.archivePath(), failure);
+            }
+        });
+        closingJournals.put(id, new ClosingJournal(journal, completion));
+    }
+
+    /** Publishes the match journal once more at disposal or save. */
     void writeJournal(MatchRuntime rt) {
         MatchCore core = rt.core();
-        if (settings.journal() == StrategosConfig.Journal.DISK && core != null) {
-            DiskJournal.writeNow(server, rt.id(), core);
+        if (core != null) {
+            core.flushJournal();
         }
     }
 

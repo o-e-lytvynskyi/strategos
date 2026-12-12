@@ -17,6 +17,8 @@ import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.civ.AiHint;
+import dev.strategos.core.sim.civ.MercenaryRule.Hire;
+import dev.strategos.core.sim.civ.PhaseRule.Landmark;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.order.OrderQueues;
@@ -198,10 +200,31 @@ public final class AiView {
 
     /**
      * Whether the rules its faction plays imply {@code hint} (CIV-05): the AI branches on this, never on a rule or a
-     * civilisation id. Every hint is set for the default civilisation.
+     * civilisation id. The default civilisation has only the original needs.
      */
     public boolean needs(AiHint hint) {
         return hint.in(q.aiHints(new FactionSlot(faction)));
+    }
+
+    public @Nullable Landmark nextLandmark() {
+        return q.nextLandmark(new FactionSlot(faction));
+    }
+
+    public int phase() {
+        return q.phase(new FactionSlot(faction));
+    }
+
+    public List<Hire> mercenaries() {
+        return q.mercenaries(new FactionSlot(faction));
+    }
+
+    public @Nullable String premiumResource() {
+        return q.premiumResource(new FactionSlot(faction));
+    }
+
+    public int trainingPopulation(TemplateId unit) {
+        UnitTemplate template = java.util.Objects.requireNonNull(q.templates().byId(unit));
+        return q.trainingPopulation(new FactionSlot(faction), template.netIndex());
     }
 
     /** Whether building template {@code id} takes in resources as a dropsite. */
@@ -418,6 +441,12 @@ public final class AiView {
         if (nodes == null) {
             nodes = q.nodes();
             budget.spend(nodes.size());
+            String premium = premiumResource();
+            if (premium != null) {
+                nodes = nodes.stream()
+                        .filter(n -> !premium.equals(n.resource()))
+                        .toList();
+            }
         }
         return nodes;
     }
@@ -531,9 +560,14 @@ public final class AiView {
 
     /**
      * Whether this faction's building template {@code building} trains unit template {@code unit}: its effective
-     * {@code Trainer/units} for the faction and its roster, the rule production applies.
+     * {@code Trainer/units} for the faction and its roster. Premium hires use {@link #mercenaries}.
      */
     public boolean trains(TemplateId building, TemplateId unit) {
+        for (Hire hire : mercenaries()) {
+            if (hire.unit().equals(unit)) {
+                return false;
+            }
+        }
         return q.trains(new FactionSlot(faction), building, unit);
     }
 

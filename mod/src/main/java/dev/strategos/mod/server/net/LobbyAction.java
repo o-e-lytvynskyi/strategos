@@ -35,6 +35,8 @@ public sealed interface LobbyAction {
 
     record JoinAvailable() implements LobbyAction {}
 
+    record Watch() implements LobbyAction {}
+
     record Cancel() implements LobbyAction {}
 
     record Leave() implements LobbyAction {}
@@ -61,6 +63,7 @@ public sealed interface LobbyAction {
                 case Start ignored -> out.writeByte(5);
                 case JoinAvailable ignored -> out.writeByte(6);
                 case Cancel ignored -> out.writeByte(7);
+                case Watch ignored -> out.writeByte(8);
             }
         }
 
@@ -77,6 +80,7 @@ public sealed interface LobbyAction {
                     case 5 -> new Start();
                     case 6 -> new JoinAvailable();
                     case 7 -> new Cancel();
+                    case 8 -> new Watch();
                     default -> throw new WireException("unknown lobby action");
                 };
             } catch (IllegalArgumentException invalid) {

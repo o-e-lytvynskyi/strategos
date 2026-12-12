@@ -73,6 +73,29 @@ public final class RuleParams {
         throw bad(key, "a boolean", e);
     }
 
+    static int positiveInteger(JsonObject params, String key) {
+        int value = requiredInteger(params, key);
+        if (value <= 0) {
+            throw new RuleFactory.BadParams("/params/" + key + ": expected a positive integer");
+        }
+        return value;
+    }
+
+    static java.util.List<JsonObject> objects(JsonObject params, String key) {
+        JsonElement value = params.get(key);
+        if (value instanceof com.google.gson.JsonArray array && !array.isEmpty()) {
+            var objects = new java.util.ArrayList<JsonObject>();
+            for (JsonElement entry : array) {
+                if (!(entry instanceof JsonObject object)) {
+                    throw bad(key, "an array of objects", value);
+                }
+                objects.add(object);
+            }
+            return objects;
+        }
+        throw new RuleFactory.BadParams("/params/" + key + ": expected a nonempty array of objects");
+    }
+
     private static RuleFactory.BadParams bad(String key, String expected, JsonElement got) {
         return new RuleFactory.BadParams("/params/" + key + ": expected " + expected + ", got " + got);
     }

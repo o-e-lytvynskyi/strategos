@@ -16,9 +16,12 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.prod.Techs;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -39,8 +42,12 @@ class BuildListTest {
     static final PlayerSlot P0 = new PlayerSlot(0);
     static final PlayerSlot P1 = new PlayerSlot(1);
 
-    final SimHarness h =
-            SimHarness.builder().size(96, 96).yBand(0, 31, 1).factions(2).build();
+    final SimHarness h = SimHarness.builder()
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
+            .size(96, 96)
+            .yBand(0, 31, 1)
+            .factions(2)
+            .build();
     final MatchState s;
 
     BuildListTest() {

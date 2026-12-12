@@ -238,5 +238,5 @@ tasks.register('verifyClient') {
 tasks.register('verifyPerf') {
     group = 'verification'
     description = 'L6: JMH with the 15 % regression gate, then the perf GameTest batch alone, in its two halves (perf, then perfLong).'
-    dependsOn ':core:jmh', ':core:jmhCompare', ':mod:runGameTestPerf', ':mod:runGameTestPerfLong'
+    dependsOn ':core:jmh', ':core:jmhCompare', ':mod:runGameTestPerf', ':mod:runGameTestPerfLong', ':core:replaySeekPerf'
 }

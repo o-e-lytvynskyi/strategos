@@ -14,6 +14,11 @@ import dev.strategos.core.content.TemplateProblem;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.PlaceBuilding;
+import dev.strategos.core.protocol.QueueMode;
+import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.Train;
+import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
@@ -25,6 +30,7 @@ import dev.strategos.core.sim.ai.Levels;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.testkit.ProbeCiv;
 import dev.strategos.core.testkit.Seeds;
 import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
@@ -33,6 +39,7 @@ import dev.strategos.mod.server.content.Scenarios;
 import dev.strategos.mod.server.content.ServerTemplates;
 import dev.strategos.mod.server.content.TemplateFiles;
 import dev.strategos.mod.server.match.MatchRuntime;
+import dev.strategos.mod.server.match.MatchSpace;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -81,7 +88,7 @@ public final class CivTests {
     }
 
     /** The pack's templates, techs and civilisations and the probe's, loaded as a reload loads them. */
-    private static void loadProbe() {
+    private static void loadProbe(boolean signatures) {
         StrategosServer server = StrategosServer.get();
         List<TemplateProblem> problems = new ArrayList<>();
         TemplateFiles.Read read = TemplateFiles.read(server.server().getResourceManager());
@@ -90,10 +97,13 @@ public final class CivTests {
         raws.add(template("strategos:unit/probe_infantry", "templates/unit/probe_infantry.json"));
         raws.add(template("strategos:building/probe_barracks", "templates/building/probe_barracks.json"));
         List<RawCiv> civs = new ArrayList<>(TemplateFiles.rawCivs(read, JsonOps.INSTANCE, problems));
-        civs.add(new RawCiv(
-                PROBE,
-                "probe/civs/probe.json",
-                JsonParser.parseString(text("civs/probe.json")).getAsJsonObject()));
+        var probe = JsonParser.parseString(text("civs/probe.json")).getAsJsonObject();
+        if (signatures) {
+            ProbeCiv.withSignatures(
+                    probe,
+                    JsonParser.parseString(text("civs/signature_rules.json")).getAsJsonObject());
+        }
+        civs.add(new RawCiv(signatures ? ProbeCiv.SIGNATURE : PROBE, "probe/civs/probe.json", probe));
         check(problems.isEmpty(), "the pack has problems: " + problems);
         ServerTemplates.Outcome outcome = server.loadTemplates(
                 raws,
@@ -108,6 +118,52 @@ public final class CivTests {
     public static void unloadProbe() {
         StrategosServer server = StrategosServer.get();
         check(server.reloadTemplates().accepted(), "the pack's templates did not reload");
+    }
+
+    @StrategosTest(arena = "arena_flat_48", batch = "civ_signature", solo = true, timeoutTicks = 2_400)
+    public static void landmarkAdvancesPhaseAndBarracksHiresMercenary(GameTestHelper h) {
+        loadProbe(true);
+        var server = StrategosServer.get();
+        var level = h.getLevel();
+        var options = MatchFixture.revealedOptions(Seeds.first("canary"), h)
+                .withCivs(List.of(ProbeCiv.SIGNATURE, CivId.DEFAULT));
+        MatchRuntime rt = server.matches()
+                .create(
+                        level,
+                        MatchSpace.fromBounds(level.dimension(), h.getBounds()),
+                        options,
+                        ProbeCiv.withPremium(server.economy()));
+        FactionSlot faction = new FactionSlot(0);
+        PlayerSlot player = new PlayerSlot(0);
+        TemplateId landmark = new TemplateId("strategos:building/probe_barracks");
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(CENTRE, faction, 12, 12, 0));
+        rt.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 200));
+        rt.submit(PlayerSlot.ADMIN, new Grant(faction, "stone", 100));
+        rt.submit(PlayerSlot.ADMIN, new Grant(faction, "iron", 50));
+        rt.submit(PlayerSlot.ADMIN, new Grant(faction, ProbeCiv.PREMIUM, 5));
+        h.startSequence()
+                .thenWaitUntil(() -> check(buildings(core(rt), 0, CENTRE) == 1, "the centre has not spawned"))
+                .thenExecute(() -> {
+                    check(core(rt).queries().phase(faction) == 0, "expected starting phase");
+                    rt.submit(player, new PlaceBuilding(landmark, 23, 12, 0, UnitSet.of(), QueueMode.REPLACE));
+                })
+                .thenWaitUntil(
+                        () -> check(core(rt).queries().phase(faction) == 1, "the landmark has not advanced Town"))
+                .thenExecute(() -> {
+                    int barracks = core(rt).queries().buildings().stream()
+                            .filter(b -> b.faction() == 0 && b.template().equals(landmark))
+                            .findFirst()
+                            .orElseThrow()
+                            .handle();
+                    rt.submit(player, new Train(barracks, HORSEMAN));
+                })
+                .thenWaitUntil(() -> check(count(core(rt), 0, HORSEMAN) == 1, "the mercenary has not spawned"))
+                .thenExecute(() -> {
+                    var q = core(rt).queries();
+                    int renown = q.config().rules().economy().indexOf(ProbeCiv.PREMIUM);
+                    check(q.treasury(faction).spent().get(renown) == 5_000, "wrong premium payment");
+                })
+                .thenSucceed();
     }
 
     private static int count(MatchCore core, int faction, TemplateId template) {
@@ -135,7 +191,7 @@ public final class CivTests {
      */
     @StrategosTest(arena = "arena_flat_48", batch = "civ_two", solo = true, timeoutTicks = TICKS + 200)
     public static void twoCivilisations(GameTestHelper h) {
-        loadProbe();
+        loadProbe(false);
         MatchRuntime rt = MatchFixture.create(
                 h, MatchFixture.options(Seeds.first("canary"), h).withCivs(List.of(CivId.DEFAULT, PROBE)));
         List<StartSlot> starts = List.of(new StartSlot(12, 0, 12, ScenarioSetup.KIT_YAW), new StartSlot(34, 0, 34, 90));
@@ -188,7 +244,7 @@ public final class CivTests {
                     check(
                             PROBE_INFANTRY.equals(q.role(f1, "infantry")),
                             "the probe's infantry: " + q.role(f1, "infantry"));
-                    check(q.aiHints(f0) == AiHint.ALL, "the default's hints " + q.aiHints(f0));
+                    check(q.aiHints(f0) == AiHint.DEFAULT, "the default's hints " + q.aiHints(f0));
                     check(q.aiHints(f1) == 0, "the probe's hints " + q.aiHints(f1));
                     // the rules: housing counts for the default, a fixed cap of 60 for the probe
                     check(q.populationCap(f1) == 60, "the probe's cap " + q.populationCap(f1));

@@ -78,7 +78,7 @@ class SeamVariantsTest {
     private static final List<CivId> LEAN_VS_DEFAULT = List.of(CivScene.LEAN, CivId.DEFAULT);
 
     private static final MatchRules CONQUEST_OFF =
-            MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+            MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));
     private static final MatchRules CENTRES =
             MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.CIVIC_CENTRE, false, true, false));
 
@@ -94,6 +94,15 @@ class SeamVariantsTest {
         ReplayResult replay = h.replay();
         assertThat(replay.matches()).as("the replay reaches every checkpoint").isTrue();
         assertThat(replay.finalHash()).as("and the live hash").isEqualTo(h.stateHash());
+    }
+
+    @Test
+    void aSignatureCivilisationRequiresItsPremiumResourceAtMatchBind() {
+        TemplateSet set = dev.strategos.core.testkit.ProbeCiv.signatureSet();
+        assertThatThrownBy(() ->
+                        CivScene.match(set, List.of(dev.strategos.core.testkit.ProbeCiv.SIGNATURE, CivId.DEFAULT)))
+                .isInstanceOf(CivBindException.class)
+                .hasMessageContaining("unknown premium resource renown");
     }
 
     @Test

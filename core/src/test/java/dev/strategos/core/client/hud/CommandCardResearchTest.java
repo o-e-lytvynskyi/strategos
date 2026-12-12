@@ -90,8 +90,7 @@ class CommandCardResearchTest {
                         CommandCard.Kind.RESEARCH, 0, WOOD_1, List.of(100_000L, 50_000L, 0L, 0L), true));
         var tech = Objects.requireNonNull(CommandCardTest.T.techByIndex(WOOD_1));
         assertThat(tech.time()).isEqualTo(30.0);
-        assertThat(CommandCard.techEffects(tech))
-                .containsExactly("ResourceGatherer/rates/wood/tree mul 1.2 for Worker");
+        assertThat(CommandCard.techEffects(tech)).containsExactly("ResourceGatherer/rates/wood/tree mul 1.2 (Worker)");
     }
 
     @Test

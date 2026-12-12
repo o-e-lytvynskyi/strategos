@@ -1,5 +1,7 @@
 package dev.strategos.mod.client;
 
+import dev.strategos.core.client.hud.HudLayout;
+import dev.strategos.core.client.look.PaletteMode;
 import java.util.List;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
@@ -28,6 +30,8 @@ public final class StrategosClientConfig {
     public final ModConfigSpec.BooleanValue orthographic;
     public final ModConfigSpec.BooleanValue orthographicWithRenderMods;
     public final ModConfigSpec.ConfigValue<List<? extends String>> seenHints;
+    public final ModConfigSpec.EnumValue<PaletteMode> paletteMode;
+    public final ModConfigSpec.DoubleValue hudScale;
 
     private StrategosClientConfig(ModConfigSpec.Builder b) {
         panSpeed = b.comment(
@@ -44,5 +48,9 @@ public final class StrategosClientConfig {
                 .define("orthographicWithRenderMods", false);
         seenHints = b.comment("The first-match hints already shown and dismissed; empty them to see the hints again.")
                 .defineListAllowEmpty("seenHints", List.of(), o -> o instanceof String);
+        paletteMode = b.comment("Accessibility colour palette for faction markers, outlines and swatches.")
+                .defineEnum("paletteMode", PaletteMode.DEFAULT);
+        hudScale = b.comment("RTS HUD scale multiplier, clamped between 0.75 and 1.50.")
+                .defineInRange("hudScale", 1.0, HudLayout.MIN_HUD_SCALE, HudLayout.MAX_HUD_SCALE);
     }
 }

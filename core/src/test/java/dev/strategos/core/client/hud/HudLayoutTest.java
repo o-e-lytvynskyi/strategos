@@ -1,6 +1,7 @@
 package dev.strategos.core.client.hud;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -79,5 +80,41 @@ class HudLayoutTest {
     void aTooltipSitsBelowRightOfTheCursorWhereThereIsRoom() {
         HudLayout layout = HudLayout.compute(1920, 1080, 2);
         assertThat(layout.tooltip(90, 20, 100, 100)).isEqualTo(new HudRect(108, 108, 90, 20));
+    }
+
+    @Test
+    void scaledHudLayoutsStaySafeNonOverlappingAndMatchAtUnity() {
+        double[] scales = {HudLayout.MIN_HUD_SCALE, 0.85, 1.0, 1.25, HudLayout.MAX_HUD_SCALE};
+        for (int[] window : WINDOWS) {
+            for (int guiScale = 1; guiScale <= 4; guiScale++) {
+                HudLayout unity = HudLayout.compute(window[0], window[1], guiScale);
+                assertThat(HudLayout.compute(window[0], window[1], guiScale, 1.0))
+                        .isEqualTo(unity);
+                for (double hudScale : scales) {
+                    HudLayout layout = HudLayout.compute(window[0], window[1], guiScale, hudScale);
+                    String at = window[0] + "x" + window[1] + "@" + guiScale + "x" + hudScale;
+                    List<HudRect> parts = layout.parts();
+                    for (int i = 0; i < parts.size(); i++) {
+                        HudRect a = parts.get(i);
+                        assertThat(a.width()).as(at + " " + a).isPositive();
+                        assertThat(a.height()).as(at + " " + a).isPositive();
+                        assertThat(a.inside(layout.safe())).as(at + " " + a).isTrue();
+                        for (int j = i + 1; j < parts.size(); j++) {
+                            assertThat(a.overlaps(parts.get(j)))
+                                    .as(at + " " + a + " and " + parts.get(j))
+                                    .isFalse();
+                        }
+                    }
+                    assertThat(layout.selectionPanel().width()).as(at).isGreaterThanOrEqualTo(100);
+                }
+            }
+        }
+        assertThat(HudLayout.compute(1920, 1080, 2, 0.50))
+                .isEqualTo(HudLayout.compute(1920, 1080, 2, HudLayout.MIN_HUD_SCALE));
+        assertThat(HudLayout.compute(1920, 1080, 2, 2.50))
+                .isEqualTo(HudLayout.compute(1920, 1080, 2, HudLayout.MAX_HUD_SCALE));
+        assertThatThrownBy(() -> HudLayout.compute(1920, 1080, 2, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> HudLayout.compute(1920, 1080, 2, Double.NaN))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

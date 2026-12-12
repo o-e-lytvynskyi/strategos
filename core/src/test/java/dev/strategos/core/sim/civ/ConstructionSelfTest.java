@@ -22,8 +22,10 @@ import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
+import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Construction;
@@ -58,7 +60,11 @@ class ConstructionSelfTest {
     private static final String SELF2 = "{\"construction\":{\"id\":\"self\",\"params\":{\"rate\":2}}}";
 
     private static SimHarness match(String rules) {
-        return CivScene.match(CivScene.with(TestRules.civ(rules)), LEAN_VS_DEFAULT);
+        return CivScene.match(
+                CivScene.with(TestRules.civ(rules)),
+                LEAN_VS_DEFAULT,
+                RuleCatalogue.DEFAULT,
+                MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)));
     }
 
     private static CommandResult place(SimHarness h, PlayerSlot who, TemplateId t, int x, int z, int... builders) {
@@ -115,6 +121,26 @@ class ConstructionSelfTest {
                 .as("the worker was moved off the foundation")
                 .isFalse();
         assertThat(h.invariantViolations()).isEmpty();
+    }
+
+    @Test
+    void anUnattendedSelfSiteWaitsForFullSight() {
+        SimHarness h = CivScene.match(CivScene.with(TestRules.civ(SELF2)), LEAN_VS_DEFAULT);
+        MatchState s = KernelAccess.state(h.core());
+        assertThat(h.queries().explored(0, 20, 20)).isTrue();
+        assertThat(h.queries().visibleCell(0, 20, 20)).isFalse();
+
+        place(h, P0, HOUSE, 20, 20);
+        int house = newest(s);
+        h.runTicks(20);
+        assertThat(s.buildings().state(house)).isEqualTo(BuildingStore.FOUNDATION);
+        assertThat(s.buildings().work(house)).isZero();
+        assertThat(s.footprintAt(20, 20)).isFalse();
+
+        workers(h, 0, 1, 20.5, 17.5); // sight only, no build order
+        assertThat(h.runUntil(() -> s.buildings().work(house) > 0, 20)).isTrue();
+        assertThat(s.buildings().state(house)).isEqualTo(BuildingStore.CONSTRUCTING);
+        assertThat(s.footprintAt(20, 20)).isTrue();
     }
 
     @Test
@@ -228,7 +254,7 @@ class ConstructionSelfTest {
                 LEAN_VS_DEFAULT,
                 RuleCatalogue.DEFAULT,
                 dev.strategos.core.sim.MatchRules.DEFAULTS.withPlay(
-                        new dev.strategos.core.sim.PlayRules(Victory.NONE, false, true, false)),
+                        new dev.strategos.core.sim.PlayRules(Victory.NONE, true, true, false)),
                 world);
         place(h, P0, HOUSE, 20, 20);
         place(h, P1, HOUSE, 42, 42, workers(h, 1, 2, 46.5, 46.5));

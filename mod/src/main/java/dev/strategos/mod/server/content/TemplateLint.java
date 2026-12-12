@@ -58,6 +58,21 @@ public final class TemplateLint {
         return skins(new CivDef.Art(CivilisationArt.PLACEHOLDER, List.copyOf(out), ""));
     }
 
+    /**
+     * Whether {@code skin} is allowed: empty, a shipped {@code strategos} skin, or a valid non-{@code strategos}
+     * resource location provided by a resource pack (DATA-05).
+     */
+    private static boolean isAllowedSkin(String skin, List<String> allowed) {
+        if (allowed.contains(skin)) {
+            return true;
+        }
+        ResourceLocation rl = ResourceLocation.tryParse(skin);
+        if (rl == null || "strategos".equals(rl.getNamespace())) {
+            return false;
+        }
+        return !rl.getPath().isEmpty() && !rl.getPath().contains("..");
+    }
+
     /** The problems of {@code set} against the server's registries; {@code files} gives each template's file. */
     public static List<TemplateProblem> check(TemplateSet set, RegistryAccess registries, FileOf files) {
         return check(set, registries, files, tech -> tech.id().value());
@@ -103,8 +118,9 @@ public final class TemplateLint {
                         "/Body/model",
                         "unknown model '" + t.model() + "'; " + t.bodyType() + " draws " + models(t.bodyType())));
             }
-            if (!skins.contains(t.skin())) {
-                problems.add(TemplateProblem.error(file, "/Body/skin", "unknown skin '" + t.skin() + "'"));
+            if (!isAllowedSkin(t.skin(), skins)) {
+                String msg = "unknown skin '" + t.skin() + "'; expected a shipped skin or <namespace>:<path>";
+                problems.add(TemplateProblem.error(file, "/Body/skin", msg));
             }
         }
         return problems;

@@ -86,7 +86,7 @@ final class BuildManager implements AiModule {
         if (step < script.build().size()) {
             StrategyScript.Step s = script.build().get(step);
             if (s.researches()) {
-                research(view, budget, sink, s, step, waited);
+                research(view, budget, sink, base, s, step, waited);
                 return;
             }
             if (script.depth().late(tick) && !placement.permitted(view, s.building())) {
@@ -127,8 +127,11 @@ final class BuildManager implements AiModule {
                     && placement.permitted(view, s.building())) {
                 placement.place(view, budget, sink, base, SiteJob.KIND_STEP, s.building(), s.near(), due);
             }
-        } else if (waited) {
-            if (script.depth().late(tick) && catchUp(view, budget, sink, base)) {
+        } else {
+            if (view.needs(AiHint.LANDMARK_PHASE) && landmark(view, budget, sink, base, waited)) {
+                return;
+            }
+            if (waited && script.depth().late(tick) && catchUp(view, budget, sink, base)) {
                 return;
             }
         }
@@ -246,7 +249,7 @@ final class BuildManager implements AiModule {
         StrategyScript.Step s = script.build().get(step);
         if (s.researches()) {
             TechDef tech = view.templates().tech(new TechId(s.research()));
-            if (tech != null) {
+            if (tech != null && (!tech.isPhase() || !view.needs(AiHint.LANDMARK_PHASE))) {
                 treasury.stand(
                         treasury.request(
                                 Managers.BUILD, Treasury.RESEARCH, tech.id().value(), board.price(tech)),
@@ -260,7 +263,7 @@ final class BuildManager implements AiModule {
     /** The build order's step is not due: nothing is kept for it. */
     private void clearDue() {
         memory.set(Slots.DUE_SINCE, 0);
-        board.treasury().cancel(Managers.BUILD, Treasury.STEP, Treasury.STEP_HELD, Treasury.RESEARCH);
+        board.treasury().cancel(Managers.BUILD, Treasury.STEP, Treasury.STEP_HELD, Treasury.RESEARCH, Treasury.PHASE);
     }
 
     /**
@@ -280,15 +283,26 @@ final class BuildManager implements AiModule {
      * the cost, again after {@value BuildOrder#RETRY} ticks if the server refused it (a requirement not yet met).
      */
     private void research(
-            AiView view, AiBudget budget, CommandSink sink, StrategyScript.Step s, int step, boolean waited) {
+            AiView view,
+            AiBudget budget,
+            CommandSink sink,
+            Base home,
+            StrategyScript.Step s,
+            int step,
+            boolean waited) {
         TechDef tech = view.templates().tech(new TechId(s.research()));
-        if (tech == null || view.hasOrQueues(tech)) {
+        boolean landmarkPhase = tech != null && tech.isPhase() && view.needs(AiHint.LANDMARK_PHASE);
+        if (tech == null || (landmarkPhase ? view.phase() >= tech.ordinal() : view.hasOrQueues(tech))) {
             memory.set(Slots.STEP, step + 1L);
             base(0);
             clearDue();
             return;
         }
         if (view.populationUsed() < s.population()) {
+            return;
+        }
+        if (landmarkPhase) {
+            landmark(view, budget, sink, home, waited);
             return;
         }
         if (memory.get(Slots.DUE_SINCE) == 0) {
@@ -311,6 +325,23 @@ final class BuildManager implements AiModule {
                 return;
             }
         }
+    }
+
+    /** Keeps the next landmark's price and uses the ordinary placement and crew selection path. */
+    private boolean landmark(AiView view, AiBudget budget, CommandSink sink, Base home, boolean waited) {
+        var next = view.nextLandmark();
+        Treasury treasury = board.treasury();
+        if (next == null || Placement.building(view, next.building())) {
+            treasury.cancel(Managers.BUILD, Treasury.PHASE);
+            return false;
+        }
+        Request request =
+                treasury.request(Managers.BUILD, Treasury.PHASE, next.tech().value(), board.price(next.building()));
+        treasury.stand(request);
+        if (waited && affordsBesideCentre(request)) {
+            placement.place(view, budget, sink, home, SiteJob.KIND_STEP, next.building(), "", request);
+        }
+        return true;
     }
 
     /**
@@ -396,8 +427,10 @@ final class BuildManager implements AiModule {
                 if (tech == null) {
                     return true;
                 }
+                var landmark = tech.isPhase() && view.needs(AiHint.LANDMARK_PHASE) ? view.nextLandmark() : null;
                 for (String r : view.resources()) {
-                    if (view.stock(r) < view.cost(template, r) + view.cost(tech, r)) {
+                    long price = landmark == null ? view.cost(tech, r) : view.cost(landmark.building(), r);
+                    if (view.stock(r) < view.cost(template, r) + price) {
                         return false;
                     }
                 }

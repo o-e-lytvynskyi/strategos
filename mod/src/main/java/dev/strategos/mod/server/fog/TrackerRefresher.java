@@ -273,8 +273,8 @@ public final class TrackerRefresher {
                 match == null ? 0 : match.roster().generationOf(player.getUUID()),
                 seat == null
                         ? -1
-                        : seat.primaryFaction().map(faction -> faction.value()).orElse(-1),
-                seat != null && seat.hasPerspective() && seat.slot().isAdmin());
+                        : seat.viewingFaction().map(faction -> faction.value()).orElse(-1),
+                seat != null && seat.omniscient());
     }
 
     private int[] visibleHandles(Context context, Map<MatchRuntime, int[]> handles) {

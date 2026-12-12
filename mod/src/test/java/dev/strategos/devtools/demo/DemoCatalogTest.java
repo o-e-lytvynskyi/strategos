@@ -109,11 +109,18 @@ class DemoCatalogTest {
     }
 
     @Test
+    void m15IsThreeChaptersInTheOrderOfTheSpecsScript() {
+        List<DemoChapter> m15 = DemoCatalog.pick(ALL, "m15", "", Set.of());
+        assertThat(ids(m15)).containsExactly("m15_scenario", "m15_observer_fog", "m15_accessibility");
+        assertThat(m15).allMatch(c -> c.version() == 1 && c.groups().getFirst().equals("m15"));
+    }
+
+    @Test
     void everyChapterRunsRevealedExceptFog() {
         assertThat(DemoStage.rules(false).revealMap()).isTrue();
         assertThat(DemoStage.rules(true).revealMap()).isFalse();
         assertThat(ALL.stream().filter(DemoChapter::fogged).map(DemoChapter::id))
-                .containsExactly("fog", "night", "team_fog");
+                .containsExactly("fog", "night", "team_fog", "m15_observer_fog");
     }
 
     @Test

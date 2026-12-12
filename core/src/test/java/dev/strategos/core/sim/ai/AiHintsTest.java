@@ -199,7 +199,7 @@ class AiHintsTest {
 
     @Test
     void theDefaultRulesImplyEveryHintAndEachVariantClearsItsOwn() {
-        assertThat(CivRules.DEFAULTS.hints()).isEqualTo(AiHint.ALL);
+        assertThat(CivRules.DEFAULTS.hints()).isEqualTo(AiHint.DEFAULT);
         assertThat(PopulationRule.DEFAULT.hints()).isEqualTo(AiHint.NEEDS_HOUSING.mask());
         assertThat(PopulationRule.housing(5).hints()).isEqualTo(AiHint.NEEDS_HOUSING.mask());
         assertThat(PopulationRule.fixed(30).hints()).isZero();
@@ -215,7 +215,8 @@ class AiHintsTest {
                 CivRules.DEFAULTS.resource(),
                 CivRules.DEFAULTS.phase(),
                 CivRules.DEFAULTS.placement(),
-                CivRules.DEFAULTS.defeat());
+                CivRules.DEFAULTS.defeat(),
+                CivRules.DEFAULTS.mercenary());
         assertThat(fixed.needs(AiHint.NEEDS_HOUSING)).isFalse();
         assertThat(fixed.needs(AiHint.NEEDS_DROPSITES)).isTrue();
         assertThat(fixed.needs(AiHint.NEEDS_BUILDERS)).isTrue();
@@ -237,6 +238,6 @@ class AiHintsTest {
         assertThat(variant.needs(AiHint.NEEDS_HOUSING)).isFalse();
         assertThat(variant.needs(AiHint.NEEDS_DROPSITES)).isTrue();
         assertThat(standard.needs(AiHint.NEEDS_HOUSING)).isTrue();
-        assertThat(h.core().queries().aiHints(new FactionSlot(1))).isEqualTo(AiHint.ALL);
+        assertThat(h.core().queries().aiHints(new FactionSlot(1))).isEqualTo(AiHint.DEFAULT);
     }
 }

@@ -3,6 +3,7 @@ package dev.strategos.mod.client;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.client.look.FactionPalette;
+import dev.strategos.core.client.look.PaletteMode;
 import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.client.model.ClientPresentation;
 import dev.strategos.core.content.CivDef;
@@ -43,6 +44,7 @@ import dev.strategos.mod.client.territory.BorderEcho;
 import dev.strategos.mod.client.territory.BorderRenderer;
 import dev.strategos.mod.registry.ModEntityTypes;
 import dev.strategos.mod.server.net.payload.PayloadArrived;
+import dev.strategos.mod.server.persist.ReplayFiles;
 import dev.strategos.mod.server.world.BlockClassTable;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -79,6 +81,7 @@ public final class StrategosClient {
     private static final FxPlayer SOUNDS = new FxPlayer(RTS, ARCS);
     private static final UnitLod LOD = new UnitLod();
     private static final ArenaWorldLauncher ARENA = new ArenaWorldLauncher();
+    private static final ReplayFiles REPLAY_FILES = new ReplayFiles();
     private static final BorderEcho BORDER_ECHO = new BorderEcho();
     private static volatile @Nullable MatchJoin match;
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(StrategosClient.class);
@@ -155,6 +158,11 @@ public final class StrategosClient {
     /** The borders' second dirty pass (TERR-03). */
     public static BorderEcho borderEcho() {
         return BORDER_ECHO;
+    }
+
+    /** The client's replay-archive locks, for reading archives at the menu (no server running). */
+    public static ReplayFiles replayFiles() {
+        return REPLAY_FILES;
     }
 
     /** The fog shroud (FOW-07); the client thread's only. */
@@ -282,8 +290,20 @@ public final class StrategosClient {
         PRESENTATION.accept(frame);
     }
 
+    /** Accessibility palette mode from {@link StrategosClientConfig}, defaulting before config loads. */
+    public static PaletteMode paletteMode() {
+        return StrategosClientConfig.SPEC.isLoaded()
+                ? StrategosClientConfig.INSTANCE.paletteMode.get()
+                : PaletteMode.DEFAULT;
+    }
+
+    /** HUD scale factor from {@link StrategosClientConfig}, defaulting to {@code 1.0} before config loads. */
+    public static double hudScale() {
+        return StrategosClientConfig.SPEC.isLoaded() ? StrategosClientConfig.INSTANCE.hudScale.get() : 1.0;
+    }
+
     public static int colour(int faction) {
-        return PRESENTATION.palette().colour(faction);
+        return PRESENTATION.palette().colour(faction, paletteMode());
     }
 
     public static FactionPalette palette(int matchId) {

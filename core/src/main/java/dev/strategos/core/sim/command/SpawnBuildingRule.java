@@ -12,6 +12,7 @@ import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.build.WallGates;
 
 /**
  * SpawnBuilding, admin only (BLD-01): a finished building of a building template for a seated faction, its corner at
@@ -54,7 +55,13 @@ final class SpawnBuildingRule implements CommandRule<SpawnBuilding> {
                 return Tally.rejectAll(envelope, kind(), 0, RejectReason.INVALID_ARGUMENT);
             }
         }
-        state.placeComplete(template.netIndex(), spawn.faction().value(), at, Placing.baseY(state, b, at));
+        int faction = spawn.faction().value();
+        if (!state.legacyReplay()
+                && Placing.isGate(state, template.netIndex(), faction)
+                && WallGates.remaining(state, faction) <= 0) {
+            return Tally.rejectAll(envelope, kind(), 0, RejectReason.LIMIT);
+        }
+        state.placeComplete(template.netIndex(), faction, at, Placing.baseY(state, b, at));
         return Tally.acceptAll(envelope, kind(), 0);
     }
 }

@@ -33,7 +33,6 @@ public final class LobbyPreparation implements LobbyService.Preparation {
     private final LobbyLaunchPlan plan;
     private final List<StartSlot> starts;
     private final String terrainHash;
-    private final List<MatchLobby.Seat> humans;
     private int replies;
     private boolean rejected;
     private boolean admitted;
@@ -46,18 +45,15 @@ public final class LobbyPreparation implements LobbyService.Preparation {
             MatchRuntime match,
             LobbyLaunchPlan plan,
             List<StartSlot> starts,
-            String terrainHash,
-            List<MatchLobby.Seat> humans) {
+            String terrainHash) {
         this.server = server;
         this.match = match;
         this.plan = plan;
         this.starts = List.copyOf(starts);
         this.terrainHash = terrainHash;
-        this.humans = List.copyOf(humans);
     }
 
-    private record Inputs(
-            ResourceLocation map, MapManifest manifest, LobbyLaunchPlan plan, List<MatchLobby.Seat> humans) {}
+    private record Inputs(ResourceLocation map, MapManifest manifest, LobbyLaunchPlan plan) {}
 
     /** Check supported content, bindings and membership without allocating world or match state. */
     public static void validate(StrategosServer server, MatchLobby lobby, SkirmishSetup setup) {
@@ -80,17 +76,13 @@ public final class LobbyPreparation implements LobbyService.Preparation {
                 server.templates().set(),
                 Set.of(CivilisationArt.PLACEHOLDER, CivilisationArt.ROMAN),
                 Scenarios.script(server.server(), Levels.PROFILE));
-        List<MatchLobby.Seat> humans = lobby.seats().stream()
-                .filter(s -> s.kind() == MatchLobby.Kind.HUMAN)
-                .toList();
-        for (MatchLobby.Seat seat : humans) {
-            UUID member = Objects.requireNonNull(seat.occupant());
-            ServerPlayer player = server.server().getPlayerList().getPlayer(member);
-            if (player == null || player.hasDisconnected() || server.matches().occupiesMatchStart(member)) {
+        for (var admission : plan.admissions()) {
+            ServerPlayer player = server.server().getPlayerList().getPlayer(admission.member());
+            if (player == null || player.hasDisconnected() || server.matches().occupiesMatchStart(admission.member())) {
                 throw new IllegalArgumentException("lobby member is unavailable");
             }
         }
-        return new Inputs(map, manifest, plan, humans);
+        return new Inputs(map, manifest, plan);
     }
 
     public static LobbyPreparation start(
@@ -99,20 +91,10 @@ public final class LobbyPreparation implements LobbyService.Preparation {
         ResourceLocation map = inputs.map();
         var manifest = inputs.manifest();
         LobbyLaunchPlan plan = inputs.plan();
-        List<MatchLobby.Seat> humans = inputs.humans();
-        MatchOptions options = new MatchOptions(
-                null,
-                plan.factions(),
-                true,
-                MatchSource.GENERATED,
-                null,
-                MetricsSink.none(),
-                ArenaPolicy.FLOOR_Y,
-                null,
-                plan.play());
+        MatchOptions options = options(plan);
         MatchRuntime rt = placer.place(map, options);
         LobbyPreparation preparation =
-                new LobbyPreparation(server, rt, plan, manifest.startSlots(), manifest.terrainHash(), humans);
+                new LobbyPreparation(server, rt, plan, manifest.startSlots(), manifest.terrainHash());
         try {
             var data = rt.data();
             if (data != null) data.beginLobbyLaunch();
@@ -133,6 +115,20 @@ public final class LobbyPreparation implements LobbyService.Preparation {
         }
     }
 
+    static MatchOptions options(LobbyLaunchPlan plan) {
+        return new MatchOptions(
+                null,
+                plan.factions(),
+                true,
+                MatchSource.GENERATED,
+                null,
+                MetricsSink.none(),
+                ArenaPolicy.FLOOR_Y,
+                null,
+                plan.play(),
+                plan.civs());
+    }
+
     public MatchRuntime match() {
         return match;
     }
@@ -148,8 +144,8 @@ public final class LobbyPreparation implements LobbyService.Preparation {
                 || life == MatchLifecycle.PAUSED) {
             return Status.FAILED;
         }
-        for (MatchLobby.Seat seat : humans) {
-            ServerPlayer player = server.server().getPlayerList().getPlayer(Objects.requireNonNull(seat.occupant()));
+        for (var admission : plan.admissions()) {
+            ServerPlayer player = server.server().getPlayerList().getPlayer(admission.member());
             if (player == null || player.hasDisconnected()) return Status.FAILED;
         }
         if (life != MatchLifecycle.RUNNING) return Status.PREPARING;
@@ -163,19 +159,18 @@ public final class LobbyPreparation implements LobbyService.Preparation {
                 || !core.queries().diplomacy().teamPlay()) return Status.FAILED;
         if (!admitted) {
             if (!match.roster().isEmpty()) return Status.FAILED;
-            for (MatchLobby.Seat seat : humans) {
-                if (server.matches().occupiesMatchStart(Objects.requireNonNull(seat.occupant()))) return Status.FAILED;
+            for (var admission : plan.admissions()) {
+                if (server.matches().occupiesMatchStart(admission.member())) return Status.FAILED;
             }
             try {
-                for (MatchLobby.Seat seat : humans) {
-                    server.matches().join(match, Objects.requireNonNull(seat.occupant()), seat.player());
+                for (var admission : plan.admissions()) {
+                    server.matches().join(match, admission.member(), admission.slot(), admission.observerScope());
                 }
-                for (MatchLobby.Seat seat : humans) {
-                    UUID member = Objects.requireNonNull(seat.occupant());
+                for (var admission : plan.admissions()) {
                     ServerPlayer player = Objects.requireNonNull(
-                            server.server().getPlayerList().getPlayer(member));
+                            server.server().getPlayerList().getPlayer(admission.member()));
                     server.commanders().enter(player, match);
-                    server.net().joined(match, player, seat.player());
+                    server.net().joined(match, player, admission.slot());
                 }
                 admitted = true;
                 admittedAt = server.server().getTickCount();

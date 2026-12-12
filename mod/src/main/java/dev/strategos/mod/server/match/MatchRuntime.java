@@ -37,6 +37,8 @@ import dev.strategos.mod.server.body.AgentTracker;
 import dev.strategos.mod.server.body.BodyRegistry;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.content.Scenarios;
+import dev.strategos.mod.server.fog.FogTerrainBaseline;
+import dev.strategos.mod.server.fog.FogTerrainService;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.tick.InputCollector;
 import dev.strategos.mod.server.tick.OutputAppliers;
@@ -80,6 +82,7 @@ public final class MatchRuntime {
     private final boolean persistent;
     private final @Nullable MatchCore core;
     private final @Nullable MatchData data;
+    private final @Nullable FogTerrainService fogTerrain;
     private final BodyRegistry bodies;
     private final GateDoorBlocks doors = new GateDoorBlocks();
     private final SpawnBudget spawnBudget;
@@ -106,6 +109,7 @@ public final class MatchRuntime {
     private @Nullable String faultMessage;
     private int nextClientSeq = 1;
     private Runnable onLifecycleChange = () -> {};
+    private Runnable onFogRevealChanged = () -> {};
 
     record InitialTerrain(BlockClassTable classes, MaterialTable materials) {}
 
@@ -126,21 +130,8 @@ public final class MatchRuntime {
             @Nullable MatchData data,
             SpawnBudget spawnBudget,
             @Nullable ResourceLocation map,
-            long reclaimNanos) {
-        this(id, space, source, faultPolicy, persistent, core, data, spawnBudget, map, null, reclaimNanos);
-    }
-
-    MatchRuntime(
-            MatchId id,
-            MatchSpace space,
-            MatchSource source,
-            FaultPolicy faultPolicy,
-            boolean persistent,
-            @Nullable MatchCore core,
-            @Nullable MatchData data,
-            SpawnBudget spawnBudget,
-            @Nullable ResourceLocation map,
             @Nullable Integer areaId,
+            boolean maskTerrain,
             long reclaimNanos) {
         this.map = map;
         this.areaId = areaId;
@@ -153,6 +144,10 @@ public final class MatchRuntime {
         this.persistent = persistent;
         this.core = core;
         this.data = data;
+        this.fogTerrain = core == null || !maskTerrain
+                ? null
+                : new FogTerrainService(
+                        space, core.queries().config().factions(), data == null ? null : data.fogTerrain());
         this.spawnBudget = spawnBudget;
         this.bodies = new BodyRegistry(id, space);
         this.log = new MatchLog(LoggerFactory.getLogger(MatchRuntime.class), id);
@@ -163,6 +158,19 @@ public final class MatchRuntime {
     /** Who sits in the match; a saved match's is its blob's. */
     public MatchRoster roster() {
         return roster;
+    }
+
+    public @Nullable FogTerrainService fogTerrain() {
+        return fogTerrain;
+    }
+
+    /** Called once on a new match after map import and before the first gameplay world writes. */
+    void captureFogTerrain(ServerLevel level) {
+        if (fogTerrain != null) {
+            var baseline = FogTerrainBaseline.capture(level, space);
+            fogTerrain.baseline(baseline);
+            if (data != null) data.fogTerrain(baseline);
+        }
     }
 
     /** The match's terrain pages: dirtied by block changes, captured, built and delivered as inputs. */
@@ -474,7 +482,9 @@ public final class MatchRuntime {
 
     private void stepStartup(ServerLevel level, TickInputs inputs) {
         MatchCore c = requireCore();
+        boolean revealedBefore = mapRevealed(c);
         TickOutputs out = c.step(inputs);
+        fogRevealStepped(c, revealedBefore);
         for (OutputEvent event : out.events()) {
             if (event instanceof CommandResult result) {
                 CommandEnvelope source = result.source();
@@ -530,7 +540,9 @@ public final class MatchRuntime {
             diplomacySetup = null;
             presentationSetup = null;
         }
+        boolean revealedBefore = mapRevealed(c);
         TickOutputs out = c.step(inputs);
+        fogRevealStepped(c, revealedBefore);
         for (OutputEvent event : out.events()) {
             if ((event instanceof WorldEffect w && !w.propertiesOnly()) || event instanceof BuildingDestroyed) {
                 claimIndex.invalidate();
@@ -664,6 +676,20 @@ public final class MatchRuntime {
         onLifecycleChange.run();
     }
 
+    /** The registry's hook: runs on the server thread right after a step that stops revealing the map. */
+    void onFogRevealChanged(Runnable hook) {
+        this.onFogRevealChanged = hook;
+    }
+
+    private boolean mapRevealed(MatchCore c) {
+        return c.queries().config().rules().play().revealMap();
+    }
+
+    /** Re-guards the fogged terrain before this tick's packets leave, not at the end-of-tick refresh. */
+    private void fogRevealStepped(MatchCore c, boolean revealedBefore) {
+        if (revealedBefore && !mapRevealed(c)) onFogRevealChanged.run();
+    }
+
     /** The registry's hook: a saved match's record follows its lifecycle. */
     void onLifecycleChange(Runnable hook) {
         this.onLifecycleChange = hook;
@@ -678,8 +704,11 @@ public final class MatchRuntime {
         if (lifecycle.canTransitionTo(MatchLifecycle.FAULTED)) {
             lifecycle = MatchLifecycle.FAULTED;
         }
-        releaseFollowTickets(); // a faulted match steps no more
-        onLifecycleChange.run();
+        try {
+            onLifecycleChange.run();
+        } finally {
+            releaseFollowTickets(); // a faulted match steps no more
+        }
     }
 
     /** A match restored FAULTED: why, as the record or the quarantine says. */

@@ -8,7 +8,8 @@ import dev.strategos.core.sim.build.Construction;
 /**
  * How a faction's buildings are raised (ADR-0028), at two points. {@link #onPlaced} runs when a placement command has
  * made a foundation: the default does nothing and the first builder's arrival commits it; {@link #selfBuilding}'s
- * variant commits it at once. {@link #progress} is asked once per tick for each site under construction: the work it
+ * variant tries to commit at placement and retries while waiting for sight. {@link #progress} is asked once per tick
+ * for each site under construction: the work it
  * adds, in millionths of a tick at one builder's rate. The default is {@code r × n^0.7} from the builders at work;
  * {@link #selfBuilding} adds a fixed rate and needs none. Stateless: a rule keeps nothing per site.
  */
@@ -34,6 +35,11 @@ public interface ConstructionRule {
         return AiHint.NEEDS_BUILDERS.mask();
     }
 
+    /** Whether a foundation can commit once scouted without an assigned builder. */
+    default boolean buildsUnattended() {
+        return false;
+    }
+
     /** Called as the placement command creates foundation {@code site}, before any builder is assigned. */
     void onPlaced(MatchState s, int site);
 
@@ -43,13 +49,18 @@ public interface ConstructionRule {
      */
     long progress(MatchState s, int site);
 
-    /** The foundation is committed at placement and the site gains {@code rate} of one builder's work a tick, builders or none. */
+    /** The foundation commits with sight and gains {@code rate} of a builder's work each tick. */
     static ConstructionRule selfBuilding(double rate) {
         long perTick = Math.round(Construction.MICRO * rate);
         return new ConstructionRule() {
             @Override
             public void onPlaced(MatchState s, int site) {
                 Construction.commit(s, site);
+            }
+
+            @Override
+            public boolean buildsUnattended() {
+                return true;
             }
 
             @Override

@@ -13,6 +13,15 @@ final class BuildingRestore {
 
     /** Restores {@code saved}; the writer's blocks are the world's already. */
     static void restore(MatchState state, List<BuildingStore.Saved> saved) {
+        for (var slot : saved) {
+            var paid = slot.site().paidCost();
+            if (paid.isPresent()
+                    && (!slot.alive()
+                            || slot.state() != BuildingStore.FOUNDATION
+                            || paid.get().size() != state.treasury().resources())) {
+                throw new IllegalArgumentException("invalid paid foundation cost in the saved buildings");
+            }
+        }
         BuildingStore buildings = state.buildings();
         buildings.restore(saved, id -> {
             TechDef tech = state.templates().tech(new TechId(id));

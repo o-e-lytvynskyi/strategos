@@ -30,11 +30,15 @@ public final class BorderGeometry {
     public static final int SECTION = 16;
 
     /** ARGB of the viewer's own borders, an ally's and anyone else's. */
-    public static final int OWN = 0xD03B82F6;
+    public static final int OWN = 0xD03C93F4;
 
     public static final int ALLY = 0xD022C55E;
-    public static final int ENEMY = 0xD0EF4444;
+    public static final int ENEMY = 0xD0FF5B4A;
 
+    /** The dark edge keeps the border visible on light terrain. */
+    public static final int EDGE = 0xD0101010;
+
+    private static final float EDGE_WIDTH = 0.1F;
     private static final int TILES_PER_SECTION = SECTION / TerritoryGrid.TILE;
     private static final int PIECES_PER_EDGE = TerritoryGrid.TILE / PIECE;
 
@@ -126,6 +130,23 @@ public final class BorderGeometry {
             IntPredicate allied,
             IntBinaryOperator floorY,
             Buffer out) {
+        extract(grid, sectionX, sectionZ, viewer, allied, floorY, OWN, ALLY, ENEMY, out);
+    }
+
+    /**
+     * Extracts section column ({@code sectionX}, {@code sectionZ}) using explicit own, ally and enemy border colours.
+     */
+    public static void extract(
+            TerritoryGrid grid,
+            int sectionX,
+            int sectionZ,
+            int viewer,
+            IntPredicate allied,
+            IntBinaryOperator floorY,
+            int ownColour,
+            int allyColour,
+            int enemyColour,
+            Buffer out) {
         out.clear();
         int tx0 = sectionX * TILES_PER_SECTION;
         int tz0 = sectionZ * TILES_PER_SECTION;
@@ -135,7 +156,7 @@ public final class BorderGeometry {
                 if (owner < 0) {
                     continue;
                 }
-                int colour = owner == viewer ? OWN : allied.test(owner) ? ALLY : ENEMY;
+                int colour = owner == viewer ? ownColour : allied.test(owner) ? allyColour : enemyColour;
                 int stride = grid.connected(tx, tz) ? 1 : 2; // dashed: every other piece
                 int bx = tx * TerritoryGrid.TILE;
                 int bz = tz * TerritoryGrid.TILE;
@@ -146,35 +167,37 @@ public final class BorderGeometry {
                     int a = p * PIECE;
                     if (grid.owner(tx - 1, tz) != owner) {
                         float y = floorY.applyAsInt(bx, bz + a) + LIFT;
-                        out.add(lx, lz + a, lx + WIDTH, lz + a + PIECE, y, colour);
+                        verticalStrip(out, lx, lz + a, y, WIDTH, colour);
                     }
                     if (grid.owner(tx + 1, tz) != owner) {
                         float y = floorY.applyAsInt(bx + far, bz + a) + LIFT;
-                        out.add(
-                                lx + TerritoryGrid.TILE - WIDTH,
-                                lz + a,
-                                lx + TerritoryGrid.TILE,
-                                lz + a + PIECE,
-                                y,
-                                colour);
+                        verticalStrip(out, lx + TerritoryGrid.TILE, lz + a, y, -WIDTH, colour);
                     }
                     if (grid.owner(tx, tz - 1) != owner) {
                         float y = floorY.applyAsInt(bx + a, bz) + LIFT;
-                        out.add(lx + a, lz, lx + a + PIECE, lz + WIDTH, y, colour);
+                        horizontalStrip(out, lx + a, lz, y, WIDTH, colour);
                     }
                     if (grid.owner(tx, tz + 1) != owner) {
                         float y = floorY.applyAsInt(bx + a, bz + far) + LIFT;
-                        out.add(
-                                lx + a,
-                                lz + TerritoryGrid.TILE - WIDTH,
-                                lx + a + PIECE,
-                                lz + TerritoryGrid.TILE,
-                                y,
-                                colour);
+                        horizontalStrip(out, lx + a, lz + TerritoryGrid.TILE, y, -WIDTH, colour);
                     }
                 }
             }
         }
+    }
+
+    private static void verticalStrip(Buffer out, float x, float z, float y, float width, int colour) {
+        float inner = x + width;
+        float edge = inner - Math.copySign(EDGE_WIDTH, width);
+        out.add(Math.min(x, edge), z, Math.max(x, edge), z + PIECE, y, colour);
+        out.add(Math.min(edge, inner), z, Math.max(edge, inner), z + PIECE, y, EDGE);
+    }
+
+    private static void horizontalStrip(Buffer out, float x, float z, float y, float width, int colour) {
+        float inner = z + width;
+        float edge = inner - Math.copySign(EDGE_WIDTH, width);
+        out.add(x, Math.min(z, edge), x + PIECE, Math.max(z, edge), y, colour);
+        out.add(x, Math.min(edge, inner), x + PIECE, Math.max(edge, inner), y, EDGE);
     }
 
     /**

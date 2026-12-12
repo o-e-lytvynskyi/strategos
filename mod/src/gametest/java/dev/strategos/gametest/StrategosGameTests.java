@@ -50,7 +50,13 @@ public final class StrategosGameTests {
 
     private StrategosGameTests() {}
 
-    // After each batch: its matches go, then nothing of it may be left (QA-04.6). Vanilla finds these by batch name.
+    // After each batch: its matches go, then nothing of it may be left (QA-04.6). Vanilla finds these
+    // by batch name.
+
+    @AfterBatch(batch = "scenario_campaign")
+    public static void afterScenarioCampaign(ServerLevel level) {
+        afterBatch(level, "scenario_campaign");
+    }
 
     @AfterBatch(batch = "production")
     public static void afterProduction(ServerLevel level) {
@@ -266,6 +272,11 @@ public final class StrategosGameTests {
         afterBatch(level, "perf_s11_pan");
     }
 
+    @AfterBatch(batch = "fog_terrain")
+    public static void afterFogTerrain(ServerLevel level) {
+        afterBatch(level, "fog_terrain");
+    }
+
     @AfterBatch(batch = "fog_no_match_pairs")
     public static void afterFogNoMatchPairs(ServerLevel level) {
         afterBatch(level, "fog_no_match_pairs");
@@ -420,6 +431,12 @@ public final class StrategosGameTests {
         CivTests.unloadProbe();
     }
 
+    @AfterBatch(batch = "civ_signature")
+    public static void afterCivSignature(ServerLevel level) {
+        afterBatch(level, "civ_signature");
+        CivTests.unloadProbe();
+    }
+
     @AfterBatch(batch = "ai_economy")
     public static void afterAiEconomy(ServerLevel level) {
         afterBatch(level, "ai_economy");
@@ -468,6 +485,11 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "content_used_building")
     public static void afterContentUsedBuilding(ServerLevel level) {
         afterBatch(level, "content_used_building");
+    }
+
+    @AfterBatch(batch = "content_external_pack")
+    public static void afterContentExternalPack(ServerLevel level) {
+        afterBatch(level, "content_external_pack");
     }
 
     @AfterBatch(batch = "eco_nodes")
@@ -913,6 +935,16 @@ public final class StrategosGameTests {
     @AfterBatch(batch = "writer_treasures")
     public static void afterWriterTreasures(ServerLevel level) {
         afterBatch(level, "writer_treasures");
+    }
+
+    @AfterBatch(batch = "observer_commands")
+    public static void afterObserverCommands(ServerLevel level) {
+        afterBatch(level, "observer_commands");
+    }
+
+    @AfterBatch(batch = "observer_vision")
+    public static void afterObserverVision(ServerLevel level) {
+        afterBatch(level, "observer_vision");
     }
 
     /** The batches of {@code runGameTestSlow}: {@code slow} and the map batches ({@code map_…}), which only it runs. */

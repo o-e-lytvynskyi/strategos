@@ -65,8 +65,8 @@ class ModArchitectureTest {
     private static final ArchRule ATTACHMENTS_NEVER_SYNC_MATCH_STATE = noClasses()
             .should()
             .callMethodWhere(callTo("net.neoforged.neoforge.attachment.AttachmentType$Builder", "sync"))
-            .because(
-                    "match state leaves through explicit recipient projections, never attachment synchronization (NET-03/B6)");
+            .because("match state leaves through explicit recipient projections, never attachment synchronization"
+                    + " (NET-03/B6)");
 
     private static final ArchRule ONLY_NET_GATEWAY_SENDS = noClasses()
             .that()
@@ -146,7 +146,7 @@ class ModArchitectureTest {
             .should()
             .onlyDependOnClassesThat(DescribedPredicate.describe(
                     "are platform classes or one of the routers",
-                    (JavaClass c) -> List.of("BlockChangeRouter", "FogGate", "CommanderGuard")
+                    (JavaClass c) -> List.of("BlockChangeRouter", "FogGate", "CommanderGuard", "FogTerrainService")
                                     .contains(c.getSimpleName())
                             || startsWithAny(
                                     c.getPackageName(),

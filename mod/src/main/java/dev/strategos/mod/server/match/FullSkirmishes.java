@@ -146,7 +146,7 @@ public final class FullSkirmishes {
             Scenario.Slot source = authored.slots().get(faction);
             slots.add(new Scenario.Slot("human", source.resources(), List.of(), source.civ(), true));
         }
-        return new Scenario(map, authored.victory(), slots);
+        return new Scenario(map, authored.victory(), slots, authored.script());
     }
 
     private static FullSetupPlan.AiScripts pinScripts(

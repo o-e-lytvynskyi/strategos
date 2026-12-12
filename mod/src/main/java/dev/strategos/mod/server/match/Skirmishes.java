@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.shared.Victory;
@@ -66,7 +67,8 @@ public final class Skirmishes {
             UUID player,
             ResourceLocation scenario,
             @Nullable SkirmishSetup setup,
-            @Nullable List<StartSlot> startsOverride) {}
+            @Nullable List<StartSlot> startsOverride,
+            ObserverScope observerScope) {}
 
     private static final Logger LOG = LoggerFactory.getLogger(Skirmishes.class);
 
@@ -74,7 +76,11 @@ public final class Skirmishes {
 
     /** Once {@code match} runs, it plays {@code scenario} bot against bot, {@code observer} watching. */
     public void observe(MatchRuntime match, UUID observer, ResourceLocation scenario) {
-        pending.add(new Pending(match, observer, scenario, null, null));
+        observe(match, observer, scenario, ObserverScope.ALL);
+    }
+
+    public void observe(MatchRuntime match, UUID observer, ResourceLocation scenario, ObserverScope scope) {
+        pending.add(new Pending(match, observer, scenario, null, null, scope));
     }
 
     /** {@code player}'s skirmish in the arena's next slot. */
@@ -149,7 +155,7 @@ public final class Skirmishes {
             player.sendSystemMessage(Component.translatable("strategos.skirmish.area.no_start_resources"));
         }
         MatchRuntime rt = server.matches().create(level, area, options);
-        pending.add(new Pending(rt, playerId, scenarioId, setup, starts));
+        pending.add(new Pending(rt, playerId, scenarioId, setup, starts, ObserverScope.ALL));
         LOG.info("Open-world skirmish {} on area '{}' with {} for {}: {}", rt.id(), area.name(), map, playerId, setup);
         return rt;
     }
@@ -427,7 +433,7 @@ public final class Skirmishes {
         MatchOptions options = base.withPlay(play(setup))
                 .withCivs(civs(setup, base.factions(), server.templates().set()));
         MatchRuntime rt = placer.place(map, options);
-        pending.add(new Pending(rt, player, scenario, setup, null));
+        pending.add(new Pending(rt, player, scenario, setup, null, ObserverScope.ALL));
         LOG.info("Skirmish {} on {} for {}: {}", rt.id(), map, player, setup);
         return rt;
     }
@@ -531,7 +537,10 @@ public final class Skirmishes {
             return scenario;
         }
         return new Scenario(
-                scenario.map(), scenario.victory(), List.copyOf(scenario.slots().subList(0, factions)));
+                scenario.map(),
+                scenario.victory(),
+                List.copyOf(scenario.slots().subList(0, factions)),
+                scenario.script());
     }
 
     private static void watch(StrategosServer server, Pending p, MatchCore core) {
@@ -550,11 +559,11 @@ public final class Skirmishes {
                 server,
                 p.match(),
                 fitted(
-                        new Scenario(scenario.map(), scenario.victory(), computers),
+                        new Scenario(scenario.map(), scenario.victory(), computers, scenario.script()),
                         core.queries().config().factions()),
                 core,
                 p.startsOverride());
-        seat(server, p.match(), p.player(), PlayerSlot.ADMIN);
+        seat(server, p.match(), p.player(), PlayerSlot.ADMIN, p.observerScope());
     }
 
     /**
@@ -581,7 +590,7 @@ public final class Skirmishes {
         apply(
                 server,
                 p.match(),
-                new Scenario(scenario.map(), scenario.victory(), slots),
+                new Scenario(scenario.map(), scenario.victory(), slots, scenario.script()),
                 core,
                 p.startsOverride(),
                 profile -> profile.equals(Levels.PROFILE)
@@ -599,7 +608,7 @@ public final class Skirmishes {
             }
         }
         p.match().submit(PlayerSlot.ADMIN, new RuleChange("populationMax", String.valueOf(setup.populationCap())));
-        seat(server, p.match(), p.player(), new PlayerSlot(0));
+        seat(server, p.match(), p.player(), new PlayerSlot(0), ObserverScope.ALL);
     }
 
     private static void apply(
@@ -636,10 +645,11 @@ public final class Skirmishes {
         }
     }
 
-    private static void seat(StrategosServer server, MatchRuntime rt, UUID player, PlayerSlot slot) {
+    private static void seat(
+            StrategosServer server, MatchRuntime rt, UUID player, PlayerSlot slot, ObserverScope scope) {
         ServerPlayer online = server.server().getPlayerList().getPlayer(player);
         if (online != null) {
-            server.matches().join(rt, player, slot);
+            server.matches().join(rt, player, slot, scope);
             server.commanders().enter(online, rt);
             server.net().joined(rt, online, slot);
         }

@@ -32,8 +32,11 @@ public final class LobbyViews {
                             case HUMAN -> LobbyConfiguration.Kind.HUMAN;
                             case AI -> LobbyConfiguration.Kind.AI;
                             case CLOSED -> LobbyConfiguration.Kind.CLOSED;
+                            case OBSERVER -> LobbyConfiguration.Kind.OBSERVER;
                         },
-                        s.faction().value(),
+                        s.kind() == MatchLobby.Kind.OBSERVER
+                                ? s.observerScope().faction()
+                                : s.faction().value(),
                         s.team(),
                         s.civilisation(),
                         s.colour()))

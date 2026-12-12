@@ -1,0 +1,22 @@
+{
+  "v": 9,
+  "config": {
+    "id": 1,
+    "seed": "000000000000002a",
+    "bounds": { "sizeX": 64, "sizeZ": 64, "minY": 0, "maxY": 31, "flatFloorY": 1.0 },
+    "factions": 1,
+    "rules": { "commandsPerTick": 256, "unitCap": 4096 }
+  },
+  "tick": 0,
+  "templateSetHash": "b4dc5f372084f6e5",
+  "slots": { "generations": [], "free": [] },
+  "units": [],
+  "pendingCommands": [],
+  "pages": [],
+  "play": {
+    "diplomacy": { "teams": [0], "bindings": [{ "player": 0, "faction": 0 }], "grants": [], "locked": false },
+    "presentation": [{ "civilisation": "strategos:default", "colour": -1 }],
+    "scenario": { "script": { "objectives": [{ "id": "legacy", "titleKey": "legacy.key" }] }, "states": ["ACTIVE"] },
+    "legacyMetadata": { "source": "fixture" }
+  }
+}

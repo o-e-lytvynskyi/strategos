@@ -2,6 +2,8 @@ package dev.strategos.core.client.audio;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.strategos.core.client.hud.AlertSoundPlan;
+import dev.strategos.core.client.hud.NotificationFeed.Kind;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.FxKind;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,23 @@ class FxMappingTest {
         for (CommandOutcome outcome : CommandOutcome.values()) {
             assertThat(Sounds.of(outcome).category()).isEqualTo(Sounds.Category.UI);
         }
+    }
+
+    @Test
+    void originalAlertCuesKeepTheExistingRateLimitAndOtherSounds() {
+        AlertSoundPlan alerts = new AlertSoundPlan();
+        assertThat(Sounds.alertSound(
+                        Kind.UNDER_ATTACK, AlertSoundPlan.cue(Kind.UNDER_ATTACK).sound()))
+                .isEqualTo("strategos:cue.under_attack");
+        assertThat(Sounds.alertSound(Kind.PHASE, AlertSoundPlan.cue(Kind.PHASE).sound()))
+                .isEqualTo("strategos:cue.phase_advance");
+        assertThat(Sounds.alertSound(Kind.WAVE, AlertSoundPlan.cue(Kind.WAVE).sound()))
+                .isEqualTo("minecraft:event.raid.horn");
+        assertThat(alerts.next(Kind.UNDER_ATTACK, 1)).isNotNull();
+        assertThat(alerts.next(Kind.UNDER_ATTACK, 2)).isNull();
+        assertThat(alerts.next(Kind.PHASE, 2)).isNotNull();
+        assertThat(alerts.next(Kind.UNDER_ATTACK, 1 + AlertSoundPlan.EVERY_TICKS))
+                .isNotNull();
     }
 
     @Test

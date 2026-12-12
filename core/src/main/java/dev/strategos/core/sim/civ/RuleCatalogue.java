@@ -73,6 +73,11 @@ public final class RuleCatalogue {
         add(m, SeamKind.UPKEEP, RuleFactory.fixed(DEFAULT_ID, UpkeepRule.class, UpkeepRule.DEFAULT));
         add(m, SeamKind.RESOURCES, RuleFactory.fixed(DEFAULT_ID, ResourceRule.class, ResourceRule.DEFAULT));
         add(m, SeamKind.PHASE, RuleFactory.fixed(DEFAULT_ID, PhaseRule.class, PhaseRule.DEFAULT));
+        // AFTER-M14: bind CIV-04 landmarks@1 and mercenaries@1 variants to M14 CIV-03 civilisations and run 4-civ QA-16
+        // BalanceMatrix (80-120/200)
+        add(m, SeamKind.PHASE, RuleFactory.of("landmarks@1", PhaseRule.class, LandmarkPhase::decode));
+        add(m, SeamKind.MERCENARY, RuleFactory.fixed(DEFAULT_ID, MercenaryRule.class, MercenaryRule.DEFAULT));
+        add(m, SeamKind.MERCENARY, RuleFactory.of("mercenaries@1", MercenaryRule.class, MercenaryRule::decode));
         add(m, SeamKind.PLACEMENT, RuleFactory.fixed(DEFAULT_ID, PlacementRule.class, PlacementRule.DEFAULT));
         add(m, SeamKind.DEFEAT, RuleFactory.fixed(DEFAULT_ID, DefeatRule.class, DefeatRule.DEFAULT));
         return new RuleCatalogue(freeze(m));
@@ -129,7 +134,8 @@ public final class RuleCatalogue {
                 create(civ, SeamKind.RESOURCES, ResourceRule.class),
                 create(civ, SeamKind.PHASE, PhaseRule.class),
                 create(civ, SeamKind.PLACEMENT, PlacementRule.class),
-                create(civ, SeamKind.DEFEAT, DefeatRule.class));
+                create(civ, SeamKind.DEFEAT, DefeatRule.class),
+                create(civ, SeamKind.MERCENARY, MercenaryRule.class));
     }
 
     private <S> S create(CivDef civ, SeamKind kind, Class<S> type) {

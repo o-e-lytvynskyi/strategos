@@ -23,6 +23,7 @@ public record StrategosSettings(
         StrategosConfig.Journal journal,
         int pathThreads,
         int journalRingMinutes,
+        boolean recordFullReplays,
         ReconnectSettings reconnect) {
     public StrategosSettings {
         Objects.requireNonNull(reconnect, "reconnect");
@@ -43,6 +44,7 @@ public record StrategosSettings(
                 config.journal.get(),
                 config.pathThreads.getAsInt(),
                 config.journalRingMinutes.getAsInt(),
+                config.recordFullReplays.getAsBoolean(),
                 new ReconnectSettings(config.reconnectSeconds.getAsInt(), config.reconnectPolicy.get()));
     }
 }
