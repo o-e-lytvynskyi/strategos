@@ -83,3 +83,10 @@ machine left idle first gave 4.805 (M10 T25a). The foreign-load profiler (ADR-00
 process, so it calls the environment valid: the residual heat of the previous run is not "foreign
 load". Run `jmh` first in a chain of gates, or after an idle pause, and rerun a lone new regression
 on a quiet machine before treating it as the code's.
+
+## An L1 `ThreadMXBean` allocation window is not a gate
+
+M14 T9 pinned "no allocation in steady state" with `getThreadAllocatedBytes` around 20 evaluations in a unit test;
+in full-suite runs the same code read 296, 56 and 0 bytes (no allocation site existed: JIT and lazy initialisation
+inside the window). A zero-allocation claim goes into a JMH bench listed in `core/build.gradle`'s `hotPathKernels`
+(checked by `jmhCompare`) and into `perf/jmh-suite.json`'s inventory; the unit test pins behaviour only.

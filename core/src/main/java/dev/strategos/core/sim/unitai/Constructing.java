@@ -85,7 +85,7 @@ final class Constructing {
         if (!workable(s, i, site)) {
             return; // its think ends the order
         }
-        if (!Construction.commit(s, site)) {
+        if (!Construction.commit(s, site, true)) {
             UnitAi.finishOrder(ctx, true);
             return;
         }

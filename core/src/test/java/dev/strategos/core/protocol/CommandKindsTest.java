@@ -58,6 +58,17 @@ class CommandKindsTest {
                         "strategos:formation_move",
                         "strategos:delete_units",
                         "strategos:spawn_treasure",
+                        "strategos:attack_ground",
+                        "strategos:pick_up",
+                        "strategos:spawn_relics",
+                        "strategos:spawn_sites",
+                        "strategos:barter",
+                        "strategos:trade",
+                        "strategos:set_relation",
+                        "strategos:tribute",
+                        "strategos:spawn_shoals",
+                        "strategos:load",
+                        "strategos:unload",
                         "strategos:install_scenario");
     }
 
@@ -94,6 +105,9 @@ class CommandKindsTest {
                         CommandKinds.SET_AI,
                         CommandKinds.SPAWN_DEPOSIT,
                         CommandKinds.SPAWN_TREASURE,
+                        CommandKinds.SPAWN_RELICS,
+                        CommandKinds.SPAWN_SITES,
+                        CommandKinds.SPAWN_SHOALS,
                         CommandKinds.INSTALL_SCENARIO);
     }
 

@@ -17,7 +17,9 @@ public enum MaterialKind {
     /** A mine or a quarry: a spawned deposit, never a block's own kind (ECO-08). */
     DEPOSIT,
     /** An animal's meat: alive it is slaughtered, dead its carcass is gathered; never a block's own kind (ECO-16). */
-    CARCASS;
+    CARCASS,
+    /** A shoal of fish on water cells: spawned by a map's {@code shoal_<n>} site, gathered only by ships, never a block's own kind (UNIT-08). */
+    FISH;
 
     public int code() {
         return switch (this) {
@@ -29,6 +31,7 @@ public enum MaterialKind {
             case CROP -> 6;
             case DEPOSIT -> 7;
             case CARCASS -> 8;
+            case FISH -> 9;
         };
     }
 
@@ -42,6 +45,7 @@ public enum MaterialKind {
             case 6 -> CROP;
             case 7 -> DEPOSIT;
             case 8 -> CARCASS;
+            case 9 -> FISH;
             default -> throw new IllegalArgumentException("no material kind with code " + code);
         };
     }
@@ -57,6 +61,7 @@ public enum MaterialKind {
             case CROP -> "crop";
             case DEPOSIT -> "deposit";
             case CARCASS -> "carcass";
+            case FISH -> "fish";
         };
     }
 }

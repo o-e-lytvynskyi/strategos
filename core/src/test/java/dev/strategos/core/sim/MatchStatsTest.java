@@ -8,6 +8,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -22,7 +23,7 @@ class MatchStatsTest {
         SimHarness h = SimHarness.builder()
                 .size(96, 64)
                 .yBand(0, 31, 1)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.CONQUEST, false, false, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.CONQUEST, false, false, false)))
                 .build();
         h.publishAll(VoxelFixtures.flat(96, 64, 32, 1));
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(CIVIC_CENTRE, new FactionSlot(0), 4, 4, 0));

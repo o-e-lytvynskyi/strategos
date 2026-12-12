@@ -95,9 +95,32 @@ public final class CommandKinds {
 
     public static final CommandKind<SpawnTreasure> SPAWN_TREASURE = new CommandKind<>(
             "strategos:spawn_treasure", 41, SpawnTreasure.class, SpawnTreasure.CODEC, SpawnTreasure.WIRE, true);
+    public static final CommandKind<AttackGround> ATTACK_GROUND = new CommandKind<>(
+            "strategos:attack_ground", 42, AttackGround.class, AttackGround.CODEC, AttackGround.WIRE, false);
+    public static final CommandKind<PickUp> PICK_UP =
+            new CommandKind<>("strategos:pick_up", 43, PickUp.class, PickUp.CODEC, PickUp.WIRE, false);
+    public static final CommandKind<SpawnRelics> SPAWN_RELICS = new CommandKind<>(
+            "strategos:spawn_relics", 44, SpawnRelics.class, SpawnRelics.CODEC, SpawnRelics.WIRE, true);
+    public static final CommandKind<SpawnSites> SPAWN_SITES =
+            new CommandKind<>("strategos:spawn_sites", 45, SpawnSites.class, SpawnSites.CODEC, SpawnSites.WIRE, true);
+    public static final CommandKind<Barter> BARTER =
+            new CommandKind<>("strategos:barter", 46, Barter.class, Barter.CODEC, Barter.WIRE, false);
+    public static final CommandKind<Trade> TRADE =
+            new CommandKind<>("strategos:trade", 47, Trade.class, Trade.CODEC, Trade.WIRE, false);
+    public static final CommandKind<SetRelation> SET_RELATION = new CommandKind<>(
+            "strategos:set_relation", 48, SetRelation.class, SetRelation.CODEC, SetRelation.WIRE, false);
+
+    public static final CommandKind<Tribute> TRIBUTE =
+            new CommandKind<>("strategos:tribute", 49, Tribute.class, Tribute.CODEC, Tribute.WIRE, false);
+    public static final CommandKind<SpawnShoals> SPAWN_SHOALS = new CommandKind<>(
+            "strategos:spawn_shoals", 50, SpawnShoals.class, SpawnShoals.CODEC, SpawnShoals.WIRE, true);
+    public static final CommandKind<Load> LOAD =
+            new CommandKind<>("strategos:load", 51, Load.class, Load.CODEC, Load.WIRE, false);
+    public static final CommandKind<Unload> UNLOAD =
+            new CommandKind<>("strategos:unload", 52, Unload.class, Unload.CODEC, Unload.WIRE, false);
 
     public static final CommandKind<InstallScenario> INSTALL_SCENARIO = new CommandKind<>(
-            "strategos:install_scenario", 42, InstallScenario.class, InstallScenario.CODEC, InstallScenario.WIRE, true);
+            "strategos:install_scenario", 53, InstallScenario.class, InstallScenario.CODEC, InstallScenario.WIRE, true);
 
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
@@ -141,6 +164,17 @@ public final class CommandKinds {
             FORMATION_MOVE,
             DELETE_UNITS,
             SPAWN_TREASURE,
+            ATTACK_GROUND,
+            PICK_UP,
+            SPAWN_RELICS,
+            SPAWN_SITES,
+            BARTER,
+            TRADE,
+            SET_RELATION,
+            TRIBUTE,
+            SPAWN_SHOALS,
+            LOAD,
+            UNLOAD,
             INSTALL_SCENARIO));
 
     private final List<CommandKind<?>> kinds;

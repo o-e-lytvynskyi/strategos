@@ -36,7 +36,7 @@ class TemplateSetTest {
                 .as("ids sort the worker after the infantry: M2's indices stay")
                 .isEqualTo(2);
         assertThat(worker.classes()).containsExactly("Builder", "Gatherer", "Organic", "Unit", "Worker");
-        assertThat(set.all()).hasSize(28);
+        assertThat(set.all()).hasSize(43);
         assertThat(set.all().subList(0, 3)).containsExactly(walker, infantry, worker);
         assertThat(set.all().subList(3, 7))
                 .as("the buildings, appended after M2's pinned units, in id order")
@@ -111,7 +111,8 @@ class TemplateSetTest {
                         "strategos:guild_lumber",
                         "strategos:guild_mining",
                         "strategos:phalanx",
-                        "strategos:skirmish_drill"); // M10 T16's, appended
+                        "strategos:skirmish_drill", // M10 T16's, appended
+                        "strategos:cartography"); // M14 T19's, appended
         assertThat(set.techByIndex(0)).isSameAs(tech);
         assertThat(tech.cost()).isEqualTo(java.util.Map.of("food", 100.0, "wood", 50.0));
         assertThat(tech.ticks()).isEqualTo(600);
@@ -198,13 +199,14 @@ class TemplateSetTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> set(new UnitTemplate(walker.id(), 0, walker.bodyType(), 0, 0.6f, 1.8f)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(28)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> TemplateSet.builtin().byIndex(43)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // M5 combat content (horseman, barracks roster, town bell) without $techs / Researcher - pin after M5+M6 merge;
     // M9 T2: the buildings' TerritoryInfluence (TERR-01); M9 T5: Placement/territory (TERR-02); M9 T10: the garrison's
     // heal and ejectBelow, the houses' and the tower's holders (BLD-10); M9 T7: Capturable and Capture (CMB-10).
     // M9 T11, T13: unchanged (the sentry tower, the palisade and its gate are in the tech set only, BLD-12, BLD-13).
+    // UNIT-08 T23: the transport and the warship appended, trained at the dock.
     private static final String BUILTIN_VERSION_BEFORE_TECH_01 =
             "426ba9a4b4049c6504b4f0d3de7770ecbfb5734b6b4b26faa976cc70eaf1b8b7";
 
@@ -218,8 +220,18 @@ class TemplateSetTest {
     // holders (BLD-10); M9 T7: Capturable and Capture, Town's garrison regeneration (CMB-10); M9 T11: the sentry tower,
     // its blueprint, its place on the Village worker's list and its Upgrade (BLD-12); M9 T13: the palisade and its
     // gate, the worker's list (BLD-13). Rebaselined after merging M5 combat content into BuiltinTemplates.
+    // CMB-15 T5: the catapult's Body/model is "catapult" (its own renderer), not the ram's.
+    // BLD-14 T6: the stone wall, its gate and its tower appended (Wall/tower, Wall/towerTemplate, Wall/gateLayers,
+    // Wall/gateBlock), the three on Town's builder list.
     // ECO-11 appends the iron cache; excluding that one template reproduces the previous 27-template SHA.
-    private static final String BUILTIN_VERSION = "2588ba61dd66e9c61481fc11df7e7d9580e4e5de1736527942fab0d308f41dcf";
+    // BLD-14 T7 review fix: stone_wall_gate Wall/gateLayers 4 -> 3 (lintel over the gate).
+    // MATCH-10 T11: the wonder appended and added to City's builder list.
+    // ECO-12 T15: the corral appended and on the Village worker's list, sheep and pig priced, the rider's meat rate.
+    // ECO-13 T16: the market appended, in the Town phase's build list after the temple.
+    // ECO-13 T17: the trader appended, trained at the market.
+    // MATCH-11 T19: the cartography tech appended, researched at the market.
+    // UNIT-08 T22: the dock and the fishing boat appended, the dock on the Village worker's list after the corral.
+    private static final String BUILTIN_VERSION = "43f88b67c6f86f0dc261adc02057fe6f9a3a0434b0465754ab980de13a09237d";
 
     private static TemplateSet set(UnitTemplate template) {
         return new TemplateSet(List.of(template));

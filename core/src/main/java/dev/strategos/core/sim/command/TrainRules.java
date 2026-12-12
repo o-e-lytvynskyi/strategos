@@ -32,6 +32,28 @@ final class TrainRules {
         return Ownership.building(envelope.issuer(), handle, state);
     }
 
+    /** Refusal when {@code faction} cannot train hero {@code template} now, or null for non-heroes / allowed. */
+    private static @Nullable RejectReason heroRefusal(MatchState state, int faction, UnitTemplate template) {
+        int index = template.netIndex();
+        if (!state.templates().isHero(index)) {
+            return null;
+        }
+        if (state.play().heroes().hasAlive(faction)) {
+            return RejectReason.HERO_ALIVE;
+        }
+        int heroIdx = state.templates().heroIndex(index);
+        if (state.play().heroes().isUsed(faction, heroIdx)) {
+            return RejectReason.HERO_USED;
+        }
+        BuildingStore b = state.buildings();
+        for (int handle : b.handles()) {
+            if (b.faction(handle) == faction && b.queues().hasEntry(handle, state.templates()::isHero)) {
+                return RejectReason.HERO_QUEUED;
+            }
+        }
+        return null;
+    }
+
     static final class TrainRule implements CommandRule<Train> {
         @Override
         public CommandKind<Train> kind() {
@@ -53,10 +75,14 @@ final class TrainRules {
                     || !Production.trains(state, train.building(), template.netIndex())) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNSUPPORTED);
             }
+            int faction = b.faction(train.building());
+            RejectReason hero = heroRefusal(state, faction, template);
+            if (hero != null) {
+                return Tally.rejectAll(envelope, kind(), 1, hero);
+            }
             if (b.queues().queueSize(train.building()) >= BuildingStore.QUEUE_MAX) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.QUEUE_FULL);
             }
-            int faction = b.faction(train.building());
             if (!Production.hireFits(state, faction, template.netIndex(), 1)) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNIT_CAP);
             }
@@ -99,10 +125,17 @@ final class TrainRules {
                     || !Production.trains(state, train.building(), template.netIndex())) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNSUPPORTED);
             }
+            int faction = b.faction(train.building());
+            RejectReason hero = heroRefusal(state, faction, template);
+            if (hero != null) {
+                return Tally.rejectAll(envelope, kind(), 1, hero);
+            }
+            if (train.count() > 1 && state.templates().isHero(template.netIndex())) {
+                return Tally.rejectAll(envelope, kind(), 1, RejectReason.LIMIT);
+            }
             if (b.queues().queueSize(train.building()) >= BuildingStore.QUEUE_MAX) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.QUEUE_FULL);
             }
-            int faction = b.faction(train.building());
             if (!Production.hireFits(state, faction, template.netIndex(), train.count())) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNIT_CAP);
             }

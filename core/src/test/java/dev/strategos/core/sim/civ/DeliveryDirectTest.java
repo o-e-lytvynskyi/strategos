@@ -14,6 +14,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
@@ -44,7 +45,7 @@ import org.junit.jupiter.api.Test;
  */
 class DeliveryDirectTest {
     private static final MatchRules PLAIN =
-            MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+            MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
     private static final List<CivId> LEAN_VS_DEFAULT = List.of(CivScene.LEAN, CivId.DEFAULT);
     private static final int STONE = 2;
 

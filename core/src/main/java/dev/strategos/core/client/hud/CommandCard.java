@@ -97,8 +97,23 @@ public record CommandCard(Page page, List<Button> buttons) {
         GUARD,
         /** A delegated controller may cancel the next item without seeing the private queue. */
         CANCEL_NEXT,
+        /** Bombard a cell (CMB-15): the selection's siege engines; the next click picks the cell. */
+        ATTACK_GROUND,
+        /** Take the nearest relic on the ground with the selected infantry (MATCH-10). */
+        PICK_UP,
         AUTO_RESEED_ENABLE,
-        AUTO_RESEED_DISABLE
+        AUTO_RESEED_DISABLE,
+        /** A market's sell pick (ECO-13): {@link Button#template} is the resource; {@link Button#on} that it is the one picked. */
+        BARTER_SELL,
+        /** A market's buy (ECO-13): {@link Button#template} is the resource, {@link Button#cost} the lot it is bought with. */
+        BARTER_BUY,
+        /**
+         * The build page's cell before Back, when more buildings are offered than a page holds (BLD-14): the next page
+         * ({@link Button#template} is its number), the last one's back to the first.
+         */
+        MORE,
+        /** Unload the selected own transports that have cargo (UNIT-08): each at the landing nearest it. */
+        UNLOAD
     }
 
     /** The cells ability buttons take, in order (see {@link #abilitySlot}): beside the build page's cell, then above stop (their keys follow the grid). */
@@ -107,6 +122,12 @@ public record CommandCard(Page page, List<Button> buttons) {
     /** The cell of the {@code k}th ability button, {@code k} below {@link #ABILITY_SLOT_COUNT}. */
     public static int abilitySlot(int k) {
         return k < 4 ? 1 + k : 6 + k; // 1..4, then 10..13
+    }
+
+    /** How many ability buttons show: the standing buttons and the ground button each leave their cells free of them. */
+    static int abilityCap(boolean standing, boolean ground) {
+        int cap = standing ? StandingCard.ABILITIES_BESIDE : ABILITY_SLOT_COUNT;
+        return ground ? Math.min(cap, GroundFireCard.SLOT - 1) : cap;
     }
 
     /**
@@ -184,12 +205,68 @@ public record CommandCard(Page page, List<Button> buttons) {
             boolean demolishAsked,
             @Nullable Stance stance,
             @Nullable CivDef civ,
-            Map<Integer, Integer> cooldowns) {
+            Map<Integer, Integer> cooldowns,
+            int buildPageNo,
+            boolean relics) {
         public Input {
             resources = List.copyOf(resources);
             unitTemplates = List.copyOf(unitTemplates);
             buildings = List.copyOf(buildings);
             cooldowns = Map.copyOf(cooldowns);
+        }
+
+        /** An input of a match with no relics. */
+        public Input(
+                TemplateSet templates,
+                List<String> resources,
+                @Nullable FactionState faction,
+                List<Integer> unitTemplates,
+                boolean buildPage,
+                List<BuildingState.Entry> buildings,
+                boolean demolishAsked,
+                @Nullable Stance stance,
+                @Nullable CivDef civ,
+                Map<Integer, Integer> cooldowns,
+                int buildPageNo) {
+            this(
+                    templates,
+                    resources,
+                    faction,
+                    unitTemplates,
+                    buildPage,
+                    buildings,
+                    demolishAsked,
+                    stance,
+                    civ,
+                    cooldowns,
+                    buildPageNo,
+                    false);
+        }
+
+        /** An input on the build page's first page. */
+        public Input(
+                TemplateSet templates,
+                List<String> resources,
+                @Nullable FactionState faction,
+                List<Integer> unitTemplates,
+                boolean buildPage,
+                List<BuildingState.Entry> buildings,
+                boolean demolishAsked,
+                @Nullable Stance stance,
+                @Nullable CivDef civ,
+                Map<Integer, Integer> cooldowns) {
+            this(
+                    templates,
+                    resources,
+                    faction,
+                    unitTemplates,
+                    buildPage,
+                    buildings,
+                    demolishAsked,
+                    stance,
+                    civ,
+                    cooldowns,
+                    0);
         }
 
         /** An input of a selection whose abilities are all ready. */
@@ -361,20 +438,29 @@ public record CommandCard(Page page, List<Button> buttons) {
                         && in.templates().byIndex(t).classes().contains("Builder"));
         List<Button> out = new ArrayList<>();
         if (builders && in.buildPage()) {
-            int slot = 0;
+            List<Integer> offered = new ArrayList<>();
             for (int t : buildings(in.templates())) {
-                if (slot == SLOTS - 1) {
-                    break;
+                if (!CardGate.HIDDEN.equals(
+                        CardGate.gate(in.templates(), in.faction(), in.civ(), in.unitTemplates(), t))) {
+                    offered.add(t); // not hidden: on no list a research adds to
                 }
+            }
+            boolean paged = offered.size() > SLOTS - 1; // more than a page holds: the cell before Back turns the page
+            int perPage = paged ? SLOTS - 2 : SLOTS - 1;
+            int pages = (offered.size() + perPage - 1) / perPage;
+            int page = paged ? Math.max(0, Math.min(in.buildPageNo(), pages - 1)) : 0;
+            int slot = 0;
+            for (int k = page * perPage; k < Math.min(offered.size(), (page + 1) * perPage); k++) {
+                int t = offered.get(k);
                 String gate = CardGate.gate(in.templates(), in.faction(), in.civ(), in.unitTemplates(), t);
-                if (CardGate.HIDDEN.equals(gate)) {
-                    continue; // on no list a research adds to
-                }
                 Button build = button(in, Kind.BUILD, slot++, t, cost(in, t, "Cost/resources/"));
                 out.add(
                         CardGate.atLimit(in, t)
                                 ? disabled(build, "Limit reached")
                                 : gate != null ? disabled(build, gate) : build);
+            }
+            if (paged) {
+                out.add(new Button(Kind.MORE, SLOTS - 2, (page + 1) % pages, List.of(), true));
             }
             out.add(new Button(Kind.BACK, SLOTS - 1, -1, List.of(), true));
             return new CommandCard(Page.BUILD, out);
@@ -383,12 +469,19 @@ public record CommandCard(Page page, List<Button> buttons) {
             out.add(new Button(Kind.BUILD_PAGE, 0, -1, List.of(), true));
         }
         boolean standing = StandingCard.offered(in.templates(), in.unitTemplates());
-        abilityButtons(in, out, standing ? StandingCard.ABILITIES_BESIDE : ABILITY_SLOT_COUNT);
+        boolean ground = GroundFireCard.offered(in.templates(), in.unitTemplates());
+        abilityButtons(in, out, abilityCap(standing, ground));
         if (standing) {
             StandingCard.buttons(out);
         }
+        if (ground) {
+            out.add(GroundFireCard.button());
+        }
         if (FormationCard.offered(in.templates(), in.unitTemplates())) {
             FormationCard.buttons(out);
+        }
+        if (PickUpCard.offered(in.templates(), in.unitTemplates(), in.relics())) {
+            PickUpCard.button(out);
         }
         List<Stance> stances = stances();
         for (int k = 0; k < stances.size(); k++) {

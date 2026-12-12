@@ -345,7 +345,9 @@ class AbilityLintTest {
     @Test
     void theBuiltInSetKeepsItsHorsemanAndAddsTheHealer() {
         TemplateSet builtin = TemplateSet.builtin();
-        assertThat(builtin.abilities()).extracting(AbilityDef::id).containsExactly("charge", "heal");
+        assertThat(builtin.abilities())
+                .extracting(AbilityDef::id)
+                .containsExactly("charge", "field_rations", "heal", "shield_slam", "war_cry");
         assertThat(builtin.abilitiesOf(
                         java.util.Objects.requireNonNull(builtin.byId(new TemplateId("strategos:unit/horseman")))
                                 .netIndex()))

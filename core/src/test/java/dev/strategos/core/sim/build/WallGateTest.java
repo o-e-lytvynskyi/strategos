@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.build;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.TemplateSet;
@@ -34,7 +35,7 @@ class WallGateTest {
     static final TemplateId PALISADE = new TemplateId("strategos:building/palisade");
 
     final SimHarness h = SimHarness.builder()
-            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+            .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
             .size(160, 160)
             .yBand(0, 31, 1)
             .factions(2)

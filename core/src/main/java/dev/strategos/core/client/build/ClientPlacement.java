@@ -32,6 +32,29 @@ public final class ClientPlacement {
         /** Whether a block of a node stands in the column: a log or a forage plant, by its resource entry. */
         boolean node(int x, int z);
 
+        /**
+         * The level above {@link #minY} of the top water voxel of the topmost naval cell of match-local column ({@code
+         * x}, {@code z}) as the server's page builder reads one (two water blocks with room over them, PATH-14), or -1:
+         * the view's own blocks through the sim's {@code WaterCells.navalTop}, which this package may not reach. A
+         * view that cannot tell has none.
+         */
+        default int navalTop(int x, int z) {
+            return -1;
+        }
+
+        /**
+         * The floor in sixteenths above {@link #minY} of the dry standable block of column ({@code x}, {@code z})
+         * within a block of {@code waterFloor}, as the server's {@code WaterCells.landFloor} reads it, or -1.
+         */
+        default int landFloor(int x, int z, int waterFloor) {
+            return -1;
+        }
+
+        /** The absolute height of level 0. */
+        default int minY() {
+            return 0;
+        }
+
         /** Whether the faction has explored this cell; true by default (no fog). */
         default boolean explored(int x, int z) {
             return true;
@@ -88,6 +111,7 @@ public final class ClientPlacement {
             }
         }
         List<PlacementRules.Centre> civic = List.copyOf(centres);
+        ShoreView shore = new ShoreView(columns, taken, sizeX, sizeZ);
         return new PlacementRules.World() {
             @Override
             public int sizeX() {
@@ -112,6 +136,16 @@ public final class ClientPlacement {
             @Override
             public boolean explored(int x, int z) {
                 return columns.explored(x, z);
+            }
+
+            @Override
+            public double shoreFloor(int x, int z) {
+                return shore.shoreFloor(x, z);
+            }
+
+            @Override
+            public boolean roomyWater(int x, int z) {
+                return shore.roomyWater(x, z);
             }
 
             @Override
@@ -155,7 +189,8 @@ public final class ClientPlacement {
                 affordable,
                 centre || t.classes().contains(PlacementRules.WALL_CLASS)
                         ? PlacementRules.MAX_SPREAD_LARGE
-                        : PlacementRules.MAX_SPREAD);
+                        : PlacementRules.MAX_SPREAD,
+                value(templates, template, "Placement/shore") > 0);
     }
 
     /** A template's value at {@code path} without modifiers, 0 for none. */

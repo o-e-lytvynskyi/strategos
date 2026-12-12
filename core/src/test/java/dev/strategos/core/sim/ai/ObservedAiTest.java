@@ -16,6 +16,7 @@ import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.CorePorts;
@@ -225,7 +226,7 @@ class ObservedAiTest {
     @Test
     void fogFairAiScoutsEveryStartWithinFiveMinutesAndPersistsVisitedStarts() {
         verifyScoutingAllStarts(HeadlessMatch.FOGGED);
-        verifyScoutingAllStarts(new PlayRules(PlayRules.Victory.CONQUEST, false, true, false));
+        verifyScoutingAllStarts(new PlayRules(Victory.CONQUEST, false, true, false));
     }
 
     private static void verifyScoutingAllStarts(PlayRules play) {
@@ -309,7 +310,7 @@ class ObservedAiTest {
                 .size(96, 96)
                 .factions(2)
                 .yBand(0, 31, 1)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, false, aiVision)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, false, aiVision)))
                 .build();
     }
 

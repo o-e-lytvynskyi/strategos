@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
  */
 @CoreApi
 public final class GateOverlay {
-    /** Spec §6: the most gates a match holds. */
-    public static final int MAX_GATES = 64;
+    /** Spec §6, raised from 64 by M14 spec §2.3 (stone gates): the most gates a match holds. */
+    public static final int MAX_GATES = 128;
 
     private static final int MAX_CACHED_GRIDS = 8;
 

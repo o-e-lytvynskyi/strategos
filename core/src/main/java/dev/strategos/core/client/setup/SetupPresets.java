@@ -14,13 +14,13 @@ import com.google.gson.stream.JsonToken;
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.FullSetup.AiChoice;
 import dev.strategos.core.protocol.FullSetup.MapKind;
-import dev.strategos.core.protocol.FullSetup.Victory;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.protocol.SkirmishSetup.Level;
 import dev.strategos.core.protocol.SkirmishSetup.StartResources;
 import dev.strategos.core.protocol.SkirmishSetup.Visibility;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
+import dev.strategos.core.shared.Victory;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -188,8 +188,12 @@ public final class SetupPresets {
     }
 
     private static FullSetup readSetup(JsonObject object) {
+        JsonObject check = object.deepCopy();
+        check.remove("commanderHero");
+        check.remove("diplomacy");
+        check.remove("sharedVision");
         requireKeys(
-                object,
+                check,
                 "map",
                 "level",
                 "resources",
@@ -213,6 +217,30 @@ public final class SetupPresets {
         if (!(dayNight instanceof JsonPrimitive primitive) || !primitive.isBoolean()) {
             throw new IllegalArgumentException("expected a dayNight boolean");
         }
+        boolean commanderHero = false;
+        if (object.has("commanderHero")) {
+            JsonElement heroEl = object.get("commanderHero");
+            if (!(heroEl instanceof JsonPrimitive heroPrim) || !heroPrim.isBoolean()) {
+                throw new IllegalArgumentException("expected a commanderHero boolean");
+            }
+            commanderHero = heroPrim.getAsBoolean();
+        }
+        boolean openDiplomacy = false; // absent in a preset saved before MATCH-11: teams locked
+        if (object.has("diplomacy")) {
+            String mode = string(object.get("diplomacy"));
+            if (!mode.equals("open") && !mode.equals("locked")) {
+                throw new IllegalArgumentException("expected diplomacy locked or open");
+            }
+            openDiplomacy = mode.equals("open");
+        }
+        boolean techVision = false; // absent in a preset saved before the option: allies share sight from the start
+        if (object.has("sharedVision")) {
+            String mode = string(object.get("sharedVision"));
+            if (!mode.equals("technology") && !mode.equals("start")) {
+                throw new IllegalArgumentException("expected sharedVision start or technology");
+            }
+            techVision = mode.equals("technology");
+        }
         SkirmishSetup base = new SkirmishSetup(
                 string(field(object, "map")),
                 byId(Level.values(), SetupPresets::enumId, field(object, "level")),
@@ -220,7 +248,10 @@ public final class SetupPresets {
                 integer(field(object, "populationCap")),
                 byId(Visibility.values(), SetupPresets::enumId, field(object, "visibility")),
                 civs,
-                primitive.getAsBoolean());
+                primitive.getAsBoolean(),
+                commanderHero,
+                openDiplomacy,
+                techVision);
         List<Integer> teams = new ArrayList<>();
         for (JsonElement team : field(object, "teams").getAsJsonArray()) {
             teams.add(integer(team));
@@ -241,7 +272,7 @@ public final class SetupPresets {
                 Long.parseLong(string(field(object, "seed"))),
                 integer(field(object, "generatorVersion")),
                 integer(field(object, "players")),
-                byId(Victory.values(), Victory::id, field(object, "victory")),
+                victory(field(object, "victory")),
                 teams,
                 choices);
     }
@@ -258,6 +289,13 @@ public final class SetupPresets {
         base.civs().forEach(civ -> civs.add(civ.value()));
         object.add("civs", civs);
         object.addProperty("dayNight", base.dayNight());
+        object.addProperty("commanderHero", base.commanderHero());
+        if (base.openDiplomacy()) { // written only when not the default, so a locked preset stays as it was
+            object.addProperty("diplomacy", "open");
+        }
+        if (base.techVision()) { // likewise: a start preset stays as it was
+            object.addProperty("sharedVision", "technology");
+        }
         object.addProperty("mapKind", setup.mapKind().id());
         object.addProperty("size", setup.size());
         // A decimal string preserves every seed in editors whose JSON numbers are floating-point.
@@ -283,6 +321,14 @@ public final class SetupPresets {
 
     private static String enumId(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Victory victory(JsonElement element) {
+        try {
+            return Victory.of(string(element));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown setup option", e);
+        }
     }
 
     private static <E> E byId(E[] values, Function<E, String> idOf, JsonElement element) {

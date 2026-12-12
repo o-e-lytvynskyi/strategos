@@ -1,0 +1,8 @@
+{
+  "name": "strategos.tech.cartography",
+  "icon": "minecraft:map",
+  "cost": { "food": 100, "wood": 100, "iron": 50 },
+  "time": 40,
+  "requires": { "phase": "town" },
+  "effects": []
+}

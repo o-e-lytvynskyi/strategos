@@ -10,6 +10,7 @@ import dev.strategos.core.diag.SystemTimes;
 import dev.strategos.core.protocol.AttackMove;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Move;
+import dev.strategos.core.protocol.NoticeKind;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
@@ -23,6 +24,7 @@ import dev.strategos.core.sim.ExternalDamage;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchQueries;
 import dev.strategos.core.sim.MotionStore;
+import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OutputEvent;
 import dev.strategos.core.sim.ShotFired;
 import dev.strategos.core.sim.UnitDied;
@@ -38,6 +40,7 @@ import dev.strategos.core.testkit.GeneratedMultiplayerScene;
 import dev.strategos.core.testkit.JournalFiles;
 import dev.strategos.core.testkit.M10Scene;
 import dev.strategos.core.testkit.M11Scene;
+import dev.strategos.core.testkit.M14Scene;
 import dev.strategos.core.testkit.MultiplayerScene;
 import dev.strategos.core.testkit.MvpScene;
 import dev.strategos.core.testkit.ProvingGround;
@@ -229,9 +232,14 @@ final class CrowdSoak {
     private final long[][] territory;
     /** PERF-17: per sampled tick, the formation system's run, the wild animals' thinking and the ability system's run. */
     private final long[][] depth;
+    /** PERF-18: per sampled tick, the splash resolution, the naval grid's builds and updates and trade's work. */
+    private final long[][] expansion;
 
     private SystemTimes.Stats systemsLast = new SystemTimes.Stats(0, 0, 0, 0, 0, 0, 0);
     private long recomputesLast;
+    /** PERF-18: the naval grid's time before the window, the first build's (the first ship asks in the setup). */
+    private long navalBeforeWindow;
+
     private final long[][] combat;
     private CombatTimes.Stats combatLast = new CombatTimes.Stats(0, 0, 0, 0, 0);
     private CombatTimes.Stats combatBefore = new CombatTimes.Stats(0, 0, 0, 0, 0);
@@ -269,6 +277,7 @@ final class CrowdSoak {
         boolean m10Scene = config.scene() instanceof M10Scene.Config;
         // PERF-09, PERF-16 and PERF-17 play MAP-02, not the proving ground
         boolean m11Scene = config.scene() instanceof M11Scene.Config;
+        boolean m14Scene = config.scene() instanceof M14Scene.Config; // PERF-18 plays the lake map
         boolean skirmish = territoryScene || m10Scene || m11Scene || config.scene() instanceof MvpScene.Config;
         this.multiplayer = generated || config.scene() instanceof MultiplayerScene.Config;
         this.fogEdge = config.scene() instanceof MultiplayerScene.Config mc && mc.fogEdge();
@@ -281,15 +290,20 @@ final class CrowdSoak {
                         ? arena.runtime()
                         : multiplayer
                                 ? MapTests.multiplayerPerfGround(h, config.lane(), MultiplayerScene.FACTIONS)
-                                : m11Scene
-                                        ? MapTests.teamSkirmish(h, config.lane(), true)
-                                        : skirmish
-                                                ? MapTests.firstSkirmish(
-                                                        h,
-                                                        config.lane(),
-                                                        true,
-                                                        territoryScene || m10Scene ? TerritoryScene.FACTIONS : 2)
-                                                : MapTests.provingGround(h, config.lane(), 0, config.firstLoop());
+                                : m14Scene
+                                        ? MapTests.lakeside(h, config.lane(), true)
+                                        : m11Scene
+                                                ? MapTests.teamSkirmish(h, config.lane(), true)
+                                                : skirmish
+                                                        ? MapTests.firstSkirmish(
+                                                                h,
+                                                                config.lane(),
+                                                                true,
+                                                                territoryScene || m10Scene
+                                                                        ? TerritoryScene.FACTIONS
+                                                                        : 2)
+                                                        : MapTests.provingGround(
+                                                                h, config.lane(), 0, config.firstLoop());
         if (this.fogEdge) {
             this.rt.initializeDiplomacy(new DiplomacySetup(DiplomacyState.identity(MultiplayerScene.FACTIONS)
                     .withTeam(new FactionSlot(1), 0)
@@ -301,9 +315,11 @@ final class CrowdSoak {
                 ? null
                 : arena != null
                         ? arena.manifest()
-                        : m11Scene
-                                ? MapTests.teamSkirmishManifest(h)
-                                : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
+                        : m14Scene
+                                ? MapTests.lakesideManifest(h)
+                                : m11Scene
+                                        ? MapTests.teamSkirmishManifest(h)
+                                        : skirmish ? MapTests.firstSkirmishManifest(h) : MapTests.manifest(h);
         this.orders = new SoakOrders(seed, ProvingGround.generate());
         this.done = done;
         this.windowStarts = windowStarts;
@@ -329,6 +345,7 @@ final class CrowdSoak {
                 || scene instanceof TerritoryScene
                 || scene instanceof M10Scene
                 || scene instanceof M11Scene
+                || scene instanceof M14Scene
                 || scene instanceof OpenWorldScene
                 || multiplayer; // the computer's matches
         this.trackers = new long[mvp ? samples : 0];
@@ -336,6 +353,7 @@ final class CrowdSoak {
         this.paired = new long[multiplayer ? samples : 0];
         this.territory = new long[territoryScene ? 5 : 0][territoryScene ? samples : 0];
         this.depth = new long[m10Scene ? 3 : 0][m10Scene ? samples : 0];
+        this.expansion = new long[m14Scene ? 3 : 0][m14Scene ? samples : 0];
         this.combat = new long[4][battle ? samples : 0];
         this.writer = new long[sc == null ? 0 : samples];
         this.fx = new long[sc == null ? 0 : samples];
@@ -392,6 +410,16 @@ final class CrowdSoak {
     }
 
     private void watchCombat() {
+        if (scene instanceof M14Scene m14) { // PERF-18: who gives up an order, and what it was doing
+            rt.addListener(out -> {
+                for (OutputEvent e : out.events()) {
+                    if (e instanceof Notice n && n.kind() == NoticeKind.STUCK) {
+                        UnitView u = core(rt).queries().unit(n.handle());
+                        m14.gaveUp(u == null ? "gone" : u.template().value() + " " + u.state());
+                    }
+                }
+            });
+        }
         if (config.melee() || battle || fogEdge || generated) {
             rt.addListener(out -> {
                 for (OutputEvent e : out.events()) {
@@ -570,6 +598,7 @@ final class CrowdSoak {
             combatBefore = q.combatTimes();
             combatLast = combatBefore;
             systemsLast = q.systemTimes();
+            navalBeforeWindow = systemsLast.navalNanos();
             recomputesLast = q.territoryRecomputes();
             if (scene instanceof M10Scene m10) {
                 m10.startWindow();
@@ -623,6 +652,13 @@ final class CrowdSoak {
                     depth[0][i] = now.formationNanos() - systemsLast.formationNanos();
                     depth[1][i] = now.faunaNanos() - systemsLast.faunaNanos();
                     depth[2][i] = now.abilityNanos() - systemsLast.abilityNanos();
+                    systemsLast = now;
+                }
+                if (expansion.length > 0) {
+                    SystemTimes.Stats now = q.systemTimes();
+                    expansion[0][i] = now.splashNanos() - systemsLast.splashNanos();
+                    expansion[1][i] = now.navalNanos() - systemsLast.navalNanos();
+                    expansion[2][i] = now.tradeNanos() - systemsLast.tradeNanos();
                     systemsLast = now;
                 }
                 if (mvp) {
@@ -880,7 +916,18 @@ final class CrowdSoak {
                                 m10.researches(),
                                 m10.phaseNames(q)),
                 multiplayer ? new SoakCosts.Fog(vision, trackers, paired) : null,
-                sc instanceof M11Scene ? AiGate.window(q.aiTimes().recent(), windowStartTick) : null);
+                sc instanceof M11Scene ? AiGate.window(q.aiTimes().recent(), windowStartTick) : null,
+                sc instanceof M14Scene m14
+                        ? new SoakCosts.Expansion(
+                                expansion[0],
+                                expansion[1],
+                                expansion[2],
+                                navalBeforeWindow,
+                                m14.crossings(),
+                                m14.waves(),
+                                m14.replacements(),
+                                m14.givenUp())
+                        : null);
     }
 
     /** Budget G in the window: one save of the match's blob, as an autosave would make it. */

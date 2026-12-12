@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import dev.strategos.core.protocol.FullSetup;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
+import dev.strategos.core.shared.Victory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -96,7 +97,7 @@ class FullSetupEditorTest {
         edit.mapKind = FullSetup.MapKind.FOREST;
         edit.size = 512;
         edit.seed = Long.toString(Long.MIN_VALUE);
-        edit.victory = FullSetup.Victory.CIVIC_CENTRE;
+        edit.victory = Victory.CIVIC_CENTRE;
         edit.resources = SkirmishSetup.StartResources.HIGH;
         edit.population = 180;
         edit.visibility = SkirmishSetup.Visibility.REVEALED;
@@ -111,5 +112,30 @@ class FullSetupEditorTest {
         loaded.load(loaded.presets(directory, profile).get("Forest duel"));
         assertThat(loaded.build()).isEqualTo(chosen);
         assertThat(loaded.presets(directory, new UUID(2, 3))).isEmpty();
+    }
+
+    @Test
+    void wonderAndRegicideCombineWithBaseVictoryAndSurvivePresetRoundTrip(@TempDir Path directory) throws IOException {
+        var edit = new FullSetupEditor();
+        assertThat(edit.baseVictory()).isEqualTo(Victory.CONQUEST);
+        assertThat(edit.wonder()).isFalse();
+        assertThat(edit.regicide()).isFalse();
+
+        edit.setWonder(true);
+        edit.setRegicide(true);
+        edit.setBaseVictory(Victory.CIVIC_CENTRE);
+        FullSetup combined = edit.build();
+        assertThat(combined.victory())
+                .isEqualTo(Victory.of(Victory.Flag.CIVIC_CENTRE, Victory.Flag.WONDER, Victory.Flag.REGICIDE));
+        assertThat(combined.victory().hasRelics()).isFalse();
+
+        UUID profile = new UUID(4, 5);
+        edit.savePreset(directory, profile, "Combined victory");
+        var loaded = new FullSetupEditor();
+        loaded.load(loaded.presets(directory, profile).get("Combined victory"));
+        assertThat(loaded.baseVictory()).isEqualTo(Victory.CIVIC_CENTRE);
+        assertThat(loaded.wonder()).isTrue();
+        assertThat(loaded.regicide()).isTrue();
+        assertThat(loaded.build()).isEqualTo(combined);
     }
 }

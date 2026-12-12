@@ -1,7 +1,9 @@
 package dev.strategos.mod.client.hud;
 
 import dev.strategos.core.client.HintBook;
+import dev.strategos.core.client.hud.BarterCard;
 import dev.strategos.core.client.hud.CardController;
+import dev.strategos.core.client.hud.CarrierCard;
 import dev.strategos.core.client.hud.ClientFactionView;
 import dev.strategos.core.client.hud.CommandCard;
 import dev.strategos.core.client.hud.EconomyNotices;
@@ -25,12 +27,14 @@ import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.BuildingState;
+import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.FeedbackMsg;
 import dev.strategos.core.protocol.FormationShape;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.protocol.Tribute;
 import dev.strategos.core.protocol.UiQuery;
 import dev.strategos.core.protocol.UnitDetail;
 import dev.strategos.core.protocol.UnitHud;
@@ -297,6 +301,9 @@ public final class RtsHud {
             case FORMATION ->
                 mode.armFormation(FormationShape.ofCode(c.template())); // the next ground click marches (ORD-06)
             case PATROL -> mode.standing().armPatrol(); // the next ground clicks are its points (ORD-07)
+            case GROUND -> mode.armAttackGround(); // the next click picks the cell (CMB-15)
+            case PICK_UP -> mode.pickUp(); // the nearest relic on the ground (MATCH-10)
+            case UNLOAD -> mode.unloadHere(); // each loaded transport at the landing nearest it (UNIT-08)
             case GUARD -> mode.standing().armGuard(); // the next click on a friendly unit or building is the charge
             default -> {}
         }
@@ -317,7 +324,7 @@ public final class RtsHud {
 
     /** A feedback message from the server: the economy's become notices (UI-10). */
     public void feedback(FeedbackMsg msg) {
-        news.feedback(msg, clientTicks);
+        news.feedback(msg, clientTicks, mode::takeCarrierSent);
         tutorial.feedback(msg);
     }
 
@@ -378,7 +385,9 @@ public final class RtsHud {
         List<Stance> stances = new ArrayList<>();
         Map<Integer, Stance> received = new HashMap<>();
         Map<Integer, List<UnitDetail.Cooldown>> resting = new HashMap<>();
+        Map<Integer, Integer> aboard = new HashMap<>(); // the transports' cargo (UNIT-08)
         for (UnitDetail.Unit u : StrategosClient.model().details()) {
+            aboard.put(u.handle(), u.cargo());
             Stance sent = u.stance() == UnitDetail.NO_STANCE ? null : Stance.of(u.stance());
             if (sent != null) {
                 received.put(u.handle(), sent);
@@ -413,10 +422,28 @@ public final class RtsHud {
                                 own != null && controller.demolishAsked(own.handle()),
                                 CardController.shared(stances),
                                 StrategosClient.viewerCiv(),
-                                CommandCard.cooldowns(templates, unitTemplates, restingOf)),
+                                CommandCard.cooldowns(templates, unitTemplates, restingOf),
+                                controller.buildPageNo(),
+                                StrategosClient.model().relicOnGround()),
                         own,
                         faction -> join != null && join.controlsFaction(faction),
                         StrategosClient::civ);
+        if (join == null || !join.slot().isAdmin()) {
+            controller.barterState(StrategosClient.model().faction());
+            card = BarterCard.with( // ECO-13: an own finished market's barter rows
+                    card,
+                    templates,
+                    own,
+                    StrategosClient.model().faction(),
+                    StrategosClient.resources(),
+                    controller.barterSell());
+            card = CarrierCard.with(
+                    card,
+                    templates,
+                    selection.handles(),
+                    h -> templateOf.getOrDefault(h, -1),
+                    h -> aboard.getOrDefault(h, -1));
+        }
         phasePanel = PhasePanel.of( // UI-13: the next phase's checklist, the server's own evaluation
                 templates,
                 new ClientFactionView(
@@ -740,6 +767,20 @@ public final class RtsHud {
                 .setScreen(new TechTreeScreen(tree, (key, scan) -> mode.isKey(Action.TECH_TREE, key, scan)));
     }
 
+    private void sendDiplomacy(Command command) {
+        if (command instanceof Tribute) {
+            news.tributeSent(clientTicks);
+        }
+        mode.send(command);
+    }
+
+    /** The diplomacy panel over the HUD (MATCH-11); the screen closes with Esc or the key that opened it. */
+    public void openDiplomacy() {
+        Minecraft.getInstance()
+                .setScreen(new DiplomacyScreen(
+                        this::sendDiplomacy, (key, scan) -> mode.isKey(Action.DIPLOMACY, key, scan)));
+    }
+
     /** UI-14's overlay on or off (its key, K by default). */
     public void toggleControls() {
         overlays.toggleControls();
@@ -788,6 +829,7 @@ public final class RtsHud {
             banners.notices(g, List.of(), clientTicks - news.alertAt() < 100);
             banners.feed(g, news.feed().visible(clientTicks), clientTicks);
             banners.raidBar(g);
+            banners.countdowns(g);
             Step step = tutorial.step();
             if (step != null && step != Step.COMPLETE) tutorial.draw(g);
             overlays.draw(g, step == null);

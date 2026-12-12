@@ -6,7 +6,10 @@ import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.mod.server.match.MatchSpace;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
@@ -16,6 +19,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -70,6 +74,7 @@ class FogTerrainServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void offThreadTerrainDropsAndDisconnectsWithoutRunningTheFilter(boolean bundled) {
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
         var chunk = chunkPacket(0, 0);
         var packet = bundled ? new ClientboundBundlePacket(List.of(chunk)) : chunk;
         var disconnects = new AtomicInteger();
@@ -104,6 +109,213 @@ class FogTerrainServiceTest {
         sight.stamp(1, 0, 0);
         sight.stamp(1, 1, 0);
         assertThat(FogChunkPacket.unmaskedPacket(packet, terrain, sight)).isSameAs(packet);
+    }
+
+    @Test
+    void aViewerIsDroppedAndKickedOnceEvenWhenTheSameBatchFailsAgain() {
+        var viewer = new Object();
+        var packet = chunkPacket(0, 0);
+        var disconnects = new AtomicInteger();
+
+        var first = packetFilter.filterOrDrop(
+                new UUID(0, 7),
+                viewer,
+                packet,
+                true,
+                (target, original) -> {
+                    throw new IllegalStateException("masking failed");
+                },
+                target -> disconnects.incrementAndGet());
+        var second = packetFilter.filterOrDrop(
+                new UUID(0, 7),
+                viewer,
+                chunkPacket(1, 0),
+                true,
+                (target, original) -> {
+                    throw new IllegalStateException("masking failed again");
+                },
+                target -> disconnects.incrementAndGet());
+
+        assertThat(first).isNull();
+        assertThat(second).isNull();
+        assertThat(disconnects.get()).isEqualTo(1);
+        assertThat(packetFilter.disconnectedViewers()).isOne();
+        assertThat(packetFilter.filterFailures()).isOne(); // guarded packets are dropped silently
+        assertThat(packetFilter.isDisconnecting(new UUID(0, 7), viewer)).isTrue();
+    }
+
+    @Test
+    void aReconnectedPlayerOnANewConnectionIsGuardedAgain() {
+        var oldConnection = new Object();
+        var newConnection = new Object();
+        var uuid = new UUID(0, 9);
+
+        assertThat(packetFilter.filterOrDrop(
+                        uuid,
+                        oldConnection,
+                        chunkPacket(0, 0),
+                        true,
+                        (target, original) -> {
+                            throw new IllegalStateException("masking failed");
+                        },
+                        target -> {}))
+                .isNull();
+        assertThat(packetFilter.isDisconnecting(uuid, oldConnection)).isTrue();
+
+        // The server thread sees the fresh connection: the stale guard is forgotten and filtering
+        // resumes.
+        var filtered = packetFilter.filterOrDrop(
+                uuid, newConnection, chunkPacket(0, 0), true, (target, original) -> List.of(), target -> {});
+
+        assertThat(filtered).isEmpty();
+        assertThat(packetFilter.isDisconnecting(uuid, oldConnection)).isFalse();
+        assertThat(packetFilter.disconnectedViewers()).isOne();
+    }
+
+    @Test
+    void offThreadTerrainOutsideEveryFoggedRealmIsPassedThrough() {
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        var packet = chunkPacket(0, 0);
+        var disconnects = new AtomicInteger();
+        var filterCalls = new AtomicInteger();
+        Object elsewhere = Level.NETHER;
+        packetFilter.realms(viewer -> elsewhere);
+
+        var result = packetFilter.filterOrDrop(
+                new UUID(0, 3),
+                new Object(),
+                packet,
+                false,
+                (viewer, original) -> {
+                    filterCalls.incrementAndGet();
+                    return null;
+                },
+                target -> disconnects.incrementAndGet());
+
+        assertThat(result).isSameAs(packetFilter.passThrough);
+        assertThat(filterCalls.get()).isZero();
+        assertThat(disconnects.get()).isZero();
+        assertThat(packetFilter.offThreadPasses()).isOne();
+        assertThat(packetFilter.offThreadDrops()).isZero();
+    }
+
+    @Test
+    void offThreadTerrainInAFoggedRealmStillFailsClosed() {
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        var packet = chunkPacket(0, 0);
+        var disconnects = new AtomicInteger();
+        packetFilter.realms(viewer -> Level.OVERWORLD);
+
+        var result = packetFilter.filterOrDrop(
+                new UUID(0, 4),
+                new Object(),
+                packet,
+                false,
+                (viewer, original) -> null,
+                target -> disconnects.incrementAndGet());
+
+        assertThat(result).isNull();
+        assertThat(disconnects.get()).isEqualTo(1);
+        assertThat(packetFilter.offThreadDrops()).isOne();
+        assertThat(packetFilter.offThreadPasses()).isZero();
+    }
+
+    @Test
+    void offThreadTerrainWithNoKnownRealmFailsClosed() {
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        var packet = chunkPacket(0, 0);
+        var disconnects = new AtomicInteger();
+
+        var result = packetFilter.filterOrDrop(
+                new UUID(0, 5),
+                new Object(),
+                packet,
+                false,
+                (viewer, original) -> null,
+                target -> disconnects.incrementAndGet());
+
+        assertThat(result).isNull();
+        assertThat(disconnects.get()).isEqualTo(1);
+        assertThat(packetFilter.offThreadDrops()).isOne();
+    }
+
+    @Test
+    void offThreadNonTerrainPacketsAreNeverInspected() {
+        var disconnects = new AtomicInteger();
+        var filterCalls = new AtomicInteger();
+        packetFilter.realms(viewer -> Level.OVERWORLD);
+
+        var result = packetFilter.filterOrDrop(
+                new UUID(0, 6),
+                new Object(),
+                new ClientboundBundlePacket(List.of()),
+                false,
+                (viewer, original) -> {
+                    filterCalls.incrementAndGet();
+                    return null;
+                },
+                target -> disconnects.incrementAndGet());
+
+        assertThat(result).isSameAs(packetFilter.passThrough);
+        assertThat(filterCalls.get()).isZero();
+        assertThat(disconnects.get()).isZero();
+    }
+
+    @Test
+    void inactiveFogAndOmniscientViewersPassAndSnapshotsAreCopied() {
+        var viewer = new UUID(0, 10);
+        var packet = chunkPacket(0, 0);
+        var dimensions = new java.util.HashSet<Object>();
+        dimensions.add(Level.OVERWORLD);
+        packetFilter.updateActiveFog(dimensions, Set.of(viewer));
+        dimensions.clear();
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        assertThat(packetFilter.filterOrDrop(viewer, new Object(), packet, false, (v, p) -> null, v -> {}))
+                .isSameAs(packetFilter.passThrough);
+        assertThat(packetFilter.filterOrDrop(new UUID(0, 11), new Object(), packet, false, (v, p) -> null, v -> {}))
+                .isNull();
+        packetFilter.updateActiveFog(Set.of(), Set.of());
+        assertThat(packetFilter.filterOrDrop(new UUID(0, 12), new Object(), packet, false, (v, p) -> null, v -> {}))
+                .isSameAs(packetFilter.passThrough);
+    }
+
+    @Test
+    void linkageErrorFailsClosed() {
+        var disconnects = new AtomicInteger();
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Set.of());
+        packetFilter.realms(viewer -> {
+            throw new LinkageError("broken resolver");
+        });
+        assertThat(packetFilter.filterOrDrop(
+                        new UUID(0, 13),
+                        disconnects,
+                        chunkPacket(0, 0),
+                        false,
+                        (v, p) -> null,
+                        AtomicInteger::incrementAndGet))
+                .isNull();
+        assertThat(disconnects.get()).isOne();
+        assertThat(packetFilter.filterFailures()).isOne();
+    }
+
+    @Test
+    void resendBatchesCountProcessedChunksAndSkipUntracked() {
+        var chunks = new ArrayDeque<ChunkPos>();
+        for (int i = 0; i < 18; i++) chunks.add(new ChunkPos(i, 0));
+        var sent = new ArrayList<ChunkPos>();
+        java.util.function.Predicate<ChunkPos> sendTracked = pos -> {
+            if (pos.x == 2) return false;
+            sent.add(pos);
+            return true;
+        };
+        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isEqualTo(8);
+        assertThat(chunks).hasSize(10);
+        assertThat(sent).hasSize(7).doesNotContain(new ChunkPos(2, 0));
+        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isEqualTo(8);
+        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isEqualTo(2);
+        assertThat(chunks).isEmpty();
+        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isZero();
+        assertThat(sent).hasSize(17);
     }
 
     private static ClientboundLevelChunkWithLightPacket chunkPacket(int x, int z) {

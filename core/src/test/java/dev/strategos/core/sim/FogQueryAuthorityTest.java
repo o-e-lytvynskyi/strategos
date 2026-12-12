@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackSpread;
+import dev.strategos.core.protocol.Build;
 import dev.strategos.core.protocol.CancelBuilding;
 import dev.strategos.core.protocol.Capture;
 import dev.strategos.core.protocol.CommandOutcome;
@@ -23,9 +24,11 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.protocol.UseAbility;
 import dev.strategos.core.shared.AbilityId;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ai.AiBudget;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.ScoutKnowledge;
@@ -53,7 +56,7 @@ import org.junit.jupiter.api.Test;
 /** Public faction queries are not an AI omniscience or implicit observer channel. */
 class FogQueryAuthorityTest {
     private static SimHarness scene(boolean revealed) {
-        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, revealed, false, true));
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, revealed, false, true));
         var h = SimHarness.builder()
                 .size(128, 128)
                 .factions(2)
@@ -140,7 +143,7 @@ class FogQueryAuthorityTest {
     }
 
     private static void assertHiddenTargetsUniformlyReject(boolean explored) {
-        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, explored, false));
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, explored, false));
         var h = SimHarness.builder()
                 .size(128, 128)
                 .factions(2)
@@ -452,6 +455,88 @@ class FogQueryAuthorityTest {
                         .as("foundation without enemy commits on builder arrival")
                         .isTrue();
             }
+        }
+    }
+
+    @Test
+    void aLoneWorkerCommitsAnExploredCivicCentreAtItsNearCorner() {
+        var faction = new FactionSlot(0);
+        var seat = new PlayerSlot(0);
+        var centre = new TemplateId("strategos:building/civic_centre");
+        for (boolean blocked : new boolean[] {false, true}) {
+            var h = SimHarness.builder()
+                    .size(128, 128)
+                    .factions(2)
+                    .yBand(0, 31, 1)
+                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false)))
+                    .build();
+            h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
+            var state = KernelAccess.state(h.core());
+            var buildings = state.buildings();
+            var stock = state.treasury();
+            int wood = state.config().rules().economy().indexOf("wood");
+            for (String resource : List.of("wood", "stone", "iron")) {
+                h.submit(PlayerSlot.ADMIN, new Grant(faction, resource, 1_000));
+            }
+            if (blocked) {
+                h.submit(
+                        PlayerSlot.ADMIN,
+                        new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(1), 77, 77, 0));
+            }
+            h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(40.5, 40.5), 1, 0));
+            int worker = h.step().events().stream()
+                    .filter(UnitCreated.class::isInstance)
+                    .mapToInt(e -> ((UnitCreated) e).handle())
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(h.queries().explored(0, 67, 67)).isTrue();
+            assertThat(h.queries().visibleCell(0, 67, 67)).isFalse();
+            if (blocked) {
+                assertThat(h.queries().visibleBuilding(0, enemyBuilding(h))).isFalse();
+            }
+            long before = stock.stock(0, wood);
+            h.submit(seat, new PlaceBuilding(centre, 67, 67, 0, UnitSet.of(), QueueMode.REPLACE));
+            h.step();
+            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            int site = h.queries().buildings().stream()
+                    .filter(b -> b.faction() == 0)
+                    .findFirst()
+                    .orElseThrow()
+                    .handle();
+            var bp = state.blueprintOf(site);
+            assertThat(new int[] {bp.sizeX(), bp.sizeY(), bp.sizeZ()}).containsExactly(11, 7, 11);
+            assertThat(Construction.commit(state, site)).isTrue();
+            h.runTicks(20);
+            assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
+            assertThat(buildings.work(site)).isZero();
+            long paid = stock.stock(0, wood);
+            assertThat(paid).isEqualTo(before - 300);
+
+            h.submit(seat, Build.replace(UnitSet.of(worker), site));
+            h.step();
+            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+            assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
+            assertThat(stock.stock(0, wood)).isEqualTo(paid);
+            assertThat(h.runUntil(
+                            () -> !buildings.alive(site) || buildings.state(site) == BuildingStore.CONSTRUCTING, 600))
+                    .isTrue();
+            int unit = Handle.index(worker);
+            assertThat(Math.hypot(state.motion().x(unit) - 66.5, state.motion().z(unit) - 66.5))
+                    .as("worker reached the nearest corner slot")
+                    .isLessThanOrEqualTo(1.5);
+            assertThat(h.queries().visibleCell(0, 77, 77))
+                    .as("far corner remains in fog")
+                    .isFalse();
+            if (blocked) {
+                assertThat(buildings.alive(site)).isFalse();
+                assertThat(stock.stock(0, wood)).isEqualTo(before);
+                assertThat(enemyBuilding(h).template()).isEqualTo(new TemplateId("strategos:building/house"));
+            } else {
+                assertThat(buildings.state(site)).isEqualTo(BuildingStore.CONSTRUCTING);
+                assertThat(h.runUntil(() -> buildings.work(site) > 0, 20)).isTrue();
+                assertThat(stock.stock(0, wood)).isEqualTo(paid);
+            }
+            assertThat(EconomyChecks.broken(state)).isNull();
         }
     }
 

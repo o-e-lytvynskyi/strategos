@@ -21,6 +21,8 @@ import org.jspecify.annotations.Nullable;
  * arrow is a CMB-04 shot with its lead, spread, landing and damage; only its origin differs, the footprint's middle at
  * its top. The targets are enemy units alone (never buildings, own units, or Gaia's animals), taken by preferred class
  * and then distance, the lower index on a tie; arrow {@code k} goes to the {@code k mod n}th of the {@code n} found.
+ * A building of Gaia's fires at nobody (TERR-04): cut off from its owner, it changes hands to Gaia, whose buildings
+ * stand abandoned rather than defended.
  *
  * <p>No state of its own: a building's volleys fall on the ticks where {@code tick + slot} is a multiple of its
  * interval, the slot staggering several centres, so nothing needs saving or hashing.
@@ -70,6 +72,7 @@ public final class TownArrows implements MatchSystem {
             if (buildings.state(handle) != BuildingStore.COMPLETE) continue;
             int template = buildings.template(handle);
             int faction = buildings.faction(handle);
+            if (faction >= s.gaia()) continue; // Gaia's own or a seat it has not: a building nobody mans fires nothing
             double base = value(s, template, faction, arrowsPath);
             long interval = Math.round(value(s, template, faction, intervalPath));
             if (!(base > 0) || interval < 1) continue;

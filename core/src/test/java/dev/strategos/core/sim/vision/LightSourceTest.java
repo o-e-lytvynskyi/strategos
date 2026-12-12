@@ -88,7 +88,7 @@ class LightSourceTest {
             }
         }
         assertThat(lit)
-                .as("the centre, the house, the tower and the sentry tower")
-                .isEqualTo(4);
+                .as("the centre, the house, the tower, the sentry tower and the wonder")
+                .isEqualTo(5);
     }
 }

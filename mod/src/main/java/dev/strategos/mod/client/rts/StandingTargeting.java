@@ -76,7 +76,8 @@ public final class StandingTargeting {
             case PATROL -> armPatrol();
             case GUARD -> armGuard();
             case CONFIRM -> commit();
-            case CANCEL, BOX_SELECT, ATTACK_MOVE, FORMATION_BOX, FORMATION_LINE -> disarm();
+            case CANCEL, BOX_SELECT, ATTACK_MOVE, FORMATION_BOX, FORMATION_LINE, FORMATION_STAGGERED, FORMATION_FLANK ->
+                disarm();
             default -> {}
         }
     }

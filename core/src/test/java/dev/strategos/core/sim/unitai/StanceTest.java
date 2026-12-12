@@ -18,6 +18,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.Attacked;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
@@ -294,7 +295,7 @@ class StanceTest {
         // a far target ordered is walked to, not given up before the chase begins
         SimHarness b = SimHarness.builder()
                 .size(96, 48)
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .build();
         int walker = spearman(b, null);
         int distant = spawn(b, TemplateSet.DEBUG_WALKER, F1, X + 25, Z);

@@ -12,7 +12,12 @@ public final class HighGround {
 
     /** The blocks the shooter stands over the target, between 0 and the shooter's cap. */
     public static double advantage(MatchState s, int shooter, int target) {
-        double delta = s.motion().y(shooter) - s.motion().y(target);
+        return advantageY(s, shooter, s.motion().y(target));
+    }
+
+    /** The blocks the shooter stands over {@code targetY}, between 0 and the shooter's cap. */
+    public static double advantageY(MatchState s, int shooter, double targetY) {
+        double delta = s.motion().y(shooter) - targetY;
         return Math.max(0, Math.min(delta, s.stats().highGroundMax(shooter)));
     }
 

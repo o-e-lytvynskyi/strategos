@@ -12,6 +12,8 @@ import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.econ.NodeStore;
+import dev.strategos.core.sim.nav.Dir;
+import dev.strategos.core.sim.nav.MobilityClass;
 import dev.strategos.core.sim.nav.Surface;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
@@ -38,6 +40,9 @@ public final class Placing {
     public static final String SPACING = "Placement/spacing";
     /** Where a template may stand (TERR-02): {@link PlacementRules#OWN} by default, a civic centre own or neutral. */
     public static final String TERRITORY = "Placement/territory";
+
+    /** Non-zero for a shore building (the dock, PATH-14): half on land, half on water beside it. */
+    public static final String SHORE = "Placement/shore";
 
     /** The token path of the buildings a worker may place: its build list (BLD-17, CMB-09). */
     public static final String BUILD_LIST = "Builder/buildings";
@@ -120,6 +125,8 @@ public final class Placing {
         }
         SurfaceGrid grid = s.surfaces();
         List<PlacementRules.Centre> civic = List.copyOf(centres);
+        // the water grid is built by the first shore question, not by every placement
+        @Nullable SurfaceGrid[] water = new SurfaceGrid[1];
         TerritorySystem territorySystem = s.play().territorySystem();
         TerritoryGrid land =
                 territorySystem == null || territorySystem.recomputes() == 0 ? null : territorySystem.grid();
@@ -148,10 +155,38 @@ public final class Placing {
             }
 
             @Override
+            public double shoreFloor(int x, int z) {
+                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
+                    return PlacementRules.NO_LAND;
+                }
+                SurfaceGrid naval = water[0];
+                if (naval == null) {
+                    naval = s.surfaces(MobilityClass.NAVAL);
+                    water[0] = naval;
+                }
+                return Placing.shoreFloor(naval, bounds, x, z);
+            }
+
+            @Override
+            public boolean roomyWater(int x, int z) {
+                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
+                    return false;
+                }
+                SurfaceGrid naval = water[0];
+                if (naval == null) {
+                    naval = s.surfaces(MobilityClass.NAVAL);
+                    water[0] = naval;
+                }
+                return Placing.roomyWater(naval, x, z);
+            }
+
+            @Override
             public boolean occupied(int x, int z) {
                 return taken.get(x * bounds.sizeZ() + z)
                         || ((legacy ? explored(x, z) : visionGrid == null || visible(visionGrid, x, z))
-                                && s.play().treasures().occupied(x, z));
+                                && s.play().treasures().occupied(x, z))
+                        || s.play().relics().groundAt(x, z)
+                        || s.play().sites().occupies(x, z);
             }
 
             @Override
@@ -174,7 +209,8 @@ public final class Placing {
                 if (legacy || visionGrid == null || visible(visionGrid, x, z)) {
                     return land.ownerAt(x, z);
                 }
-                // Explored but not visible: the live grid would tell of a hidden enemy centre that encroached on
+                // Explored but not visible: the live grid would tell of a hidden enemy centre that
+                // encroached on
                 // the viewer's land, so only the territory its own known sources claim is told here.
                 return known.ownerAt(x, z);
             }
@@ -239,8 +275,10 @@ public final class Placing {
             Footprint at,
             int radiusPath,
             int weightPath) {
-        // TerritorySystem gathers complete buildings of a playing faction only, at the values it recomputes the grid
-        // from, so a source added here claims exactly the land the same building claims on the live grid.
+        // TerritorySystem gathers complete buildings of a playing faction only, at the values it
+        // recomputes the grid
+        // from, so a source added here claims exactly the land the same building claims on the live
+        // grid.
         double radius = s.stats().blockValue(template, owner, radiusPath);
         if (Double.isNaN(radius) || radius < 1) {
             return;
@@ -265,7 +303,7 @@ public final class Placing {
     }
 
     private static boolean knownOwner(MatchState s, int viewer, int owner) {
-        return viewer == owner || (s.diplomacy().teamsLocked() && s.diplomacy().alliedFactions(viewer, owner));
+        return viewer == owner || (s.diplomacy().teamPlay() && s.diplomacy().alliedFactions(viewer, owner));
     }
 
     private static void include(
@@ -303,11 +341,11 @@ public final class Placing {
     }
 
     private static boolean allVisible(VisionGrid grid, Footprint at, Blueprint blueprint) {
-        for (int i = 0; i < blueprint.count(); i++) {
-            int x = at.worldX(blueprint.x(i), blueprint.z(i));
-            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
-            if (!visible(grid, x, z)) {
-                return false;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (blueprint.covers(x, z) && !visible(grid, at.worldX(x, z), at.worldZ(x, z))) {
+                    return false;
+                }
             }
         }
         return true;
@@ -345,11 +383,12 @@ public final class Placing {
         if (vision == null) {
             return true;
         }
-        for (int i = 0; i < blueprint.count(); i++) {
-            int x = at.worldX(blueprint.x(i), blueprint.z(i));
-            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
-            if (!vision.isExplored(VisionGrid.cellOf(x), VisionGrid.cellOf(z))) {
-                return false;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (blueprint.covers(x, z)
+                        && !vision.isExplored(VisionGrid.cellOf(at.worldX(x, z)), VisionGrid.cellOf(at.worldZ(x, z)))) {
+                    return false;
+                }
             }
         }
         return true;
@@ -395,6 +434,56 @@ public final class Placing {
     }
 
     /**
+     * The height of the water's surface at column (x, z) when the water grid has a SHORE cell there (a water cell beside
+     * standable land, PATH-14), or no land: where a shore building may put its water side.
+     */
+    public static double shoreFloor(SurfaceGrid water, MatchBounds bounds, int x, int z) {
+        for (int layer = water.count(x, z) - 1; layer >= 0; layer--) {
+            if (Surface.kind(water.surface(x, z, layer)) == Surface.SHORE) {
+                return bounds.minY() + water.absFloor(x, z, layer) / 16.0;
+            }
+        }
+        return PlacementRules.NO_LAND;
+    }
+
+    /**
+     * Whether column ({@code x}, {@code z}) has a naval cell whose water component holds at least {@link
+     * PlacementRules#MIN_WATER_ROOM} cells: a flood over the grid's links that stops at that many.
+     */
+    public static boolean roomyWater(SurfaceGrid water, int x, int z) {
+        int count = water.count(x, z);
+        if (count == 0) {
+            return false;
+        }
+        int limit = PlacementRules.MIN_WATER_ROOM;
+        int[] seen = new int[limit];
+        int[] layers = new int[limit];
+        int found = 0;
+        seen[found] = water.node(x, z, count - 1);
+        layers[found++] = count - 1;
+        for (int head = 0; head < found && found < limit; head++) {
+            int cx = water.nodeX(seen[head]);
+            int cz = water.nodeZ(seen[head]);
+            for (int dir = 0; dir < Dir.COUNT && found < limit; dir++) {
+                int layer = water.neighbour(cx, cz, layers[head], dir);
+                if (layer < 0) {
+                    continue;
+                }
+                int node = water.node(cx + Dir.dx(dir), cz + Dir.dz(dir), layer);
+                boolean known = false;
+                for (int k = 0; k < found && !known; k++) {
+                    known = seen[k] == node;
+                }
+                if (!known) {
+                    seen[found] = node;
+                    layers[found++] = layer;
+                }
+            }
+        }
+        return found >= limit;
+    }
+
+    /**
      * As {@link #floor}, but no land where a unit cannot stand: a top surface it never enters, such as a berry bush's
      * or lava's, is ground to the placement rules and none to walk on.
      */
@@ -417,7 +506,12 @@ public final class Placing {
                 value(s, template, faction, SPACING),
                 (int) Math.round(value(s, template, faction, TERRITORY)),
                 s.treasury().missing(faction, cost) == null,
-                maxSpread(t, centre));
+                maxSpread(t, centre),
+                shore(s, template, faction));
+    }
+
+    static boolean shore(MatchState s, int template, int faction) {
+        return value(s, template, faction, SHORE) > 0;
     }
 
     static double maxSpread(UnitTemplate template, boolean civicCentre) {

@@ -42,6 +42,21 @@ public final class ClientWall {
         return gate == null ? -1 : gate.netIndex();
     }
 
+    /** The blocks between {@code wall}'s towers, its {@code Wall/tower}; 0 for a wall with none (palisades). */
+    public static int towerSpacing(TemplateSet templates, int wall) {
+        ValuePath p = templates.valuePaths().byPath(WallLine.TOWER_SPACING);
+        double v = p == null || !templates.has(wall) ? Double.NaN : templates.value(wall, p.id());
+        return Double.isFinite(v) && v > 0 ? (int) Math.round(v) : 0;
+    }
+
+    /** The net index of the tower template {@code wall}'s {@code Wall/towerTemplate} names; -1 for none. */
+    public static int towerOf(TemplateSet templates, int wall) {
+        ValuePath p = templates.tokenPaths().byPath(WallLine.TOWER_TEMPLATE);
+        String id = p == null || !templates.has(wall) ? null : templates.text(wall, p.id());
+        UnitTemplate tower = id == null || id.isBlank() ? null : templates.byId(new TemplateId(id.trim()));
+        return tower == null ? -1 : tower.netIndex();
+    }
+
     /**
      * The preview of the run from ({@code x1}, {@code z1}) to ({@code x2}, {@code z2}) of {@code wall}'s segments, the
      * {@code gates} indices of its gate template's; empty when {@code wall} is no wall, or the line is too long for one
@@ -65,17 +80,25 @@ public final class ClientWall {
             String centreClass) {
         int length = segmentLength(templates, wall);
         int gate = gateOf(templates, wall);
+        int spacing = towerSpacing(templates, wall);
+        int tower = spacing > 0 ? towerOf(templates, wall) : -1;
+        Blueprint towerBlueprint = tower < 0 ? null : templates.blueprint(tower);
         Blueprint wallBlueprint = length > 0 ? templates.blueprint(wall) : null;
         if (wallBlueprint == null
                 || WallLine.count(x1, z1, x2, z2, length) > dev.strategos.core.protocol.PlaceWall.MAX_SEGMENTS
-                || (!gates.isEmpty() && (gate < 0 || templates.blueprint(gate) == null))) {
+                || (!gates.isEmpty() && (gate < 0 || templates.blueprint(gate) == null))
+                || (spacing > 0 && towerBlueprint == null)) {
             return List.of();
         }
+        int shift = towerBlueprint == null ? 0 : Math.max(0, (towerBlueprint.sizeZ() - wallBlueprint.sizeZ()) / 2);
+        int towerDepth = towerBlueprint == null ? wallBlueprint.sizeZ() : towerBlueprint.sizeZ();
+        Blueprint towerOrWall = towerBlueprint == null ? wallBlueprint : towerBlueprint; // never used without towers
         List<Long> left = stock == null ? null : new ArrayList<>(stock);
         List<Segment> out = new ArrayList<>();
-        for (WallLine.Segment s : WallLine.of(x1, z1, x2, z2, length, gates, world::floor)) {
-            int template = s.gate() ? gate : wall;
-            Blueprint b = s.gate() ? templates.blueprint(gate) : wallBlueprint;
+        for (WallLine.Segment s : WallLine.of(
+                x1, z1, x2, z2, length, gates, spacing, shift, wallBlueprint.sizeZ(), towerDepth, world::floor)) {
+            int template = s.gate() ? gate : s.tower() ? tower : wall;
+            Blueprint b = s.gate() ? templates.blueprint(gate) : s.tower() ? towerOrWall : wallBlueprint;
             if (b == null) {
                 return List.of();
             }

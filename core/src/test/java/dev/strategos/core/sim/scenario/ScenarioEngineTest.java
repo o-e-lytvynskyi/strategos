@@ -155,6 +155,25 @@ class ScenarioEngineTest {
     }
 
     @Test
+    void oneShotPreflightsAllWavesBeforeApplyingAnyAction() {
+        var h = SimHarness.builder().rules(new MatchRules(32, 1)).size(32, 32).build();
+        var faction = new FactionSlot(0);
+        h.submit(PlayerSlot.ADMIN, new InstallScenario("""
+            {"triggers":[{"id":"arrival","actions":[
+              {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":8,"z":8,"count":1},
+              {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":10,"z":8,"count":1}
+            ]}]}
+            """));
+        h.runTicks(2);
+
+        assertThat(h.results())
+                .singleElement()
+                .satisfies(result -> assertThat(result.firstReason()).isNull());
+        assertThat(h.queries().unitHandlesOf(faction)).isEmpty();
+        assertThat(h.core().snapshot().play().scenario().lastFired()).containsExactly(ScenarioRuntime.FAILED);
+    }
+
+    @Test
     void installationChecksPairsAgainstAnIrregularArea() {
         var mask = ChunkMask.of(3, 3, (x, z) -> x == 0 || (z == 0 && x == 1) || z == 2);
         var bounds = new MatchBounds(48, 48, 0, 31, 1, mask);

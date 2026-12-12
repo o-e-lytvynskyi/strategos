@@ -196,7 +196,26 @@ class CityPhaseTest {
                         "strategos:gather_farm_3",
                         "strategos:netherite_weapons",
                         "strategos:diamond_armour",
-                        "strategos:masonry_2");
+                        "strategos:masonry_2",
+                        "strategos:unit/catapult",
+                        "strategos:unit/hero_strategos",
+                        "strategos:unit/hero_quartermaster",
+                        "strategos:unit/hero_shieldbearer",
+                        "strategos:building/wonder");
+        assertThat(city.effects())
+                .as("CMB-15: City puts the catapult on the arsenal's list")
+                .anyMatch(e -> e.path().equals("Trainer/units")
+                        && "+strategos:unit/catapult".equals(e.tokens())
+                        && e.filter().equals("Arsenal"))
+                .as("CMB-14: City puts the default heroes on the civic centre's list")
+                .anyMatch(e -> e.path().equals("Trainer/units")
+                        && "+strategos:unit/hero_strategos +strategos:unit/hero_quartermaster +strategos:unit/hero_shieldbearer"
+                                .equals(e.tokens())
+                        && e.filter().equals("CivicCentre"))
+                .as("MATCH-10: City puts the wonder on builders' lists")
+                .anyMatch(e -> e.path().equals("Builder/buildings")
+                        && "+strategos:building/wonder".equals(e.tokens())
+                        && e.filter().equals("Builder"));
         assertThat(town.unlocks())
                 .as("Town puts City on the civic centre's list")
                 .contains(CITY.value());

@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Rng;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandEnvelope;
 import dev.strategos.core.sim.InputEvent;
 import dev.strategos.core.sim.MatchLifecycle;
@@ -131,7 +132,7 @@ public final class SkirmishTests {
                             "population cap " + q.config().rules().economy().populationMax());
                     PlayRules play = q.config().rules().play();
                     check(play.explored() && !play.revealMap(), "visibility " + play);
-                    check(play.victory() == PlayRules.Victory.CONQUEST, "victory " + play.victory());
+                    check(play.victory().equals(Victory.CONQUEST), "victory " + play.victory());
                     check(q.buildings().stream().filter(b -> b.faction() <= 1).count() >= 2, "no centres");
                     long a = q.treasury(new FactionSlot(0)).stock().stream()
                             .mapToLong(Long::longValue)
@@ -195,14 +196,20 @@ public final class SkirmishTests {
                     check(seatA.match() == first && seatA.slot().value() == 0, "a sits at " + seatA);
                     check(seatB.match() == second && seatB.slot().value() == 0, "b sits at " + seatB);
                     check(
-                            core(first).queries().config().rules().play().victory() == PlayRules.Victory.CONQUEST
+                            core(first)
+                                            .queries()
+                                            .config()
+                                            .rules()
+                                            .play()
+                                            .victory()
+                                            .equals(Victory.CONQUEST)
                                     && core(second)
-                                                    .queries()
-                                                    .config()
-                                                    .rules()
-                                                    .play()
-                                                    .victory()
-                                            == PlayRules.Victory.CONQUEST,
+                                            .queries()
+                                            .config()
+                                            .rules()
+                                            .play()
+                                            .victory()
+                                            .equals(Victory.CONQUEST),
                             "not both conquest");
                     server.matches().dispose(first.id());
                     server.matches().dispose(second.id());
@@ -267,7 +274,7 @@ public final class SkirmishTests {
                 256,
                 17L,
                 4,
-                FullSetup.Victory.CIVIC_CENTRE,
+                Victory.CIVIC_CENTRE,
                 List.of(0, 1, 0, 1),
                 List.of(
                         new FullSetup.AiChoice(SkirmishSetup.Level.HARD, Optional.of("defensive")),
@@ -326,7 +333,7 @@ public final class SkirmishTests {
                         check(
                                 play.explored() && !play.revealMap() && play.dayNight(),
                                 "wrong visibility or day and night");
-                        check(play.victory() == PlayRules.Victory.CIVIC_CENTRE, "wrong victory");
+                        check(play.victory().equals(Victory.CIVIC_CENTRE), "wrong victory");
                         check(q.diplomacy().teamsLocked(), "teams are not locked");
                         for (int slot = 0; slot < setup.players(); slot++) {
                             FactionSlot faction = new FactionSlot(slot);

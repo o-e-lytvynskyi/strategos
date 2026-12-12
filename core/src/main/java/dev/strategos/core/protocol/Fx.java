@@ -16,20 +16,28 @@ public record Fx(int matchId, List<Event> events) {
     public static final int MAX_EIGHTHS = 65_535;
     /** The longest shot flight an event may carry, in ticks. */
     public static final int MAX_FLIGHT_TICKS = 16_383;
+    /** The widest splash a launch may carry, in blocks (CMB-15). */
+    public static final int MAX_SPLASH_BLOCKS = 255;
 
     /**
      * One event: its kind and where, X and Z within the space and Y from the origin's height, in eighths, and its datum
      * (0 for a kind that carries none). A path kind ({@link FxKind#carriesPath}) also carries the arc's other end
      * ({@code toX8}, {@code toY8}, {@code toZ8}, in the same units) and its flight time; the other kinds carry zeros.
+     * A launch also carries the shot's splash radius in whole blocks ({@code splash}, 0 for an arrow; CMB-15), and no
+     * other kind does.
      */
     @CoreApi
-    public record Event(FxKind kind, int x8, int y8, int z8, int data, int toX8, int toY8, int toZ8, int flightTicks) {
+    public record Event(
+            FxKind kind, int x8, int y8, int z8, int data, int toX8, int toY8, int toZ8, int flightTicks, int splash) {
         public Event {
             if (x8 < 0 || x8 > MAX_EIGHTHS || z8 < 0 || z8 > MAX_EIGHTHS) {
                 throw new IllegalArgumentException("an fx event outside its space: " + x8 + ", " + z8);
             }
             if (!kind.carriesData() && data != 0) {
                 throw new IllegalArgumentException(kind + " carries no datum, not " + data);
+            }
+            if (splash < 0 || splash > MAX_SPLASH_BLOCKS || (splash != 0 && kind != FxKind.SHOT_LAUNCH)) {
+                throw new IllegalArgumentException(kind + " carries no splash of " + splash);
             }
             if (kind.carriesPath()) {
                 if (toX8 < 0 || toX8 > MAX_EIGHTHS || toZ8 < 0 || toZ8 > MAX_EIGHTHS) {
@@ -41,6 +49,11 @@ public record Fx(int matchId, List<Event> events) {
             } else if (toX8 != 0 || toY8 != 0 || toZ8 != 0 || flightTicks != 0) {
                 throw new IllegalArgumentException(kind + " carries no path");
             }
+        }
+
+        /** An event with no splash. */
+        public Event(FxKind kind, int x8, int y8, int z8, int data, int toX8, int toY8, int toZ8, int flightTicks) {
+            this(kind, x8, y8, z8, data, toX8, toY8, toZ8, flightTicks, 0);
         }
 
         /** An event with a datum and no path. */
@@ -58,6 +71,20 @@ public record Fx(int matchId, List<Event> events) {
                 double toY,
                 double toZ,
                 int flightTicks) {
+            return shot(kind, fromX, fromY, fromZ, toX, toY, toZ, flightTicks, 0);
+        }
+
+        /** As above, a launch of a shot whose splash is {@code splash} blocks wide. */
+        public static Event shot(
+                FxKind kind,
+                double fromX,
+                double fromY,
+                double fromZ,
+                double toX,
+                double toY,
+                double toZ,
+                int flightTicks,
+                int splash) {
             return new Event(
                     kind,
                     eighths(fromX),
@@ -67,7 +94,8 @@ public record Fx(int matchId, List<Event> events) {
                     eighths(toX),
                     (int) Math.round(toY * 8),
                     eighths(toZ),
-                    flightTicks);
+                    flightTicks,
+                    splash);
         }
 
         /** An event without a datum. */
@@ -112,7 +140,13 @@ public record Fx(int matchId, List<Event> events) {
                 }
                 if (e.kind().carriesPath()) {
                     out.writeShort(e.toX8()).writeZigZag(e.toY8()).writeShort(e.toZ8());
-                    out.writeVarInt(e.flightTicks());
+                    // the flag rides the flight's low bit: a flight under 64 ticks costs an arrow the same bytes as in
+                    // M12, a longer one a byte more
+                    boolean splash = e.splash() > 0;
+                    out.writeVarInt(e.flightTicks() << 1 | (splash ? 1 : 0));
+                    if (splash) {
+                        out.writeVarInt(e.splash());
+                    }
                 }
             }
         }
@@ -132,7 +166,12 @@ public record Fx(int matchId, List<Event> events) {
                     int toX8 = in.readUnsignedShort();
                     int toY8 = in.readZigZagInt();
                     int toZ8 = in.readUnsignedShort();
-                    events[k] = new Event(kind, x8, y8, z8, data, toX8, toY8, toZ8, in.readVarInt(MAX_FLIGHT_TICKS));
+                    int flight = in.readVarInt(MAX_FLIGHT_TICKS << 1 | 1);
+                    int splash = (flight & 1) != 0 ? in.readVarInt(MAX_SPLASH_BLOCKS) : 0;
+                    if ((flight & 1) != 0 && splash == 0) {
+                        throw new WireException("a splash flag with no splash");
+                    }
+                    events[k] = new Event(kind, x8, y8, z8, data, toX8, toY8, toZ8, flight >>> 1, splash);
                 } else {
                     events[k] = new Event(kind, x8, y8, z8, data);
                 }
@@ -143,7 +182,9 @@ public record Fx(int matchId, List<Event> events) {
         @Override
         public int maxSize() {
             int block = 1 + 2 + 5 + 2 + 5;
-            int shot = 1 + 2 + 5 + 2 + 2 + 5 + 2 + 2; // a flight of at most 16,383 ticks is two bytes
+            // a flight of at most 16,383 ticks, shifted by the splash flag, is three bytes; the splash, at most 255,
+            // two
+            int shot = 1 + 2 + 5 + 2 + 2 + 5 + 2 + 3 + 2;
             return 5 + 1 + MAX_EVENTS * Math.max(block, shot); // the count, at most 64, is one byte
         }
     };

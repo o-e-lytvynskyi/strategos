@@ -64,4 +64,30 @@ class ShotArcsTest {
         arcs.clear();
         assertThat(arcs.size()).isZero();
     }
+
+    @Test
+    void aBoulderKeepsItsSplashUntilItsImpactEvenAfterItsArcLanded() {
+        ShotArcs arcs = new ShotArcs();
+        arcs.launch(1, launch(1, 21, 4), 0, 0, 0, 10, 3);
+        assertThat(arcs.active(10).get(0).splashRadius()).isEqualTo(3);
+        assertThat(arcs.active(14))
+                .as("the arc is drawn only until its landing time")
+                .isEmpty();
+        assertThat(arcs.impact(2, impact(1, 21))).as("another match").isZero();
+        assertThat(arcs.impact(1, impact(5, 25))).as("other ends").isZero();
+        assertThat(arcs.impact(1, impact(1, 21)))
+                .as("CMB-15: the impact carries the radius")
+                .isEqualTo(3);
+        assertThat(arcs.impact(1, impact(1, 21))).as("once").isZero();
+    }
+
+    @Test
+    void anArrowsImpactHasNoSplashAndAnUnseenBoulderIsForgotten() {
+        ShotArcs arcs = new ShotArcs();
+        arcs.launch(1, launch(1, 21, 4), 0, 0, 0, 10);
+        arcs.launch(1, launch(2, 22, 4), 0, 0, 0, 10, 3);
+        assertThat(arcs.impact(1, impact(1, 21))).isZero();
+        arcs.active(10 + 4 + 100); // a boulder whose impact never came is dropped after a grace
+        assertThat(arcs.impact(1, impact(2, 22))).isZero();
+    }
 }

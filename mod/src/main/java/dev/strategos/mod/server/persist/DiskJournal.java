@@ -52,8 +52,8 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     private CompletableFuture<Void> drained = CompletableFuture.completedFuture(null);
     private @Nullable CompletableFuture<Void> closing;
     private @Nullable RuntimeException publicationFailure;
-    // The worker alone accesses the selected path and replay prefix state.
-    private Path file;
+    private volatile Path file;
+    // The worker alone changes reservations and replay prefix state.
     private boolean reserved;
     private final int keepTicks;
     private final boolean full;
@@ -113,8 +113,9 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         this.io = io;
         this.files = files;
         this.predecessor = predecessor;
-        this.file = path.toAbsolutePath().normalize();
-        this.directory = matchId == null ? Objects.requireNonNull(file.getParent()) : file;
+        Path normalized = path.toAbsolutePath().normalize();
+        this.directory = matchId == null ? Objects.requireNonNull(normalized.getParent()) : normalized;
+        this.file = matchId == null ? normalized : ReplayFiles.canonicalFile(directory, matchId);
         this.matchId = matchId;
         this.persistent = persistent;
         this.restoring = restoring;
@@ -207,9 +208,9 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         return server.getWorldPath(LevelResource.ROOT).resolve("strategos").resolve("journals");
     }
 
-    /** Selects an unused path for a fresh match. The writer reserves its actual path on the worker. */
-    public static Path file(MinecraftServer server, ReplayFiles files, MatchId id) {
-        return files.allocateFile(directory(server), id);
+    /** The selected archive path, or the canonical path before the worker has selected one. */
+    public Path archivePath() {
+        return file;
     }
 
     private void reserveFile() throws IOException {
@@ -314,39 +315,49 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
     }
 
     private void drain(CompletableFuture<Void> completion) {
-        while (true) {
-            @Nullable Write write;
-            @Nullable RuntimeException failure;
-            synchronized (this) {
-                write = pending.pollFirst();
-                failure = publicationFailure;
-                if (write == null && (failure == null || incomplete)) {
-                    completion.complete(null);
-                    return;
+        try {
+            while (true) {
+                @Nullable Write write;
+                @Nullable RuntimeException failure;
+                synchronized (this) {
+                    write = pending.pollFirst();
+                    failure = publicationFailure;
+                    if (write == null && failure == null) {
+                        // Publish the idle state before a caller can enqueue another write.
+                        completion.complete(null);
+                        return;
+                    }
                 }
-            }
-            if (incomplete) continue;
-            try {
                 if (write != null && !reserved) {
                     predecessor.join();
                     reserveFile();
                 }
                 synchronized (files.stripeFor(file)) {
-                    if (write == null) {
-                        markIncomplete(failure);
-                    } else {
+                    if (write != null) {
                         Tail tail = write.tail;
                         if (tail == null) {
-                            writeRing(write.tick, write.bytes);
+                            writeRing(write.bytes);
                         } else {
                             publishFull(write, tail);
                         }
+                    } else if (failure != null) {
+                        markIncomplete(failure);
+                        return;
                     }
                 }
                 if (reserved) prune();
-            } catch (IOException | RuntimeException e) {
-                LOG.warn("Cannot write replay {}", file, e);
-                incomplete = true;
+            }
+        } catch (Throwable failure) {
+            synchronized (files.stripeFor(file)) {
+                markIncomplete(failure);
+            }
+            if (failure instanceof VirtualMachineError fatal) throw fatal;
+        } finally {
+            synchronized (this) {
+                if (!completion.isDone()) {
+                    pending.clear();
+                    completion.complete(null);
+                }
             }
         }
     }
@@ -365,10 +376,13 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         CompletableFuture<Void> completion = closing;
         if (completion == null) {
             completion = io.runAsync(() -> {
-                predecessor.join();
-                if (reserved) {
-                    files.release(file);
-                    prune();
+                try {
+                    predecessor.join();
+                } finally {
+                    if (reserved) {
+                        files.release(file);
+                        prune();
+                    }
                 }
             });
             closing = completion;
@@ -382,51 +396,47 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         closeAsync().join();
     }
 
-    private void publishFull(Write write, Tail tail) {
+    private void publishFull(Write write, Tail tail) throws IOException {
         long start = write.start;
         long tick = write.tick;
         if (initialized && start < nextStart) return;
         Path marker = pendingFile(file);
-        try {
-            if (initialized && start != nextStart) {
-                throw new IOException("missing replay segment starting at " + nextStart);
-            }
-            long prefix;
-            if (initialized) {
-                prefix = prefixBytes;
-                checkSize(prefix + tail.size(), maxReplayBytes);
-                // The recovery boundary is durable before any byte at or after the prefix is overwritten.
-                Files.createFile(marker);
-                overwriteTail(file, prefix, tail);
-            } else {
-                repairInterruptedWrite(marker);
-                prefix = initialize(write, tail);
-            }
-            if (write.closed) {
-                // The last complete segment can be terminated without its successor's snapshot.
-                var recovery = new Tail(new byte[0], new byte[0], tail.end());
-                long closedPrefix = prefix + tail.records().length;
-                persistRecovery(closedPrefix, recovery);
-                prefixBytes = closedPrefix;
-                nextStart = tick;
-                recoveryTail = recovery;
-            } else {
-                Tail recovery = recoveryTail;
-                if (recovery == null) {
-                    persistRecovery(prefix, tail);
-                    recoveryTail = tail;
-                }
-                prefixBytes = prefix;
-                nextStart = start;
-            }
-            initialized = true;
-            Files.deleteIfExists(marker);
-        } catch (IOException | RuntimeException e) {
-            markIncomplete(e);
+        if (initialized && start != nextStart) {
+            throw new IOException("missing replay segment starting at " + nextStart);
         }
+        long prefix;
+        if (initialized) {
+            prefix = prefixBytes;
+            checkSize(prefix + tail.size(), maxReplayBytes);
+            // The recovery boundary is durable before any byte at or after the prefix is overwritten.
+            Files.createFile(marker);
+            overwriteTail(file, prefix, tail);
+        } else {
+            repairInterruptedWrite(marker);
+            prefix = initialize(write, tail);
+        }
+        if (write.closed) {
+            // The last complete segment can be terminated without its successor's snapshot.
+            var recovery = new Tail(new byte[0], new byte[0], tail.end());
+            long closedPrefix = prefix + tail.records().length;
+            persistRecovery(closedPrefix, recovery);
+            prefixBytes = closedPrefix;
+            nextStart = tick;
+            recoveryTail = recovery;
+        } else {
+            Tail recovery = recoveryTail;
+            if (recovery == null) {
+                persistRecovery(prefix, tail);
+                recoveryTail = tail;
+            }
+            prefixBytes = prefix;
+            nextStart = start;
+        }
+        initialized = true;
+        Files.deleteIfExists(marker);
     }
 
-    private void markIncomplete(@Nullable Exception failure) {
+    private void markIncomplete(Throwable failure) {
         incomplete = true;
         Tail recovery = recoveryTail;
         if (initialized && recovery != null) {
@@ -485,6 +495,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         long size = header.length;
         if (from == 0 || Files.notExists(file)) return size;
 
+        // Production writers reserve unused paths. An explicit path may resume an existing archive.
         Journal previous = JournalFormat.decode(readReplay(files, file)).journal();
         if (previous.legacyReplay()) {
             throw new IOException("a legacy replay requires a new archive for continued recording");
@@ -591,7 +602,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
         }
     }
 
-    private void writeRing(long tick, byte[] journal) {
+    private void writeRing(byte[] journal) throws IOException {
         Path temp = temporary();
         try {
             Files.createDirectories(directory);
@@ -604,7 +615,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
             replace(temp);
         } catch (IOException e) {
             cleanTemporary(temp, e);
-            LOG.warn("Cannot write replay {} at tick {}", file, tick, e);
+            throw e;
         }
     }
 
@@ -616,7 +627,8 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
             Set<Path> active = files.activeSnapshot();
             try (var entries = Files.list(directory)) {
                 var archives = new ArrayList<Archive>();
-                for (Path path : entries.filter(p -> p.getFileName().toString().endsWith(".strj"))
+                for (Path path : entries.filter(
+                                p -> ReplayFiles.isArchiveName(p.getFileName().toString()))
                         .toList()) {
                     if (Files.isRegularFile(path)) {
                         archives.add(new Archive(path, Files.getLastModifiedTime(path)));

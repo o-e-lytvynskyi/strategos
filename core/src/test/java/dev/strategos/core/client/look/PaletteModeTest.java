@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 /** UI-19: verifies colour-vision palette separation, default parity and explicit-colour overrides. */
 class PaletteModeTest {
+    private static final double[][] NO_SIMULATION = new double[0][];
     private static final double[][] DEUT_MATRIX = {
         {0.367322, 0.860646, -0.227968},
         {0.280085, 0.672501, 0.047413},
@@ -89,15 +90,29 @@ class PaletteModeTest {
         return value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16.0 / 116;
     }
 
+    private static double deltaE(int first, int second, double[][] matrix) {
+        double[] a = lab(simulate(first, matrix));
+        double[] b = lab(simulate(second, matrix));
+        return Math.hypot(a[0] - b[0], Math.hypot(a[1] - b[1], a[2] - b[2]));
+    }
+
     private static void assertPerceptuallyDistinct(int[] colours, double[][] matrix) {
         for (int i = 0; i < colours.length; i++) {
-            double[] a = lab(simulate(colours[i], matrix));
             for (int j = i + 1; j < colours.length; j++) {
-                double[] b = lab(simulate(colours[j], matrix));
-                double delta = Math.hypot(a[0] - b[0], Math.hypot(a[1] - b[1], a[2] - b[2]));
-                assertThat(delta).as("colours %s and %s", i, j).isGreaterThan(15.0);
+                assertThat(deltaE(colours[i], colours[j], matrix))
+                        .as("colours %s and %s", i, j)
+                        .isGreaterThanOrEqualTo(15.0);
             }
         }
+    }
+
+    private static double[][] simulation(PaletteMode mode) {
+        return switch (mode) {
+            case DEUTERANOPIA -> DEUT_MATRIX;
+            case PROTANOPIA -> PROT_MATRIX;
+            case TRITANOPIA -> TRIT_MATRIX;
+            case DEFAULT, HIGH_CONTRAST -> NO_SIMULATION;
+        };
     }
 
     @Test
@@ -106,17 +121,62 @@ class PaletteModeTest {
             int[] factions = new int[8];
             for (int i = 0; i < factions.length; i++) factions[i] = mode.faction(i);
             int[] relations = {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()};
-            assertPerceptuallyDistinct(factions, new double[0][]);
-            assertPerceptuallyDistinct(relations, new double[0][]);
-            double[][] simulation = switch (mode) {
-                case DEUTERANOPIA -> DEUT_MATRIX;
-                case PROTANOPIA -> PROT_MATRIX;
-                case TRITANOPIA -> TRIT_MATRIX;
-                default -> new double[0][];
-            };
-            assertPerceptuallyDistinct(factions, simulation);
-            assertPerceptuallyDistinct(relations, simulation);
+            assertPerceptuallyDistinct(factions, NO_SIMULATION);
+            assertPerceptuallyDistinct(relations, NO_SIMULATION);
+            assertPerceptuallyDistinct(factions, simulation(mode));
+            assertPerceptuallyDistinct(relations, simulation(mode));
         }
+    }
+
+    @Test
+    void accessibilityBordersUsePaletteSpecificColoursAndKeepAlliesAndEnemiesDistinctFromFactions() {
+        Set<List<Integer>> triples = new HashSet<>();
+        for (PaletteMode mode : PaletteMode.values()) {
+            if (mode == PaletteMode.DEFAULT) continue;
+            triples.add(List.of(mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()));
+            for (int border : new int[] {mode.allyBorder(), mode.enemyBorder()}) {
+                for (int faction = 0; faction <= 7; faction++) {
+                    for (double[][] matrix : List.of(NO_SIMULATION, simulation(mode))) {
+                        assertThat(deltaE(border, mode.faction(faction), matrix))
+                                .as("%s border %08X vs faction %s", mode, border, faction)
+                                .isGreaterThanOrEqualTo(15.0);
+                    }
+                }
+            }
+        }
+        assertThat(triples).hasSizeGreaterThan(1);
+    }
+
+    @Test
+    void accessibilityBordersContrastWithDarkTerrain() {
+        for (PaletteMode mode : PaletteMode.values()) {
+            if (mode == PaletteMode.DEFAULT) continue;
+            for (int border : new int[] {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()}) {
+                assertThat(contrast(border, 0x2A3B24))
+                        .as("%s border %08X on grass", mode, border)
+                        .isGreaterThanOrEqualTo(3.0);
+                assertThat(contrast(border, 0x333333))
+                        .as("%s border %08X on stone", mode, border)
+                        .isGreaterThanOrEqualTo(3.0);
+            }
+            // The luminance needed for 3:1 on grass exceeds the maximum for 3:1 on bright terrain.
+            assertThat(contrast(mode.enemyBorder(), 0xD8D8D8))
+                    .as("%s enemy border on bright terrain", mode)
+                    .isGreaterThanOrEqualTo(2.65);
+        }
+    }
+
+    /** WCAG contrast of the foreground RGB and terrain RGB, before the renderer applies alpha. */
+    private static double contrast(int first, int second) {
+        double a = luminance(first);
+        double b = luminance(second);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+
+    private static double luminance(int rgb) {
+        return 0.2126 * toLinear((rgb >> 16) & 0xFF)
+                + 0.7152 * toLinear((rgb >> 8) & 0xFF)
+                + 0.0722 * toLinear(rgb & 0xFF);
     }
 
     @Test
@@ -152,7 +212,7 @@ class PaletteModeTest {
         assertThat(minDistance(PaletteMode.DEUTERANOPIA, DEUT_MATRIX)).isGreaterThanOrEqualTo(40.0);
         assertThat(minDistance(PaletteMode.PROTANOPIA, PROT_MATRIX)).isGreaterThanOrEqualTo(40.0);
         assertThat(minDistance(PaletteMode.TRITANOPIA, TRIT_MATRIX)).isGreaterThanOrEqualTo(40.0);
-        assertThat(minDistance(PaletteMode.HIGH_CONTRAST, new double[0][])).isGreaterThanOrEqualTo(40.0);
+        assertThat(minDistance(PaletteMode.HIGH_CONTRAST, NO_SIMULATION)).isGreaterThanOrEqualTo(40.0);
     }
 
     @Test

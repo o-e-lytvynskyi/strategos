@@ -184,6 +184,62 @@ public final class ScenarioSetup {
         return out;
     }
 
+    /**
+     * Commands that spawn each faction's first hero beside its civic centre when {@code commanderHero} is on (CMB-14,
+     * M14 §1.6 row 7).
+     */
+    public static List<Command> commanderHeroes(
+            int factions, List<StartSlot> starts, TemplateSet templates, List<CivId> civs) {
+        if (starts.size() < factions) {
+            throw new IllegalArgumentException(factions + " factions but " + starts.size() + " start slots");
+        }
+        List<Command> out = new ArrayList<>(factions);
+        for (int k = 0; k < factions; k++) {
+            CivId civId = k < civs.size() ? civs.get(k) : CivId.DEFAULT;
+            CivDef civ = templates.civ(civId);
+            if (civ == null) {
+                throw new IllegalArgumentException("the template set has no civilisation " + civId);
+            }
+            TemplateId hero = civ.roles().get("hero");
+            if (hero == null) {
+                for (UnitTemplate candidate : templates.heroes()) {
+                    if (civ.roster().hasTemplate(candidate.id())) {
+                        hero = candidate.id();
+                        break;
+                    }
+                }
+                if (hero == null) {
+                    continue;
+                }
+            }
+            UnitTemplate t = templates.byId(hero);
+            if (t == null
+                    || t.isBuilding()
+                    || !templates.isHero(t.netIndex())
+                    || !civ.roster().hasTemplate(hero)) {
+                continue;
+            }
+            StartSlot at = starts.get(k);
+            int[] offset = turn(3, 8, at.yaw());
+            out.add(new SpawnUnits(
+                    hero, new FactionSlot(k), new Vec2d(at.x() + offset[0] + 0.5, at.z() + offset[1] + 0.5), 1, 0));
+        }
+        return out;
+    }
+
+    /** Rotates a {@link #KIT_YAW}-relative offset {@code (dx, dz)} into {@code yaw}'s frame in quarter turns. */
+    private static int[] turn(int dx, int dz, float yaw) {
+        int quarters = Math.floorMod(Math.round((yaw - KIT_YAW) / 90f), 4);
+        int x = dx;
+        int z = dz;
+        for (int q = 0; q < quarters; q++) {
+            int turned = -z;
+            z = x;
+            x = turned;
+        }
+        return new int[] {x, z};
+    }
+
     /** {@code entities} with the kit in place of the first flagged one (the others dropped), or ahead of them all. */
     private static List<Scenario.Entity> withKit(
             List<Scenario.Entity> entities, boolean flagged, List<Scenario.Entity> kit) {

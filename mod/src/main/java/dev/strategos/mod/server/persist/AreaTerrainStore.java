@@ -57,6 +57,7 @@ public final class AreaTerrainStore {
     private final long[] lastSliceHash;
     private final long[] lastInfHash;
     private final long[] lastLrgHash;
+    private final long[] lastWtrHash; // 0: no water summary (PATH-14, format 3)
     private final byte[] durableState;
     private final long[] durableSliceHash;
     private final @Nullable CompletableFuture<Void>[] pendingWrites;
@@ -67,6 +68,7 @@ public final class AreaTerrainStore {
     private final byte[] @Nullable [] stagedSlices;
     private final @Nullable PageSummary[] infantrySummaries;
     private final @Nullable PageSummary[] largeSummaries;
+    private final @Nullable PageSummary[] waterSummaries;
     private final AtomicLong lastBatchEncodeNanos = new AtomicLong();
     /** Regions whose last write failed (set on the IO thread): rewritten at the next save even if unchanged. */
     private final AtomicIntegerArray failedWrites;
@@ -92,6 +94,7 @@ public final class AreaTerrainStore {
         this.lastSliceHash = new long[totalPages];
         this.lastInfHash = new long[totalPages];
         this.lastLrgHash = new long[totalPages];
+        this.lastWtrHash = new long[totalPages];
         this.durableState = new byte[totalPages];
         this.durableSliceHash = new long[totalPages];
         @SuppressWarnings("unchecked")
@@ -105,6 +108,7 @@ public final class AreaTerrainStore {
         this.stagedSlices = new byte[totalPages][];
         this.infantrySummaries = new PageSummary[totalPages];
         this.largeSummaries = new PageSummary[totalPages];
+        this.waterSummaries = new PageSummary[totalPages];
     }
 
     /** Store directory for area {@code areaId} inside {@code server}'s world folder. */
@@ -177,10 +181,12 @@ public final class AreaTerrainStore {
         slicesByHash.clear();
         Arrays.fill(infantrySummaries, null);
         Arrays.fill(largeSummaries, null);
+        Arrays.fill(waterSummaries, null);
         Arrays.fill(lastState, STATE_ABSENT);
         Arrays.fill(lastSliceHash, 0L);
         Arrays.fill(lastInfHash, 0L);
         Arrays.fill(lastLrgHash, 0L);
+        Arrays.fill(lastWtrHash, 0L);
         Arrays.fill(durableState, STATE_ABSENT);
         Arrays.fill(durableSliceHash, 0L);
 
@@ -218,9 +224,12 @@ public final class AreaTerrainStore {
                         if (inf != null && lrg != null) {
                             infantrySummaries[p] = inf;
                             largeSummaries[p] = lrg;
+                            PageSummary wtr = e.water();
+                            waterSummaries[p] = wtr;
                             lastState[p] = STATE_SUMMARY;
                             lastInfHash[p] = inf.hash();
                             lastLrgHash[p] = lrg.hash();
+                            lastWtrHash[p] = hashOf(wtr);
                             durableState[p] = STATE_SUMMARY;
                             durableSliceHash[p] = 0L;
                         }
@@ -244,7 +253,11 @@ public final class AreaTerrainStore {
             if (page < 0 || page >= infantrySummaries.length) {
                 return null;
             }
-            return mobility == MobilityClass.INFANTRY ? infantrySummaries[page] : largeSummaries[page];
+            return switch (mobility) {
+                case INFANTRY -> infantrySummaries[page];
+                case LARGE -> largeSummaries[page];
+                case NAVAL -> waterSummaries[page];
+            };
         };
     }
 
@@ -255,6 +268,7 @@ public final class AreaTerrainStore {
         Arrays.fill(stagedSliceHash, 0L);
         Arrays.fill(infantrySummaries, null);
         Arrays.fill(largeSummaries, null);
+        Arrays.fill(waterSummaries, null);
     }
 
     /** Stages a pregenerated resident page slice for persistence before a match begins. */
@@ -432,6 +446,7 @@ public final class AreaTerrainStore {
                     lastSliceHash[p] = hash;
                     lastInfHash[p] = 0L;
                     lastLrgHash[p] = 0L;
+                    lastWtrHash[p] = 0L;
                 } else if (lastState[p] == STATE_RESIDENT) {
                     byte[] loaded = slicesByHash.get(lastSliceHash[p]);
                     if (loaded != null) {
@@ -443,7 +458,7 @@ public final class AreaTerrainStore {
                     PageSummary inf = infantrySummaries[p];
                     PageSummary lrg = largeSummaries[p];
                     if (inf != null && lrg != null) {
-                        entries.add(RegionFile.Entry.summary(p, inf, lrg));
+                        entries.add(RegionFile.Entry.summary(p, inf, lrg, waterSummaries[p]));
                     } else {
                         clearPage(p);
                     }
@@ -451,6 +466,10 @@ public final class AreaTerrainStore {
             }
         }
         return entries;
+    }
+
+    private static long hashOf(@Nullable PageSummary summary) {
+        return summary == null ? 0L : summary.hash();
     }
 
     /**
@@ -550,7 +569,8 @@ public final class AreaTerrainStore {
                             }
                         } else if (lastState[p] != STATE_SUMMARY
                                 || lastInfHash[p] != inf.hash()
-                                || lastLrgHash[p] != lrg.hash()) {
+                                || lastLrgHash[p] != lrg.hash()
+                                || lastWtrHash[p] != hashOf(queries.pageSummary(p, MobilityClass.NAVAL))) {
                             return true;
                         }
                     }
@@ -582,6 +602,7 @@ public final class AreaTerrainStore {
                             lastSliceHash[p] = hash;
                             lastInfHash[p] = 0L;
                             lastLrgHash[p] = 0L;
+                            lastWtrHash[p] = 0L;
                         } else {
                             clearPage(p);
                         }
@@ -590,11 +611,13 @@ public final class AreaTerrainStore {
                         PageSummary inf = queries.pageSummary(p, MobilityClass.INFANTRY);
                         PageSummary lrg = queries.pageSummary(p, MobilityClass.LARGE);
                         if (inf != null && lrg != null) {
-                            entries.add(RegionFile.Entry.summary(p, inf, lrg));
+                            PageSummary wtr = queries.pageSummary(p, MobilityClass.NAVAL);
+                            entries.add(RegionFile.Entry.summary(p, inf, lrg, wtr));
                             lastState[p] = STATE_SUMMARY;
                             lastSliceHash[p] = 0L;
                             lastInfHash[p] = inf.hash();
                             lastLrgHash[p] = lrg.hash();
+                            lastWtrHash[p] = hashOf(wtr);
                         } else {
                             clearPage(p);
                         }
@@ -611,6 +634,7 @@ public final class AreaTerrainStore {
         lastSliceHash[p] = 0L;
         lastInfHash[p] = 0L;
         lastLrgHash[p] = 0L;
+        lastWtrHash[p] = 0L;
     }
 
     private void writeRegion(int rx, int rz, List<RegionFile.Entry> entries) {

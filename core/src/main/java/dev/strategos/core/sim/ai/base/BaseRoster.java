@@ -150,12 +150,19 @@ public final class BaseRoster {
      * {@code livestock}. The one predicate a base's slots ({@link #reach}) and a worker's pick (the base manager) share.
      */
     public static boolean live(AiView view, Rules rules, NodeView n) {
-        return view.uses(n.resource()) && workable(n, rules.livestock()) && view.explored(n.anchorX(), n.anchorZ());
+        return view.uses(n.resource())
+                && workable(n, rules.livestock())
+                && n.mayWork(view.faction()) // never a rival's live herd (ECO-12)
+                && view.explored(n.anchorX(), n.anchorZ());
     }
 
     /** Whether there is work at {@code n} now: something left, ripe, a block to stand at, and no animal unless {@code livestock}. */
     public static boolean workable(NodeView n, boolean livestock) {
-        return n.amount() > 0 && n.ripening() <= 0 && n.hasBlock() && (n.kind() != MaterialKind.CARCASS || livestock);
+        return n.amount() > 0
+                && n.ripening() <= 0
+                && n.hasBlock()
+                && n.kind() != MaterialKind.FISH // a shoal is a ship's (UNIT-08)
+                && (n.kind() != MaterialKind.CARCASS || livestock);
     }
 
     /** Whether {@code n} is the enemy's, to be left alone (AI-02's balance): within the enemy's home of {@code home}. */

@@ -9,11 +9,15 @@ import dev.strategos.core.content.Footprint;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.protocol.QueueMode;
 import dev.strategos.core.protocol.SpawnBuilding;
+import dev.strategos.core.protocol.SpawnSites;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
+import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.mod.StrategosServer;
@@ -25,18 +29,22 @@ import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
  * Building protection (BLD-07, 04 §11.9): for each engine source a GameTest shows it working on a control case, a
@@ -147,6 +155,58 @@ public final class ProtectionTests {
                             "a place inside the house's box was let through");
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * MATCH-15, a sacred site's beacon: outside a match a beacon takes a right click and a block above it; in one, a
+     * neutral site's beacon takes neither a right click nor a block placed on the cell above it, while a cell elsewhere
+     * still takes a block.
+     */
+    @StrategosTest(batch = "protection", arena = "arena_flat_48", timeoutTicks = 600)
+    public static void aSitesBeaconTakesNeitherUseNorABlockAboveIt(GameTestHelper h) {
+        FakePlayer player = FakePlayerFactory.getMinecraft(h.getLevel());
+        BlockPos control = h.absolutePos(new BlockPos(3, 1, 3));
+        h.getLevel().setBlockAndUpdate(control, Blocks.BEACON.defaultBlockState());
+        check(!rightClick(player, control), "a beacon outside any match refused a right click");
+        check(!place(h, player, control.above()), "a block above a beacon outside any match was refused");
+        PlayRules rules = new PlayRules(Victory.SITES, false, true, false, false);
+        MatchRuntime rt = MatchFixture.create(
+                h, MatchFixture.options(SimHarness.DEFAULT_SEED, h).withPlay(rules));
+        BlockPos[] beacon = new BlockPos[1];
+        h.startSequence()
+                .thenExecute(() -> rt.submit(PlayerSlot.ADMIN, new SpawnSites(List.of(new SpawnSites.Cell(24, 24)), 0)))
+                .thenWaitUntil(() -> {
+                    BlockPos origin = rt.space().origin();
+                    List<BlockPos> built = core(rt).queries().worldClaims().stream()
+                            .filter(e -> e.state().equals("minecraft:beacon"))
+                            .map(e -> new BlockPos(origin.getX() + e.x(), e.y(), origin.getZ() + e.z()))
+                            .toList();
+                    check(!built.isEmpty(), "the site is not placed yet");
+                    beacon[0] = built.getFirst();
+                    check(h.getLevel().getBlockState(beacon[0]).is(Blocks.BEACON), "the beacon is not built yet");
+                    check(index(h).owner(beacon[0]) != 0, "the beacon is not protected yet");
+                })
+                .thenExecute(() -> {
+                    check(rightClick(player, beacon[0]), "a site's beacon took a right click");
+                    check(place(h, player, beacon[0].above()), "a block was placed above a site's beacon");
+                    BlockPos away = h.absolutePos(new BlockPos(30, 2, 30));
+                    check(!place(h, player, away), "a block away from the site was refused");
+                })
+                .thenSucceed();
+    }
+
+    /** Whether the right click on {@code pos} is cancelled. */
+    private static boolean rightClick(FakePlayer player, BlockPos pos) {
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        return NeoForge.EVENT_BUS
+                .post(new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit))
+                .isCanceled();
+    }
+
+    /** Whether the place of a block at {@code pos} is cancelled. */
+    private static boolean place(GameTestHelper h, FakePlayer player, BlockPos pos) {
+        return EventHooks.onBlockPlace(
+                player, BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), pos), Direction.UP);
     }
 
     /**

@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchLifecycle;
@@ -81,7 +82,7 @@ public final class AiFoundationTests {
 
     private static final int FIRST_LANE = 20;
     private static final int PAGES = 12;
-    private static final PlayRules AI_SEES = new PlayRules(PlayRules.Victory.NONE, true, true, false);
+    private static final PlayRules AI_SEES = new PlayRules(Victory.NONE, true, true, false);
 
     private static final Logger LOG = LoggerFactory.getLogger(AiFoundationTests.class);
 

@@ -97,7 +97,7 @@ class MobilityTest {
                 int z = 2 + random.nextInt(28);
                 world.fill(x, 1, z, x, 3 + random.nextInt(2), z, VoxelFixtures.SOLID);
             }
-            for (MobilityClass mobility : MobilityClass.values()) {
+            for (MobilityClass mobility : MobilityClass.land()) {
                 SurfaceGrid grid = world.grid(mobility, NavOverlay.EMPTY);
                 List<Integer> nodes = new ArrayList<>();
                 for (int x = 0; x < grid.sizeX(); x++) {

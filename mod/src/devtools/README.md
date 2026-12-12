@@ -25,6 +25,13 @@ without one (`.github/workflows/scenario.yml`).
   against the box and its margin, then shot. About 1 minute. Its goldens are made by the first run per platform: run it
   three times, compare the candidates, propose them as below.
 - `-Pdemo=m13`: the open-world chapters (`open_world`, `march`, `visitor`), about 6 minutes in a flat demo world.
+- `m14_goldens`: M14's frames (T32): a sacred site taken by faction 0, its glass over the beacon in faction 0's colour
+  (`m14_sacred_site`, MATCH-15), then both wonders' countdown banners (`m14_countdown`, MATCH-10); each shot twice
+  (`<name>_2`). Each scene is frozen at a fixed match tick, so a banner's time is the same in every run. About 1
+  minute. Its goldens are made by the first run per platform: run it three times, compare the candidates, propose
+  them as below.
+- `-Pdemo=m14`: the expansion chapters (`lakeside`, `wonder`, `market`, `catapults`, `walls`, `hero`, `sacred_site`),
+  about 10 minutes.
 - `-Pcompat` adds the client set most players run (Sodium, Iris and others) to the run's `mods`.
 - `-Pscenario.jfr=profile` (or a `.jfc` file) records the run into `mod/build/scenario/scenario.jfr`.
 

@@ -6,6 +6,7 @@ import static dev.strategos.gametest.suites.Units.core;
 import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PageRef;
 import dev.strategos.core.sim.PlayRules;
@@ -82,7 +83,7 @@ final class M12Workload {
                 MetricsSink.none(),
                 space.minY() + manifest.startSlots().getFirst().y(),
                 Objects.requireNonNull(ResourceLocation.tryParse(manifest.id())),
-                new PlayRules(PlayRules.Victory.NONE, revealed, false, false));
+                new PlayRules(Victory.NONE, revealed, false, false));
         return new Arena(StrategosServer.get().matches().create(level, space, options, terrain.map()), manifest);
     }
 

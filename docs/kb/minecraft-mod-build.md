@@ -89,6 +89,11 @@ profile may not work for years. Write `add('localRuntime', libs.x)`.
   Inner x)` is called from the mod as `@NonNull`, although a method with the same parameter
   `Outer.@Nullable Inner` is read correctly. The workaround is to pass such a value as a separate
   method parameter, not as a record component.
+- The same blind spot appears inside one project under incremental compilation (M14 T1,
+  2026-12-08): when `MatchSnapshot` (canonical component `PageResidency.@Nullable Saved`) is not
+  recompiled in the same javac run, a caller passing a nullable value is flagged `passing @Nullable
+  parameter … where @NonNull is required`. `./gradlew :core:compileJava --rerun` compiles clean. Do
+  not "fix" it with a `requireNonNull`; recompile, or route the null through a constructor overload.
 
 ## `build/` in `.gitignore` hides the Java package `build`
 

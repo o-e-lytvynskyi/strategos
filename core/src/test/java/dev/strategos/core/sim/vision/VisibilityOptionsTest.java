@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
@@ -48,7 +49,7 @@ class VisibilityOptionsTest {
     }
 
     private static void exploredMarksEveryCellWithoutSeeingThem() {
-        SimHarness h = harness(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+        SimHarness h = harness(new PlayRules(Victory.NONE, false, true, false));
         MatchState state = KernelAccess.state(h.core());
         h.spawn(new FactionSlot(0), new Vec2d(8, 8), 1, 0);
         h.step();
@@ -65,7 +66,7 @@ class VisibilityOptionsTest {
     }
 
     private static void revealedSeesAndExploresEveryCell() {
-        SimHarness h = harness(new PlayRules(PlayRules.Victory.NONE, true, false, false));
+        SimHarness h = harness(new PlayRules(Victory.NONE, true, false, false));
         MatchState state = KernelAccess.state(h.core());
         h.step();
 

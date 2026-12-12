@@ -1,0 +1,11 @@
+{
+  "parent": "strategos:template/building_base",
+  "Identity": { "name": "strategos.building.corral", "icon": "minecraft:crimson_fence", "classes": "+Corral +Village" },
+  "Building": { "blueprint": "strategos:corral" },
+  "Capturable": { "points": 300, "regen": 5, "garrisonRegen": 1 },
+  "TerritoryInfluence": { "weight": 400, "radius": 20, "root": 0 },
+  "Health": { "max": 500 },
+  "Loot": { "resources": { "wood": 20 } },
+  "Cost": { "resources": { "wood": 100 }, "time": 30 },
+  "Trainer": { "units": "strategos:unit/sheep strategos:unit/pig", "batchExponent": 0.8 }
+}

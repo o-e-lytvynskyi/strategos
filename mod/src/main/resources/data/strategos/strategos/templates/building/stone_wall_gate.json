@@ -1,0 +1,9 @@
+{
+  "parent": "strategos:template/building_base",
+  "Identity": { "name": "strategos.building.stone_wall_gate", "icon": "minecraft:iron_bars", "classes": "+Wall +Decoration +Fortification" },
+  "Building": { "blueprint": "strategos:stone_wall_gate" },
+  "Health": { "max": 3000 },
+  "Loot": { "resources": { "stone": 10, "iron": 2 } },
+  "Cost": { "resources": { "stone": 50, "iron": 10 }, "time": 21 },
+  "Wall": { "segment": 4, "gate": 1, "gateLayers": 3, "gateBlock": "minecraft:iron_bars", "top": 4 }
+}

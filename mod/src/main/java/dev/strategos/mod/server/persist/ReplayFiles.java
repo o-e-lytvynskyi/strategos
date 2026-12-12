@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * One server's replay-archive state: the paths its writers have reserved, the locks that guard allocation and
@@ -14,6 +15,7 @@ import java.util.Set;
  * instead of inheriting the previous world's reservations.
  */
 public final class ReplayFiles {
+    private static final Pattern ARCHIVE_NAME = Pattern.compile("match-[0-9]+(-[0-9]+)?(-saved)?\\.strj");
     private static final int STRIPES = 32;
 
     private final Object lock = new Object();
@@ -23,6 +25,11 @@ public final class ReplayFiles {
 
     public ReplayFiles() {
         Arrays.setAll(stripes, index -> new Object());
+    }
+
+    /** Recognizes a file name reserved for automatic recording. */
+    public static boolean isArchiveName(String name) {
+        return ARCHIVE_NAME.matcher(name).matches();
     }
 
     /** Guards reservation and allocation as one step; held across {@link #allocateFile} by the reserving writer. */

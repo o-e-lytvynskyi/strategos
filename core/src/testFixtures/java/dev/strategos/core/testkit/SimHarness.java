@@ -13,6 +13,7 @@ import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.Agent;
 import dev.strategos.core.sim.AgentUpdate;
 import dev.strategos.core.sim.CommandEnvelope;
@@ -338,8 +339,7 @@ public final class SimHarness implements ScenarioContext {
         private MatchBounds bounds = new MatchBounds(32, 32, 0, 16, 1.0);
         private long seed = DEFAULT_SEED;
         private int factions = 2;
-        private MatchRules rules =
-                MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, false, true, false));
+        private MatchRules rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
         private TemplateSet templates = TemplateSet.builtin();
         private Clock clock = new FixedClock(0);
         private MetricsSink metrics = MetricsSink.none();

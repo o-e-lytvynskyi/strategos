@@ -1,5 +1,6 @@
 package dev.strategos.core.sim.build;
 
+import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.Blueprint;
@@ -54,7 +55,7 @@ class ConstructionTest {
     /** {@code world}, 64², with a civic centre at (2, 2) and 1,000 wood for faction 0. */
     static SimHarness match(dev.strategos.core.testkit.VoxelWorld world) {
         SimHarness h = SimHarness.builder()
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .size(64, 64)
                 .yBand(0, 31, 1)
                 .build();
@@ -232,7 +233,7 @@ class ConstructionTest {
     @Test
     void anUnpayablePlacementNamesTheMissingWood() {
         SimHarness h = SimHarness.builder()
-                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(PlayRules.Victory.NONE, true, true, false)))
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false)))
                 .size(64, 64)
                 .yBand(0, 31, 1)
                 .build();

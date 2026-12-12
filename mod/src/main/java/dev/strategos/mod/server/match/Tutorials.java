@@ -4,6 +4,7 @@ import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.Scenario;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.mod.StrategosServer;
@@ -27,7 +28,7 @@ public final class Tutorials {
     /** Keeps the authored lesson's starting positions repeatable for players learning the controls. */
     private static final long TUTORIAL_SEED = 42L;
 
-    private static final PlayRules TUTORIAL_PLAY = new PlayRules(PlayRules.Victory.NONE, true, false, false);
+    private static final PlayRules TUTORIAL_PLAY = new PlayRules(Victory.NONE, true, false, false);
 
     private static final class Launch {
         final MatchRuntime match;

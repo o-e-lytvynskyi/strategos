@@ -32,6 +32,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -256,10 +257,99 @@ class DiskJournalArchiveTest {
     }
 
     @Test
+    void aWorkerErrorCompletesFlushAndClose() throws Exception {
+        var predecessor = new CompletableFuture<Void>() {
+            private boolean first = true;
+
+            @Override
+            public Void join() {
+                if (first) {
+                    first = false;
+                    throw new AssertionError("test replay worker failure");
+                }
+                return super.join();
+            }
+        };
+        predecessor.complete(null);
+        var sink = (DiskJournal) DiskJournal.sink(
+                StrategosConfig.Journal.DISK,
+                replayFiles,
+                directory,
+                new MatchId(1),
+                1,
+                false,
+                false,
+                false,
+                predecessor);
+        try {
+            sink.write(1, new byte[] {1});
+            CompletableFuture.runAsync(sink::flush).get(10, TimeUnit.SECONDS);
+            assertThat(sink.isIncomplete()).isTrue();
+        } finally {
+            sink.closeAsync().get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void aDiskRingWriteFailureMarksTheJournalIncomplete() throws IOException {
+        Path file = directory.resolve("match-1.strj");
+        Path temp = Files.createDirectory(directory.resolve("match-1.strj.tmp"));
+        Files.createFile(temp.resolve("blocks-the-write"));
+        var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, false, replayFiles));
+        sink.write(1, new byte[] {1});
+        sink.flush();
+
+        assertThat(sink.isIncomplete()).isTrue();
+        assertThat(file).doesNotExist();
+    }
+
+    @Test
+    void prunesRecorderArchivesToTheCapAndPreservesManualExports() throws IOException {
+        Path owner = Files.writeString(directory.resolve("owner-export.strj"), "owner replay");
+        Path tournament = Files.writeString(directory.resolve("tourney_final.strj"), "tournament replay");
+        Files.setLastModifiedTime(owner, FileTime.fromMillis(1_000));
+        Files.setLastModifiedTime(tournament, FileTime.fromMillis(2_000));
+        var archives = new ArrayList<Path>();
+        for (int i = 1; i <= DiskJournal.MAX_ARCHIVES + 2; i++) {
+            Path file = directory.resolve("match-" + i + ".strj");
+            archive(file, i, DiskJournal.MAX_ARCHIVES);
+            Files.setLastModifiedTime(file, FileTime.fromMillis(3_000L + i * 1_000L));
+            archives.add(file);
+        }
+
+        var expected = new ArrayList<>(archives.subList(2, archives.size()));
+        expected.add(owner);
+        expected.add(tournament);
+        try (var entries = Files.list(directory)) {
+            assertThat(entries.filter(path -> path.getFileName().toString().endsWith(".strj"))
+                            .toList())
+                    .containsExactlyInAnyOrderElementsOf(expected);
+        }
+        assertThat(Files.readString(owner)).isEqualTo("owner replay");
+        assertThat(Files.readString(tournament)).isEqualTo("tournament replay");
+    }
+
+    @Test
+    void recognizesOnlyRecorderArchiveNames() {
+        assertThat(List.of("match-1.strj", "match-1-2.strj", "match-1-saved.strj", "match-1-2-saved.strj"))
+                .allMatch(ReplayFiles::isArchiveName);
+        assertThat(List.of(
+                        "owner-export.strj",
+                        "tourney_final.strj",
+                        "match-1",
+                        "match-1.strj.recover",
+                        "match-1-2-3.strj",
+                        "match-final.strj",
+                        "match-1-saved-2.strj",
+                        "match-1Xstrj"))
+                .noneMatch(ReplayFiles::isArchiveName);
+    }
+
+    @Test
     void keepsOnlyTheNewestArchivesAndRemovesTheirOldRecoveryFiles() throws IOException {
-        Path oldest = directory.resolve("oldest.strj");
-        Path middle = directory.resolve("middle.strj");
-        Path newest = directory.resolve("newest.strj");
+        Path oldest = directory.resolve("match-1.strj");
+        Path middle = directory.resolve("match-2.strj");
+        Path newest = directory.resolve("match-3.strj");
         archive(oldest, 1, 2);
         Files.setLastModifiedTime(oldest, FileTime.fromMillis(1_000));
         archive(middle, 2, 2);
@@ -267,7 +357,7 @@ class DiskJournalArchiveTest {
         archive(newest, 3, 2);
 
         assertThat(oldest).doesNotExist();
-        assertThat(directory.resolve("oldest.strj.recover")).doesNotExist();
+        assertThat(directory.resolve("match-1.strj.recover")).doesNotExist();
         assertThat(JournalFormat.decode(DiskJournal.readReplay(replayFiles, middle))
                         .journal()
                         .lastTick())
@@ -280,9 +370,9 @@ class DiskJournalArchiveTest {
 
     @Test
     void prunesTheOldestInactiveArchiveWhenTheOldestArchiveIsStillOpen() throws IOException {
-        Path active = directory.resolve("active.strj");
-        Path middle = directory.resolve("middle.strj");
-        Path newest = directory.resolve("newest.strj");
+        Path active = directory.resolve("match-1.strj");
+        Path middle = directory.resolve("match-2.strj");
+        Path newest = directory.resolve("match-3.strj");
         var sink = track(
                 new DiskJournal(active, Journal.SEGMENT_TICKS, true, DiskJournal.MAX_REPLAY_BYTES, 2, replayFiles));
         var h = SimHarness.builder().journal(sink).build();
@@ -297,7 +387,7 @@ class DiskJournalArchiveTest {
 
         assertThat(active).exists();
         assertThat(middle).doesNotExist();
-        assertThat(directory.resolve("middle.strj.recover")).doesNotExist();
+        assertThat(directory.resolve("match-2.strj.recover")).doesNotExist();
         assertThat(newest).exists();
     }
 

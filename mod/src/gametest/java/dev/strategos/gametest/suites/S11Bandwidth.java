@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.PlaceBuilding;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchQueries;
@@ -108,7 +109,7 @@ final class S11Bandwidth {
                 manifest.sizeZ(),
                 origin.getY(),
                 origin.getY() + manifest.height() - 1);
-        var play = new PlayRules(PlayRules.Victory.NONE, scene != Scene.FOG, scene != Scene.FOG, false);
+        var play = new PlayRules(Victory.NONE, scene != Scene.FOG, scene != Scene.FOG, false);
         match = MatchFixture.create(
                 helper,
                 space,

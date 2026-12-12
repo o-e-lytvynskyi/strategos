@@ -9,6 +9,7 @@ import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.journal.ReplayDriver;
 import dev.strategos.core.sim.journal.ReplayResult;
 import dev.strategos.core.testkit.SimHarness;
@@ -39,8 +40,7 @@ class RuleChangeTest {
                 .containsOnly(CommandOutcome.ACCEPTED);
         MatchState s = KernelAccess.state(h.core());
         assertThat(s.config().rules().economy().populationMax()).isEqualTo(40);
-        assertThat(s.config().rules().play())
-                .isEqualTo(new PlayRules(PlayRules.Victory.CIVIC_CENTRE, true, true, false));
+        assertThat(s.config().rules().play()).isEqualTo(new PlayRules(Victory.CIVIC_CENTRE, true, true, false));
         assertThat(s.populationCap(0))
                 .as("no housing yet: the cap is the base, under the new maximum")
                 .isZero();
@@ -56,13 +56,22 @@ class RuleChangeTest {
         h.submit(PlayerSlot.ADMIN, new RuleChange("populationMax", "0"));
         h.submit(PlayerSlot.ADMIN, new RuleChange("fog", "on"));
         h.submit(PlayerSlot.ADMIN, new RuleChange("victory", "conquest"));
+        h.submit(PlayerSlot.ADMIN, new RuleChange("victory", "relics"));
+        h.submit(PlayerSlot.ADMIN, new RuleChange("victory", "conquest+relics"));
         h.step();
-        assertThat(h.results().subList(h.results().size() - 4, h.results().size()))
+        assertThat(h.results().subList(h.results().size() - 6, h.results().size()))
                 .extracting(CommandResult::firstReason)
                 .as("in the tick's canonical order")
                 .containsExactlyInAnyOrder(
-                        RejectReason.NOT_PERMITTED, RejectReason.INVALID_ARGUMENT, RejectReason.INVALID_ARGUMENT, null);
+                        RejectReason.NOT_PERMITTED,
+                        RejectReason.INVALID_ARGUMENT,
+                        RejectReason.INVALID_ARGUMENT,
+                        null,
+                        RejectReason.UNSUPPORTED,
+                        RejectReason.UNSUPPORTED);
         assertThat(s.config().rules().economy().populationMax()).isEqualTo(40);
-        assertThat(s.config().rules().play().victory()).isEqualTo(PlayRules.Victory.CONQUEST);
+        assertThat(s.config().rules().play().victory())
+                .as("conquest was taken; relics, with none in the match to win by, were refused (MATCH-10)")
+                .isEqualTo(Victory.CONQUEST);
     }
 }

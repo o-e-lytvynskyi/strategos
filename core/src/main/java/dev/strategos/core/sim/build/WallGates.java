@@ -18,9 +18,15 @@ import java.util.List;
 public final class WallGates {
     public static final String GATE = "Wall/gate";
 
+    /** The layers of a gate's door blocks (BLD-14); absent: {@link GateDoor#DEFAULT_LAYERS}. */
+    public static final String GATE_LAYERS = "Wall/gateLayers";
+
+    /** The gate's door block id, a token path (BLD-14); absent: fence gates. */
+    public static final String GATE_BLOCK = "Wall/gateBlock";
+
     private WallGates() {}
 
-    private static double value(MatchState s, int handle, String path) {
+    static double value(MatchState s, int handle, String path) {
         int p = s.stats().path(path);
         double v = p < 0
                 ? Double.NaN
@@ -35,15 +41,34 @@ public final class WallGates {
         return value(s, handle, GATE) > 0;
     }
 
-    /** The columns of building {@code handle}'s gate: the middle two of its footprint along its run, ascending. */
+    /**
+     * The columns of building {@code handle}'s gate: those of its footprint on the middle two lines across its run (a
+     * wall of one row has two, a stone wall's two rows four), ascending.
+     */
     public static int[] columns(MatchState s, int handle) {
         Blueprint b = s.blueprintOf(handle);
         int[] all = s.footprintOf(handle).columns(b);
         if (all.length < 2) {
             return all;
         }
-        int mid = all.length / 2;
-        return Arrays.copyOfRange(all, mid - 1, mid + 1);
+        boolean alongX = s.footprintOf(handle).rotation() % 2 == 0;
+        int low = Integer.MAX_VALUE;
+        int high = Integer.MIN_VALUE;
+        for (int c : all) {
+            int along = alongX ? c >>> 16 : c & 0xFFFF;
+            low = Math.min(low, along);
+            high = Math.max(high, along);
+        }
+        int first = low + (high - low + 1) / 2 - 1; // the lower of the middle two lines
+        int n = 0;
+        int[] out = new int[all.length];
+        for (int c : all) {
+            int along = alongX ? c >>> 16 : c & 0xFFFF;
+            if (along == first || along == first + 1) {
+                out[n++] = c;
+            }
+        }
+        return n == out.length ? out : Arrays.copyOf(out, n);
     }
 
     /** The id of the gate over {@code columns} (ascending), or -1. */
@@ -111,28 +136,65 @@ public final class WallGates {
         }
     }
 
+    private static int layers(MatchState s, int handle) {
+        int v = (int) Math.round(value(s, handle, GATE_LAYERS));
+        return v > 0 ? v : GateDoor.DEFAULT_LAYERS;
+    }
+
+    private static String doorBlock(MatchState s, int handle) {
+        int p = s.stats().tokenPath(GATE_BLOCK);
+        List<String> tokens = p < 0
+                ? null
+                : s.stats()
+                        .blockTokens(
+                                s.buildings().template(handle), s.buildings().faction(handle), p);
+        return tokens == null || tokens.size() != 1 ? "" : tokens.get(0);
+    }
+
     /** The finished gates and whether their doors stand open now, in handle order; none while no gate stands. */
     public static List<GateDoor> doors(MatchState s) {
         if (s.play().gates().empty()) {
             return List.of();
         }
-        List<GateDoor> out = new ArrayList<>();
+        int[] ids = s.play().gates().ids();
+        long[] byFirst = new long[ids.length]; // first column << 32 | id, sorted: columns of gates never overlap
+        for (int g = 0; g < ids.length; g++) {
+            int[] have = s.play().gates().columns(ids[g]);
+            Arrays.sort(have);
+            byFirst[g] = (long) have[0] << 32 | ids[g];
+        }
+        Arrays.sort(byFirst);
+        List<GateDoor> out = new ArrayList<>(ids.length);
         BuildingStore b = s.buildings();
         for (int handle : b.handles()) {
             if (b.state(handle) != BuildingStore.COMPLETE || !isGate(s, handle)) {
                 continue;
             }
             int[] columns = columns(s, handle);
-            int id = find(s, columns);
-            if (id < 0) {
+            Arrays.sort(columns);
+            int at = Arrays.binarySearch(byFirst, (long) columns[0] << 32);
+            at = at < 0 ? -at - 1 : at;
+            if (at >= byFirst.length || (int) (byFirst[at] >>> 32) != columns[0]) {
                 continue;
+            }
+            int id = (int) byFirst[at];
+            int[] have = s.play().gates().columns(id);
+            Arrays.sort(have);
+            if (!Arrays.equals(have, columns)) {
+                continue;
+            }
+            List<Integer> boxed = new ArrayList<>(columns.length);
+            for (int c : columns) {
+                boxed.add(c);
             }
             out.add(new GateDoor(
                     handle,
                     GateDoors.open(s, id),
                     b.baseY(handle),
                     s.footprintOf(handle).rotation(),
-                    Arrays.stream(columns).boxed().toList()));
+                    boxed,
+                    layers(s, handle),
+                    doorBlock(s, handle)));
         }
         return out;
     }

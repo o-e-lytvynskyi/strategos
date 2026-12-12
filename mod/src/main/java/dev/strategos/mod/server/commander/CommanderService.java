@@ -162,6 +162,9 @@ public final class CommanderService {
             return refuse(id);
         }
         if (request.firstPerson() && commands(player)) {
+            // AFTER-M14: commanderHero first-person view (V) on the faction's hero body requires a new
+            // observer-on-a-body avatar/camera-binding mechanism (no unit-camera or body-coupling path exists yet;
+            // D-08 currently drops the adventure-mode observer at the camera focus).
             double[] feet = dropPoint(player.serverLevel(), rt, player, request.x(), request.z());
             if (feet == null) {
                 return refuse(id);

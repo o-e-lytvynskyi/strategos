@@ -59,6 +59,7 @@ public final class BuildingStore {
     private int[] field = new int[8]; // a field's crop node, 0 for none (ECO-09)
     private int[] stage = new int[8]; // a finished building's damage stage, 0 whole (BLD-05)
     private boolean[] autoReseed = new boolean[8]; // a farmstead's toggle: it sows its reach's empty fields (ECO-17)
+    private boolean[] sloped = new boolean[8]; // a wall-top building placed on a slope keeps no top (BLD-14)
     // a step's scratch, neither hashed nor saved: the builders at work this tick and their rates
     private int[] tickBuilders = new int[8];
     private double[] tickRates = new double[8];
@@ -100,6 +101,7 @@ public final class BuildingStore {
         this.field[k] = 0;
         this.stage[k] = 0;
         this.autoReseed[k] = false;
+        this.sloped[k] = false;
         return Handle.of(BASE + k, generation[k]);
     }
 
@@ -126,6 +128,7 @@ public final class BuildingStore {
         field = Arrays.copyOf(field, n);
         stage = Arrays.copyOf(stage, n);
         autoReseed = Arrays.copyOf(autoReseed, n);
+        sloped = Arrays.copyOf(sloped, n);
     }
 
     /** Whether building {@code handle} sows the empty fields in its reach by itself (ECO-17, a farmstead's toggle). */
@@ -135,6 +138,15 @@ public final class BuildingStore {
 
     public void setAutoReseed(int handle, boolean on) {
         autoReseed[at(handle)] = on;
+    }
+
+    /** Whether a wall-top building stands on a slope (± non-zero rise) and keeps no walkable top (BLD-14). */
+    public boolean sloped(int handle) {
+        return sloped[at(handle)];
+    }
+
+    public void setSloped(int handle, boolean on) {
+        sloped[at(handle)] = on;
     }
 
     /** A finished building's damage stage (BLD-05): 0 whole, up to {@link DamageStages#STAGES}. */
@@ -453,6 +465,9 @@ public final class BuildingStore {
                 if (autoReseed[k]) { // only a farmstead's (ECO-17)
                     x = Hasher.mix(x, 1);
                 }
+                if (sloped[k]) { // only a sloped wall-top building (BLD-14); flat walls and legacy hash as before
+                    x = Hasher.mix(x, 0x534C4F50L);
+                }
                 if (state[k] != COMPLETE) { // only a foundation or a site (BLD-03), so finished ones hash as before
                     x = Hasher.mix(x, work[k]);
                     x = Hasher.mix(x, placed[k]);
@@ -550,7 +565,45 @@ public final class BuildingStore {
             Production production,
             Rally rally,
             int field,
-            int stage) {}
+            int stage,
+            boolean sloped) {
+        public Saved(
+                int generation,
+                boolean alive,
+                int template,
+                int faction,
+                int anchorX,
+                int anchorZ,
+                int rotation,
+                int baseY,
+                int state,
+                long progress,
+                double damage,
+                Site site,
+                Production production,
+                Rally rally,
+                int field,
+                int stage) {
+            this(
+                    generation,
+                    alive,
+                    template,
+                    faction,
+                    anchorX,
+                    anchorZ,
+                    rotation,
+                    baseY,
+                    state,
+                    progress,
+                    damage,
+                    site,
+                    production,
+                    rally,
+                    field,
+                    stage,
+                    false);
+        }
+    }
 
     /**
      * The slots as a snapshot keeps them; {@code techId} names a tech by net index, so a queued tech is saved by its id
@@ -589,7 +642,8 @@ public final class BuildingStore {
                     production,
                     queues.rally(k),
                     field[k],
-                    stage[k]));
+                    stage[k],
+                    sloped[k]));
         }
         return out;
     }
@@ -632,6 +686,7 @@ public final class BuildingStore {
             autoReseed[k] = s.production().autoReseed();
             field[k] = s.field();
             stage[k] = s.stage();
+            sloped[k] = s.sloped();
         }
     }
 }

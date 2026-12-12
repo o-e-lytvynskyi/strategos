@@ -4,6 +4,7 @@ import dev.strategos.core.client.camera.CameraInput;
 import dev.strategos.core.client.camera.CameraLimits;
 import dev.strategos.core.client.camera.CameraPose;
 import dev.strategos.core.client.camera.CameraRig;
+import dev.strategos.core.client.hud.CarrierNews;
 import dev.strategos.core.client.input.Action;
 import dev.strategos.core.client.input.InputState;
 import dev.strategos.core.client.model.ClientMatchModel;
@@ -97,6 +98,7 @@ public final class RtsMode {
     private final ClientResumeSession resume = new ClientResumeSession();
     private int groupsMatch = -1; // the match the groups are of
     private long commandSequence = 1;
+    private final java.util.TreeMap<Integer, CarrierNews.Sent> carriersSent = new java.util.TreeMap<>();
     private final RtsOrders orders = new RtsOrders(this);
     private final RtsPlacement placement = new RtsPlacement(this);
     private final RallyMarker rally = new RallyMarker(this);
@@ -171,6 +173,44 @@ public final class RtsMode {
     /** The command card's or the key's formation march: the next ground click marches the selection in {@code shape} (ORD-06). */
     public void armFormation(FormationShape shape) {
         if (replay == null) orders.armFormation(shape);
+    }
+
+    /** The command card's attack-ground button (CMB-15): the next click picks the cell the selection's engines bombard. */
+    public void armAttackGround() {
+        orders.armAttackGround();
+    }
+
+    /** The command card's pick-up button (MATCH-10): the selected infantry take the nearest relic on the ground. */
+    public void pickUp() {
+        orders.pickUp();
+    }
+
+    /** Remembers that command number {@code seq} was a transport's (UNIT-08), for the wording of its refusal. */
+    void carrierSent(int seq, CarrierNews.Sent sent) {
+        carriersSent.put(seq, sent);
+        while (carriersSent.size() > 16) { // a few in flight at most: older ones were answered or lost
+            carriersSent.remove(carriersSent.firstKey());
+        }
+    }
+
+    /** The transport command numbered {@code seq}, once: null for any other command's result. */
+    public CarrierNews.@Nullable Sent takeCarrierSent(int seq) {
+        return carriersSent.remove(seq);
+    }
+
+    /** The command card's unload button (UNIT-08): each loaded transport unloads at the landing nearest it. */
+    public void unloadHere() {
+        orders.unloadHere();
+    }
+
+    /** Whether attack-ground targeting is armed (CMB-15), for the card's frame. */
+    public boolean attackGroundArmed() {
+        return orders.attackGroundArmed();
+    }
+
+    /** Escape: drops attack-ground targeting; true when it was armed (CMB-15). */
+    public boolean cancelAttackGround() {
+        return orders.cancelAttackGround();
     }
 
     /** The armed formation march's shape code (ORD-06); -1 when none is armed. */
@@ -441,28 +481,51 @@ public final class RtsMode {
                 source.sizeZ() / 2.0,
                 0,
                 180);
-        playback.projectTo(StrategosClient.model(), REPLAY_MATCH);
-        replayParent = mc.screen;
-        replayCamera = camera;
-        replaySource = source;
-        replay = playback;
-        input = new InputState(keys.current());
-        zoom = 0;
-        mc.setScreen(new RtsScreen(this));
+        var replayInput = new InputState(keys.current());
+        var screen = new RtsScreen(this);
+        Screen previous = mc.screen;
+        InputState previousInput = input;
+        double previousZoom = zoom;
+        try {
+            playback.projectTo(StrategosClient.model(), REPLAY_MATCH);
+            replayParent = previous;
+            replayCamera = camera;
+            replaySource = source;
+            replay = playback;
+            input = replayInput;
+            zoom = 0;
+            mc.setScreen(screen);
+        } catch (RuntimeException | Error failure) {
+            clearReplay();
+            input = previousInput;
+            zoom = previousZoom;
+            if (mc.screen != previous) {
+                try {
+                    mc.setScreen(previous);
+                } catch (RuntimeException | Error cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
+        }
     }
 
     public void exitReplay() {
         if (replay == null) return;
         replay.cancelSeekPreview();
+        Screen previous = replayParent;
+        clearReplay();
+        input = null;
+        zoom = 0;
+        Minecraft.getInstance().setScreen(previous);
+    }
+
+    private void clearReplay() {
         replay = null;
         replayCamera = null;
         replaySource = null;
-        input = null;
-        zoom = 0;
-        StrategosClient.model().clear();
-        Screen previous = replayParent;
         replayParent = null;
-        Minecraft.getInstance().setScreen(previous);
+        StrategosClient.model().clear();
     }
 
     public @Nullable ReplayPlaybackController replay() {

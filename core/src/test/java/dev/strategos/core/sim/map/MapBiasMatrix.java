@@ -16,6 +16,7 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MapGeneratorVersion;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.MatchEnded;
 import dev.strategos.core.sim.MatchRules;
@@ -80,7 +81,7 @@ public final class MapBiasMatrix {
     static final long LIMIT = 60L * 1_200;
 
     /** Fogged conquest with fair AI, matching live skirmish play. */
-    static final PlayRules FOGGED = new PlayRules(PlayRules.Victory.CONQUEST, false, false, false);
+    static final PlayRules FOGGED = new PlayRules(Victory.CONQUEST, false, false, false);
 
     /** Production resource yields for the seeded map palette. */
     static final Map<String, Material> BLOCK_YIELDS = Map.of(
@@ -280,7 +281,7 @@ public final class MapBiasMatrix {
 
             Scenario.Slot slot =
                     new Scenario.Slot(ScenarioSetup.AI + Levels.PROFILE, Map.of(), List.of(), CivId.DEFAULT, true);
-            Scenario scenario = new Scenario(manifest.id(), PlayRules.Victory.CONQUEST.id(), List.of(slot, slot));
+            Scenario scenario = new Scenario(manifest.id(), Victory.CONQUEST.id(), List.of(slot, slot));
             List<Command> setupCommands = new ArrayList<>(ScenarioSetup.commands(
                     scenario, manifest.startSlots(), templates, profile -> normalScript, List.of(), r -> r));
             setupCommands.addAll(ScenarioSetup.herds(scenario, manifest.herds(), templates));

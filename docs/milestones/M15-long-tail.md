@@ -319,7 +319,19 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
   plus `:mod:test`, `:mod:archTest`, `:mod:gametest`, `:mod:smoke`), with Spotless, ErrorProne `-Werror`,
   NullAway and ArchUnit green.
 - Cloud `nightly.yml` (`full-ci`, run `48183638541` on `a534a696`) **FAILED** overall. `AiProbeTest`, `BattleAtTheFordTest` (seeds 1 and 2), and `ExpansionTimingTest` passed. `AttackJournalDiffTest.theCommandStreamsAreTheParentCommitsOwn` failed before the fog golden was re-recorded; `lobbypreparationtests.four_humans_receive_their_initial_state_within_ten_seconds` took 10,011 ms against a 10 s limit; `:core:slowTest` hit the 20-minute CI timeout (STATE.md #40), and `complete-soak` failed. `verifySlow` and `verifySoak` have not passed on the final code and must be rerun locally by the maintainer on the final commit given #40.
-- PR #82 maintainer review fixes cover baseline persistence, hashing and eviction; zero-oracle construction and deferred `selfBuilding`; memory-only known territory; fail-closed terrain, reload resources, asynchronous retained replay journals, fog packet scheduling, scenario limits and hardening, and palette contrast. GameTest suites moving to `MatchFixture.createRevealed` is an explicit deviation. Final `verify.yml` run ID and SHA: **pending** on the new commit.
+- PR #82 maintainer review fixes cover baseline persistence, hashing and eviction; zero-oracle construction and deferred `selfBuilding`; memory-only known territory; fail-closed terrain, reload resources, asynchronous retained replay journals, fog packet scheduling, scenario limits and hardening, and palette contrast. GameTest suites moving to `MatchFixture.createRevealed` is an explicit deviation. Final `verify.yml` run
+[48420880013](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48420880013) on snapshot `f3bc7f2a`:
+**SUCCESS, 4,759 tests, 0 failures, 0 errors, 0 skipped** (`:core:test` + `:mod:test` 4,467 including
+`ModArchitectureTest` B4/B8 ownership fixes, `:core:soak` 200, `:core:replayJournals` 73, `:mod:archTest` 14,
+`:mod:smoke` 5, plus Spotless, ErrorProne `-Werror` and NullAway). Client scenarios `m15_replay_ui` on the same
+snapshot: default [48422305545](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48422305545) and Sodium
+[48420888591](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48420888591), both **SUCCESS** including the
+altered-golden negative controls. PERF-15 (`perf.yml m8=true`, run
+[48420892745](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48420892745) on `f3bc7f2a`): **SUCCESS** —
+budgets A p50 0.96 ms / A p99 3.29 ms, B p95 2.55 ms, C p95 5.35 ms, D p99 0.12 ms, 2x-stress C p95 7.92 ms, all
+inside their gates. The first two PR `verify` attempts on the hand-in commit failed in dependency resolution
+(Maven Central HTTP 429 for `spotless-lib`) before any project code compiled; the third passed on the identical
+tree.
 - Cloud `perf.yml` standard (run `48131266956` on `23060600`): `:core:jmh`, `:core:jmhSpeedRatio`,
   `:core:replaySeekPerf` (`< 5 s`) and 27 of 28 GameTests passed; `perftests.prewarm_512_generated` timed out
   on the 2-vCPU CI runner (recorded honestly, see `STATE.md` #40).
@@ -331,8 +343,11 @@ protocol in [docs/testing/m15-l7-protocol.md](../testing/m15-l7-protocol.md).
   `deepseek-v4-1-flash-1017`) caught the `selfBuilding` dead-handle guard (`PlaceBuildingRule`,
   `PlaceWallRule`, `ConstructionRule`) and a fog-safe `KnownTerritory` (`Placing.world`); both were fixed with
   regression tests (`FogQueryAuthorityTest`, `FactionCivsTest`), and the follow-up spot re-check
-  (`claude-sonnet-5-5` medium) returned **APPROVED**. The final `verify.yml` run (`48305238789` on `eb0686aa`)
-  passed 5,115/5,115 tests on that earlier code tree; verification of the new commit is pending.
+  (`claude-sonnet-5-5` medium) returned **APPROVED**. The final `verify.yml` run
+  ([48420880013](https://github.com/o-e-lytvynskyi/strategos/actions/runs/48420880013) on snapshot `f3bc7f2a`, tree
+  identical to the hand-in commit except these records) passed **4,759/4,759 tests** with ArchUnit B4/B8 green:
+  journal IO now runs through `JournalIoExecutor` in `server.jobs`, and the fog filter diagnostics plus replay-file
+  reservations/stripes are instance state owned by `StrategosServer`/`StrategosClient` instead of statics.
 
 **Open owner items** are listed in §7: card approvals, the `goldens-proposed` promotion, the L7 audio and
 playtest acceptance, the `AFTER-M14` four-civilisation binding, and `STATE.md` #40 `:core:slowTest` sharding.

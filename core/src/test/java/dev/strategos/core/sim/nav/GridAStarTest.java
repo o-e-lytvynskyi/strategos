@@ -38,6 +38,24 @@ class GridAStarTest {
     }
 
     @Test
+    void aBoundRefusesAGoalThatCannotBeatItAndLeavesOneThatCan() {
+        SurfaceGrid grid = VoxelFixtures.flat(32, 32, 16, 1).grid();
+        int from = grid.node(2, 2, 0);
+
+        GridAStar.Result near = search.searchBelow(grid, from, 12, 2, 20_000, 10.5);
+        GridAStar.Result atBound = search.searchBelow(grid, from, 12, 2, 20_000, 10);
+        GridAStar.Result far = search.searchBelow(grid, from, 22, 2, 20_000, 10.5);
+
+        assertThat(near.status()).isEqualTo(PathStatus.OK);
+        assertThat(near.cost()).isCloseTo(10, within(EPSILON));
+        assertThat(atBound.status())
+                .as("a cost equal to the bound does not beat it")
+                .isEqualTo(PathStatus.NO_PATH);
+        assertThat(far.status()).isEqualTo(PathStatus.NO_PATH);
+        assertThat(far.expansions()).as("given up early").isLessThan(200);
+    }
+
+    @Test
     void everyRuleAddsItsCost() {
         // A strip across the whole world at x = 8: every path from x 2 to x 14 along z 8 crosses it once, so twelve
         // steps cost 12 on plain ground, and the step onto the strip carries the rule.

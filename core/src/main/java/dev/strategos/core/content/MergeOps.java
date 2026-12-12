@@ -95,6 +95,7 @@ final class MergeOps {
             return result;
         }
         if (pointer.endsWith("/classes")
+                && !pointer.startsWith("/Auras/")
                 && overlay.isJsonPrimitive()
                 && overlay.getAsJsonPrimitive().isString()) {
             return new JsonPrimitive(classes(base, overlay.getAsString()));

@@ -162,7 +162,8 @@ public final class AbilityEffects {
             int mask = 0;
             for (int f = 0; f < players; f++) {
                 boolean friend = s.allies().allied(faction, f) || f == faction;
-                if (relation == Relation.ANY || friend == (relation == Relation.FRIEND)) {
+                boolean foe = !friend && s.allies().hostile(faction, f); // a neutral is neither
+                if (relation == Relation.ANY || (relation == Relation.FRIEND ? friend : foe)) {
                     mask |= 1 << f;
                 }
             }

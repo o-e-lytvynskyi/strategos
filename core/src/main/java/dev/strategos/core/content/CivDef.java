@@ -38,7 +38,8 @@ public record CivDef(
         StartKit start,
         List<TechEffect> bonuses,
         SortedMap<String, Rule> rules,
-        String aiProfile) {
+        String aiProfile,
+        Art art) {
     public static final String DEFAULT_CENTRE_CLASS = "CivicCentre";
     public static final String DEFAULT_AI_PROFILE = "skirmish";
 
@@ -46,8 +47,10 @@ public record CivDef(
     public static final String WILDCARD = "*";
 
     private static final Pattern CLASS_TOKEN = Pattern.compile("[A-Za-z][A-Za-z0-9_]*");
+    private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Pattern SEAM = Pattern.compile("[a-z][a-z0-9_]*");
-    private static final String KEYS = "name, phases, roster, centreClass, roles, start, bonuses, rules, ai";
+    private static final String KEYS = "name, phases, roster, centreClass, roles, start, bonuses, rules, ai, art";
+    private static final String ART_KEYS = "palette, skins, banner";
     private static final String ROSTER_KEYS = "templates, techs";
     private static final String RULE_KEYS = "id, params";
 
@@ -80,6 +83,46 @@ public record CivDef(
         public JsonObject params() {
             return params.deepCopy();
         }
+    }
+
+    /**
+     * What a civilisation looks like (T26): its {@code palette} (a {@link CivilisationArt} id: the blueprint materials
+     * and the unit look), the unit {@code skins} its templates may use and its {@code banner} pattern (a resource id,
+     * empty for none). {@link #PLAIN} is what a file without {@code art} gets; the default civilisation's is Roman.
+     */
+    public record Art(String palette, List<String> skins, String banner) {
+        public static final Art PLAIN = new Art(CivilisationArt.PLACEHOLDER, CivilisationArt.defaultSkins(), "");
+        /** The default civilisation's art: Roman. */
+        public static final Art ROMAN = new Art(CivilisationArt.ROMAN, CivilisationArt.defaultSkins(), "");
+
+        public Art {
+            skins = List.copyOf(skins);
+        }
+
+        JsonObject toJson() {
+            JsonObject o = new JsonObject();
+            o.addProperty("palette", palette);
+            JsonArray a = new JsonArray();
+            skins.forEach(a::add);
+            o.add("skins", a);
+            o.addProperty("banner", banner);
+            return o;
+        }
+    }
+
+    /** A civilisation without an {@code art} (the compatibility constructor of the pre-T26 shape). */
+    public CivDef(
+            CivId id,
+            String name,
+            List<String> phases,
+            Roster roster,
+            String centreClass,
+            CivRoles roles,
+            StartKit start,
+            List<TechEffect> bonuses,
+            SortedMap<String, Rule> rules,
+            String aiProfile) {
+        this(id, name, phases, roster, centreClass, roles, start, bonuses, rules, aiProfile, Art.PLAIN);
     }
 
     public CivDef {
@@ -116,6 +159,9 @@ public record CivDef(
         JsonObject ai = new JsonObject();
         ai.addProperty("profile", aiProfile);
         o.add("ai", ai);
+        if (!art.equals(Art.PLAIN)) {
+            o.add("art", art.toJson()); // written only when it is not the plain default: older sets keep their hash
+        }
         return o;
     }
 
@@ -191,10 +237,56 @@ public record CivDef(
                 }
             }
         }
+        Art art = art(json.get("art"), file, problems);
         if (problems.size() > before) {
             return null;
         }
-        return new CivDef(id, name, phases, roster, centreClass, roles, start, bonuses, rules, profile);
+        return new CivDef(id, name, phases, roster, centreClass, roles, start, bonuses, rules, profile, art);
+    }
+
+    private static Art art(@Nullable JsonElement json, String file, List<TemplateProblem> problems) {
+        if (json == null) {
+            return Art.PLAIN;
+        }
+        if (!json.isJsonObject()) {
+            problems.add(TemplateProblem.error(file, "/art", "expected an object with palette, skins and banner"));
+            return Art.PLAIN;
+        }
+        JsonObject o = json.getAsJsonObject();
+        StartKit.unknownKeys(o, ART_KEYS, file, "/art", problems);
+        String palette = Art.PLAIN.palette();
+        JsonElement p = o.get("palette");
+        if (p != null) {
+            if (isString(p) && CivilisationArt.isKnown(p.getAsString())) {
+                palette = p.getAsString();
+            } else {
+                problems.add(TemplateProblem.error(
+                        file, "/art/palette", "unknown art " + p + "; the engine knows " + CivilisationArt.palettes()));
+            }
+        }
+        List<String> skins = Art.PLAIN.skins();
+        JsonElement k = o.get("skins");
+        if (k != null) {
+            skins = new ArrayList<>(ids(k, file, "/art/skins", problems));
+            for (int i = 0; i < skins.size(); i++) {
+                if (!RESOURCE_ID.matcher(skins.get(i)).matches()) {
+                    problems.add(
+                            TemplateProblem.error(file, "/art/skins/" + i, "expected a skin id, got " + skins.get(i)));
+                }
+            }
+        }
+        String banner = Art.PLAIN.banner();
+        JsonElement b = o.get("banner");
+        if (b != null) {
+            if (isString(b)
+                    && (b.getAsString().isEmpty()
+                            || RESOURCE_ID.matcher(b.getAsString()).matches())) {
+                banner = b.getAsString();
+            } else {
+                problems.add(TemplateProblem.error(file, "/art/banner", "expected a banner pattern id, got " + b));
+            }
+        }
+        return new Art(palette, skins, banner);
     }
 
     private static Roster roster(@Nullable JsonElement json, String file, List<TemplateProblem> problems) {

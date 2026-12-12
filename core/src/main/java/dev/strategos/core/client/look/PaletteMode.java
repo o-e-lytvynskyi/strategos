@@ -55,17 +55,32 @@ public enum PaletteMode {
 
     /** ARGB colour for own-territory borders on terrain ({@code 0xD0} alpha). */
     public int ownBorder() {
-        return this == DEFAULT ? 0xD03B82F6 : 0xD00072B2;
+        return switch (this) {
+            case DEFAULT -> 0xD03B82F6;
+            case DEUTERANOPIA, PROTANOPIA -> 0xD048A2F0;
+            case TRITANOPIA -> 0xD026B0D2;
+            case HIGH_CONTRAST -> 0xD0329EFF;
+        };
     }
 
     /** ARGB colour for allied-territory borders on terrain ({@code 0xD0} alpha). */
     public int allyBorder() {
-        return this == DEFAULT ? 0xD022C55E : 0xD0FFFFFF;
+        return switch (this) {
+            case DEFAULT -> 0xD022C55E;
+            case DEUTERANOPIA, PROTANOPIA -> 0xD0F0BE8C;
+            case TRITANOPIA -> 0xD096A000;
+            case HIGH_CONTRAST -> 0xD000FA14;
+        };
     }
 
     /** ARGB colour for enemy-territory borders on terrain ({@code 0xD0} alpha). */
     public int enemyBorder() {
-        return this == DEFAULT ? 0xD0EF4444 : 0xD01B1B22;
+        return switch (this) {
+            case DEFAULT -> 0xD0EF4444;
+            case DEUTERANOPIA, PROTANOPIA -> 0xD0FF0A5A;
+            case TRITANOPIA -> 0xD0FF1E00;
+            case HIGH_CONTRAST -> 0xD0FF0064;
+        };
     }
 
     /** Look up a palette mode by its {@link #id()}, case-insensitively. */

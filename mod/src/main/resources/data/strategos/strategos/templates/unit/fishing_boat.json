@@ -1,0 +1,12 @@
+{
+  "parent": "strategos:template/unit_base",
+  "Identity": { "name": "strategos.unit.fishing_boat", "icon": "minecraft:oak_boat", "classes": "+Ship +Gatherer" },
+  "Promotion": { "value": 50 },
+  "Loot": { "resources": { "wood": 5 } },
+  "Health": { "max": 150 },
+  "Behaviour": { "flee": 8, "stance": "passive" },
+  "ResourceGatherer": { "rates": { "food": { "fish": 0.6 } }, "capacities": { "food": 20 } },
+  "UnitMotion": { "walkSpeed": 0.25, "mobility": "naval" },
+  "Cost": { "resources": { "wood": 50 }, "population": 1, "time": 20 },
+  "Body": { "entityType": "strategos:unit_ship", "model": "fishing_boat", "width": 2.0, "height": 1.0, "radius": 1.0 }
+}

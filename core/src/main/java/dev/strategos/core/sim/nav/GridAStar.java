@@ -83,7 +83,7 @@ public final class GridAStar {
      * most {@code cap} nodes.
      */
     public Result search(SurfaceGrid grid, int from, int goalX, int goalZ, int cap) {
-        return run(grid, from, goalX, goalZ, -1, -1, -1, cap, null);
+        return run(grid, from, goalX, goalZ, -1, -1, -1, cap, null, Double.POSITIVE_INFINITY);
     }
 
     /**
@@ -91,7 +91,16 @@ public final class GridAStar {
      * (PATH-12): beside a gate, a crossing to the surfaces across it at the door's cost. Null: no gates.
      */
     public Result search(SurfaceGrid grid, int from, int goalX, int goalZ, int cap, GateLinks.@Nullable Pass pass) {
-        return run(grid, from, goalX, goalZ, -1, -1, -1, cap, pass);
+        return run(grid, from, goalX, goalZ, -1, -1, -1, cap, pass, Double.POSITIVE_INFINITY);
+    }
+
+    /**
+     * As {@link #search(SurfaceGrid, int, int, int, int)}, giving up with {@link PathStatus#NO_PATH} once no path of
+     * a cost below {@code bound} can remain (the least estimate in the open set has reached it): a caller after the
+     * cheapest of several goals passes the best cost so far, and a goal that cannot beat it costs little to refuse.
+     */
+    public Result searchBelow(SurfaceGrid grid, int from, int goalX, int goalZ, int cap, double bound) {
+        return run(grid, from, goalX, goalZ, -1, -1, -1, cap, null, bound);
     }
 
     /**
@@ -99,12 +108,12 @@ public final class GridAStar {
      * surfaces of page ({@code pageX}, {@code pageZ}) only: a hierarchical path's refinement inside one page.
      */
     public Result searchInPage(SurfaceGrid grid, int from, int goalX, int goalZ, int pageX, int pageZ, int cap) {
-        return run(grid, from, goalX, goalZ, -1, pageX, pageZ, cap, null);
+        return run(grid, from, goalX, goalZ, -1, pageX, pageZ, cap, null, Double.POSITIVE_INFINITY);
     }
 
     /** As {@link #searchInPage}, to node {@code to} itself. */
     public Result searchInPage(SurfaceGrid grid, int from, int to, int pageX, int pageZ, int cap) {
-        return run(grid, from, grid.nodeX(to), grid.nodeZ(to), to, pageX, pageZ, cap, null);
+        return run(grid, from, grid.nodeX(to), grid.nodeZ(to), to, pageX, pageZ, cap, null, Double.POSITIVE_INFINITY);
     }
 
     private Result run(
@@ -116,7 +125,8 @@ public final class GridAStar {
             int pageX,
             int pageZ,
             int cap,
-            GateLinks.@Nullable Pass pass) {
+            GateLinks.@Nullable Pass pass,
+            double bound) {
         this.goalX = goalX;
         this.goalZ = goalZ;
         size = 0;
@@ -134,6 +144,9 @@ public final class GridAStar {
         int expansions = 0;
         while (heapSize > 0) {
             int s = pop();
+            if (f[s] >= bound) { // the heuristic never overestimates: nothing cheaper than the bound is left
+                return new Result(PathStatus.NO_PATH, new int[0], 0, expansions);
+            }
             closed[s] = true;
             expansions++;
             int x = column[s] >>> 16;

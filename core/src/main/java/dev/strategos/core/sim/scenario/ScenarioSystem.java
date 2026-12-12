@@ -6,6 +6,7 @@ import dev.strategos.core.content.ScenarioScript.State;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
@@ -19,6 +20,7 @@ import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.command.CommandRules;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /** A single pass per tick. Actions are immediately visible to conditions, and events they raise run next tick. */
 public final class ScenarioSystem implements MatchSystem {
@@ -58,11 +60,11 @@ public final class ScenarioSystem implements MatchSystem {
                 continue;
             }
             boolean warn = fired < 0 || state.tick() / 200 != fired / 200;
-            if (executeActions(state, trigger.actions(), i, warn) || trigger.repeatable()) {
+            boolean repeatable = trigger.repeatable();
+            if ((repeatable || preflightOneShot(state, trigger.actions(), i, warn))
+                    && (executeActions(state, trigger.actions(), i, warn) || repeatable)) {
                 runtime.fired(i, state.tick());
             } else {
-                // One-shots stop permanently on failure. Earlier actions may already have changed the
-                // match.
                 runtime.failed(i);
             }
             if (state.outcome().ended()) return;
@@ -124,6 +126,26 @@ public final class ScenarioSystem implements MatchSystem {
         return false;
     }
 
+    /**
+     * Arena validation checks templates, resource IDs, factions, objectives and bounds before evaluate runs.
+     * Project unit capacity through the whole one-shot before applying any action. Commands still validate at execution.
+     */
+    private static boolean preflightOneShot(MatchState state, List<Action> actions, int trigger, boolean warn) {
+        int remaining = state.config().rules().unitCap() - state.entities().aliveCount();
+        for (int i = 0; i < actions.size(); i++) {
+            Action action = actions.get(i);
+            if (action instanceof Action.EndMatch) break; // execution ends here too
+            if (action instanceof Action.SpawnWave wave) {
+                remaining -= wave.count();
+                if (remaining < 0) {
+                    warnRejected(state, trigger * 32 + i, warn, RejectReason.UNIT_CAP);
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Actions run in order until rejected. Repeatable triggers may try again after their normal cooldown. */
     private boolean executeActions(MatchState state, List<Action> actions, int trigger, boolean warn) {
         for (int i = 0; i < actions.size(); i++) {
@@ -169,6 +191,11 @@ public final class ScenarioSystem implements MatchSystem {
     private boolean apply(MatchState state, int sequence, boolean warn, Command command) {
         var result = commands.apply(new CommandEnvelope(PlayerSlot.ADMIN, sequence, state.tick(), command), state);
         if (result.outcome() == CommandOutcome.ACCEPTED) return true;
+        warnRejected(state, sequence, warn, result.firstReason());
+        return false;
+    }
+
+    private static void warnRejected(MatchState state, int sequence, boolean warn, @Nullable RejectReason reason) {
         if (warn)
             state.log()
                     .warn(
@@ -180,7 +207,6 @@ public final class ScenarioSystem implements MatchSystem {
                                     .get(sequence / 32)
                                     .id(),
                             sequence % 32,
-                            String.valueOf(result.firstReason()));
-        return false;
+                            String.valueOf(reason));
     }
 }

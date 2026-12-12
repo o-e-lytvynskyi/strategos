@@ -94,6 +94,13 @@ final class AbilityChecks {
                 JsonObject seen = firstJson.putIfAbsent(id, body);
                 if (seen == null) {
                     first.put(id, s);
+                    if (firstJson.size() == AuraDef.MAX_ABILITIES_BEFORE_AURAS + 1) {
+                        problems.add(TemplateProblem.error(
+                                s.file(),
+                                "/Abilities/" + id,
+                                "too many abilities (over " + AuraDef.MAX_ABILITIES_BEFORE_AURAS
+                                        + "): reaches aura source base"));
+                    }
                     effectReferences(s.file(), id, body, paths, units, problems);
                 } else if (!seen.equals(body)) {
                     problems.add(TemplateProblem.error(

@@ -81,6 +81,7 @@ public record MapManifest(
         waypoints = Collections.unmodifiableMap(new TreeMap<>(waypoints));
         terrainJobs = List.copyOf(terrainJobs);
         herds = List.copyOf(herds);
+        population = population.withShoals(MapPopulation.shoalSites(waypoints)); // UNIT-08: the map's shoal_<n> sites
         if (sizeX < 1
                 || sizeX > 4_096
                 || sizeZ < 1
@@ -99,7 +100,9 @@ public record MapManifest(
                 throw new IllegalArgumentException(id + ": duplicate start position " + s);
             }
         }
-        for (MapObject object : Stream.concat(population.nodes().stream(), population.treasures().stream())
+        for (MapObject object : Stream.of(
+                        population.nodes(), population.treasures(), population.relics(), population.sites())
+                .flatMap(List::stream)
                 .toList()) {
             if (!inside(object.x(), object.y(), object.z(), sizeX, height, sizeZ)) {
                 throw new IllegalArgumentException(id + ": map object lies outside the map: " + object);

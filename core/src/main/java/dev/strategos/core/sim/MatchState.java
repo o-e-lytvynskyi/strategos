@@ -1,7 +1,6 @@
 package dev.strategos.core.sim;
 
 import dev.strategos.core.content.Blueprint;
-import dev.strategos.core.content.CivilisationArt;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.content.StartSlot;
@@ -11,19 +10,15 @@ import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.build.BuildingLife;
 import dev.strategos.core.sim.build.BuildingStore;
-import dev.strategos.core.sim.civ.CivBonuses;
 import dev.strategos.core.sim.civ.FactionCivs;
 import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.combat.Damage;
-import dev.strategos.core.sim.combat.DamageOrigins;
 import dev.strategos.core.sim.combat.HealthStore;
 import dev.strategos.core.sim.combat.ShotStore;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
-import dev.strategos.core.sim.econ.Amount;
 import dev.strategos.core.sim.econ.CarryStore;
 import dev.strategos.core.sim.econ.Costs;
 import dev.strategos.core.sim.econ.EconomyChecks;
-import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.GatherRates;
 import dev.strategos.core.sim.econ.Ledger;
 import dev.strategos.core.sim.econ.NodeIndex;
@@ -31,12 +26,15 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.econ.Treasury;
 import dev.strategos.core.sim.garrison.GarrisonStore;
 import dev.strategos.core.sim.nav.AbstractTravel;
+import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
 import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PathStore;
 import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.TerrainEdits;
+import dev.strategos.core.sim.nav.VoxelSlice;
 import dev.strategos.core.sim.order.OrderQueues;
 import dev.strategos.core.sim.order.StanceStore;
 import dev.strategos.core.sim.prod.Population;
@@ -47,9 +45,7 @@ import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.vision.VisionSystem;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -61,35 +57,16 @@ public final class MatchState {
     public static final int FIRST_GROUP = 1;
 
     private long tick;
+    private final PendingFootprints pendingFootprints = new PendingFootprints();
     private MatchConfig config;
     private final PlayState play;
+    private final MatchPlay matchPlay;
     private final MatchScratch scratch = new MatchScratch();
-    private DiplomacyState diplomacy;
-    private FactionPresentation presentation;
-    private boolean presentationConfigured;
-    private final Allies allies = (a, b) -> diplomacy.alliedFactions(a, b);
-    private final Outcome outcome = new Outcome();
-    private final AiSlots aiSlots = new AiSlots();
-    private final MatchStats matchStats;
-    private final Progress progress; // the techs each faction has researched (TECH-01)
     private TemplateSet templates;
     private final EntityStore entities;
-    private final IdentityStore identity = new IdentityStore();
-    private final MotionStore motion = new MotionStore();
-    private final OrderQueues orders = new OrderQueues();
-    private final StanceStore stances;
-    private final GarrisonStore garrison = new GarrisonStore();
-    private final AiStateStore ai = new AiStateStore();
-    private final PathStore paths = new PathStore();
-    private final AbstractTravel abstractTravel = new AbstractTravel();
-    private final HealthStore health = new HealthStore();
+    private final MatchUnits units;
     private final ShotStore shots = new ShotStore();
-    private final Treasury treasury;
-    private final Costs costs;
-    private final GatherRates gatherRates;
-    private final CarryStore carry = new CarryStore();
-    private final Ledger ledger;
-    private final Population population;
+    private final MatchEconomy economy;
     private final List<Damage> damage = new ArrayList<>();
     private final ScenarioRuntime scenario = new ScenarioRuntime();
     private final MatchBus bus = new MatchBus();
@@ -112,7 +89,6 @@ public final class MatchState {
     private final NodeStore nodes = new NodeStore();
     private final BuildingStore buildings = new BuildingStore();
     private final BuildingMemories buildingMemories;
-    private final Alerts alerts = new Alerts(); // UI-12's live alerts, saved (MATCH-04)
     private final NodeIndexCache nodeIndex = new NodeIndexCache(this);
 
     MatchState(MatchConfig config, TemplateSet templates, EntityStore entities, MatchLog log) {
@@ -135,39 +111,20 @@ public final class MatchState {
         this.buildingMemories = new BuildingMemories(config);
         this.catalogue = catalogue;
         this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
-        this.diplomacy = DiplomacyState.identity(config.factions());
-        this.presentation = FactionPresentation.legacy(config.factions());
+        this.matchPlay = new MatchPlay(config, templates);
         this.play = new PlayState(this, config);
         this.templates = templates;
         mobilityCache.rebuild();
         this.entities = entities;
-        this.stances = new StanceStore(entities::handleAt);
+        this.units = new MatchUnits(entities);
         this.log = log;
-        this.stats = new StatService(templates, config.factions() + 1, identity, bus); // the players' and Gaia's
-        this.matchStats = new MatchStats(config.factions());
-        this.progress = new Progress(templates, config.factions());
-        EconomyRules economy = config.rules().economy();
-        this.treasury = new Treasury(config.factions(), economy.size());
-        for (int f = 0; f < config.factions(); f++) {
-            for (int r = 0; r < economy.size(); r++) {
-                long start = economy.resources().get(r).start();
-                if (start > 0) {
-                    treasury.grant(f, r, start * Amount.UNIT); // the starting resources (MATCH-01)
-                }
-            }
-        }
-        this.costs = new Costs(economy);
-        costs.swap(stats);
-        this.gatherRates = new GatherRates(economy);
-        gatherRates.swap(stats);
-        this.ledger = new Ledger(economy.size());
-        this.population = new Population(config.factions(), economy.populationMax());
+        this.stats =
+                new StatService(templates, config.factions() + 1, units.identity(), bus); // the players' and Gaia's
+        this.economy = new MatchEconomy(config.factions(), config.rules().economy(), stats);
         this.spatial = new SpatialQueries(config.bounds(), templates);
         this.input = TickInputs.empty(0);
         this.terrain = new MatchTerrain(this);
-        ensureCapacity(entities.highWater());
-        CivBonuses.reapply(this); // the civilisations' bonuses, derived at the start as at every restore (CIV-01)
-        NightFactor.reapply(this); // night's vision, derived like them (MATCH-16)
+        MatchStateIo.init(this, entities.highWater());
     }
 
     /** Whether recorded inputs are replaying under the pre-M15 fog and placement rules. */
@@ -207,6 +164,16 @@ public final class MatchState {
         return mobilityCache.hasLiveLarge();
     }
 
+    /** Whether the template set has a naval template: content that can put a ship on the water (PATH-14). */
+    public boolean hasNavalContent() {
+        return mobilityCache.hasNaval();
+    }
+
+    /** Whether any live unit is of the naval class: what asks for the water grid. */
+    public boolean hasLiveNavalUnits() {
+        return mobilityCache.hasLiveNaval();
+    }
+
     public boolean hasFootprints() {
         return terrain.hasFootprints();
     }
@@ -217,14 +184,6 @@ public final class MatchState {
 
     public long navigationBytes() {
         return terrain.navigationBytes();
-    }
-
-    long publications() {
-        return terrain.publications();
-    }
-
-    long publicationsChanged() {
-        return terrain.publicationsChanged();
     }
 
     public int changedPageCount(MobilityClass mobility) {
@@ -248,12 +207,6 @@ public final class MatchState {
     /** Publishes a tick's rebuilt pages at once, in their order, so the grid's components are joined once. */
     public void publishAll(List<TerrainPage> pages) {
         terrain.publishAll(pages);
-    }
-
-    /** Discover the resource model once all terrain slices have arrived. */
-    void discoverNodes(byte[][] sliceBytes) {
-        nodeIndex.invalidate();
-        MatchResourceDiscovery.discover(this, sliceBytes);
     }
 
     /**
@@ -294,31 +247,17 @@ public final class MatchState {
 
     /** Building {@code handle}'s blueprint. */
     public Blueprint blueprintOf(int handle) {
-        return Objects.requireNonNull(
-                templates.blueprint(buildings.template(handle)), "a building template without a blueprint");
+        return MatchStateIo.blueprintOf(this, handle);
     }
 
     /** The actual material of a building block, shared by construction, repair and restore. Owner zero is neutral. */
     public String buildingMaterial(int owner, Blueprint blueprint, int block) {
-        String state = blueprint.palette().get(blueprint.state(block));
-        return owner == 0
-                ? state
-                : CivilisationArt.material(
-                        presentation.style(buildings.faction(owner)).civilisation(), blueprint.id(), state);
-    }
-
-    /** The live under-attack alerts (UI-12). */
-    Alerts alerts() {
-        return alerts;
+        return MatchStateIo.buildingMaterial(this, owner, blueprint, block);
     }
 
     /** Building {@code handle} of a computer player was destroyed: its rebuilder is told where it stood (AI-04). */
     public void recordLoss(int handle) {
-        int faction = buildings.faction(handle);
-        if (aiSlots.get(faction) != null) {
-            Footprint at = footprintOf(handle);
-            alerts.lost(faction, buildings.template(handle), at.anchorX(), at.anchorZ(), at.rotation(), tick());
-        }
+        matchPlay.recordLoss(this, handle);
     }
 
     /** Where building {@code handle} stands. */
@@ -363,14 +302,17 @@ public final class MatchState {
             int baseY,
             long[] blocks,
             int[] slots) {
-        int id = nodes.add(kind, resource, subtype, perBlock, amount, anchorX, anchorZ, baseY, blocks, slots);
-        nodeIndex.invalidate();
-        return id;
+        return MatchStateIo.addNode(
+                this, kind, resource, subtype, perBlock, amount, anchorX, anchorZ, baseY, blocks, slots);
     }
 
     /** Where the nodes are, built on first use after discovery or a restore. */
     public NodeIndex nodeIndex() {
         return nodeIndex.get();
+    }
+
+    void invalidateNodeIndex() {
+        nodeIndex.invalidate();
     }
 
     /**
@@ -381,11 +323,6 @@ public final class MatchState {
         terrain.editVoxel(x, y, z, cls);
     }
 
-    /** A snapshot's buildings, their footprints blocked again (the writer's blocks are the world's already). */
-    void restoreBuildings(List<BuildingStore.Saved> saved) {
-        BuildingRestore.restore(this, saved);
-    }
-
     /** Whether a building's footprint blocks match-local column (x, z). */
     public boolean footprintAt(int x, int z) {
         return terrain.footprintAt(x, z);
@@ -393,6 +330,7 @@ public final class MatchState {
 
     /** Blocks a footprint column (BLD-01); its page is rebuilt in this tick's WORLD phase. */
     public void blockColumn(int x, int z) {
+        pendingFootprints.note(this, PendingFootprints.BLOCK, x, z, 0);
         terrain.blockColumn(x, z);
     }
 
@@ -403,7 +341,50 @@ public final class MatchState {
 
     /** Releases a footprint column; its page is rebuilt in this tick's WORLD phase. */
     public void releaseColumn(int x, int z) {
+        if (terrain.footprintAt(x, z)) pendingFootprints.note(this, PendingFootprints.RELEASE, x, z, 0);
         terrain.releaseColumn(x, z);
+    }
+
+    /**
+     * Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14), infantry only. A top
+     * already there, or none that fits, changes nothing; one that evicts the lowest of a full column's tops is kept as
+     * that top's lowering and then the raise, so that undoing both gives the column back exactly.
+     */
+    public void raiseTop(int x, int z, int y, boolean restored) {
+        boolean had = terrain.topAt(x, z, y * 16);
+        int lowest = terrain.footprints().fullColumnLowest(x, z);
+        terrain.raiseTop(x, z, y, restored);
+        if (!restored && !had && terrain.topAt(x, z, y * 16)) {
+            if (lowest != 0 && !terrain.topAt(x, z, lowest * 16)) {
+                pendingFootprints.note(this, PendingFootprints.LOWER, x, z, lowest);
+            }
+            pendingFootprints.note(this, PendingFootprints.RAISE, x, z, y);
+        }
+    }
+
+    /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
+    public void lowerTop(int x, int z, int y) {
+        if (terrain.topAt(x, z, y * 16)) pendingFootprints.note(this, PendingFootprints.LOWER, x, z, y);
+        terrain.lowerTop(x, z, y);
+    }
+
+    /** The footprint changes still waiting for a rebuild of their page, as a snapshot keeps them. */
+    List<Integer> savePendingFootprints() {
+        return pendingFootprints.save();
+    }
+
+    /** Takes a snapshot's waiting footprint changes off the overlay, before the pages are published. */
+    void undoPendingFootprints(List<Integer> ops) {
+        PendingFootprints.undo(terrain.footprints(), ops);
+    }
+
+    PendingFootprints pendingFootprints() {
+        return pendingFootprints;
+    }
+
+    /** Whether footprint column (x, z) has a walkable top at floor {@code floor}, in 1/16 block above the match's floor. */
+    public boolean topAt(int x, int z, int floor) {
+        return terrain.topAt(x, z, floor);
     }
 
     /**
@@ -417,14 +398,6 @@ public final class MatchState {
     /** The core's own terrain edits (M3 spec §1.6 row 5). */
     public TerrainEdits terrainEdits() {
         return terrain.terrainEdits();
-    }
-
-    /**
-     * A restored page whose slice is missing: it stays unpublished, but its slice hash is known, so the same slice
-     * published again (a restart's prewarm) does not count as a change.
-     */
-    void expect(PageRef ref) {
-        terrain.expect(ref);
     }
 
     /** How many pages changed this tick. */
@@ -442,45 +415,45 @@ public final class MatchState {
         return terrain.pageRefs();
     }
 
-    /** Per-page residency for a masked (open-world) match; null for an arena. */
-    PageResidency.@Nullable Saved saveResidency() {
-        return terrain.saveResidency();
-    }
-
-    void restorePace(PageResidency.@Nullable Nav nav) {
-        terrain.restorePace(nav);
-    }
-
-    long mixPace(long h) {
-        return terrain.mixPace(h);
-    }
-
-    @Nullable PageResidency residency() {
-        return terrain.residency();
-    }
-
-    boolean hasFootprintOnPage(int pageIndex) {
-        return terrain.hasFootprintOnPage(pageIndex);
-    }
-
-    void markPendingRebuilds(BitSet out) {
-        terrain.markPendingRebuilds(out);
-    }
-
-    boolean hasPendingRebuilds() {
-        return terrain.hasPendingRebuilds();
-    }
-
-    void evictPages(int[] victims) {
-        terrain.evict(victims);
-    }
-
     MatchTerrain terrain() {
         return terrain;
     }
 
-    int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
-        return terrain.restoreResidency(saved, summaries);
+    /** Whether column ({@code x}, {@code z}) holds a naval cell on the page's last slice; true for a page with none. */
+    public boolean openWaterAt(int x, int z) {
+        byte[] bytes = terrain.pageSlice(((z >> 4) * ((config.bounds().sizeX() + 15) >> 4)) + (x >> 4));
+        return bytes == null || PageBuilder.hasNavalCell(VoxelSlice.decode(bytes), x & 15, z & 15);
+    }
+
+    /**
+     * The absolute height of the lowest water voxel of the run directly under height {@code y} at column ({@code x},
+     * {@code z}) (a fish shoal's bed, UNIT-08), or {@link Integer#MIN_VALUE} when the column's page is not resident or
+     * the voxel under {@code y} is no water, the run reaches the band's floor, or the voxel under the run is not solid.
+     */
+    public int waterBedAt(int x, int y, int z) {
+        byte[] bytes = terrain.pageSlice(((z >> 4) * ((config.bounds().sizeX() + 15) >> 4)) + (x >> 4));
+        if (bytes == null) {
+            return Integer.MIN_VALUE;
+        }
+        VoxelSlice slice = VoxelSlice.decode(bytes);
+        int base = config.bounds().minY() + slice.base();
+        int level = y - 1 - base;
+        if (level < 0
+                || level >= slice.height()
+                || !BlockClass.is(slice.get(x & 15, level, z & 15), BlockClass.WATER)) {
+            return Integer.MIN_VALUE;
+        }
+        while (level > 0 && BlockClass.is(slice.get(x & 15, level - 1, z & 15), BlockClass.WATER)) {
+            level--;
+        }
+        if (level == 0) {
+            return Integer.MIN_VALUE; // the band's floor, and no bed found: nothing is known to hold a pickle up
+        }
+        short below = slice.get(x & 15, level - 1, z & 15);
+        if (BlockClass.is(below, BlockClass.PASSABLE) || BlockClass.is(below, BlockClass.HAZARD)) {
+            return Integer.MIN_VALUE; // a bed that is not solid ground
+        }
+        return base + level;
     }
 
     /** Marks a non-resident page as wanted this tick (at most one {@link PageWanted} per tick). */
@@ -491,14 +464,6 @@ public final class MatchState {
     /** Marks a non-resident page as the next of a followed group (at most one follow {@link PageWanted} per tick). */
     public void followPage(int pageIndex) {
         terrain.followPage(pageIndex);
-    }
-
-    void drainWantedPages(BitSet out) {
-        terrain.drainWantedPages(out);
-    }
-
-    void drainFollowPages(BitSet out) {
-        terrain.drainFollowPages(out);
     }
 
     /** Starts a tick: its number and inputs, a cleared output list and a new body frame. */
@@ -517,30 +482,22 @@ public final class MatchState {
 
     /** Grows every per-unit store to hold {@code size} indices. */
     public void ensureCapacity(int size) {
-        identity.ensureCapacity(size);
-        motion.ensureCapacity(size);
-        orders.ensureCapacity(size);
-        ai.ensureCapacity(size);
-        paths.ensureCapacity(size);
-        health.ensureCapacity(size);
-        carry.ensureCapacity(size);
-        garrison.ensureCapacity(size);
-        play.experience().ensureCapacity(size);
+        MatchStateIo.ensureCapacity(this, size);
     }
 
     /** The damage each unit has taken (CMB-01). */
     public HealthStore health() {
-        return health;
+        return units.health();
     }
 
     /** What stances need beyond the templates: the ones players set, and the spots of defensive units (CMB-05). */
     public StanceStore stances() {
-        return stances;
+        return units.stances();
     }
 
     /** Who is inside which building (BLD-16). */
     public GarrisonStore garrison() {
-        return garrison;
+        return units.garrison();
     }
 
     /**
@@ -548,7 +505,7 @@ public final class MatchState {
      * place in the world, so the systems that move, target, hit or count bodies pass it by.
      */
     public boolean garrisoned(int index) {
-        return ai.garrisoned(index);
+        return units.ai().garrisoned(index);
     }
 
     public ShotStore shots() {
@@ -557,17 +514,12 @@ public final class MatchState {
 
     /** A damage packet for this tick's COMBAT phase, after those already queued. */
     public void queueDamage(Damage packet) {
-        damage.add(DamageOrigins.captureQueued(this, packet));
+        MatchStateIo.queueDamage(this, damage, packet);
     }
 
     /** This tick's damage packets, in their order; the queue is empty after. */
     public List<Damage> takeDamage() {
-        if (damage.isEmpty()) {
-            return List.of();
-        }
-        List<Damage> taken = List.copyOf(damage);
-        damage.clear();
-        return taken;
+        return MatchStateIo.takeDamage(damage);
     }
 
     /**
@@ -606,9 +558,13 @@ public final class MatchState {
         return play;
     }
 
+    MatchPlay matchPlay() {
+        return matchPlay;
+    }
+
     /** Who is a friend (M9 spec §2.1): MATCH-06's teams, read live from the current diplomacy. */
     public Allies allies() {
-        return allies;
+        return matchPlay.allies();
     }
 
     /** What unit {@code i} takes of its faction's population: its {@code Cost/population}, 0 for none (ECO-06). */
@@ -623,12 +579,12 @@ public final class MatchState {
 
     /** The most population {@code faction} may use now: its {@code PopulationRule}'s cap, the one source of it. */
     public int populationCap(int faction) {
-        return civs.rules(faction).population().cap(population, faction);
+        return civs.rules(faction).population().cap(economy.population(), faction);
     }
 
     /** The factions' population counters (ECO-06). */
     public Population population() {
-        return population;
+        return economy.population();
     }
 
     /** Unit {@code i} ({@code handle}) gives up the work slot it holds, if any (ECO-05). */
@@ -641,24 +597,19 @@ public final class MatchState {
         UnitLifecycle.dropLoad(this, i);
     }
 
-    /** The claims a restored match's nodes and buildings hold, put back on their units (ECO-05, BLD-03). */
-    void restoreClaims() {
-        EconomyChecks.restoreClaims(this);
-    }
-
     /** What each unit carries and the slot it holds (ECO-05). */
     public CarryStore carry() {
-        return carry;
+        return economy.carry();
     }
 
     /** Where gathered resources come from and go (ECO-05). */
     public Ledger ledger() {
-        return ledger;
+        return economy.ledger();
     }
 
     /** Gathering rates and carry capacities through the modifiers (ECO-05). */
     public GatherRates gatherRates() {
-        return gatherRates;
+        return economy.gatherRates();
     }
 
     /**
@@ -674,49 +625,21 @@ public final class MatchState {
     }
 
     public DiplomacyState diplomacy() {
-        return diplomacy;
+        return matchPlay.diplomacy();
     }
 
     public FactionPresentation presentation() {
-        return presentation;
-    }
-
-    void configurePresentation(PresentationSetup setup) {
-        if (tick != 1 || presentationConfigured || setup.presentation().styles().size() != config.factions()) {
-            log.warn(tick, "ignored presentation setup: late, duplicate or wrong faction count");
-            return;
-        }
-        presentation = setup.presentation();
-        presentationConfigured = true;
-    }
-
-    void restorePresentation(FactionPresentation saved) {
-        if (saved.styles().size() != config.factions())
-            throw new IllegalArgumentException("saved presentation faction count differs from match config");
-        presentation = saved;
-        presentationConfigured = tick > 0 || !saved.isLegacy();
+        return matchPlay.presentation();
     }
 
     /** Single-writer application of a validated journaled control command; bindings and teams never change. */
     public void setControl(PlayerSlot grantor, PlayerSlot recipient, boolean granted) {
-        diplomacy = granted ? diplomacy.grant(grantor, recipient) : diplomacy.revoke(grantor, recipient);
+        matchPlay.setControl(grantor, recipient, granted);
     }
 
-    void configureDiplomacy(DiplomacySetup setup) {
-        if (tick != 1 || diplomacy.teamsLocked() || setup.snapshot().teams().size() != config.factions()) {
-            log.warn(tick, "ignored diplomacy setup: late, duplicate or wrong faction count");
-            return;
-        }
-        diplomacy = DiplomacyState.restore(setup.snapshot());
-        play.gates().touch(); // GateLinks.Pass caches per faction with the alliances baked in
-    }
-
-    void restoreDiplomacy(DiplomacyState saved) {
-        if (saved.factions() != config.factions()) {
-            throw new IllegalArgumentException("saved diplomacy faction count differs from match config");
-        }
-        diplomacy = saved;
-        play.gates().touch();
+    /** Single-writer application of a validated SET_RELATION (MATCH-11): one stance, effective at once. */
+    public void setStance(int from, int to, int stance) {
+        matchPlay.setStance(play(), from, to, stance);
     }
 
     public MatchConfig config() {
@@ -726,26 +649,26 @@ public final class MatchState {
     /** A journaled rule change's rules (MATCH-01): the config carries them, and the population takes its maximum. */
     public void setRules(MatchRules rules) {
         config = config.withRules(rules);
-        population.setMax(rules.economy().populationMax());
+        economy.population().setMax(rules.economy().populationMax());
     }
 
     /** What each faction has researched (TECH-01). */
     public MatchStats matchStats() {
-        return matchStats;
+        return matchPlay.matchStats();
     }
 
     public Progress progress() {
-        return progress;
+        return matchPlay.progress();
     }
 
     /** The factions the computer plays (AI-01). */
     public AiSlots aiSlots() {
-        return aiSlots;
+        return matchPlay.aiSlots();
     }
 
     /** Who has lost and whether the match is over (MATCH-01). */
     public Outcome outcome() {
-        return outcome;
+        return matchPlay.outcome();
     }
 
     public TemplateSet templates() {
@@ -757,16 +680,7 @@ public final class MatchState {
      * faction's civilisation uses the resource (CIV-05). The one test every gather order, rally and AI choice makes.
      */
     public boolean canGather(int i, int resource, int subtype) {
-        int faction = identity.faction(i);
-        return gatherRates.gathers(stats, i, resource, subtype)
-                && civs.rules(faction).resource().uses(faction, resource)
-                && !civs.rules(faction)
-                        .mercenary()
-                        .premium(config.rules()
-                                .economy()
-                                .resources()
-                                .get(resource)
-                                .id());
+        return MatchStateIo.canGather(this, i, resource, subtype);
     }
 
     /** The rule variants this match's civilisations may select; the same through restore and replay (CIV-05). */
@@ -784,28 +698,28 @@ public final class MatchState {
     }
 
     public IdentityStore identity() {
-        return identity;
+        return units.identity();
     }
 
     public MotionStore motion() {
-        return motion;
+        return units.motion();
     }
 
     public OrderQueues orders() {
-        return orders;
+        return units.orders();
     }
 
     public AiStateStore ai() {
-        return ai;
+        return units.ai();
     }
 
     /** Units travelling across pages the core holds only as summaries (CORE-09). */
     public AbstractTravel abstractTravel() {
-        return abstractTravel;
+        return units.abstractTravel();
     }
 
     public PathStore paths() {
-        return paths;
+        return units.paths();
     }
 
     /** Where units and static entities are, for range queries (CORE-08). */
@@ -815,12 +729,12 @@ public final class MatchState {
 
     /** Every faction's resources and their counters (ECO-01). */
     public Treasury treasury() {
-        return treasury;
+        return economy.treasury();
     }
 
     /** What templates cost each faction (ECO-01). */
     public Costs costs() {
-        return costs;
+        return economy.costs();
     }
 
     /** The fog-of-war vision, or null for a state no kernel runs (FOW-01). */
@@ -883,14 +797,6 @@ public final class MatchState {
 
     void setNextGroup(int next) {
         this.nextGroup = next;
-    }
-
-    /**
-     * INGEST's template swap (DATA-03): the stats and the spatial index take the new set's values; refused, keeping the
-     * set, when a live unit's template is missing from it or holds another net index there.
-     */
-    void swapTemplates(TemplateSet set) {
-        TemplateSwap.apply(this, set);
     }
 
     /** Takes the set a swap was approved for; {@link TemplateSwap} does the rest. */

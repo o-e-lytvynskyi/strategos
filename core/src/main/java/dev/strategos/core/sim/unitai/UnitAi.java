@@ -1,20 +1,25 @@
 package dev.strategos.core.sim.unitai;
 
+import dev.strategos.core.protocol.NoticeKind;
+import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.sim.Arrived;
 import dev.strategos.core.sim.Attacked;
 import dev.strategos.core.sim.MatchState;
+import dev.strategos.core.sim.Notice;
 import dev.strategos.core.sim.OrderFinished;
 import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.PathInvalidated;
 import dev.strategos.core.sim.StopOrdered;
 import dev.strategos.core.sim.Stuck;
+import dev.strategos.core.sim.UnitDeployChanged;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitStateChanged;
 import dev.strategos.core.sim.combat.Engagement;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.unitai.Hfsm.Context;
+import dev.strategos.core.sim.victory.Relics;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -62,6 +67,13 @@ import org.jspecify.annotations.Nullable;
  *   GUARDING             every 5   enter: the place beside the charge; think: the charge lost ends the order, an enemy
  *                                near it is engaged, close enough: stand; Arrived: stand; Attacked: hit back
  *   GUARD_STANDING       every 5   think: as GUARDING's; a charge that has moved on is followed, walking again
+ *   PACKING (34)         every 1   a deploy unit (catapult) folds its arm, in place, before it moves; done: the next order
+ *   UNPACKED (35)        every 10  the arm is up: think: an enemy within range is engaged; an order that is not a shot in
+ *                                  range packs first
+ *   UNPACKING (36)       every 1   enter: the arm goes up; done: fire, or UNPACKED; a move aborts it and walks
+ *   TRADING (37)         every 5   enter: the route starts, the far market's door walked to; leave: the route and its cargo
+ *                                  are dropped; think and Arrived: at the door, bank the cargo, load the next, turn round;
+ *                                  a market lost ends the order; Attacked: run from the blow
  * </pre>
  *
  * A patrol (ORD-07) is carried out in WALKING_AND_FIGHTING, as an attack-move: where the walk ends, the order's next
@@ -115,6 +127,10 @@ public final class UnitAi {
     public static final StateId FORMATION_HOLDING = new StateId(31, "formation.holding", UnitState.IDLE);
     public static final StateId GUARDING = new StateId(32, "guarding", UnitState.WALKING);
     public static final StateId GUARD_STANDING = new StateId(33, "guarding.standing", UnitState.IDLE);
+    public static final StateId PACKING = new StateId(34, "packing", UnitState.IDLE);
+    public static final StateId UNPACKED = new StateId(35, "unpacked", UnitState.IDLE);
+    public static final StateId UNPACKING = new StateId(36, "unpacking", UnitState.IDLE);
+    public static final StateId TRADING = new StateId(37, "trading", UnitState.WALKING);
 
     private UnitAi() {}
 
@@ -137,7 +153,7 @@ public final class UnitAi {
                                 .build(),
                         StateDef.<MatchState>child(WALKING, INDIVIDUAL)
                                 .thinkEvery(5)
-                                .on(Arrived.class, (ctx, m) -> finishOrder(ctx, false))
+                                .on(Arrived.class, (ctx, m) -> walked(ctx))
                                 .on(Stuck.class, UnitAi::giveUp)
                                 .on(PathInvalidated.class, UnitAi::repath)
                                 .transitions(next())
@@ -172,19 +188,21 @@ public final class UnitAi {
                                 .enter(ctx -> CombatActions.takePlace(ctx, engagement))
                                 .think(ctx -> CombatActions.close(ctx, false, engagement))
                                 .on(Arrived.class, (ctx, m) -> CombatActions.arrived(ctx, engagement))
-                                .transitions(next(ATTACKING, APPROACHING))
+                                .transitions(next(ATTACKING, APPROACHING, UNPACKING))
                                 .build(),
                         StateDef.<MatchState>child(ATTACKING, COMBAT)
                                 .thinkEvery(1)
                                 .enter(CombatActions::windUp)
                                 .think(CombatActions::strike)
-                                .transitions(next(CHASING, APPROACHING))
+                                .on(OrderReceived.class, CatapultRules::onOrderWhileAttacking)
+                                .on(StopOrdered.class, CatapultRules::onStopWhileAttacking)
+                                .transitions(next(CHASING, APPROACHING, PACKING, UNPACKED, ATTACKING))
                                 .build(),
                         StateDef.<MatchState>child(CHASING, COMBAT)
                                 .thinkEvery(5)
                                 .think(ctx -> CombatActions.close(ctx, true, engagement))
                                 .on(Arrived.class, (ctx, m) -> CombatActions.close(ctx, true, engagement))
-                                .transitions(next(ATTACKING, APPROACHING))
+                                .transitions(next(ATTACKING, APPROACHING, UNPACKING))
                                 .build(),
                         StateDef.<MatchState>child(FOLLOW, INDIVIDUAL)
                                 .initial(FOLLOW_WALKING)
@@ -283,7 +301,7 @@ public final class UnitAi {
                                 .build(),
                         StateDef.<MatchState>child(GARRISON, INDIVIDUAL)
                                 .initial(GARRISON_APPROACHING)
-                                .on(Stuck.class, UnitAi::giveUp)
+                                .on(Stuck.class, Garrisoning::stuck)
                                 .on(PathInvalidated.class, UnitAi::repath)
                                 .transitions(next(GARRISONED))
                                 .build(),
@@ -362,6 +380,45 @@ public final class UnitAi {
                                 .on(Arrived.class, (ctx, m) -> {}) // beside the charge: nowhere to walk to
                                 .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
                                 .transitions(next())
+                                .build(),
+                        StateDef.<MatchState>child(TRADING, INDIVIDUAL)
+                                .thinkEvery(5)
+                                .enter(Trading::enter)
+                                .leave(Trading::leave)
+                                .think(Trading::think)
+                                .on(Arrived.class, Trading::arrived)
+                                .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
+                                .on(Stuck.class, UnitAi::giveUp)
+                                .on(PathInvalidated.class, UnitAi::repath)
+                                .transitions(next())
+                                .build(),
+                        StateDef.<MatchState>child(PACKING, INDIVIDUAL)
+                                .thinkEvery(1)
+                                .enter(CatapultRules::beginPacking)
+                                .think(CatapultRules::tickPacking)
+                                .on(OrderReceived.class, CatapultRules::onOrderWhilePacking)
+                                .on(StopOrdered.class, (ctx, m) -> {})
+                                .transitions(next(UNPACKING))
+                                .build(),
+                        StateDef.<MatchState>child(UNPACKED, INDIVIDUAL)
+                                .thinkEvery(10)
+                                .think(UnitAi::engageNearest)
+                                .on(OrderReceived.class, CatapultRules::onOrderWhileDeployed)
+                                .on(StopOrdered.class, (ctx, m) -> {
+                                    if (!CatapultRules.hasDeploy(ctx.host(), ctx.unit())) {
+                                        ctx.go(IDLE);
+                                    }
+                                })
+                                .on(Attacked.class, (ctx, m) -> hit(ctx, m.attacker()))
+                                .transitions(next(PACKING, ATTACKING))
+                                .build(),
+                        StateDef.<MatchState>child(UNPACKING, INDIVIDUAL)
+                                .thinkEvery(1)
+                                .enter(CatapultRules::beginUnpacking)
+                                .think(CatapultRules::tickUnpacking)
+                                .on(OrderReceived.class, CatapultRules::onOrderWhileUnpacking)
+                                .on(StopOrdered.class, (ctx, m) -> ctx.go(IDLE))
+                                .transitions(next(ATTACKING, UNPACKED, PACKING))
                                 .build()),
                 UnitAi::changed);
     }
@@ -385,7 +442,8 @@ public final class UnitAi {
                 CAPTURE,
                 ABILITY,
                 FORMATION_MEMBER,
-                GUARDING));
+                GUARDING,
+                TRADING));
         all.addAll(List.of(more));
         return all.toArray(StateId[]::new);
     }
@@ -407,8 +465,24 @@ public final class UnitAi {
         }
     }
 
+    /** A walk's end: a move is done; a pick-up takes the relic first, and fails when it could not (MATCH-10). */
+    private static void walked(Context<MatchState> ctx) {
+        MatchState s = ctx.host();
+        int i = ctx.unit();
+        if (s.orders().kind(i) == OrderKind.PICK_UP) {
+            finishOrder(ctx, !Relics.pickUp(s, ctx.handle(), s.orders().slot(i)));
+        } else {
+            finishOrder(ctx, false);
+        }
+    }
+
     private static void giveUp(Context<MatchState> ctx, Stuck m) {
-        if (m.rung() == Stuck.GIVE_UP) {
+        if (m.rung() != Stuck.GIVE_UP) {
+            return;
+        }
+        if (ctx.host().orders().kind(ctx.unit()) == OrderKind.PICK_UP) {
+            walked(ctx); // stuck in a crowd within reach of the relic, it takes it; it fails only when it cannot
+        } else {
             finishOrder(ctx, true);
         }
     }
@@ -477,7 +551,11 @@ public final class UnitAi {
                 FORMATION_MARCHING,
                 FORMATION_HOLDING,
                 GUARDING,
-                GUARD_STANDING);
+                GUARD_STANDING,
+                TRADING,
+                PACKING,
+                UNPACKED,
+                UNPACKING);
     }
 
     /** The leaf saved as {@code name}, or null for any other name. */
@@ -503,9 +581,9 @@ public final class UnitAi {
     /** The state that carries out an order of {@code kind} ({@link OrderKind}). */
     static StateId stateFor(int kind) {
         return switch (kind) {
-            case OrderKind.MOVE -> WALKING;
+            case OrderKind.MOVE, OrderKind.PICK_UP -> WALKING;
             case OrderKind.FLEE -> FLEEING;
-            case OrderKind.ATTACK, OrderKind.ENGAGE -> COMBAT;
+            case OrderKind.ATTACK, OrderKind.ENGAGE, OrderKind.ATTACK_GROUND -> COMBAT;
             case OrderKind.ATTACK_MOVE, OrderKind.PATROL -> WALKING_AND_FIGHTING;
             case OrderKind.GUARD -> GUARDING;
             case OrderKind.FOLLOW -> FOLLOW;
@@ -516,6 +594,7 @@ public final class UnitAi {
             case OrderKind.CAPTURE -> CAPTURE;
             case OrderKind.ABILITY -> ABILITY;
             case OrderKind.FORMATION -> FORMATION_MEMBER;
+            case OrderKind.TRADE -> TRADING;
             default -> throw new IllegalStateException("no unit state carries out order kind " + kind);
         };
     }
@@ -531,7 +610,7 @@ public final class UnitAi {
             return;
         }
         StateId target = stateFor(kind);
-        if (!ctx.in(target) || OrderKind.targets(kind)) {
+        if (!ctx.in(target) || OrderKind.targets(kind) || kind == OrderKind.ATTACK_GROUND) {
             ctx.go(target);
         }
     }
@@ -546,18 +625,27 @@ public final class UnitAi {
         MatchState state = ctx.host();
         int i = ctx.unit();
         int finished = state.orders().kind(i);
+        String stuck = failed ? state.scratch().takeGiveUp(i) : null;
+        if (stuck != null) { // the stuck ladder's last rung, and the handler gave the order up (it may have kept it)
+            state.outputs()
+                    .add(new Notice(
+                            new FactionSlot(state.identity().faction(i)), NoticeKind.STUCK, ctx.handle(), stuck));
+        }
         state.orders().pop(i);
         state.bus().publish(new OrderFinished(ctx.handle(), failed));
         if (state.orders().size(i) == 0 && finished == OrderKind.ENGAGE) {
             Stances.returnHome(state, i); // a defensive unit walks back to its spot
         }
         if (state.orders().size(i) == 0) {
-            ctx.go(IDLE);
+            ctx.go(CatapultRules.restState(ctx));
+            return;
+        }
+        if (CatapultRules.onStartOrder(ctx)) {
             return;
         }
         int kind = state.orders().kind(i);
         StateId next = stateFor(kind);
-        if (!ctx.in(next) || OrderKind.targets(kind)) {
+        if (!ctx.in(next) || OrderKind.targets(kind) || kind == OrderKind.ATTACK_GROUND) {
             ctx.go(next);
         }
         state.bus().publish(new OrderReceived(ctx.handle()));
@@ -567,6 +655,10 @@ public final class UnitAi {
     private static void changed(MatchState state, int handle, StateId from, StateId to) {
         if (to.equals(IDLE)) {
             Stances.idled(state, Handle.index(handle));
+        }
+        if (CatapultRules.hasDeploy(state, Handle.index(handle))
+                && DeployPose.phaseOf(from.code()) != DeployPose.phaseOf(to.code())) {
+            state.outputs().add(new UnitDeployChanged(handle, DeployPose.of(state, Handle.index(handle))));
         }
         UnitState was = from.activity();
         UnitState now = to.activity();

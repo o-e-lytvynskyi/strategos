@@ -34,6 +34,7 @@ import dev.strategos.mod.server.match.MatchRefusedException;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSpace;
+import dev.strategos.mod.server.persist.ReplayFiles;
 import dev.strategos.mod.server.world.ArenaPolicy;
 import dev.strategos.mod.server.world.ArenaWorld;
 import java.io.IOException;
@@ -101,7 +102,8 @@ final class MatchCommands {
                                                 "revealMap",
                                                 "explored",
                                                 "aiVision",
-                                                "dayNight"),
+                                                "dayNight",
+                                                "commanderHero"),
                                         builder))
                                 .then(Commands.argument("value", StringArgumentType.word())
                                         .executes(ctx -> withMatchAtSource(ctx.getSource(), rt -> {
@@ -273,7 +275,8 @@ final class MatchCommands {
             SkirmishSetup setup = args.setup();
             String areaName = args.area();
             if (areaName != null) {
-                // as `area claim`: the whole tree is level 2 already, and this branch keeps it if it is ever reached
+                // as `area claim`: the whole tree is level 2 already, and this branch keeps it if it is
+                // ever reached
                 // otherwise
                 if (!source.hasPermission(2)) {
                     throw new MatchRefusedException("area skirmishes need permission level 2");
@@ -284,7 +287,8 @@ final class MatchCommands {
                 }
                 MatchRuntime rt =
                         StrategosServer.get().skirmishes().startOnArea(StrategosServer.get(), setup, area, player);
-                return rt.id() + " created on area '" + area.name() + "' with " + map + " (" + setup.level() + ", "
+                return rt.id() + " created on area '" + area.name() + "' with " + map + " (" + setup.level()
+                        + ", "
                         + setup.visibility() + ", " + setup.resources() + " resources, population "
                         + setup.populationCap() + "); you play slot 0";
             }
@@ -292,7 +296,8 @@ final class MatchCommands {
                 throw new MatchRefusedException(OPEN_SKIRMISH + " has no terrain and requires area=<name>");
             }
             MatchRuntime rt = StrategosServer.get().skirmishes().start(StrategosServer.get(), setup, player);
-            return rt.id() + " created on " + map + " (" + setup.level() + ", " + setup.visibility() + ", "
+            return rt.id() + " created on " + map + " (" + setup.level() + ", " + setup.visibility()
+                    + ", "
                     + setup.resources() + " resources, population " + setup.populationCap()
                     + "); you play slot 0 once it is imported";
         });
@@ -342,6 +347,7 @@ final class MatchCommands {
         int population = d.populationCap();
         List<CivId> civs = d.civs();
         boolean dayNight = d.dayNight();
+        boolean commanderHero = d.commanderHero();
         for (String token : options.trim().split("\\s+", -1)) {
             if (token.isEmpty()) {
                 continue;
@@ -357,6 +363,7 @@ final class MatchCommands {
                     case "population" -> population = Integer.parseInt(value);
                     case "civ" -> civs = civs(token.substring(eq + 1));
                     case "daynight" -> dayNight = onOff(value);
+                    case "commanderhero" -> commanderHero = onOff(value);
                     default -> throw new MatchRefusedException("unknown skirmish option " + key);
                 }
             } catch (IllegalArgumentException e) {
@@ -364,7 +371,8 @@ final class MatchCommands {
             }
         }
         try {
-            return new SkirmishSetup(map.toString(), level, resources, population, visibility, civs, dayNight);
+            return new SkirmishSetup(
+                    map.toString(), level, resources, population, visibility, civs, dayNight, commanderHero);
         } catch (IllegalArgumentException e) {
             throw new MatchRefusedException(String.valueOf(e.getMessage()));
         }
@@ -475,7 +483,8 @@ final class MatchCommands {
         if (!JOURNAL_NAME.matcher(name).matches()) {
             throw new MatchRefusedException("journal names are 1 to 64 of a-z, 0-9, _ and -; got '" + name + "'");
         }
-        if (name.matches("match-[0-9]+")) {
+        String filename = name + ".strj";
+        if (ReplayFiles.isArchiveName(filename)) {
             throw new MatchRefusedException("journal name is reserved for an automatic replay: " + name);
         }
         MatchCore core = coreOf(rt);
@@ -485,7 +494,7 @@ final class MatchCommands {
                 .getWorldPath(LevelResource.ROOT)
                 .resolve("strategos")
                 .resolve("journals")
-                .resolve(name + ".strj");
+                .resolve(filename);
         JournalExport export = new JournalExport(core.journal(), core.queries().tick(), core.stateHash());
         try {
             Files.createDirectories(file.getParent());
@@ -493,8 +502,17 @@ final class MatchCommands {
         } catch (IOException e) {
             throw new MatchRefusedException("cannot write " + file + ": " + e.getMessage());
         }
+        String warning = "";
+        if (registry().isJournalIncomplete(rt.id())) {
+            warning = ". Warning: this match's automatic replay archive is incomplete";
+            rt.log()
+                    .warn(
+                            export.liveTick(),
+                            "Automatic replay archive is incomplete; saved rolling journal to {}",
+                            file);
+        }
         return rt.id() + ": journal of ticks " + export.journal().startTick() + "–" + export.liveTick()
-                + " saved to strategos/journals/" + name + ".strj";
+                + " saved to strategos/journals/" + filename + warning;
     }
 
     /**

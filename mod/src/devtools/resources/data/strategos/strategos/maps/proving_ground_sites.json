@@ -1,0 +1,108 @@
+{
+  "waypoints": {
+    "bridge": {
+      "x": 192,
+      "y": 13,
+      "z": 96
+    },
+    "east": {
+      "x": 360,
+      "y": 16,
+      "z": 192
+    },
+    "far_side": {
+      "x": 340,
+      "y": 14,
+      "z": 192
+    },
+    "ford": {
+      "x": 192,
+      "y": 11,
+      "z": 143
+    },
+    "pass": {
+      "x": 268,
+      "y": 13,
+      "z": 128
+    },
+    "west": {
+      "x": 24,
+      "y": 16,
+      "z": 192
+    },
+    "yard": {
+      "x": 316,
+      "y": 16,
+      "z": 260
+    }
+  },
+  "version": 3,
+  "terrainHash": "914532f492c2e158addc34d0d709b9a756a87414dd08b01eef6aeb1e57b6da54",
+  "tileSize": 32,
+  "palette": [
+    "minecraft:air",
+    "minecraft:stone",
+    "minecraft:grass_block",
+    "minecraft:dirt",
+    "minecraft:water",
+    "minecraft:sand",
+    "minecraft:oak_planks",
+    "minecraft:oak_fence[east=true,west=true]",
+    "minecraft:oak_fence[east=true]",
+    "minecraft:oak_fence[west=true]",
+    "minecraft:stone_bricks",
+    "minecraft:oak_log",
+    "minecraft:oak_leaves[persistent=true]",
+    "minecraft:oak_fence_gate[facing=east]",
+    "minecraft:cobblestone",
+    "minecraft:sweet_berry_bush[age=3]"
+  ],
+  "startSlots": [
+    {
+      "x": 24,
+      "y": 16,
+      "z": 192,
+      "yaw": 270.0
+    },
+    {
+      "x": 360,
+      "y": 16,
+      "z": 192,
+      "yaw": 90.0
+    }
+  ],
+  "minY": 0,
+  "height": 64,
+  "baseBlock": "minecraft:stone",
+  "id": "strategos:proving_ground_sites",
+  "sizeX": 384,
+  "sizeZ": 384,
+  "population": {
+    "sites": [
+      {
+        "template": "strategos:sacred_site",
+        "x": 87,
+        "y": 14,
+        "z": 190
+      },
+      {
+        "template": "strategos:sacred_site",
+        "x": 135,
+        "y": 17,
+        "z": 105
+      },
+      {
+        "template": "strategos:sacred_site",
+        "x": 285,
+        "y": 17,
+        "z": 193
+      },
+      {
+        "template": "strategos:sacred_site",
+        "x": 257,
+        "y": 15,
+        "z": 277
+      }
+    ]
+  }
+}

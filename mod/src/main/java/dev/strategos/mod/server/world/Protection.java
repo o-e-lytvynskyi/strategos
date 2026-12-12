@@ -106,10 +106,34 @@ public final class Protection {
 
     public static void onPlace(BlockEvent.EntityPlaceEvent event) {
         guard(event.getLevel(), event.getPos(), "place", (s, level, rt) -> {
-            if (s.writer().protectedBlocks(level).owner(event.getPos()) != 0 || inFootprint(rt, event.getPos())) {
+            if (s.writer().protectedBlocks(level).owner(event.getPos()) != 0
+                    || inFootprint(rt, event.getPos())
+                    || aboveBeacon(s, level, rt, event.getPos())) {
                 event.setCanceled(true);
             }
         });
+    }
+
+    /**
+     * A sacred site's beacon is not a menu: its owner's iron buys nothing, and the vanilla beacon would hand its effects to
+     * whoever pays (MATCH-15).
+     */
+    public static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
+        guard(event.getLevel(), event.getPos(), "beacon use", (s, level, rt) -> {
+            if (s.writer().protectedBlocks(level).owner(event.getPos()) != 0 && rt.isSiteBeacon(event.getPos())) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.FAIL);
+            }
+        });
+    }
+
+    /**
+     * Whether {@code pos} is the cell over a sacred site's beacon, where the owner's glass stands (air while the site is
+     * neutral, which the index does not hold): nobody places a block there but the writer.
+     */
+    private static boolean aboveBeacon(StrategosServer s, ServerLevel level, MatchRuntime rt, BlockPos pos) {
+        BlockPos below = pos.below();
+        return s.writer().protectedBlocks(level).owner(below) != 0 && rt.isSiteBeacon(below);
     }
 
     public static void onDetonate(ExplosionEvent.Detonate event) {

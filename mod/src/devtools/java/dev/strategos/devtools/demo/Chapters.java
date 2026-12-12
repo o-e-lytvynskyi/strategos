@@ -75,7 +75,7 @@ final class Chapters {
         return st.q().treasury(new FactionSlot(faction)).looted().get(index(st, resource)) / 1000;
     }
 
-    private static int index(Stage st, String resource) {
+    static int index(Stage st, String resource) {
         List<String> ids = new java.util.ArrayList<>();
         st.q().config().rules().economy().resources().forEach(r -> ids.add(r.id()));
         int k = ids.indexOf(resource);
