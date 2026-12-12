@@ -166,13 +166,15 @@ public final class BuildingLife {
                 int x = at.worldX(b.x(k), b.z(k));
                 int z = at.worldZ(b.x(k), b.z(k));
                 s.outputs()
-                        .add(new WorldEffect(site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
+                        .add(new WorldEffect(
+                                site, WritePriority.DAMAGE_STAGE, x, baseY + b.y(k), z, WorldEffect.AIR, 0));
                 s.editVoxel(x, baseY + b.y(k), z, BlockClass.AIR);
             }
             if (!s.play().relics().empty()) {
                 Relics.onBuildingFallen(s, at, b, baseY + 1); // a relic lying on its wall top comes down (MATCH-10)
             }
-            if (Placing.obstructs(s, s.buildings().template(handle), s.buildings().faction(handle))) {
+            if (Placing.obstructs(
+                    s, s.buildings().template(handle), s.buildings().faction(handle))) {
                 for (int cell : at.columns(b)) {
                     s.releaseColumn(cell >>> 16, cell & 0xFFFF);
                 }

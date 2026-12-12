@@ -17,7 +17,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record MatchEventPayload(MatchNews news) implements CustomPacketPayload {
     public static final Type<MatchEventPayload> TYPE = new Type<>(Ids.id("match_event"));
     public static final PayloadSpec SPEC = PayloadSpec.toClient(
-            TYPE.id(), MatchNews.WIRE.maxSize(), Audience.Kind.MATCH, Audience.Kind.VIEWING_FACTION, Audience.Kind.PLAYER);
+            TYPE.id(),
+            MatchNews.WIRE.maxSize(),
+            Audience.Kind.MATCH,
+            Audience.Kind.VIEWING_FACTION,
+            Audience.Kind.PLAYER);
     public static final StreamCodec<RegistryFriendlyByteBuf, MatchEventPayload> STREAM_CODEC =
             ByteBufWire.codec(MatchNews.WIRE, MatchEventPayload::new, MatchEventPayload::news);
 
