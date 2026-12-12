@@ -495,14 +495,15 @@ class ReplaySeekTest {
 
         var run2 = SimHarness.restore(withSlices.core().snapshot(), templates);
         world.fill(0, 1, 0, 2, 3, 2, VoxelFixtures.SOLID);
-        run2.publishAll(world);
-        run2.runTicks(20);
-        var report = ReplayRunner.chain(
-                templates,
-                run2.stateHash(),
-                List.of(run1.core().journal(), run2.core().journal()));
-        assertThat(report.ok()).as(report.message()).isTrue();
-        assertThat(KernelAccess.state(run2.core()).baselineFloor(1, 1)).isEqualTo(1);
+        for (SimHarness run : List.of(withSlices, run2)) {
+            run.publishAll(world);
+            run.runTicks(20);
+            assertThat(run.core().snapshot().baselinePages())
+                    .singleElement()
+                    .satisfies(page -> assertThat(page.index()).isZero());
+            assertThat(KernelAccess.state(run.core()).baselineFloor(1, 1)).isEqualTo(1);
+        }
+        assertThat(run2.stateHash()).isEqualTo(withSlices.stateHash());
     }
 
     @Test
