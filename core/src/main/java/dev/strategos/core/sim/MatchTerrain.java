@@ -395,8 +395,26 @@ final class MatchTerrain {
         evictedFloors.put(index, placementFloors(index, land, slice));
     }
 
+    private boolean differsOutsideFootprints(
+            int index, MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
+        if (original.equals(current)) return false;
+        if (!footprints.any(index)) return true;
+        int baseX = (index % surfaces.pagesX()) * VoxelSlice.SIDE;
+        int baseZ = (index / surfaces.pagesX()) * VoxelSlice.SIDE;
+        for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+            int wx = baseX + (col >> 4);
+            int wz = baseZ + (col & 15);
+            if (footprints.blocked(wx, wz)) continue;
+            if (original.floors().getInt(col) != current.floors().getInt(col)
+                    || original.waterFloor(col) != current.waterFloor(col)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
-        if (original.equals(current)) return;
+        if (!differsOutsideFootprints(original.index(), original, current)) return;
         baselinePages.put(original.index(), original);
         evictedFloors.remove(original.index());
         baselineHashDirty = true;

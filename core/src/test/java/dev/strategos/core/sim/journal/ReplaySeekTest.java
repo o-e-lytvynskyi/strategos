@@ -404,7 +404,11 @@ class ReplaySeekTest {
                 run2.stateHash(),
                 List.of(run1.core().journal(), run2.core().journal()));
         assertThat(report.ok()).as(report.message()).isTrue();
-        assertThat(run2.core().snapshot().baselinePages())
+        // Uninterrupted run1 (never recapturing its own written building blocks) keeps the same hash as restarted run2.
+        run1.runTicks(40);
+        assertThat(run2.stateHash()).isEqualTo(run1.stateHash());
+        assertThat(run2.core().snapshot().baselinePages()).isEmpty();
+        assertThat(run2.core().snapshot().evictedFloors())
                 .singleElement()
                 .satisfies(page -> assertThat(page.index()).isZero());
         assertThat(KernelAccess.state(run2.core()).baselineFloor(1, 1)).isEqualTo(1);
@@ -443,9 +447,12 @@ class ReplaySeekTest {
                 run2.stateHash(),
                 List.of(run1.core().journal(), run2.core().journal()));
         assertThat(report.ok()).as(report.message()).isTrue();
-        assertThat(run2.core().snapshot().baselinePages())
-                .singleElement()
-                .satisfies(page -> assertThat(page.index()).isEqualTo(1));
+        run1.runTicks(40);
+        assertThat(run2.stateHash()).isEqualTo(run1.stateHash());
+        assertThat(run2.core().snapshot().baselinePages()).isEmpty();
+        assertThat(run2.core().snapshot().evictedFloors())
+                .extracting(MatchSnapshot.BaselinePage::index)
+                .containsExactly(0, 1);
         assertThat(KernelAccess.state(run2.core()).baselineWaterFloor(17, 7)).isEqualTo(4);
     }
 
@@ -498,7 +505,8 @@ class ReplaySeekTest {
         for (SimHarness run : List.of(withSlices, run2)) {
             run.publishAll(world);
             run.runTicks(20);
-            assertThat(run.core().snapshot().baselinePages())
+            assertThat(run.core().snapshot().baselinePages()).isEmpty();
+            assertThat(run.core().snapshot().evictedFloors())
                     .singleElement()
                     .satisfies(page -> assertThat(page.index()).isZero());
             assertThat(KernelAccess.state(run.core()).baselineFloor(1, 1)).isEqualTo(1);
