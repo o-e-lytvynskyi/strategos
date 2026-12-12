@@ -41,6 +41,7 @@ public record MatchSnapshot(
         List<TemplateBinding> templateBindings,
         PageResidency.@Nullable Saved residency,
         List<BaselinePage> baselinePages,
+        List<BaselinePage> evictedFloors,
         List<Integer> pendingRebuild,
         List<Integer> pendingFootprints,
         List<Integer> pendingEdits) {
@@ -120,15 +121,11 @@ public record MatchSnapshot(
         pendingCommands = List.copyOf(pendingCommands);
         pages = List.copyOf(pages);
         baselinePages = List.copyOf(baselinePages);
+        evictedFloors = List.copyOf(evictedFloors);
         int pageCount =
                 ((config.bounds().sizeX() + 15) / 16) * ((config.bounds().sizeZ() + 15) / 16);
-        int previous = -1;
-        for (BaselinePage page : baselinePages) {
-            if (page.index() <= previous || page.index() >= pageCount) {
-                throw new IllegalArgumentException("baseline pages must be in bounds and in page order");
-            }
-            previous = page.index();
-        }
+        checkFloorPages(baselinePages, pageCount);
+        checkFloorPages(evictedFloors, pageCount);
         pendingRebuild = List.copyOf(pendingRebuild);
         pendingFootprints = List.copyOf(pendingFootprints);
         pendingEdits = List.copyOf(pendingEdits);
@@ -137,6 +134,16 @@ public record MatchSnapshot(
         }
         if (pendingFootprints.size() % 4 != 0) {
             throw new IllegalArgumentException("pending footprint changes come in fours");
+        }
+    }
+
+    private static void checkFloorPages(List<BaselinePage> pages, int pageCount) {
+        int previous = -1;
+        for (BaselinePage page : pages) {
+            if (page.index() <= previous || page.index() >= pageCount) {
+                throw new IllegalArgumentException("placement floor pages must be in bounds and in page order");
+            }
+            previous = page.index();
         }
     }
 
@@ -227,6 +234,7 @@ public record MatchSnapshot(
                 play,
                 templateBindings,
                 residency,
+                List.of(),
                 List.of(),
                 pendingRebuild,
                 pendingFootprints,

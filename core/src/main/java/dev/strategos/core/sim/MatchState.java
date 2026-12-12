@@ -83,6 +83,7 @@ public final class MatchState {
     private int nextGroup = FIRST_GROUP;
     private final MatchTerrain terrain;
     private final boolean legacyReplay;
+    private final boolean territoryDecayEnabled;
     private final RuleCatalogue catalogue;
     private FactionCivs civs;
     private final MobilityCache mobilityCache = new MobilityCache(this);
@@ -96,7 +97,7 @@ public final class MatchState {
     }
 
     MatchState(MatchConfig config, TemplateSet templates, RuleCatalogue catalogue, EntityStore entities, MatchLog log) {
-        this(config, templates, catalogue, entities, log, false);
+        this(config, templates, catalogue, entities, log, false, true);
     }
 
     MatchState(
@@ -105,9 +106,11 @@ public final class MatchState {
             RuleCatalogue catalogue,
             EntityStore entities,
             MatchLog log,
-            boolean legacyReplay) {
+            boolean legacyReplay,
+            boolean recordedTemplates) {
         this.config = config;
         this.legacyReplay = legacyReplay;
+        this.territoryDecayEnabled = !legacyReplay || recordedTemplates;
         this.buildingMemories = new BuildingMemories(config);
         this.catalogue = catalogue;
         this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
@@ -130,6 +133,11 @@ public final class MatchState {
     /** Whether recorded inputs are replaying under the pre-M15 fog and placement rules. */
     public boolean legacyReplay() {
         return legacyReplay;
+    }
+
+    /** A legacy recording replayed with newer content cannot acquire newer template-driven decay. */
+    public boolean territoryDecayEnabled() {
+        return territoryDecayEnabled;
     }
 
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */

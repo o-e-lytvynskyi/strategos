@@ -296,13 +296,8 @@ public final class FogTerrainService {
 
         /** A player that joins again on a new connection is not the viewer that was kicked: its guard goes with it. */
         boolean forgetStaleGuards(UUID viewerId, @Nullable Object transport) {
-            boolean forgotten = false;
-            for (Guard guard : disconnecting) {
-                if (guard.player().equals(viewerId) && !Objects.equals(guard.transport(), transport)) {
-                    forgotten |= disconnecting.remove(guard);
-                }
-            }
-            return forgotten;
+            return disconnecting.removeIf(
+                    guard -> guard.player().equals(viewerId) && !Objects.equals(guard.transport(), transport));
         }
 
         long filterFailures() {
@@ -638,7 +633,9 @@ public final class FogTerrainService {
     static int drainResendBatch(Queue<ChunkPos> chunks, int limit, Predicate<ChunkPos> trySend) {
         int processed = 0;
         while (processed < limit && !chunks.isEmpty()) {
-            trySend.test(chunks.remove());
+            if (trySend.test(chunks.remove())) {
+                // sent; either way the chunk is processed
+            }
             processed++;
         }
         return processed;

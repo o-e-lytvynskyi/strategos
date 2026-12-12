@@ -597,7 +597,8 @@ class FogQueryAuthorityTest {
         assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
         assertThat(buildings.work(site)).isZero();
         long paid = stock.stock(0, wood);
-        assertThat(paid).isEqualTo(before - 300);
+        long[] cost = state.costs().of(state.stats(), buildings.template(site), buildings.faction(site));
+        assertThat(paid).isEqualTo(before - cost[wood]);
 
         h.submit(seat, Build.replace(UnitSet.of(worker), site));
         h.step();
@@ -797,9 +798,9 @@ class FogQueryAuthorityTest {
 
         int enemyQuota = GateOverlay.MAX_GATES;
         for (int i = 0; i < enemyQuota; i++) {
-            state.play().addGate(1, new int[] {NodeStore.cell(100, 64 + i)});
+            state.play().addGate(1, new int[] {NodeStore.cell(100 + i / 32, 64 + i % 32)});
         }
-        assertThatThrownBy(() -> state.play().addGate(1, new int[] {NodeStore.cell(101, 64)}))
+        assertThatThrownBy(() -> state.play().addGate(1, new int[] {NodeStore.cell(104, 64)}))
                 .isInstanceOf(IllegalArgumentException.class);
         h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(18, 12), 3, 1));
         int[] workers = h.step().events().stream()

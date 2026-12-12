@@ -40,6 +40,7 @@ import dev.strategos.mod.server.persist.DiskJournal;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -499,11 +500,11 @@ public final class RtsMode {
             clearReplay();
             input = previousInput;
             zoom = previousZoom;
-            if (mc.screen != previous) {
+            if (!Objects.equals(mc.screen, previous)) {
                 try {
                     mc.setScreen(previous);
                 } catch (RuntimeException | Error cleanup) {
-                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                    if (!Objects.equals(cleanup, failure)) failure.addSuppressed(cleanup);
                 }
             }
             throw failure;

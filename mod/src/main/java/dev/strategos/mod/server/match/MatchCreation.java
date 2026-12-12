@@ -460,7 +460,7 @@ final class MatchCreation {
         try {
             undo.run();
         } catch (Throwable cleanup) {
-            if (cleanup != failure) failure.addSuppressed(cleanup);
+            if (!Objects.equals(cleanup, failure)) failure.addSuppressed(cleanup);
         }
     }
 

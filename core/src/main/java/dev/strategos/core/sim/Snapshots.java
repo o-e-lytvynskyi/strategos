@@ -135,6 +135,7 @@ final class Snapshots {
                                 .toList(),
                 residency,
                 s.legacyReplay() ? List.of() : s.terrain().saveBaselinePages(),
+                s.legacyReplay() ? List.of() : s.terrain().saveEvictedFloors(),
                 pendingRebuild(s),
                 s.savePendingFootprints(),
                 pendingEdits(s));
@@ -300,7 +301,14 @@ final class Snapshots {
             alive[i] = snapshot.units().get(i).handle();
         }
         EntityStore entities = EntityStore.restore(snapshot.slots(), alive);
-        MatchState state = new MatchState(snapshot.config(), templates, catalogue, entities, log, legacyReplay);
+        MatchState state = new MatchState(
+                snapshot.config(),
+                templates,
+                catalogue,
+                entities,
+                log,
+                legacyReplay,
+                snapshot.templateSetHash() == templates.hash());
         state.setTick(snapshot.tick());
         MatchStateIo.restoreDiplomacy(state, snapshot.diplomacy());
         MatchStateIo.restorePresentation(state, snapshot.presentation());
@@ -462,7 +470,10 @@ final class Snapshots {
         PageResidency residency = state.terrain().residency();
         int pagesX = residency != null ? residency.pagesX() : 0;
         List<TerrainPage> pages = new ArrayList<>();
-        if (!legacyReplay) state.terrain().restoreBaselinePages(snapshot.baselinePages());
+        if (!legacyReplay) {
+            state.terrain().restoreBaselinePages(snapshot.baselinePages());
+            state.terrain().restoreEvictedFloors(snapshot.evictedFloors());
+        }
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
                 state.terrain().expect(ref);

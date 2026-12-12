@@ -167,7 +167,8 @@ public final class Placing {
             @Override
             public double shoreFloor(int x, int z) {
                 if (!bounds.contains(x, z)) return PlacementRules.NO_LAND;
-                if (legacy || visionGrid == null) return Placing.shoreFloor(naval(), bounds, x, z);
+                SurfaceGrid naval = naval();
+                if (legacy || visionGrid == null) return Placing.shoreFloor(naval, bounds, x, z);
 
                 boolean shoreInSight = visible(visionGrid, x, z);
                 for (int dir = 0; dir < Dir.COUNT && shoreInSight; dir += 2) {
@@ -175,7 +176,7 @@ public final class Placing {
                     int nz = z + Dir.dz(dir);
                     shoreInSight = !bounds.contains(nx, nz) || visible(visionGrid, nx, nz);
                 }
-                if (shoreInSight) return Placing.shoreFloor(naval(), bounds, x, z);
+                if (shoreInSight) return Placing.shoreFloor(naval, bounds, x, z);
 
                 double waterFloor = knownWaterFloor(x, z);
                 if (Double.isNaN(waterFloor)) return PlacementRules.NO_LAND;
