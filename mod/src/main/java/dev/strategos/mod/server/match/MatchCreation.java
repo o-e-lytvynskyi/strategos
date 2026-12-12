@@ -63,6 +63,15 @@ final class MatchCreation {
     private MatchCreation() {}
 
     static MatchRuntime create(MatchRegistry registry, ServerLevel level, MatchSpace space, MatchOptions options) {
+        return create(registry, level, space, options, registry.economy().get());
+    }
+
+    static MatchRuntime create(
+            MatchRegistry registry,
+            ServerLevel level,
+            MatchSpace space,
+            MatchOptions options,
+            EconomyRules economyRules) {
         if (!space.level().equals(level.dimension())) {
             throw new IllegalArgumentException("space in " + space.level().location() + ", level "
                     + level.dimension().location());
@@ -78,7 +87,7 @@ final class MatchCreation {
                 map,
                 mapId,
                 registry.templates().get(),
-                registry.economy().get(),
+                economyRules,
                 MatchLifecycleOps.captureInitialTerrain(registry),
                 null);
     }

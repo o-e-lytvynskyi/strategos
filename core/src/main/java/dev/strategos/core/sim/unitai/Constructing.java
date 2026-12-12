@@ -66,19 +66,25 @@ final class Constructing {
         int site = s.orders().target(i);
         if (!workable(s, i, site)) {
             UnitAi.finishOrder(ctx, false);
-        } else if (s.orders().anchorCount(i) > 0) {
-            if (!needsSight(s, site)) {
-                if (Construction.commit(s, site)) {
-                    approach(ctx);
-                } else {
-                    UnitAi.finishOrder(ctx, true);
-                }
-            } else if (s.motion().latched(i)
-                    || (s.motion().x(i) == s.orders().targetX(i)
-                            && s.motion().z(i) == s.orders().targetZ(i))) {
-                // WORLD has sampled sight since arrival.
-                scout(ctx, site);
-            }
+        } else if (s.orders().anchorCount(i) > 0
+                && (!needsSight(s, site)
+                        || s.motion().latched(i)
+                        || (s.motion().x(i) == s.orders().targetX(i)
+                                && s.motion().z(i) == s.orders().targetZ(i)))) {
+            // WORLD has sampled sight since arrival.
+            keepScouting(ctx, site);
+        }
+    }
+
+    /** At a scouting point: build if the whole site is in sight now, else on to the next unseen point. */
+    private static void keepScouting(Context<MatchState> ctx, int site) {
+        MatchState s = ctx.host();
+        if (needsSight(s, site)) {
+            scout(ctx, site);
+        } else if (Construction.commit(s, site)) {
+            approach(ctx);
+        } else {
+            UnitAi.finishOrder(ctx, true);
         }
     }
 
@@ -88,12 +94,17 @@ final class Constructing {
         int i = ctx.unit();
         OrderQueues orders = s.orders();
         int site = orders.target(i);
-        if (!workable(s, i, site) || orders.anchorCount(i) > 0) {
+        if (!workable(s, i, site)) {
             return;
         }
         double d =
                 DetMath.length(s.motion().x(i) - orders.targetX(i), s.motion().z(i) - orders.targetZ(i));
-        if (d <= BUILD_REACH) {
+        if (orders.anchorCount(i) > 0) {
+            // On a scouting point, a unit still walking would be given up on as settled before its next think.
+            if (d <= BUILD_REACH) {
+                keepScouting(ctx, site);
+            }
+        } else if (d <= BUILD_REACH) {
             if (needsSight(s, site)) {
                 scout(ctx, site);
             } else {

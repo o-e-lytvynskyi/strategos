@@ -144,6 +144,14 @@ public final class MatchRegistry {
     }
 
     /**
+     * As {@link #create(ServerLevel, MatchSpace, MatchOptions)}, with {@code economy} in place of the data packs'
+     * resources.
+     */
+    public MatchRuntime create(ServerLevel level, MatchSpace space, MatchOptions options, EconomyRules economy) {
+        return MatchCreation.create(this, level, space, options, economy);
+    }
+
+    /**
      * A PREPARING match on the in-memory {@code map} package in {@code space}, checking the space dimensions and any
      * population templates against the server's pinned templates before allocating match state.
      */
