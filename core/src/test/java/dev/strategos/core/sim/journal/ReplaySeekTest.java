@@ -480,6 +480,13 @@ class ReplaySeekTest {
                 .singleElement()
                 .satisfies(page -> assertThat(page.index()).isZero());
 
+        // Second identical recapture hits the unchanged-page early return now that the footprint is published.
+        run1.publishAll(world);
+        run1.step();
+        assertThat(run1.core().snapshot().evictedFloors())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isZero());
+
         var segment = run1.core().journal().segments().getLast();
         var withSlices = SimHarness.restore(run1.core().snapshot(), templates, segment::slice);
         assertThat(withSlices.core().snapshot().evictedFloors())
