@@ -76,7 +76,10 @@ public final class MatchSnapshotCodec {
                     Codec.INT.fieldOf("index").forGetter(MatchSnapshot.BaselinePage::index),
                     INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
                             .fieldOf("floors")
-                            .forGetter(MatchSnapshot.BaselinePage::floors))
+                            .forGetter(MatchSnapshot.BaselinePage::floors),
+                    INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
+                            .optionalFieldOf("waterFloors", IntList.of())
+                            .forGetter(MatchSnapshot.BaselinePage::waterFloors))
             .apply(i, MatchSnapshot.BaselinePage::new));
 
     private record Tail(
@@ -94,7 +97,10 @@ public final class MatchSnapshotCodec {
                             .optionalFieldOf("templateBindings", List.of())
                             .forGetter(Tail::bindings),
                     RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency),
-                    BASELINE_PAGE.listOf().optionalFieldOf("baselinePages", List.of()).forGetter(Tail::baselinePages),
+                    BASELINE_PAGE
+                            .listOf()
+                            .optionalFieldOf("baselinePages", List.of())
+                            .forGetter(Tail::baselinePages),
                     Codec.INT
                             .listOf()
                             .optionalFieldOf("pendingRebuild", List.of())

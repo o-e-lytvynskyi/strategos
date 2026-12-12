@@ -44,22 +44,37 @@ public record MatchSnapshot(
         List<Integer> pendingRebuild,
         List<Integer> pendingFootprints,
         List<Integer> pendingEdits) {
-    /** The original land or navigable water heights in column order, in sixteenths above the match bottom. */
-    public record BaselinePage(int index, IntList floors) {
+    /** Original land and navigable water heights in column order, in sixteenths above the match bottom. */
+    public record BaselinePage(int index, IntList floors, IntList waterFloors) {
         static final int NO_LAND = -1;
-        static final int WATER_OFFSET = MatchBounds.MAX_HEIGHT * 16 + 9;
+        private static final int MAX_FLOOR = MatchBounds.MAX_HEIGHT * 16 + 8;
 
         public BaselinePage {
-            if (index < 0 || floors.size() != SurfacePage.COLUMNS) {
+            if (index < 0
+                    || floors.size() != SurfacePage.COLUMNS
+                    || (!waterFloors.isEmpty() && waterFloors.size() != SurfacePage.COLUMNS)) {
                 throw new IllegalArgumentException("invalid baseline page");
             }
-            floors = new IntImmutableList(floors.toIntArray());
-            for (int col = 0; col < floors.size(); col++) {
-                int floor = floors.getInt(col);
-                if (floor < NO_LAND || floor >= 2 * WATER_OFFSET) {
+            floors = copyFloors(floors);
+            waterFloors = waterFloors.isEmpty() ? IntList.of() : copyFloors(waterFloors);
+            if (!waterFloors.isEmpty() && waterFloors.intStream().allMatch(floor -> floor == NO_LAND)) {
+                waterFloors = IntList.of();
+            }
+        }
+
+        private static IntList copyFloors(IntList floors) {
+            var copy = new IntImmutableList(floors.toIntArray());
+            for (int col = 0; col < copy.size(); col++) {
+                int floor = copy.getInt(col);
+                if (floor < NO_LAND || floor > MAX_FLOOR) {
                     throw new IllegalArgumentException("invalid baseline floor");
                 }
             }
+            return copy;
+        }
+
+        int waterFloor(int column) {
+            return waterFloors.isEmpty() ? NO_LAND : waterFloors.getInt(column);
         }
     }
 

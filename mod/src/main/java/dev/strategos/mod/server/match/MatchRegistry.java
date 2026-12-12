@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -85,11 +86,17 @@ public final class MatchRegistry {
     private @Nullable AreaRegistry areas;
 
     private Runnable fogStateChanged = () -> {};
+    private BiConsumer<UUID, MatchRuntime> seatingRevocation = (player, target) -> {};
     private Consumer<UUID> unseated = player -> {};
 
     /** Wires the server's area registry so area matches update and restore {@link AreaState}. */
     public void areas(AreaRegistry areas) {
         this.areas = areas;
+    }
+
+    /** Runs before a seat changes: tightens the fog filter so no off-thread send sees the old exemption. */
+    public void onSeatingRevocation(BiConsumer<UUID, MatchRuntime> hook) {
+        seatingRevocation = hook;
     }
 
     public void onFogStateChanged(Runnable hook) {
@@ -460,7 +467,13 @@ public final class MatchRegistry {
         if (scope.faction() >= core.queries().config().factions()) {
             throw new MatchRefusedException("observer faction is outside this match");
         }
-        rt.roster().seat(player, slot, scope); // refused before anything changes if the slot is taken
+        seatingRevocation.accept(player, rt); // publish the tighter fog snapshot BEFORE the seat is mutated
+        try {
+            rt.roster().seat(player, slot, scope); // refused before anything changes if the slot is taken
+        } catch (RuntimeException refused) {
+            fogStateChanged.run(); // restore the exact snapshot after the conservative revocation
+            throw refused;
+        }
         MatchId before = seated.put(player, rt.id());
         if (before != null && !before.equals(rt.id())) {
             MatchRuntime old = matches.get(before.value());
@@ -598,6 +611,7 @@ public final class MatchRegistry {
     }
 
     void register(MatchRuntime rt) {
+        rt.onFogRevealChanged(() -> fogStateChanged.run());
         matches.put(rt.id().value(), rt);
         regionsOf(rt.space().level()).add(rt.id(), rt.space());
         // A refused restore retains its diagnostic runtime, never publishes its untrusted membership.

@@ -68,7 +68,7 @@ public enum PaletteMode {
     public int allyBorder() {
         return switch (this) {
             case DEFAULT -> BorderGeometry.ALLY;
-            case DEUTERANOPIA, PROTANOPIA -> 0xD0F0BE8C;
+            case DEUTERANOPIA, PROTANOPIA -> 0xD0F3C289;
             case TRITANOPIA -> 0xD096A000;
             case HIGH_CONTRAST -> 0xD000FA14;
         };

@@ -125,7 +125,7 @@ public final class OrderQueues {
         return count[i] == 0 ? 0 : targets[at(i, 0)];
     }
 
-    /** How many anchors the current order holds: a patrol's points, a ground attack's cell, 0 for any other order. */
+    /** How many anchor points the current order holds. */
     public int anchorCount(int i) {
         return count[i] == 0 ? 0 : anchors[at(i, 0)].length;
     }
@@ -133,6 +133,19 @@ public final class OrderQueues {
     /** The {@code k}th anchor of the current order. */
     public Vec2d anchor(int i, int k) {
         return anchors[at(i, 0)][k];
+    }
+
+    /** Adds a point to the current order without changing its place in the queue. */
+    public void addAnchor(int i, Vec2d point) {
+        int at = at(i, 0);
+        Vec2d[] points = anchors[at];
+        anchors[at] = Arrays.copyOf(points, points.length + 1);
+        anchors[at][points.length] = point;
+    }
+
+    /** Clears the current order's anchor points. */
+    public void clearAnchors(int i) {
+        anchors[at(i, 0)] = none;
     }
 
     /** The current order's slot is {@code slot}: a patrol's leg. */

@@ -2,6 +2,7 @@ package dev.strategos.core.sim.unitai;
 
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.shared.DetMath;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.Arrived;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
@@ -27,6 +28,8 @@ final class Constructing {
     /** How far from the site's floor a slot's floor may be, in blocks. */
     static final double SLOT_RISE = 2;
 
+    private static final int MAX_SCOUT_STEPS = 4;
+
     private Constructing() {}
 
     /** Entering the approach: a free slot round the building, walked to; none, or a building done, ends the order. */
@@ -51,6 +54,7 @@ final class Constructing {
         s.carry().setSite(i, site);
         int cell = buildings.slot(site, slot);
         s.orders().retarget(i, site, slot);
+        s.orders().clearAnchors(i);
         s.orders().setPlace(i, (cell >>> 16) + 0.5, (cell & 0xFFFF) + 0.5);
         s.bus().publish(new PlaceMoved(ctx.handle()));
     }
@@ -62,7 +66,7 @@ final class Constructing {
         int site = s.orders().target(i);
         if (!workable(s, i, site)) {
             UnitAi.finishOrder(ctx, false);
-        } else if (scouting(s, i, site)) {
+        } else if (s.orders().anchorCount(i) > 0) {
             if (!needsSight(s, site)) {
                 if (Construction.commit(s, site)) {
                     approach(ctx);
@@ -72,8 +76,8 @@ final class Constructing {
             } else if (s.motion().latched(i)
                     || (s.motion().x(i) == s.orders().targetX(i)
                             && s.motion().z(i) == s.orders().targetZ(i))) {
-                // WORLD has sampled sight since arrival. The scout point could not reveal the whole site.
-                UnitAi.finishOrder(ctx, true);
+                // WORLD has sampled sight since arrival.
+                scout(ctx, site);
             }
         }
     }
@@ -84,17 +88,14 @@ final class Constructing {
         int i = ctx.unit();
         OrderQueues orders = s.orders();
         int site = orders.target(i);
-        if (!workable(s, i, site) || scouting(s, i, site)) {
+        if (!workable(s, i, site) || orders.anchorCount(i) > 0) {
             return;
         }
         double d =
                 DetMath.length(s.motion().x(i) - orders.targetX(i), s.motion().z(i) - orders.targetZ(i));
         if (d <= BUILD_REACH) {
             if (needsSight(s, site)) {
-                Footprint at = s.footprintOf(site);
-                // A central point brings the whole of an 11-by-11 civic centre within a worker's sight.
-                orders.setPlace(i, at.anchorX() + at.spanX() / 2.0, at.anchorZ() + at.spanZ() / 2.0);
-                s.bus().publish(new PlaceMoved(ctx.handle()));
+                scout(ctx, site);
             } else {
                 ctx.go(UnitAi.BUILDING);
             }
@@ -103,11 +104,27 @@ final class Constructing {
         }
     }
 
-    private static boolean scouting(MatchState s, int unit, int site) {
-        // Keep the claimed slot while moving to the scout point, including across a snapshot.
+    private static void scout(Context<MatchState> ctx, int site) {
+        MatchState s = ctx.host();
+        int unit = ctx.unit();
         OrderQueues orders = s.orders();
-        int cell = s.buildings().slot(site, orders.slot(unit));
-        return orders.targetX(unit) != (cell >>> 16) + 0.5 || orders.targetZ(unit) != (cell & 0xFFFF) + 0.5;
+        int steps = orders.anchorCount(unit);
+        if (steps >= MAX_SCOUT_STEPS) {
+            UnitAi.finishOrder(ctx, true);
+            return;
+        }
+        Footprint at = s.footprintOf(site);
+        Vec2d point = steps == 0
+                ? new Vec2d(at.anchorX() + at.spanX() / 2.0, at.anchorZ() + at.spanZ() / 2.0)
+                : Placing.nextScoutPoint(s, site, unit);
+        if (point == null) {
+            UnitAi.finishOrder(ctx, true);
+            return;
+        }
+        // Order anchors retain the visited points and step count across save and replay.
+        orders.addAnchor(unit, point);
+        orders.setPlace(unit, point.x(), point.z());
+        s.bus().publish(new PlaceMoved(ctx.handle()));
     }
 
     private static boolean needsSight(MatchState s, int site) {

@@ -63,7 +63,6 @@ public final class PageSummary {
     private final double[] portalCost;
     private final Components.Local local;
     private final @Nullable HaloStrip halo;
-    private final short @Nullable [] placementFloors;
 
     private PageSummary(
             PageCoord coord,
@@ -76,8 +75,7 @@ public final class PageSummary {
             int[] portalNodes,
             double[] portalCost,
             Components.Local local,
-            @Nullable HaloStrip halo,
-            short @Nullable [] placementFloors) {
+            @Nullable HaloStrip halo) {
         this.coord = coord;
         this.base = base;
         this.hash = hash;
@@ -89,7 +87,6 @@ public final class PageSummary {
         this.portalCost = portalCost;
         this.local = local;
         this.halo = halo;
-        this.placementFloors = placementFloors;
     }
 
     /** Captures a summary from a resident page as {@code grid} holds it. */
@@ -143,36 +140,7 @@ public final class PageSummary {
                 node.nodes,
                 node.cost,
                 local,
-                halo,
-                null);
-    }
-
-    /** Attaches the original placement heights to a clean infantry page before eviction. */
-    public PageSummary withPlacementFloors(short[] floors) {
-        if (floors.length != SurfacePage.COLUMNS) {
-            throw new IllegalArgumentException("invalid placement column count");
-        }
-        return new PageSummary(
-                coord,
-                base,
-                hash,
-                edgeStart,
-                edgeSurfaces,
-                edgeLayers,
-                edgeComponent,
-                portalNodes,
-                portalCost,
-                local,
-                halo,
-                floors.clone());
-    }
-
-    public boolean hasPlacementFloors() {
-        return placementFloors != null;
-    }
-
-    public int placementFloor(int column) {
-        return Objects.requireNonNull(placementFloors)[column];
+                halo);
     }
 
     public PageCoord coord() {
@@ -247,8 +215,7 @@ public final class PageSummary {
                 + 4 * edgeSurfaces.length
                 + 2 * edgeLayers.length
                 + 2 * edgeComponent.length
-                + (halo == null ? 0 : halo.bytes())
-                + (placementFloors == null ? 0 : Short.BYTES * placementFloors.length);
+                + (halo == null ? 0 : halo.bytes());
     }
 
     /** Encodes this summary into its canonical byte form. */
@@ -316,15 +283,9 @@ public final class PageSummary {
                 }
             }
         }
-        // The low bit is the original halo flag. The high bit adds the placement heights.
-        out.writeByte((halo == null ? 0 : 1) | (placementFloors == null ? 0 : 2));
+        out.writeBoolean(halo != null);
         if (halo != null) {
             halo.write(out);
-        }
-        if (placementFloors != null) {
-            for (short height : placementFloors) {
-                out.writeShort(height + 1);
-            }
         }
     }
 
@@ -436,22 +397,7 @@ public final class PageSummary {
                 }
             }
         }
-        int flags = in.readUnsignedByte();
-        if (flags > 3) {
-            throw new WireException("invalid page summary flags");
-        }
-        HaloStrip halo = (flags & 1) != 0 ? HaloStrip.read(in) : null;
-        short[] floors = null;
-        if ((flags & 2) != 0) {
-            floors = new short[SurfacePage.COLUMNS];
-            for (int col = 0; col < floors.length; col++) {
-                int height = in.readUnsignedShort() - 1;
-                if (height >= 2 * (MatchBounds.MAX_HEIGHT * 16 + 9)) {
-                    throw new WireException("invalid placement height");
-                }
-                floors[col] = (short) height;
-            }
-        }
+        HaloStrip halo = in.readBoolean() ? HaloStrip.read(in) : null;
         return new PageSummary(
                 coord,
                 base,
@@ -463,8 +409,7 @@ public final class PageSummary {
                 portalNodes,
                 portalCost,
                 local,
-                halo,
-                floors);
+                halo);
     }
 
     private static void validatePortalNode(int node, int expectedPage, byte[] edgeStart) {
@@ -499,8 +444,7 @@ public final class PageSummary {
                 && Arrays.equals(local.labels, other.local.labels)
                 && Arrays.equals(local.masks, other.local.masks)
                 && Arrays.equals(local.drops, other.local.drops)
-                && Objects.equals(halo, other.halo)
-                && Arrays.equals(placementFloors, other.placementFloors);
+                && Objects.equals(halo, other.halo);
     }
 
     @Override

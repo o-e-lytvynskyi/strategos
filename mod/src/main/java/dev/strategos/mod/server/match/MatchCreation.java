@@ -44,6 +44,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -496,13 +497,21 @@ final class MatchCreation {
             areas.markInMatch(area.id()); // can refuse: before anything is placed or registered
         }
         MatchId id = persistence.allocateId();
+        return guardedAreaCreate(
+                registry,
+                id,
+                area.id(),
+                () -> createOnArea(registry, level, area, options, space, mapId, manifest, bounds, saved, id));
+    }
+
+    /** Runs an area match's creation; any failure, an {@link Error} included, undoes it all and is rethrown as is. */
+    static MatchRuntime guardedAreaCreate(
+            MatchRegistry registry, MatchId id, int areaId, Supplier<MatchRuntime> creation) {
         try {
-            return createOnArea(registry, level, area, options, space, mapId, manifest, bounds, saved, id);
-        } catch (RuntimeException e) {
-            rollbackAreaMatch(registry, id, area, e);
-            throw e;
-        } finally {
-            if (registry.get(id) == null) persistence.closeJournal(id);
+            return creation.get();
+        } catch (Throwable failure) {
+            rollbackAreaMatch(registry, id, areaId, failure);
+            throw failure;
         }
     }
 
@@ -540,24 +549,12 @@ final class MatchCreation {
         AreaTerrainStore store = AreaTerrainStore.open(registry.server(), area.id(), bounds, new MatchLog(LOG, id));
         MatchData data = null;
         if (saved != null) {
-            registry.terrainStores().put(id.value(), store);
+            registry.terrainStores().put(id.value(), store); // undone by guardedAreaCreate on any failure
             data = MatchData.live(
                     id,
                     MatchPersistence.snapshotSupplier(core, store),
                     saved::epoch,
                     registry.settings().reconnect().timeoutNanos());
-            level.getDataStorage().set(MatchData.name(id), data);
-            data.setDirty();
-            saved.put(new MatchRecord(
-                    id,
-                    space,
-                    config.seed(),
-                    MatchLifecycle.CREATED,
-                    options.source(),
-                    saved.epoch(),
-                    Optional.empty(),
-                    Optional.ofNullable(mapId).map(ResourceLocation::toString),
-                    Optional.of(area.id())));
         }
         MatchRuntime rt = new MatchRuntime(
                 id,
@@ -572,40 +569,59 @@ final class MatchCreation {
                 area.id(),
                 false,
                 registry.settings().reconnect().timeoutNanos());
-        rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
-        registry.register(rt);
-        rt.transition(MatchLifecycle.PREPARING);
-        MatchLifecycleOps.spacePolicy(registry.server(), rt).prepare(level, id, space);
-        rt.pages().prewarmFromStore(store, rt.tick() + 1, registry.jobs());
-        store.releaseRestoreCache();
-        rt.transition(MatchLifecycle.READY);
-        rt.transition(MatchLifecycle.RUNNING);
-        return rt;
+        SaveTarget save = saved == null
+                ? null
+                : new SaveTarget(
+                        saved,
+                        level.getDataStorage(),
+                        Quarantine.dataFile(level, MatchData.name(id)),
+                        new MatchRecord(
+                                id,
+                                space,
+                                config.seed(),
+                                MatchLifecycle.CREATED,
+                                options.source(),
+                                saved.epoch(),
+                                Optional.empty(),
+                                Optional.ofNullable(mapId).map(ResourceLocation::toString),
+                                Optional.of(area.id())));
+        var spacePolicy = MatchLifecycleOps.spacePolicy(registry.server(), rt);
+        // The same registration and rollback as an arena match: ticket, registry, region, saved data and journal.
+        return install(
+                registry,
+                rt,
+                save,
+                () -> spacePolicy.prepare(level, id, space),
+                () -> spacePolicy.release(level, id, space),
+                () -> {
+                    rt.pages().prewarmFromStore(store, rt.tick() + 1, registry.jobs());
+                    store.releaseRestoreCache();
+                    rt.transition(MatchLifecycle.READY);
+                    rt.transition(MatchLifecycle.RUNNING);
+                });
     }
 
-    /** A failed area match leaves nothing behind: disposed when registered, else its store and record dropped. */
-    private static void rollbackAreaMatch(MatchRegistry registry, MatchId id, AreaRecord area, RuntimeException cause) {
-        try {
-            if (registry.matchesMap().containsKey(id.value())) {
-                MatchLifecycleOps.dispose(registry, id);
-                return;
-            }
-            registry.persistence().closeJournal(id);
-            AreaTerrainStore store = registry.terrainStores().remove(id.value());
-            if (store != null) {
-                store.awaitPendingWrites();
-            }
-            RegistryData saved = registry.persistence().persisted();
-            if (saved != null && saved.record(id) != null) {
-                saved.remove(id);
-            }
-            AreaRegistry areas = registry.areas();
-            if (areas != null) {
-                areas.markReadyAfterMatch(area.id());
-            }
-        } catch (RuntimeException rollbackFailure) {
-            cause.addSuppressed(rollbackFailure);
+    /**
+     * What a failed area match leaves besides what {@link #install} already undid: its journal, terrain store,
+     * record and the area's claim. Each step is independent and idempotent; no failure hides the cause.
+     */
+    private static void rollbackAreaMatch(MatchRegistry registry, MatchId id, int areaId, Throwable cause) {
+        if (registry.matchesMap().containsKey(id.value())) {
+            rollback(cause, () -> MatchLifecycleOps.dispose(registry, id));
         }
+        rollback(cause, () -> registry.persistence().closeJournal(id));
+        rollback(cause, () -> {
+            AreaTerrainStore store = registry.terrainStores().remove(id.value());
+            if (store != null) store.awaitPendingWrites();
+        });
+        rollback(cause, () -> {
+            RegistryData saved = registry.persistence().persisted();
+            if (saved != null && saved.record(id) != null) saved.remove(id);
+        });
+        rollback(cause, () -> {
+            AreaRegistry areas = registry.areas();
+            if (areas != null) areas.markReadyAfterMatch(areaId);
+        });
     }
 
     static MatchRuntime createInArena(MatchRegistry registry, ResourceLocation map, MatchOptions options) {

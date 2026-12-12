@@ -3,6 +3,9 @@ package dev.strategos.core.sim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.JsonOps;
+import dev.strategos.core.content.CorePaths;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.AttackSpread;
@@ -44,7 +47,11 @@ import dev.strategos.core.sim.econ.NodeStore;
 import dev.strategos.core.sim.nav.GateDoors;
 import dev.strategos.core.sim.nav.GateOverlay;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.order.OrderQueues;
+import dev.strategos.core.sim.persist.MatchSnapshotCodec;
+import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.replicate.BuildingMemory;
+import dev.strategos.core.sim.stats.Modifier;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
@@ -459,102 +466,145 @@ class FogQueryAuthorityTest {
     }
 
     @Test
-    void aLoneWorkerCommitsAnExploredCivicCentreAtItsNearCorner() {
+    void civicCentreScoutingCannotReadAFarCornerBeforeSeeingIt() {
+        var empty = civicCentreTrial(false);
+        var blocked = civicCentreTrial(true);
+        for (int tick = 0; tick <= 720; tick++) {
+            boolean visible = empty.h().queries().visibleCell(0, 77, 77);
+            assertThat(blocked.h().queries().visibleCell(0, 77, 77))
+                    .as("sight at tick %s", tick)
+                    .isEqualTo(visible);
+            if (visible) {
+                assertThat(tick).isPositive();
+                break;
+            }
+            assertThat(blocked.position())
+                    .as("builder position at tick %s", tick)
+                    .isEqualTo(empty.position());
+            assertThat(blocked.order()).as("builder order at tick %s", tick).isEqualTo(empty.order());
+            assertThat(blocked.state().ai().state(blocked.unit()))
+                    .isEqualTo(empty.state().ai().state(empty.unit()));
+            empty.assertPending();
+            blocked.assertPending();
+            assertThat(blocked.state().treasury().save())
+                    .as("treasury at tick %s", tick)
+                    .containsExactly(empty.state().treasury().save());
+            empty.h().step();
+            blocked.h().step();
+        }
+        assertThat(empty.h().queries().visibleCell(0, 77, 77)).isTrue();
+        assertThat(blocked.h().queries().visibleCell(0, 77, 77)).isTrue();
+        assertThat(empty.h()
+                        .runUntil(
+                                () -> empty.state().buildings().state(empty.site()) == BuildingStore.CONSTRUCTING, 40))
+                .isTrue();
+        assertThat(empty.h().runUntil(() -> empty.state().buildings().work(empty.site()) > 0, 20))
+                .isTrue();
+        assertThat(empty.state().treasury().stock(0, empty.wood())).isEqualTo(empty.paid());
+        assertThat(blocked.h().runUntil(() -> !blocked.state().buildings().alive(blocked.site()), 40))
+                .isTrue();
+        assertThat(blocked.state().treasury().stock(0, blocked.wood())).isEqualTo(blocked.before());
+        assertThat(enemyBuilding(blocked.h()).template()).isEqualTo(new TemplateId("strategos:building/house"));
+        assertThat(EconomyChecks.broken(empty.state())).isNull();
+        assertThat(EconomyChecks.broken(blocked.state())).isNull();
+    }
+
+    @Test
+    void civicCentreScoutingStopsAfterFourPointsIfTheBuilderCannotSeeTheWholeSite() {
+        var trial = civicCentreTrial(false);
+        var state = trial.state();
+        int unit = trial.unit();
+        state.stats().addPersonal(state.entities().handleAt(unit), Modifier.replace(CorePaths.VISION, 0, 1));
+        int steps = 0;
+        for (int tick = 0; tick < 720 && state.orders().size(unit) > 0; tick++) {
+            trial.h().step();
+            steps = Math.max(steps, state.orders().anchorCount(unit));
+            trial.assertPending();
+        }
+        assertThat(steps).isEqualTo(4);
+        assertThat(state.orders().size(unit)).isZero();
+    }
+
+    private record BuildTrial(SimHarness h, MatchState state, int unit, int site, int wood, long before, long paid) {
+        Vec2d position() {
+            return new Vec2d(state.motion().x(unit), state.motion().z(unit));
+        }
+
+        OrderQueues.Order order() {
+            assertThat(state.orders().size(unit)).isEqualTo(1);
+            var order = state.orders().order(unit, 0);
+            assertThat(order.target()).isEqualTo(site);
+            // Entity handles are allocated independently in the two worlds.
+            return new OrderQueues.Order(
+                    order.kind(), order.x(), order.z(), order.group(), order.slot(), 0, order.anchors());
+        }
+
+        void assertPending() {
+            assertThat(state.buildings().alive(site)).isTrue();
+            assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.FOUNDATION);
+            assertThat(state.buildings().work(site)).isZero();
+            assertThat(state.treasury().stock(0, wood)).isEqualTo(paid);
+        }
+    }
+
+    private static BuildTrial civicCentreTrial(boolean blocked) {
         var faction = new FactionSlot(0);
         var seat = new PlayerSlot(0);
         var centre = new TemplateId("strategos:building/civic_centre");
-        for (boolean blocked : new boolean[] {false, true}) {
-            var h = SimHarness.builder()
-                    .size(128, 128)
-                    .factions(2)
-                    .yBand(0, 31, 1)
-                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false)))
-                    .build();
-            h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
-            var state = KernelAccess.state(h.core());
-            var buildings = state.buildings();
-            var stock = state.treasury();
-            int wood = state.config().rules().economy().indexOf("wood");
-            for (String resource : List.of("wood", "stone", "iron")) {
-                h.submit(PlayerSlot.ADMIN, new Grant(faction, resource, 1_000));
-            }
-            if (blocked) {
-                h.submit(
-                        PlayerSlot.ADMIN,
-                        new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(1), 77, 77, 0));
-            }
-            h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(40.5, 40.5), 1, 0));
-            int worker = h.step().events().stream()
-                    .filter(UnitCreated.class::isInstance)
-                    .mapToInt(e -> ((UnitCreated) e).handle())
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(h.queries().explored(0, 67, 67)).isTrue();
-            assertThat(h.queries().visibleCell(0, 67, 67)).isFalse();
-            if (blocked) {
-                assertThat(h.queries().visibleBuilding(0, enemyBuilding(h))).isFalse();
-            }
-            long before = stock.stock(0, wood);
-            h.submit(seat, new PlaceBuilding(centre, 67, 67, 0, UnitSet.of(), QueueMode.REPLACE));
-            h.step();
-            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
-            int site = h.queries().buildings().stream()
-                    .filter(b -> b.faction() == 0)
-                    .findFirst()
-                    .orElseThrow()
-                    .handle();
-            var bp = state.blueprintOf(site);
-            assertThat(new int[] {bp.sizeX(), bp.sizeY(), bp.sizeZ()}).containsExactly(11, 7, 11);
-            assertThat(Construction.commit(state, site)).isTrue();
-            h.runTicks(20);
-            assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
-            assertThat(buildings.work(site)).isZero();
-            long paid = stock.stock(0, wood);
-            assertThat(paid).isEqualTo(before - 300);
-
-            h.submit(seat, Build.replace(UnitSet.of(worker), site));
-            h.step();
-            assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
-            assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
-            assertThat(stock.stock(0, wood)).isEqualTo(paid);
-            int unit = Handle.index(worker);
-            assertThat(h.runUntil(
-                            () -> Math.hypot(
-                                            state.motion().x(unit) - 66.5,
-                                            state.motion().z(unit) - 66.5)
-                                    <= 1.5,
-                            600))
-                    .as("worker reached the nearest corner slot")
-                    .isTrue();
-            assertThat(h.queries().visibleCell(0, 77, 77))
-                    .as("far corner remains in fog")
-                    .isFalse();
-            assertThat(h.runUntil(
-                            () -> {
-                                if (h.queries().visibleCell(0, 77, 77)) return true;
-                                assertThat(buildings.alive(site)).isTrue();
-                                assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
-                                assertThat(buildings.work(site)).isZero();
-                                assertThat(stock.stock(0, wood)).isEqualTo(paid);
-                                return false;
-                            },
-                            120))
-                    .as("the worker scouts the far corner using its own sight")
-                    .isTrue();
-            assertThat(h.runUntil(
-                            () -> !buildings.alive(site) || buildings.state(site) == BuildingStore.CONSTRUCTING, 40))
-                    .isTrue();
-            if (blocked) {
-                assertThat(buildings.alive(site)).isFalse();
-                assertThat(stock.stock(0, wood)).isEqualTo(before);
-                assertThat(enemyBuilding(h).template()).isEqualTo(new TemplateId("strategos:building/house"));
-            } else {
-                assertThat(buildings.state(site)).isEqualTo(BuildingStore.CONSTRUCTING);
-                assertThat(h.runUntil(() -> buildings.work(site) > 0, 20)).isTrue();
-                assertThat(stock.stock(0, wood)).isEqualTo(paid);
-            }
-            assertThat(EconomyChecks.broken(state)).isNull();
+        var h = SimHarness.builder()
+                .size(128, 128)
+                .factions(2)
+                .yBand(0, 31, 1)
+                .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false)))
+                .build();
+        h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
+        var state = KernelAccess.state(h.core());
+        var buildings = state.buildings();
+        var stock = state.treasury();
+        int wood = state.config().rules().economy().indexOf("wood");
+        for (String resource : List.of("wood", "stone", "iron")) {
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, resource, 1_000));
         }
+        if (blocked) {
+            h.submit(
+                    PlayerSlot.ADMIN,
+                    new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(1), 77, 77, 0));
+        }
+        h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(40.5, 40.5), 1, 0));
+        int worker = h.step().events().stream()
+                .filter(UnitCreated.class::isInstance)
+                .mapToInt(e -> ((UnitCreated) e).handle())
+                .findFirst()
+                .orElseThrow();
+        assertThat(h.queries().explored(0, 67, 67)).isTrue();
+        assertThat(h.queries().visibleCell(0, 67, 67)).isFalse();
+        if (blocked) {
+            assertThat(h.queries().visibleBuilding(0, enemyBuilding(h))).isFalse();
+        }
+        long before = stock.stock(0, wood);
+        h.submit(seat, new PlaceBuilding(centre, 67, 67, 0, UnitSet.of(), QueueMode.REPLACE));
+        h.step();
+        assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+        int site = h.queries().buildings().stream()
+                .filter(b -> b.faction() == 0)
+                .findFirst()
+                .orElseThrow()
+                .handle();
+        var bp = state.blueprintOf(site);
+        assertThat(new int[] {bp.sizeX(), bp.sizeY(), bp.sizeZ()}).containsExactly(11, 7, 11);
+        assertThat(Construction.commit(state, site)).isTrue();
+        h.runTicks(20);
+        assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
+        assertThat(buildings.work(site)).isZero();
+        long paid = stock.stock(0, wood);
+        assertThat(paid).isEqualTo(before - 300);
+
+        h.submit(seat, Build.replace(UnitSet.of(worker), site));
+        h.step();
+        assertThat(h.results().getLast().outcome()).isEqualTo(CommandOutcome.ACCEPTED);
+        assertThat(buildings.state(site)).isEqualTo(BuildingStore.FOUNDATION);
+        assertThat(stock.stock(0, wood)).isEqualTo(paid);
+        return new BuildTrial(h, state, Handle.index(worker), site, wood, before, paid);
     }
 
     @Test
@@ -592,6 +642,63 @@ class FogQueryAuthorityTest {
             h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.WORKER, faction, new Vec2d(46.5, 32.5), 1, 0));
             assertThat(h.runUntil(() -> h.queries().visibleCell(0, 47, 31), 20)).isTrue();
             assertThat(h.queries().placementRefusal(template, 32, 31, 0)).isEqualTo(filled ? "LAND" : null);
+        }
+    }
+
+    @Test
+    void hiddenEditOffChannelPreservesDockWaterBelowADryTerrace() {
+        var faction = new FactionSlot(0);
+        var dock = new TemplateId("strategos:building/dock");
+        for (boolean edited : List.of(false, true)) {
+            var h = SimHarness.builder()
+                    .size(96, 96)
+                    .yBand(0, 15, 4)
+                    .rules(MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false)))
+                    .build();
+            var world = VoxelFixtures.flat(96, 96, 16, 4);
+            world.fill(32, 2, 31, 47, 3, 31, VoxelFixtures.WATER);
+            world.fill(45, 7, 31, 45, 7, 31, VoxelFixtures.SOLID);
+            h.publishAll(world);
+            h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1_000));
+            h.submit(
+                    PlayerSlot.ADMIN,
+                    new SpawnBuilding(new TemplateId("strategos:building/civic_centre"), faction, 12, 35, 0));
+            assertThat(h.runUntil(() -> h.queries().territoryOwner(36, 38) == 0, 40))
+                    .isTrue();
+            if (edited) {
+                // Same page as the terrace and channel, outside the channel.
+                world.fill(45, 4, 28, 45, 4, 28, VoxelFixtures.SOLID);
+                h.publishAll(world);
+                h.step();
+            }
+            var state = KernelAccess.state(h.core());
+            int template = Objects.requireNonNull(state.templates().byId(dock)).netIndex();
+            assertThat(h.queries().visibleCell(0, 45, 28)).isFalse();
+            assertThat(h.queries().visibleCell(0, 45, 31)).isFalse();
+            assertThat(state.baselineFloor(45, 31)).isEqualTo(8);
+            assertThat(state.baselineWaterFloor(45, 31)).isEqualTo(4);
+            assertThat(Placing.world(state, 0).roomyWater(37, 31)).isTrue();
+            assertThat(h.queries().placementRefusal(template, 32, 31, 0)).isNull();
+            var snapshot = h.core().snapshot();
+            int terracePage = 96 / 16 + 45 / 16;
+            assertThat(snapshot.baselinePages())
+                    .filteredOn(page -> page.index() == terracePage)
+                    .hasSize(edited ? 1 : 0);
+            if (edited) {
+                var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, snapshot);
+                var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
+                        .getOrThrow();
+                assertThat(decoded.baselinePages()).isEqualTo(snapshot.baselinePages());
+                var segment = h.core().journal().segments().getLast();
+                var restored = SimHarness.restore(decoded, state.templates(), segment::slice);
+                var restoredState = KernelAccess.state(restored.core());
+                assertThat(restoredState.baselineFloor(45, 31)).isEqualTo(8);
+                assertThat(restoredState.baselineWaterFloor(45, 31)).isEqualTo(4);
+                assertThat(Placing.world(restoredState, 0).roomyWater(37, 31)).isTrue();
+                assertThat(restored.queries().placementRefusal(template, 32, 31, 0))
+                        .isNull();
+                assertThat(restored.stateHash()).isEqualTo(h.stateHash());
+            }
         }
     }
 

@@ -257,6 +257,38 @@ public final class FogTerrainService {
             fog = new FogSnapshot(Set.copyOf(dimensions), Map.copyOf(viewers));
         }
 
+        /**
+         * Publishes a tighter snapshot BEFORE a seat changes, so an off-thread send never sees the old omniscient
+         * exemption of {@code player} while the seat is being replaced: the player's exemptions are withdrawn, and
+         * the dimension of {@code target} is guarded first when its fog is active. Server thread only; the final
+         * {@link #sync} follows the change and may restore what is still due.
+         */
+        public void revokeBeforeSeating(UUID player, @Nullable MatchRuntime target) {
+            FogSnapshot current = fog;
+            Set<Object> dimensions = new HashSet<>(current.dimensions());
+            if (target != null) {
+                var core = target.core();
+                if (target.fogTerrain() != null
+                        && active(target)
+                        && core != null
+                        && !core.queries().config().rules().play().revealMap()) {
+                    dimensions.add(target.space().level());
+                }
+            }
+            Map<Guard, Boolean> viewers = new HashMap<>(current.viewers());
+            viewers.replaceAll((guard, omniscient) -> guard.player().equals(player) ? Boolean.FALSE : omniscient);
+            updateActiveFog(dimensions, viewers);
+        }
+
+        /** Guards {@code dimension} at once, before the end-of-tick sync, when its map stops being revealed. */
+        public void ensureFogDimension(Object dimension) {
+            FogSnapshot current = fog;
+            if (current.dimensions().contains(dimension)) return;
+            Set<Object> dimensions = new HashSet<>(current.dimensions());
+            dimensions.add(dimension);
+            updateActiveFog(dimensions, current.viewers());
+        }
+
         /** Whether this connection was already dropped and kicked as {@code viewerId}. */
         boolean isDisconnecting(UUID viewerId, Object viewer) {
             return disconnecting.contains(Guard.of(viewerId, transportOf(viewer)));

@@ -410,6 +410,73 @@ class FogTerrainServiceTest {
         assertThat(sent).hasSize(17);
     }
 
+    private @Nullable Object offThreadSend(UUID viewer, Object connection) {
+        return packetFilter.filterOrDrop(
+                viewer, connection, chunkPacket(0, 0), false, (target, original) -> null, target -> {});
+    }
+
+    @Test
+    void offThreadTerrainFailsClosedAfterPreRevocationBeforeTheFinalSync() {
+        var viewer = new UUID(0, 20);
+        var connection = new Object();
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of(new Guard(viewer, connection), true));
+        assertThat(offThreadSend(viewer, connection)).isSameAs(packetFilter.passThrough); // the old omniscient seat
+
+        // join() withdraws the exemption before the seat is replaced: the window before the final sync is closed.
+        packetFilter.revokeBeforeSeating(viewer, null);
+
+        assertThat(offThreadSend(viewer, connection)).isNull();
+        assertThat(packetFilter.offThreadDrops()).isOne();
+        assertThat(packetFilter.isDisconnecting(viewer, connection)).isTrue();
+    }
+
+    @Test
+    void preRevocationOfOneViewerKeepsAnotherOmniscientViewerExempt() {
+        var demoted = new UUID(0, 21);
+        var other = new UUID(0, 22);
+        var demotedConnection = new Object();
+        var otherConnection = new Object();
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        packetFilter.updateActiveFog(
+                Set.of(Level.OVERWORLD),
+                Map.of(new Guard(demoted, demotedConnection), true, new Guard(other, otherConnection), true));
+
+        packetFilter.revokeBeforeSeating(demoted, null);
+
+        assertThat(offThreadSend(other, otherConnection)).isSameAs(packetFilter.passThrough);
+        assertThat(offThreadSend(demoted, demotedConnection)).isNull();
+    }
+
+    @Test
+    void offThreadTerrainFailsClosedOnceARevealedMapStopsBeingRevealed() {
+        var viewer = new UUID(0, 23);
+        var connection = new Object();
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        // revealMap was true: no fogged realm is published and an off-thread terrain send passes.
+        packetFilter.updateActiveFog(Set.of(), Map.of());
+        assertThat(offThreadSend(viewer, connection)).isSameAs(packetFilter.passThrough);
+
+        // revealMap flips to false inside the step: the realm is guarded before any packet of the tick leaves.
+        packetFilter.ensureFogDimension(Level.OVERWORLD);
+
+        assertThat(offThreadSend(viewer, connection)).isNull();
+        assertThat(packetFilter.offThreadDrops()).isOne();
+    }
+
+    @Test
+    void ensureFogDimensionKeepsLegitimateOmniscientViewersExempt() {
+        var observer = new UUID(0, 24);
+        var connection = new Object();
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        packetFilter.updateActiveFog(Set.of(), Map.of(new Guard(observer, connection), true));
+
+        packetFilter.ensureFogDimension(Level.OVERWORLD);
+        packetFilter.ensureFogDimension(Level.OVERWORLD); // idempotent
+
+        assertThat(offThreadSend(observer, connection)).isSameAs(packetFilter.passThrough);
+    }
+
     private static ClientboundLevelChunkWithLightPacket chunkPacket(int x, int z) {
         var wire = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {

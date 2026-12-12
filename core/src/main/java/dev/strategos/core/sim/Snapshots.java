@@ -462,9 +462,11 @@ final class Snapshots {
         PageResidency residency = state.terrain().residency();
         int pagesX = residency != null ? residency.pagesX() : 0;
         List<TerrainPage> pages = new ArrayList<>();
+        if (!legacyReplay) state.terrain().restoreBaselinePages(snapshot.baselinePages());
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
                 state.terrain().expect(ref);
+                state.terrain().restoreEvictedFloors(ref, slices);
                 if (residency == null || !residency.isSummary(ref.z() * pagesX + ref.x())) {
                     missing++;
                 }
@@ -486,7 +488,6 @@ final class Snapshots {
         checkPendingFootprints(state, snapshot.pendingFootprints());
         state.undoPendingFootprints(snapshot.pendingFootprints()); // the pages are as the live ones stood
         List<Long> held = holdBackEdits(state, snapshot.pendingEdits());
-        if (!legacyReplay) state.terrain().restoreBaselinePages(snapshot.baselinePages());
         state.terrain().publishAll(pages, true);
         redoFootprints(state, snapshot.pendingFootprints());
         for (int k = 0; k < held.size(); k += 4) {

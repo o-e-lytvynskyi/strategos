@@ -148,18 +148,30 @@ class PaletteModeTest {
     }
 
     @Test
-    void compositedBordersContrastWithDarkAndBrightTerrain() {
+    void compositedBordersContrastAndStayDistinctOnDarkTerrain() {
         for (PaletteMode mode : PaletteMode.values()) {
-            for (int border : new int[] {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()}) {
-                assertThat(contrast(border, 0x2A3B24))
-                        .as("%s border %08X on grass", mode, border)
-                        .isGreaterThanOrEqualTo(3.0);
-                assertThat(contrast(border, 0x333333))
-                        .as("%s border %08X on stone", mode, border)
-                        .isGreaterThanOrEqualTo(3.0);
+            int[] borders = {mode.ownBorder(), mode.allyBorder(), mode.enemyBorder()};
+            for (int background : new int[] {0x2A3B24, 0x333333}) {
+                int[] blended = new int[borders.length];
+                for (int i = 0; i < borders.length; i++) {
+                    assertThat(contrast(borders[i], background))
+                            .as("%s border %08X on %06X", mode, borders[i], background)
+                            .isGreaterThanOrEqualTo(3.0);
+                    blended[i] = compositeRgb(borders[i], background);
+                }
+                assertPerceptuallyDistinct(blended, NO_SIMULATION);
+                assertPerceptuallyDistinct(blended, simulation(mode));
             }
         }
         assertThat(contrast(BorderGeometry.EDGE, 0xD8D8D8)).isGreaterThanOrEqualTo(3.0);
+    }
+
+    private static int compositeRgb(int foreground, int background) {
+        double alpha = (foreground >>> 24) / 255.0;
+        int r = (int) Math.round(composite(foreground >> 16, background >> 16, alpha));
+        int g = (int) Math.round(composite(foreground >> 8, background >> 8, alpha));
+        int b = (int) Math.round(composite(foreground, background, alpha));
+        return (r << 16) | (g << 8) | b;
     }
 
     /** WCAG contrast after compositing the border over the opaque terrain. */

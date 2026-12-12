@@ -141,6 +141,7 @@ public final class StrategosServer {
                 this::economy,
                 this::victoryRules,
                 this::territoryRules);
+        this.matches.onSeatingRevocation(fogPacketFilter::revokeBeforeSeating);
         this.matches.onFogStateChanged(() -> fogPacketFilter.sync(matches));
         this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
         this.matches.areas(this.areas);

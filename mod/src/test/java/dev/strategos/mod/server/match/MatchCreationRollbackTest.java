@@ -83,4 +83,75 @@ class MatchCreationRollbackTest {
             assertThat(fogSyncs.get()).isEqualTo(3);
         }
     }
+
+    @Test
+    void areaCreationRollsBackAPartialPrepareFailure(@TempDir Path dir) throws Exception {
+        assertAreaRollback(dir, new IllegalStateException("area prepare stopped partway"));
+    }
+
+    @Test
+    void areaCreationRollsBackAPrepareErrorToo(@TempDir Path dir) throws Exception {
+        assertAreaRollback(dir, new AssertionError("area prepare died with an Error"));
+    }
+
+    /** The area path runs through the same install and rollback as an arena, whatever the Throwable. */
+    private static void assertAreaRollback(Path dir, Throwable failure) throws Exception {
+        MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        var space = new MatchSpace(Level.OVERWORLD, new BlockPos(0, 4, 0), 16, 16, 4, 15);
+        var saved = new RegistryData();
+        MatchRuntime rt = OfflineMatchFixture.runtime(registry, space, saved);
+        var id = rt.id();
+        var data = Objects.requireNonNull(rt.data());
+        var storage = new DimensionDataStorage(dir.toFile(), DataFixers.getDataFixer(), RegistryAccess.EMPTY);
+        Path blob = dir.resolve(MatchData.name(id) + ".dat");
+        var record = new MatchRecord(
+                id,
+                space,
+                1L,
+                MatchLifecycle.CREATED,
+                rt.source(),
+                saved.epoch(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(7));
+        var target = new MatchCreation.SaveTarget(saved, storage, blob, record);
+        var tickets = new HashSet<>();
+
+        try (var journal = DiskJournalFixture.open(dir.resolve("area.strj"))) {
+            registry.persistence().trackJournal(id, journal);
+            assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(
+                            registry,
+                            id,
+                            7,
+                            () -> MatchCreation.install(
+                                    registry,
+                                    rt,
+                                    target,
+                                    () -> {
+                                        tickets.add(id);
+                                        assertThat(registry.get(id)).isSameAs(rt);
+                                        sneakyThrow(failure);
+                                    },
+                                    () -> tickets.remove(id),
+                                    () -> {
+                                        throw new AssertionError("finish ran after failed prepare");
+                                    })))
+                    .isSameAs(failure);
+
+            assertThat(registry.get(id)).isNull();
+            assertThat(registry.matchesMap()).isEmpty();
+            assertThat(registry.terrainStores()).isEmpty();
+            assertThat(registry.regionsOf(space.level()).at(space.origin())).isNull();
+            assertThat(saved.record(id)).isNull();
+            assertThat(storage.get(MatchData.factory(id), MatchData.name(id))).isNull();
+            assertThat(data.state()).isEqualTo(MatchData.State.DISPOSED);
+            assertThat(tickets).isEmpty();
+            assertThat(registry.persistence().hasOpenJournal(id)).isFalse();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> void sneakyThrow(Throwable failure) throws T {
+        throw (T) failure;
+    }
 }

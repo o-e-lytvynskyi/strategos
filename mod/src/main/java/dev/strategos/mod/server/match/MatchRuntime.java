@@ -109,6 +109,7 @@ public final class MatchRuntime {
     private @Nullable String faultMessage;
     private int nextClientSeq = 1;
     private Runnable onLifecycleChange = () -> {};
+    private Runnable onFogRevealChanged = () -> {};
 
     record InitialTerrain(BlockClassTable classes, MaterialTable materials) {}
 
@@ -481,7 +482,9 @@ public final class MatchRuntime {
 
     private void stepStartup(ServerLevel level, TickInputs inputs) {
         MatchCore c = requireCore();
+        boolean revealedBefore = mapRevealed(c);
         TickOutputs out = c.step(inputs);
+        fogRevealStepped(c, revealedBefore);
         for (OutputEvent event : out.events()) {
             if (event instanceof CommandResult result) {
                 CommandEnvelope source = result.source();
@@ -537,7 +540,9 @@ public final class MatchRuntime {
             diplomacySetup = null;
             presentationSetup = null;
         }
+        boolean revealedBefore = mapRevealed(c);
         TickOutputs out = c.step(inputs);
+        fogRevealStepped(c, revealedBefore);
         for (OutputEvent event : out.events()) {
             if ((event instanceof WorldEffect w && !w.propertiesOnly()) || event instanceof BuildingDestroyed) {
                 claimIndex.invalidate();
@@ -669,6 +674,20 @@ public final class MatchRuntime {
     void transition(MatchLifecycle next) {
         lifecycle = lifecycle.transition(next);
         onLifecycleChange.run();
+    }
+
+    /** The registry's hook: runs on the server thread right after a step that stops revealing the map. */
+    void onFogRevealChanged(Runnable hook) {
+        this.onFogRevealChanged = hook;
+    }
+
+    private boolean mapRevealed(MatchCore c) {
+        return c.queries().config().rules().play().revealMap();
+    }
+
+    /** Re-guards the fogged terrain before this tick's packets leave, not at the end-of-tick refresh. */
+    private void fogRevealStepped(MatchCore c, boolean revealedBefore) {
+        if (revealedBefore && !mapRevealed(c)) onFogRevealChanged.run();
     }
 
     /** The registry's hook: a saved match's record follows its lifecycle. */

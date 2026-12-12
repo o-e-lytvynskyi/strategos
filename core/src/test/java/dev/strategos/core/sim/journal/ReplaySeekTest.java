@@ -117,6 +117,12 @@ class ReplaySeekTest {
         var beforePlacement = h.core().snapshot();
         assertThat(beforePlacement.baselinePages()).isNotEmpty();
         var encoded = MatchSnapshotCodec.encode(JsonOps.INSTANCE, beforePlacement);
+        assertThat(encoded.getAsJsonObject()
+                        .getAsJsonArray("baselinePages")
+                        .get(0)
+                        .getAsJsonObject()
+                        .has("waterFloors"))
+                .isFalse();
         var migrations = Migrations.production();
         var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, encoded), migrations)
                 .getOrThrow();
@@ -290,6 +296,7 @@ class ReplaySeekTest {
             var summary = live.queries().pageSummary(page, mobility);
             return summary == null ? null : PageSummary.decode(summary.encode());
         });
+        assertThat(resumed.core().snapshot().baselinePages()).isEmpty();
         world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
         for (SimHarness run : List.of(live, resumed)) {
             var state = KernelAccess.state(run.core());

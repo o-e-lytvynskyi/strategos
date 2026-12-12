@@ -8,6 +8,7 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.TerritoryGrid;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
@@ -415,6 +416,39 @@ public final class Placing {
     public static boolean hasPlacementSight(MatchState s, int faction, Footprint at, Blueprint blueprint) {
         VisionGrid vision = placementVision(s, faction);
         return vision == null || allVisible(vision, at, blueprint);
+    }
+
+    /** Nearest unseen covered column the builder has yet to scout, with ties in blueprint order. */
+    public static @Nullable Vec2d nextScoutPoint(MatchState s, int site, int unit) {
+        VisionGrid vision = placementVision(s, s.buildings().faction(site));
+        if (vision == null) return null;
+        Footprint at = s.footprintOf(site);
+        Blueprint blueprint = s.blueprintOf(site);
+        var orders = s.orders();
+        double startX = s.motion().x(unit);
+        double startZ = s.motion().z(unit);
+        double bestDistance = Double.POSITIVE_INFINITY;
+        @Nullable Vec2d best = null;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (!blueprint.covers(x, z)) continue;
+                int wx = at.worldX(x, z);
+                int wz = at.worldZ(x, z);
+                if (visible(vision, wx, wz)) continue;
+                double dx = wx + 0.5 - startX;
+                double dz = wz + 0.5 - startZ;
+                double distance = dx * dx + dz * dz;
+                if (distance >= bestDistance) continue;
+                Vec2d point = new Vec2d(wx + 0.5, wz + 0.5);
+                int checked = 0;
+                while (checked < orders.anchorCount(unit) && !point.equals(orders.anchor(unit, checked))) checked++;
+                if (checked == orders.anchorCount(unit)) {
+                    bestDistance = distance;
+                    best = point;
+                }
+            }
+        }
+        return best;
     }
 
     /** Checks coordinates before consulting the viewer's sight or live placement state. */
