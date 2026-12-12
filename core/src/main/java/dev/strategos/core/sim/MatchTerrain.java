@@ -297,7 +297,7 @@ final class MatchTerrain {
         for (int k = 0; k < victims.length; k++) {
             int v = victims[k];
             inf[k] = PageSummary.of(surfaces, v);
-            if (tracksBaseline(v)) {
+            if (tracksEvictedFloors(v)) {
                 VoxelSlice slice = baselineSlice(v);
                 if (slice != null) {
                     SurfacePage land = hasTerrainOverlay(v)
@@ -325,6 +325,10 @@ final class MatchTerrain {
 
     private boolean tracksBaseline(int index) {
         return !state.legacyReplay() && !state.config().rules().play().revealMap() && !baselinePages.containsKey(index);
+    }
+
+    private boolean tracksEvictedFloors(int index) {
+        return !state.legacyReplay() && !baselinePages.containsKey(index);
     }
 
     private @Nullable VoxelSlice baselineSlice(int index) {
@@ -484,7 +488,7 @@ final class MatchTerrain {
         int index = ref.z() * surfaces.pagesX() + ref.x();
         if (residency == null
                 || !residency.isSummary(index)
-                || !tracksBaseline(index)
+                || !tracksEvictedFloors(index)
                 || evictedFloors.containsKey(index)) return;
         byte[] raw = slices.slice(ref.slice());
         if (raw == null) return;

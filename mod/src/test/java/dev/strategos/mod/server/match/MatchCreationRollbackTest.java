@@ -5,6 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.sim.MatchLifecycle;
+import dev.strategos.core.sim.space.ChunkMask;
+import dev.strategos.mod.server.area.AreaRecord;
+import dev.strategos.mod.server.area.AreaRegistry;
+import dev.strategos.mod.server.area.AreaShape;
+import dev.strategos.mod.server.area.AreaState;
 import dev.strategos.mod.server.persist.DiskJournalFixture;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.RegistryData;
@@ -102,14 +107,35 @@ class MatchCreationRollbackTest {
     @Test
     void areaCreationFailingBeforeInstallRethrowsTheOriginalAndLeavesNothingRegistered(@TempDir Path dir) {
         MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        AreaRegistry areas = AreaRegistry.inMemory(registry::regionsOf);
+        registry.areas(areas);
+        AreaRecord area = readyArea(areas, "pre_install");
         var failure = new IllegalStateException("failed before install");
         var id = new dev.strategos.core.shared.MatchId(9);
-        assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(registry, id, 7, () -> {
+        assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(registry, id, area.id(), () -> {
+                    assertThat(Objects.requireNonNull(areas.byId(area.id())).state())
+                            .isEqualTo(AreaState.IN_MATCH);
                     throw failure;
                 }))
                 .isSameAs(failure);
+        assertThat(Objects.requireNonNull(areas.byId(area.id())).state()).isEqualTo(AreaState.READY);
         assertThat(registry.matchesMap()).isEmpty();
         assertThat(registry.terrainStores()).isEmpty();
+    }
+
+    @Test
+    void areaCreationRefusingAnAlreadyInMatchAreaPreservesItsExistingClaim(@TempDir Path dir) {
+        MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        AreaRegistry areas = AreaRegistry.inMemory(registry::regionsOf);
+        registry.areas(areas);
+        AreaRecord area = readyArea(areas, "already_claimed");
+        areas.markInMatch(area.id());
+        var id = new dev.strategos.core.shared.MatchId(10);
+        assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(registry, id, area.id(), () -> {
+                    throw new AssertionError("creation ran for an already IN_MATCH area");
+                }))
+                .isInstanceOf(MatchRefusedException.class);
+        assertThat(Objects.requireNonNull(areas.byId(area.id())).state()).isEqualTo(AreaState.IN_MATCH);
     }
 
     @Test
@@ -136,6 +162,9 @@ class MatchCreationRollbackTest {
     /** The area path runs through the same install and rollback as an arena, whatever the Throwable. */
     private static void assertAreaRollback(Path dir, Throwable failure) throws Exception {
         MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        AreaRegistry areas = AreaRegistry.inMemory(registry::regionsOf);
+        registry.areas(areas);
+        AreaRecord area = readyArea(areas, "rollback");
         var space = new MatchSpace(Level.OVERWORLD, new BlockPos(0, 4, 0), 16, 16, 4, 15);
         var saved = new RegistryData();
         MatchRuntime rt = OfflineMatchFixture.runtime(registry, space, saved);
@@ -152,31 +181,32 @@ class MatchCreationRollbackTest {
                 saved.epoch(),
                 Optional.empty(),
                 Optional.empty(),
-                Optional.of(7));
+                Optional.of(area.id()));
         var target = new MatchCreation.SaveTarget(saved, storage, blob, record);
         var tickets = new HashSet<>();
 
         try (var journal = DiskJournalFixture.open(dir.resolve("area.strj"))) {
             registry.persistence().trackJournal(id, journal);
-            assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(
-                            registry,
-                            id,
-                            7,
-                            () -> MatchCreation.install(
-                                    registry,
-                                    rt,
-                                    target,
-                                    () -> {
-                                        tickets.add(id);
-                                        assertThat(registry.get(id)).isSameAs(rt);
-                                        sneakyThrow(failure);
-                                    },
-                                    () -> tickets.remove(id),
-                                    () -> {
-                                        throw new AssertionError("finish ran after failed prepare");
-                                    })))
+            assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(registry, id, area.id(), () -> {
+                        assertThat(Objects.requireNonNull(areas.byId(area.id())).state())
+                                .isEqualTo(AreaState.IN_MATCH);
+                        return MatchCreation.install(
+                                registry,
+                                rt,
+                                target,
+                                () -> {
+                                    tickets.add(id);
+                                    assertThat(registry.get(id)).isSameAs(rt);
+                                    sneakyThrow(failure);
+                                },
+                                () -> tickets.remove(id),
+                                () -> {
+                                    throw new AssertionError("finish ran after failed prepare");
+                                });
+                    }))
                     .isSameAs(failure);
 
+            assertThat(Objects.requireNonNull(areas.byId(area.id())).state()).isEqualTo(AreaState.READY);
             assertThat(registry.get(id)).isNull();
             assertThat(registry.matchesMap()).isEmpty();
             assertThat(registry.terrainStores()).isEmpty();
@@ -187,6 +217,12 @@ class MatchCreationRollbackTest {
             assertThat(tickets).isEmpty();
             assertThat(registry.persistence().hasOpenJournal(id)).isFalse();
         }
+    }
+
+    private static AreaRecord readyArea(AreaRegistry areas, String name) {
+        AreaRecord claimed = areas.claim(Level.OVERWORLD, name, new AreaShape(0, 0, ChunkMask.full(8, 8)));
+        assertThat(areas.markReady(claimed.id())).isTrue();
+        return Objects.requireNonNull(areas.byId(claimed.id()));
     }
 
     @SuppressWarnings("unchecked")

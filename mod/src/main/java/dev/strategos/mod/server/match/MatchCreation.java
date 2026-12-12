@@ -501,11 +501,7 @@ final class MatchCreation {
         }
         MatchPersistence persistence = registry.persistence();
         RegistryData saved = options.persistent() ? persistence.usableRegistry() : null;
-        AreaRegistry areas = registry.areas();
         MatchId id = persistence.allocateId(); // before the area changes state: nothing to undo if it fails
-        if (areas != null) {
-            areas.markInMatch(area.id()); // can refuse: before anything is placed or registered
-        }
         return guardedAreaCreate(
                 registry,
                 id,
@@ -516,10 +512,16 @@ final class MatchCreation {
     /** Runs an area match's creation; any failure, an {@link Error} included, undoes it all and is rethrown as is. */
     static MatchRuntime guardedAreaCreate(
             MatchRegistry registry, MatchId id, int areaId, Supplier<MatchRuntime> creation) {
+        AreaRegistry areas = registry.areas();
+        boolean claimed = false;
         try {
+            if (areas != null) {
+                areas.markInMatch(areaId); // can refuse: before anything is placed or registered
+                claimed = true;
+            }
             return creation.get();
         } catch (Throwable failure) {
-            rollbackAreaMatch(registry, id, areaId, failure);
+            rollbackAreaMatch(registry, id, areaId, claimed, failure);
             throw failure;
         }
     }
@@ -614,7 +616,8 @@ final class MatchCreation {
      * What a failed area match leaves besides what {@link #install} already undid: its journal, terrain store,
      * record and the area's claim. Each step is independent and idempotent; no failure hides the cause.
      */
-    private static void rollbackAreaMatch(MatchRegistry registry, MatchId id, int areaId, Throwable cause) {
+    private static void rollbackAreaMatch(
+            MatchRegistry registry, MatchId id, int areaId, boolean claimed, Throwable cause) {
         if (registry.matchesMap().containsKey(id.value())) {
             rollback(cause, () -> MatchLifecycleOps.dispose(registry, id));
         }
@@ -627,10 +630,12 @@ final class MatchCreation {
             RegistryData saved = registry.persistence().persisted();
             if (saved != null && saved.record(id) != null) saved.remove(id);
         });
-        rollback(cause, () -> {
-            AreaRegistry areas = registry.areas();
-            if (areas != null) areas.markReadyAfterMatch(areaId);
-        });
+        if (claimed) {
+            rollback(cause, () -> {
+                AreaRegistry areas = registry.areas();
+                if (areas != null) areas.markReadyAfterMatch(areaId);
+            });
+        }
     }
 
     static MatchRuntime createInArena(MatchRegistry registry, ResourceLocation map, MatchOptions options) {

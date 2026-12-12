@@ -525,6 +525,31 @@ class FogQueryAuthorityTest {
         assertThat(state.orders().size(unit)).isZero();
     }
 
+    @Test
+    void fourthScoutingArrivalWaitsForVisionBeforeEndingOrder() {
+        var trial = civicCentreTrial(false);
+        var state = trial.state();
+        int unit = trial.unit();
+        int handle = state.entities().handleAt(unit);
+        state.stats().addPersonal(handle, Modifier.replace(CorePaths.VISION, 0, 1));
+        boolean reachedFourth = trial.h()
+                .runUntil(
+                        () -> state.orders().size(unit) > 0
+                                && state.orders().anchorCount(unit) == 4
+                                && state.motion().latched(unit),
+                        720);
+        assertThat(reachedFourth).isTrue();
+        assertThat(state.orders().size(unit)).isEqualTo(1);
+        trial.assertPending();
+
+        // Next tick's WORLD phase refreshes sight from the fourth scouting point before keepApproaching decides.
+        state.stats().removePersonal(handle, 1);
+        assertThat(trial.h().runUntil(() -> state.buildings().state(trial.site()) == BuildingStore.CONSTRUCTING, 40))
+                .isTrue();
+        assertThat(trial.h().runUntil(() -> state.buildings().work(trial.site()) > 0, 40))
+                .isTrue();
+    }
+
     private record BuildTrial(SimHarness h, MatchState state, int unit, int site, int wood, long before, long paid) {
         Vec2d position() {
             return new Vec2d(state.motion().x(unit), state.motion().z(unit));

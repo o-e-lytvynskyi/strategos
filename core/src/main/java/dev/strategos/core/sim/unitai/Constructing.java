@@ -97,14 +97,13 @@ final class Constructing {
         if (!workable(s, i, site)) {
             return;
         }
+        if (orders.anchorCount(i) > 0) {
+            // Arrived fires during MOVEMENT before WORLD refreshes sight; keepApproaching decides next tick.
+            return;
+        }
         double d =
                 DetMath.length(s.motion().x(i) - orders.targetX(i), s.motion().z(i) - orders.targetZ(i));
-        if (orders.anchorCount(i) > 0) {
-            // On a scouting point, a unit still walking would be given up on as settled before its next think.
-            if (d <= BUILD_REACH) {
-                keepScouting(ctx, site);
-            }
-        } else if (d <= BUILD_REACH) {
+        if (d <= BUILD_REACH) {
             if (needsSight(s, site)) {
                 scout(ctx, site);
             } else {

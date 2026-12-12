@@ -326,6 +326,51 @@ class ReplaySeekTest {
     }
 
     @Test
+    void evictWhileRevealedThenFoggedMatchesAcrossRestore() {
+        var templates = TemplateSet.builtin();
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));
+        var bounds = new MatchBounds(144, 128, 0, 15, 1, ChunkMask.of(9, 8, (x, z) -> true));
+        var live = SimHarness.builder()
+                .templates(templates)
+                .bounds(bounds)
+                .rules(rules)
+                .build();
+        var world = VoxelFixtures.flat(144, 128, 16, 1);
+        live.publishAll(world);
+        live.step();
+        live.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", "64"));
+        live.step();
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+
+        live.submit(PlayerSlot.ADMIN, new RuleChange("revealMap", "false"));
+        live.step();
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        assertThat(live.core().snapshot().baselinePages()).isEmpty();
+
+        var slices = live.core().journal().segments().getLast();
+        var resumed = SimHarness.restore(live.core().snapshot(), templates, slices::slice, (page, mobility) -> {
+            var summary = live.queries().pageSummary(page, mobility);
+            return summary == null ? null : PageSummary.decode(summary.encode());
+        });
+        world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
+        for (SimHarness run : List.of(live, resumed)) {
+            var state = KernelAccess.state(run.core());
+            assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
+            run.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", Integer.toString(rules.residentPages())));
+            run.publishAll(world);
+            run.step();
+            assertThat(run.queries().pageState(1)).isEqualTo(PageState.RESIDENT);
+            assertThat(run.queries().visibleCell(0, 24, 10)).isFalse();
+            assertThat(Placing.world(state, -1).floor(24, 10)).isEqualTo(3);
+            assertThat(Placing.world(state, 0).floor(24, 10)).isEqualTo(1);
+            assertThat(run.core().snapshot().baselinePages())
+                    .singleElement()
+                    .satisfies(page -> assertThat(page.index()).isEqualTo(1));
+        }
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+    }
+
+    @Test
     void seeksAcrossGatheringConstructionAndCombat() {
         var templates = TemplateSet.builtin();
         var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));
