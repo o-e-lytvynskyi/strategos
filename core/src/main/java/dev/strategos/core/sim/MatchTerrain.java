@@ -724,7 +724,10 @@ final class MatchTerrain {
             }
             if (!restoringSnapshot
                     && tracksBaseline(index)
-                    && (evicted != null || (wasPublished && changes) || terrainEdits.count(index) > 0)) {
+                    && (evicted != null
+                            || (wasPublished && changes)
+                            || terrainEdits.count(index) > 0
+                            || footprints.any(index))) {
                 VoxelSlice original = decodeSlice(previousSlice);
                 VoxelSlice current = publishedWater(decoded, index);
                 if (current != null) {
@@ -734,7 +737,7 @@ final class MatchTerrain {
                                 ? placementFloors(index, page.page(), VoxelSlice.decode(page.slice()))
                                 : placementFloors(index, terrainSurface(index, original), original);
                     }
-                    var after = terrainEdits.count(index) == 0 ? page.page() : terrainSurface(index, current);
+                    var after = terrainEdits.count(index) == 0 && !footprints.any(index) ? page.page() : next;
                     captureBaseline(before, placementFloors(index, after, current));
                 }
             }
@@ -932,13 +935,12 @@ final class MatchTerrain {
             }
             PageCoord coord = new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX());
             SurfacePage next = rebuilt(i, coord, decoded);
-            if (tracksBaseline(i) && terrainEdits.count(i) > 0) {
+            if (tracksBaseline(i) && (terrainEdits.count(i) > 0 || footprints.any(i))) {
                 VoxelSlice original = baselineSlice(i);
                 VoxelSlice current = decoded[i];
                 if (original != null && current != null) {
                     captureBaseline(
-                            placementFloors(i, originalLand(i, original), original),
-                            placementFloors(i, terrainSurface(i, current), current));
+                            placementFloors(i, originalLand(i, original), original), placementFloors(i, next, current));
                 }
             }
             built.add(next);

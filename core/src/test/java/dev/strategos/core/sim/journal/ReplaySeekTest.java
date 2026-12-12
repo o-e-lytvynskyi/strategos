@@ -46,6 +46,7 @@ import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.space.ChunkMask;
+import dev.strategos.core.testkit.ReplayRunner;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import java.time.Duration;
@@ -368,6 +369,41 @@ class ReplaySeekTest {
                     .satisfies(page -> assertThat(page.index()).isEqualTo(1));
         }
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+    }
+
+    @Test
+    void chainedJournalAfterRestoreWithoutSlicesMatchesWhenBuildingBlocksAppear() {
+        var templates = TemplateSet.builtin();
+        var bounds = new MatchBounds(16, 16, 0, 15, 1);
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+        var run1 = SimHarness.builder()
+                .templates(templates)
+                .bounds(bounds)
+                .rules(rules)
+                .build();
+        var world = VoxelFixtures.flat(16, 16, 16, 1);
+        run1.publishAll(world);
+        run1.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 0, 0, 0));
+        run1.runTicks(40);
+        assertThat(run1.core().snapshot().baselinePages())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isZero());
+
+        // Restore without voxel slices (as MatchData does on a server restart) and recapture the written house blocks.
+        var run2 = SimHarness.restore(run1.core().snapshot(), templates);
+        assertThat(run2.stateHash()).isEqualTo(run1.stateHash());
+        world.fill(0, 1, 0, 2, 3, 2, VoxelFixtures.SOLID);
+        run2.publishAll(world);
+        run2.runTicks(40);
+
+        var report = ReplayRunner.chain(
+                templates,
+                run2.stateHash(),
+                List.of(run1.core().journal(), run2.core().journal()));
+        assertThat(report.ok()).as(report.message()).isTrue();
+        assertThat(KernelAccess.state(run2.core()).baselineFloor(1, 1)).isEqualTo(1);
     }
 
     @Test
