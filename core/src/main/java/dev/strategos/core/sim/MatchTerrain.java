@@ -7,6 +7,7 @@ import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.nav.FootprintOverlay;
 import dev.strategos.core.sim.nav.MobilityClass;
+import dev.strategos.core.sim.nav.NavOverlay;
 import dev.strategos.core.sim.nav.PageBuilder;
 import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.nav.PageSummary;
@@ -15,14 +16,13 @@ import dev.strategos.core.sim.nav.SurfaceGrid;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.nav.TerrainEdits;
 import dev.strategos.core.sim.nav.VoxelSlice;
+import dev.strategos.core.sim.nav.WaterCells;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -48,6 +48,10 @@ final class MatchTerrain {
     private final PageBuilder rebuilder = new PageBuilder(MobilityClass.INFANTRY);
     private final @Nullable PageResidency residency;
     private final NavigableMap<Integer, MatchSnapshot.BaselinePage> baselinePages = new TreeMap<>();
+    private final NavigableMap<Integer, MatchSnapshot.BaselinePage> evictedFloors = new TreeMap<>();
+    private int waterBaselinePage = -1;
+    private @Nullable VoxelSlice waterBaselineSlice;
+    private @Nullable SurfacePage landBaselinePage;
     private long baselineHash;
     private boolean baselineHashDirty;
     private final BitSet wantedPages = new BitSet();
@@ -293,7 +297,15 @@ final class MatchTerrain {
         for (int k = 0; k < victims.length; k++) {
             int v = victims[k];
             inf[k] = PageSummary.of(surfaces, v);
-            captureBaseline(v, surfaces.page(v % surfaces.pagesX(), v / surfaces.pagesX()));
+            if (tracksEvictedFloors(v) && !evictedFloors.containsKey(v)) {
+                VoxelSlice slice = baselineSlice(v);
+                if (slice != null) {
+                    SurfacePage land = hasTerrainOverlay(v)
+                            ? originalLand(v, slice)
+                            : surfaces.page(v % surfaces.pagesX(), v / surfaces.pagesX());
+                    evictedFloors.put(v, placementFloors(v, land, slice));
+                }
+            }
         }
         surfaces = surfaces.evict(victims);
         PageSummary[] lrg = large.evict(victims);
@@ -311,24 +323,111 @@ final class MatchTerrain {
         if (water != null) water.rebuildAround(victims);
     }
 
-    private void captureBaseline(int index, SurfacePage page) {
-        if (state.legacyReplay() || state.config().rules().play().revealMap() || baselinePages.containsKey(index)) {
-            return;
+    private boolean tracksBaseline(int index) {
+        return !state.legacyReplay() && !state.config().rules().play().revealMap() && !baselinePages.containsKey(index);
+    }
+
+    private boolean tracksEvictedFloors(int index) {
+        return !state.legacyReplay() && !baselinePages.containsKey(index);
+    }
+
+    private @Nullable VoxelSlice baselineSlice(int index) {
+        if (waterBaselinePage != index) {
+            waterBaselineSlice = decodeSlice(sliceBytes[index]);
+            waterBaselinePage = index;
+            landBaselinePage = null;
         }
-        IntList floors = new IntArrayList(SurfacePage.COLUMNS);
+        return waterBaselineSlice;
+    }
+
+    private static @Nullable VoxelSlice decodeSlice(byte @Nullable [] raw) {
+        return raw == null ? null : VoxelSlice.decode(raw);
+    }
+
+    private static int waterHeight(@Nullable VoxelSlice slice, int x, int z) {
+        if (slice == null) return MatchSnapshot.BaselinePage.NO_LAND;
+        int top = WaterCells.navalTop(slice, x, z);
+        return top < 0 ? MatchSnapshot.BaselinePage.NO_LAND : (slice.base() + top + 1) * 16;
+    }
+
+    private boolean hasTerrainOverlay(int index) {
+        return footprints.any(index) || terrainEdits.count(index) > 0 || rebuild.get(index);
+    }
+
+    private SurfacePage originalLand(int index, VoxelSlice slice) {
+        if (landBaselinePage == null) {
+            landBaselinePage = terrainSurface(index, slice);
+        }
+        return landBaselinePage;
+    }
+
+    private SurfacePage terrainSurface(int index, VoxelSlice slice) {
+        var coord = new PageCoord(index % surfaces.pagesX(), index / surfaces.pagesX());
+        return rebuilder.build(slice, NavOverlay.EMPTY, coord);
+    }
+
+    private static int landHeight(SurfacePage page, int column) {
+        if (page.count(column) == 0) return MatchSnapshot.BaselinePage.NO_LAND;
+        // Layers are stored from highest to lowest, so deep water below a terrace is not its land floor.
+        int kind = Surface.kind(page.surface(column, 0));
+        return kind == Surface.SHALLOW_WATER || kind == Surface.DEEP_WATER
+                ? MatchSnapshot.BaselinePage.NO_LAND
+                : page.absFloor(column, 0);
+    }
+
+    private static MatchSnapshot.BaselinePage placementFloors(int index, SurfacePage page, VoxelSlice slice) {
+        IntList land = new IntArrayList(SurfacePage.COLUMNS);
+        IntList water = new IntArrayList(SurfacePage.COLUMNS);
         for (int col = 0; col < SurfacePage.COLUMNS; col++) {
-            int layer = page.count(col) - 1;
-            int height = MatchSnapshot.BaselinePage.NO_LAND;
-            if (layer >= 0) {
-                int kind = Surface.kind(page.surface(col, layer));
-                if (kind != Surface.SHALLOW_WATER && kind != Surface.DEEP_WATER) {
-                    height = page.absFloor(col, layer);
-                }
-            }
-            floors.add(height);
+            land.add(landHeight(page, col));
+            water.add(waterHeight(slice, col >> 4, col & 15));
         }
-        baselinePages.put(index, new MatchSnapshot.BaselinePage(index, floors));
+        return new MatchSnapshot.BaselinePage(index, land, water);
+    }
+
+    private void preserveFootprintFloors(int index) {
+        if (!tracksEvictedFloors(index) || evictedFloors.containsKey(index)) return;
+        VoxelSlice slice = baselineSlice(index);
+        if (slice == null) return;
+        SurfacePage land = hasTerrainOverlay(index)
+                ? originalLand(index, slice)
+                : surfaces.page(index % surfaces.pagesX(), index / surfaces.pagesX());
+        evictedFloors.put(index, placementFloors(index, land, slice));
+    }
+
+    private boolean differsOutsideFootprints(
+            int index, MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
+        if (original.equals(current)) return false;
+        if (!footprints.any(index)) return true;
+        int baseX = (index % surfaces.pagesX()) * VoxelSlice.SIDE;
+        int baseZ = (index / surfaces.pagesX()) * VoxelSlice.SIDE;
+        for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+            int wx = baseX + (col >> 4);
+            int wz = baseZ + (col & 15);
+            if (footprints.blocked(wx, wz)) continue;
+            if (original.floors().getInt(col) != current.floors().getInt(col)
+                    || original.waterFloor(col) != current.waterFloor(col)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
+        if (!differsOutsideFootprints(original.index(), original, current)) return;
+        baselinePages.put(original.index(), original);
+        evictedFloors.remove(original.index());
         baselineHashDirty = true;
+    }
+
+    List<MatchSnapshot.BaselinePage> saveEvictedFloors() {
+        return List.copyOf(evictedFloors.values());
+    }
+
+    void restoreEvictedFloors(List<MatchSnapshot.BaselinePage> saved) {
+        for (var page : saved) {
+            evictedFloors.put(page.index(), page);
+        }
     }
 
     List<MatchSnapshot.BaselinePage> saveBaselinePages() {
@@ -353,6 +452,12 @@ final class MatchTerrain {
                 for (int col = 0; col < SurfacePage.COLUMNS; col++) {
                     hash = Hasher.mix(hash, page.floors().getInt(col));
                 }
+                if (!page.waterFloors().isEmpty()) {
+                    hash = Hasher.mix(hash, 0x57415452);
+                    for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+                        hash = Hasher.mix(hash, page.waterFloors().getInt(col));
+                    }
+                }
             }
             baselineHash = Hasher.finish(hash);
             baselineHashDirty = false;
@@ -365,21 +470,61 @@ final class MatchTerrain {
         if (!surfaces.inside(x, z)) {
             return PlacementRules.NO_LAND;
         }
-        if (!baselinePages.isEmpty()) {
-            var base = baselinePages.get((z >> 4) * surfaces.pagesX() + (x >> 4));
-            if (base != null) {
-                int floor = base.floors().getInt(SurfacePage.column(x & 15, z & 15));
-                return floor == MatchSnapshot.BaselinePage.NO_LAND
-                        ? PlacementRules.NO_LAND
-                        : bounds.minY() + floor / 16.0;
-            }
+        int index = (z >> 4) * surfaces.pagesX() + (x >> 4);
+        int column = SurfacePage.column(x & 15, z & 15);
+        var base = baselinePages.get(index);
+        if (base != null) {
+            return worldFloor(base.floors().getInt(column));
         }
-        return Placing.floor(surfaces, bounds, x, z);
+        var evicted = evictedFloors.get(index);
+        if (evicted != null) return worldFloor(evicted.floors().getInt(column));
+        if (residency != null && residency.isSummary(index)) return PlacementRules.NO_LAND;
+        VoxelSlice slice = baselineSlice(index);
+        if (slice == null) return Placing.floor(surfaces, bounds, x, z);
+        if (hasTerrainOverlay(index)) {
+            return worldFloor(landHeight(originalLand(index, slice), column));
+        }
+        return worldFloor(landHeight(surfaces.page(x >> 4, z >> 4), column));
+    }
+
+    double baselineWaterFloor(int x, int z) {
+        if (!surfaces.inside(x, z)) return PlacementRules.NO_LAND;
+        int index = (z >> 4) * surfaces.pagesX() + (x >> 4);
+        int column = SurfacePage.column(x & 15, z & 15);
+        var base = baselinePages.get(index);
+        if (base != null) return worldFloor(base.waterFloor(column));
+        var evicted = evictedFloors.get(index);
+        return worldFloor(
+                evicted == null ? waterHeight(baselineSlice(index), x & 15, z & 15) : evicted.waterFloor(column));
+    }
+
+    private double worldFloor(int height) {
+        return height < 0 ? PlacementRules.NO_LAND : state.config().bounds().minY() + height / 16.0;
     }
 
     @SuppressWarnings("NullAway") // sliceBytes holds null for unpublished or evicted pages
     private void clearSlice(int page) {
+        if (waterBaselinePage == page) {
+            waterBaselinePage = -1;
+            waterBaselineSlice = null;
+            landBaselinePage = null;
+        }
         sliceBytes[page] = null;
+    }
+
+    /** Older snapshots can recover an evicted floor from the journal when it has the original slice. */
+    void restoreEvictedFloors(PageRef ref, SliceSource slices) {
+        int index = ref.z() * surfaces.pagesX() + ref.x();
+        if (residency == null
+                || !residency.isSummary(index)
+                || !tracksEvictedFloors(index)
+                || evictedFloors.containsKey(index)) return;
+        byte[] raw = slices.slice(ref.slice());
+        if (raw == null) return;
+        TerrainPage page = TerrainPage.rebuild(new PageCoord(ref.x(), ref.z()), raw);
+        if (page.sliceHash() == ref.slice()) {
+            evictedFloors.put(index, placementFloors(index, page.page(), VoxelSlice.decode(raw)));
+        }
     }
 
     int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
@@ -518,7 +663,8 @@ final class MatchTerrain {
     void publishAll(List<TerrainPage> pages, boolean restoringSnapshot) {
         boolean restoring = restoringResidency;
         restoringResidency = false;
-        // A tick that publishes pages leaves the rebuilding to a quieter one, up to STREAK ticks running.
+        // A tick that publishes pages leaves the rebuilding to a quieter one, up to STREAK ticks
+        // running.
         boolean quiet = pages.isEmpty() || busyStreak >= STREAK;
         busyStreak = pages.isEmpty() ? 0 : Math.min(busyStreak + 1, STREAK);
         if (quiet) {
@@ -528,11 +674,12 @@ final class MatchTerrain {
             return;
         }
         List<SurfacePage> built = new ArrayList<>(pages.size());
-        Map<Integer, SurfacePage> previousInBatch = new LinkedHashMap<>();
         @Nullable VoxelSlice[] decoded = new VoxelSlice[sliceBytes.length];
         for (TerrainPage page : pages) {
             int index = pageIndex(page.coord());
             boolean wasSummary = residency != null && residency.isSummary(index);
+            var evicted = evictedFloors.get(index);
+            byte[] previousSlice = sliceBytes[index];
             if (residency != null) {
                 if (restoring) {
                     residency.restoreResident(index);
@@ -554,6 +701,7 @@ final class MatchTerrain {
                 changed[changedCount++] = index;
                 state.paths().pageChanged(state.tick());
             }
+            clearSlice(index);
             sliceBytes[index] = page.slice();
             materials.published(index);
             decoded[index] = null; // A repeated capture in this publication replaces its effective slice too.
@@ -592,8 +740,10 @@ final class MatchTerrain {
             } else {
                 next = page.page();
             }
-            // A masked space's chunk loads capture pages again and again; one that stayed as it was changes nothing
-            // (M13 §1.6 row 3), so it is not rebuilt into the graphs. Arenas publish every page they are given.
+            // A masked space's chunk loads capture pages again and again; one that stayed as it was
+            // changes nothing
+            // (M13 §1.6 row 3), so it is not rebuilt into the graphs. Arenas publish every page they are
+            // given.
             if (!changes
                     && residency != null
                     && !wasSummary
@@ -601,19 +751,36 @@ final class MatchTerrain {
                     && surfaces.page(page.coord().x(), page.coord().z()).hash() == next.hash()) {
                 continue;
             }
-            if (!restoringSnapshot
-                    && !state.legacyReplay()
-                    && !state.config().rules().play().revealMap()) {
-                SurfacePage previous = previousInBatch.put(index, next);
-                if (previous == null) {
-                    previous = wasPublished
-                                    && surfaces.resident(
-                                            page.coord().x(), page.coord().z())
-                            ? surfaces.page(page.coord().x(), page.coord().z())
-                            : page.page();
-                }
-                if (previous.hash() != next.hash()) {
-                    captureBaseline(index, previous);
+            if (!restoringSnapshot) {
+                if ((tracksBaseline(index) || tracksEvictedFloors(index))
+                        && (evicted != null
+                                || (wasPublished && changes)
+                                || terrainEdits.count(index) > 0
+                                || footprints.any(index))) {
+                    VoxelSlice original = decodeSlice(previousSlice);
+                    VoxelSlice current = publishedWater(decoded, index);
+                    if (current != null) {
+                        var before = evicted;
+                        if (before == null) {
+                            before = original == null
+                                    ? placementFloors(index, page.page(), VoxelSlice.decode(page.slice()))
+                                    : placementFloors(index, terrainSurface(index, original), original);
+                        }
+                        if (tracksBaseline(index)
+                                && (evicted != null || (wasPublished && changes) || terrainEdits.count(index) > 0)) {
+                            var after = terrainEdits.count(index) == 0 ? page.page() : terrainSurface(index, current);
+                            captureBaseline(before, placementFloors(index, after, current));
+                        }
+                        if (footprints.any(index) && tracksEvictedFloors(index)) {
+                            evictedFloors.put(index, before);
+                        } else {
+                            evictedFloors.remove(index);
+                        }
+                    } else if (!footprints.any(index)) {
+                        evictedFloors.remove(index);
+                    }
+                } else if (!footprints.any(index)) {
+                    evictedFloors.remove(index);
                 }
             }
             built.add(next);
@@ -623,7 +790,8 @@ final class MatchTerrain {
             for (int w : surfaces.wanted()) {
                 wantedPages.set(w);
             }
-            // Changes still waiting for their rebuild show on the large grid as they do on the others: keep publishing.
+            // Changes still waiting for their rebuild show on the large grid as they do on the others:
+            // keep publishing.
             if (state.hasLiveLargeUnits() || !rebuild.isEmpty() || large.waits()) {
                 large.publish(built, decoded, restoring);
                 large.drainWanted(wantedPages);
@@ -652,6 +820,11 @@ final class MatchTerrain {
     /** Reconcile resource blocks changed outside the core. */
     private void losses(int page, PageCoord coord) {
         MatchResourceDiscovery.losses(state, sliceBytes, terrainEdits, page, coord);
+    }
+
+    private @Nullable VoxelSlice publishedWater(@Nullable VoxelSlice[] decoded, int index) {
+        VoxelSlice effective = decoded[index];
+        return effective == null ? baselineSlice(index) : effective;
     }
 
     private SurfacePage rebuilt(int index, PageCoord coord, @Nullable VoxelSlice[] decoded) {
@@ -709,9 +882,10 @@ final class MatchTerrain {
     /** Blocks a footprint column (BLD-01); its page is rebuilt in this tick's WORLD phase. */
     public void blockColumn(int x, int z) {
         large.beforeChange();
+        int page = footprints.pageOf(x, z);
+        preserveFootprintFloors(page);
         boolean wasBlocked = footprints.blocked(x, z);
         footprints.block(x, z);
-        int page = footprints.pageOf(x, z);
         rebuild.set(page);
         if (wasBlocked != footprints.blocked(x, z)) {
             markSummaryFootprintEdge(page, x & 15, z & 15);
@@ -737,8 +911,10 @@ final class MatchTerrain {
 
     /** Lays a walkable top at match-local height {@code y} over footprint column (x, z) (BLD-14); restored: no rebuild. */
     public void raiseTop(int x, int z, int y, boolean restored) {
+        int page = footprints.pageOf(x, z);
+        if (!restored) preserveFootprintFloors(page);
         footprints.raiseTop(x, z, y);
-        if (!restored) rebuild.set(footprints.pageOf(x, z));
+        if (!restored) rebuild.set(page);
     }
 
     /** Takes that top away; its page is rebuilt in this tick's WORLD phase. */
@@ -804,10 +980,21 @@ final class MatchTerrain {
             }
             PageCoord coord = new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX());
             SurfacePage next = rebuilt(i, coord, decoded);
-            if (surfaces.resident(coord.x(), coord.z())) {
-                SurfacePage previous = surfaces.page(coord.x(), coord.z());
-                if (previous.hash() != next.hash()) {
-                    captureBaseline(i, previous);
+            if ((tracksBaseline(i) && terrainEdits.count(i) > 0)
+                    || (tracksEvictedFloors(i) && footprints.any(i) && !evictedFloors.containsKey(i))) {
+                VoxelSlice original = baselineSlice(i);
+                VoxelSlice current = decoded[i];
+                if (original != null && current != null) {
+                    var before = evictedFloors.get(i);
+                    if (before == null) {
+                        before = placementFloors(i, originalLand(i, original), original);
+                    }
+                    if (tracksBaseline(i) && terrainEdits.count(i) > 0) {
+                        captureBaseline(before, placementFloors(i, terrainSurface(i, current), current));
+                    }
+                    if (footprints.any(i) && tracksEvictedFloors(i)) {
+                        evictedFloors.put(i, before);
+                    }
                 }
             }
             built.add(next);

@@ -141,6 +141,8 @@ public final class StrategosServer {
                 this::economy,
                 this::victoryRules,
                 this::territoryRules);
+        this.matches.onSeatingRevocation(fogPacketFilter::revokeBeforeSeating);
+        this.matches.onFogStateChanged(() -> fogPacketFilter.sync(matches));
         this.areas = AreaRegistry.forServer(server, this.matches::regionsOf);
         this.matches.areas(this.areas);
         this.areas.onReleaseMatch(this.matches::disposeAreaMatch);
@@ -559,7 +561,10 @@ public final class StrategosServer {
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         StrategosServer s = current;
         if (s != null && event.getEntity() instanceof ServerPlayer player) {
+            if (!s.net.acceptsLogin(player)) return;
             s.reconnects.loggedIn(player);
+            s.fogPacketFilter.loggedIn(player);
+            s.fogPacketFilter.sync(s.matches);
         }
     }
 
@@ -568,6 +573,7 @@ public final class StrategosServer {
         StrategosServer s = current;
         if (s != null && event.getEntity() instanceof ServerPlayer player) {
             if (!s.net.acceptsLogout(player)) return;
+            s.fogPacketFilter.loggedOut(player);
             s.matches.connection(player.getUUID(), false);
             s.net.forget(player);
             s.commanders.forget(player);

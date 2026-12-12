@@ -124,6 +124,26 @@ class ConstructionSelfTest {
     }
 
     @Test
+    void anUnattendedSelfSiteWaitsForFullSight() {
+        SimHarness h = CivScene.match(CivScene.with(TestRules.civ(SELF2)), LEAN_VS_DEFAULT);
+        MatchState s = KernelAccess.state(h.core());
+        assertThat(h.queries().explored(0, 20, 20)).isTrue();
+        assertThat(h.queries().visibleCell(0, 20, 20)).isFalse();
+
+        place(h, P0, HOUSE, 20, 20);
+        int house = newest(s);
+        h.runTicks(20);
+        assertThat(s.buildings().state(house)).isEqualTo(BuildingStore.FOUNDATION);
+        assertThat(s.buildings().work(house)).isZero();
+        assertThat(s.footprintAt(20, 20)).isFalse();
+
+        workers(h, 0, 1, 20.5, 17.5); // sight only, no build order
+        assertThat(h.runUntil(() -> s.buildings().work(house) > 0, 20)).isTrue();
+        assertThat(s.buildings().state(house)).isEqualTo(BuildingStore.CONSTRUCTING);
+        assertThat(s.footprintAt(20, 20)).isTrue();
+    }
+
+    @Test
     void aSelfSiteProgressesAtTheDataRateWithNoBuildersAndFinishesOnTime() {
         SimHarness h = match(SELF2);
         MatchState s = KernelAccess.state(h.core());

@@ -83,6 +83,7 @@ public final class MatchState {
     private int nextGroup = FIRST_GROUP;
     private final MatchTerrain terrain;
     private final boolean legacyReplay;
+    private final boolean territoryDecayEnabled;
     private final RuleCatalogue catalogue;
     private FactionCivs civs;
     private final MobilityCache mobilityCache = new MobilityCache(this);
@@ -96,7 +97,7 @@ public final class MatchState {
     }
 
     MatchState(MatchConfig config, TemplateSet templates, RuleCatalogue catalogue, EntityStore entities, MatchLog log) {
-        this(config, templates, catalogue, entities, log, false);
+        this(config, templates, catalogue, entities, log, false, true);
     }
 
     MatchState(
@@ -105,9 +106,11 @@ public final class MatchState {
             RuleCatalogue catalogue,
             EntityStore entities,
             MatchLog log,
-            boolean legacyReplay) {
+            boolean legacyReplay,
+            boolean recordedTemplates) {
         this.config = config;
         this.legacyReplay = legacyReplay;
+        this.territoryDecayEnabled = !legacyReplay || recordedTemplates;
         this.buildingMemories = new BuildingMemories(config);
         this.catalogue = catalogue;
         this.civs = FactionCivs.bind(config, templates, catalogue); // refuses a civilisation or a rule the set lacks
@@ -132,6 +135,11 @@ public final class MatchState {
         return legacyReplay;
     }
 
+    /** A legacy recording replayed with newer content cannot acquire newer template-driven decay. */
+    public boolean territoryDecayEnabled() {
+        return territoryDecayEnabled;
+    }
+
     /** The published terrain: a copy-on-write grid, so a job keeps the one it captured. */
     public SurfaceGrid surfaces() {
         return terrain.surfaces();
@@ -140,6 +148,11 @@ public final class MatchState {
     /** The initial floor at match-local (x, z) before hidden edits or footprints, or live floor if unchanged. */
     public double baselineFloor(int x, int z) {
         return terrain.baselineFloor(x, z);
+    }
+
+    /** The original navigable water surface, or NaN where there was none. */
+    public double baselineWaterFloor(int x, int z) {
+        return terrain.baselineWaterFloor(x, z);
     }
 
     /** The derived grid whose clearance fits this unit, including the large class's page halo. */

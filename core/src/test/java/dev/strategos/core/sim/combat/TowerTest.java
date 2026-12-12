@@ -1,6 +1,5 @@
 package dev.strategos.core.sim.combat;
 
-import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.content.TemplateSet;
@@ -19,6 +18,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchRules;

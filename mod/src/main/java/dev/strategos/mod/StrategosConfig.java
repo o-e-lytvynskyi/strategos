@@ -59,7 +59,8 @@ public final class StrategosConfig {
         writerBudget = b.comment("Blocks Strategos writes per tick across all matches.")
                 .defineInRange("writerBudget", 64, 1, 4_096);
         importBudget = b.comment(
-                        "Scanned and written cells a map import processes per tick while no match in its level runs; whole chunks run until spent, at least one chunk per tick.")
+                        "Scanned and written cells a map import processes per tick while no match in its level runs;"
+                                + " whole chunks run until spent, at least one chunk per tick.")
                 .defineInRange("importBudget", 8_192, 64, 65_536);
         commandRate = b.comment("Commands a player may send per second, sustained.")
                 .defineInRange("commandRate", 40, 1, 1_000);

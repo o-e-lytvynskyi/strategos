@@ -71,9 +71,8 @@ public final class Construction {
     }
 
     /**
-     * Attempts to commit a foundation. Returns whether the site survived, including while it waits for full sight.
-     * Once scouted, a physically blocked site cancels and refunds. A successful commit moves units out of
-     * the footprint and prepares the columns for construction.
+     * Attempts to commit a fully scouted foundation. A physically blocked site cancels and refunds. A successful
+     * commit evicts units and prepares the columns. Returns whether the site survived, including while awaiting sight.
      */
     public static boolean commit(MatchState s, int handle) {
         BuildingStore buildings = s.buildings();
@@ -191,7 +190,7 @@ public final class Construction {
             }
         }
         SurfaceGrid grid = s.surfaces();
-        @Nullable SurfaceGrid water = shore ? s.surfaces(MobilityClass.NAVAL) : null;
+        PlacementRules.@Nullable World water = shore ? Placing.world(s, buildings.faction(handle)) : null;
         return new PlacementRules.World() {
             @Override
             public int sizeX() {
@@ -210,12 +209,12 @@ public final class Construction {
 
             @Override
             public double shoreFloor(int x, int z) {
-                return water == null ? PlacementRules.NO_LAND : Placing.shoreFloor(water, bounds, x, z);
+                return water == null ? PlacementRules.NO_LAND : water.shoreFloor(x, z);
             }
 
             @Override
             public boolean roomyWater(int x, int z) {
-                return water != null && Placing.roomyWater(water, x, z);
+                return water != null && water.roomyWater(x, z);
             }
 
             @Override
@@ -255,9 +254,7 @@ public final class Construction {
             }
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
-            if (inside(at, cx, cz)
-                    || (s.mobility(i) == MobilityClass.LARGE
-                            && !largeFootprintFits(s, cx, cz))) {
+            if (inside(at, cx, cz) || (s.mobility(i) == MobilityClass.LARGE && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, at, cx, cz, s.mobility(i)));
             }
         }
@@ -279,8 +276,7 @@ public final class Construction {
             int cx = (int) Math.floor(motion.x(i));
             int cz = (int) Math.floor(motion.z(i));
             if ((s.footprintAt(cx, cz) && !s.topAt(cx, cz, motion.floor(i)) && !passingGate(s, i, cx, cz))
-                    || (s.mobility(i) == MobilityClass.LARGE
-                            && !largeFootprintFits(s, cx, cz))) {
+                    || (s.mobility(i) == MobilityClass.LARGE && !largeFootprintFits(s, cx, cz))) {
                 putOut(s, i, nearestFree(s, new Footprint(cx, cz, 0, 1, 1), cx, cz, s.mobility(i)));
             }
         }

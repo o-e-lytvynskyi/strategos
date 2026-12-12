@@ -14,6 +14,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.MatchSystem;
 import dev.strategos.core.sim.Phase;
 import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.stats.StatService;
 import dev.strategos.core.sim.vision.SharedSight;
 import dev.strategos.core.sim.vision.VisionGrid;
 import java.util.ArrayList;
@@ -30,6 +31,21 @@ public final class BuildingMemories implements MatchSystem {
     private final BuildingMemory[] memories;
     private final boolean[] present;
     private final long[] digests;
+    private final InfluenceCache[] influenceByOwner;
+
+    // Derived from the current stat service. Cold caches after restore produce the same observations.
+    private static final class InfluenceCache {
+        private final StatService stats;
+        private final long version;
+        private final BuildingMemory.Influence[] byTemplate;
+
+        private InfluenceCache(StatService stats, long version, int templates) {
+            this.stats = stats;
+            this.version = version;
+            this.byTemplate = new BuildingMemory.Influence[templates];
+        }
+    }
+
     private int[] liveHandles = new int[0];
 
     public BuildingMemories(MatchConfig config) {
@@ -37,6 +53,7 @@ public final class BuildingMemories implements MatchSystem {
         memories = new BuildingMemory[config.factions()];
         present = new boolean[config.factions()];
         digests = new long[config.factions()];
+        influenceByOwner = new InfluenceCache[config.factions()];
         Arrays.fill(memories, EMPTY);
     }
 
@@ -321,13 +338,30 @@ public final class BuildingMemories implements MatchSystem {
                 && SharedSight.shares(state, viewer, owner); // before cartography an ally's building is seen like any
     }
 
-    private static BuildingMemory.Influence influence(MatchState state, int template, int owner, boolean complete) {
-        int radiusPath = state.stats().path(CorePaths.TERRITORY_RADIUS);
-        if (!complete || radiusPath < 0) return BuildingMemory.Influence.NONE;
-        double radius = state.stats().blockValue(template, owner, radiusPath);
+    private BuildingMemory.Influence influence(MatchState state, int template, int owner, boolean complete) {
+        if (!complete) return BuildingMemory.Influence.NONE;
+        StatService stats = state.stats();
+        long version = stats.version(owner);
+        InfluenceCache cache = influenceByOwner[owner];
+        if (cache == null || cache.stats != stats || cache.version != version) {
+            cache = new InfluenceCache(stats, version, state.templates().indexCount());
+            influenceByOwner[owner] = cache;
+        }
+        BuildingMemory.Influence value = cache.byTemplate[template];
+        if (value == null) {
+            value = readInfluence(stats, template, owner);
+            cache.byTemplate[template] = value;
+        }
+        return value;
+    }
+
+    private static BuildingMemory.Influence readInfluence(StatService stats, int template, int owner) {
+        int radiusPath = stats.path(CorePaths.TERRITORY_RADIUS);
+        if (radiusPath < 0) return BuildingMemory.Influence.NONE;
+        double radius = stats.blockValue(template, owner, radiusPath);
         if (Double.isNaN(radius) || radius < 1) return BuildingMemory.Influence.NONE;
-        int weightPath = state.stats().path(CorePaths.TERRITORY_WEIGHT);
-        double weight = weightPath < 0 ? Double.NaN : state.stats().blockValue(template, owner, weightPath);
+        int weightPath = stats.path(CorePaths.TERRITORY_WEIGHT);
+        double weight = weightPath < 0 ? Double.NaN : stats.blockValue(template, owner, weightPath);
         return new BuildingMemory.Influence(
                 (int) Math.round(radius), Double.isNaN(weight) ? 1 : (int) Math.round(weight));
     }

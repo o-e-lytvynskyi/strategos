@@ -115,22 +115,25 @@ class ScenarioEngineTest {
              ]}]}
             """));
         live.step();
-        var active = new ObjectiveView("muster", "test.muster", State.ACTIVE);
-        assertThat(live.core().queries().scenarioObjectives(0, false)).containsExactly(active);
+        var snapshot = live.core().snapshot();
+        assertThat(snapshot.play().scenario().lastFired()).containsExactly(ScenarioRuntime.FAILED);
+        assertThat(live.core().queries().scenarioObjectives(0, false)).isEmpty();
         assertThat(live.core().queries().unitHandlesOf(new FactionSlot(0))).isEmpty();
 
-        var restored = SimHarness.restore(live.core().snapshot(), TEMPLATES);
+        var restored = SimHarness.restore(snapshot, TEMPLATES);
         live.runTicks(3);
         restored.runTicks(3);
         assertThat(restored.stateHash()).isEqualTo(live.stateHash());
-        assertThat(restored.core().queries().scenarioObjectives(0, false)).containsExactly(active);
+        assertThat(restored.core().snapshot().play().scenario().lastFired()).containsExactly(ScenarioRuntime.FAILED);
+        assertThat(restored.core().queries().scenarioObjectives(0, false)).isEmpty();
+        assertThat(restored.core().queries().unitHandlesOf(new FactionSlot(0))).isEmpty();
         int food = restored.core().queries().config().rules().economy().indexOf("food");
         assertThat(restored.core()
                         .queries()
                         .treasury(new FactionSlot(0))
                         .granted()
                         .get(food))
-                .isEqualTo(1_000L);
+                .isZero();
     }
 
     @Test
@@ -152,6 +155,25 @@ class ScenarioEngineTest {
         int food = h.core().queries().config().rules().economy().indexOf("food");
         assertThat(h.core().queries().treasury(new FactionSlot(0)).granted().get(food))
                 .isZero();
+    }
+
+    @Test
+    void oneShotPreflightsAllWavesBeforeApplyingAnyAction() {
+        var h = SimHarness.builder().rules(new MatchRules(32, 1)).size(32, 32).build();
+        var faction = new FactionSlot(0);
+        h.submit(PlayerSlot.ADMIN, new InstallScenario("""
+            {"triggers":[{"id":"arrival","actions":[
+              {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":8,"z":8,"count":1},
+              {"type":"SPAWN_WAVE","faction":0,"template":"strategos:unit/worker","x":10,"z":8,"count":1}
+            ]}]}
+            """));
+        h.runTicks(2);
+
+        assertThat(h.results())
+                .singleElement()
+                .satisfies(result -> assertThat(result.firstReason()).isNull());
+        assertThat(h.queries().unitHandlesOf(faction)).isEmpty();
+        assertThat(h.core().snapshot().play().scenario().lastFired()).containsExactly(ScenarioRuntime.FAILED);
     }
 
     @Test

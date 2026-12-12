@@ -41,24 +41,41 @@ public record MatchSnapshot(
         List<TemplateBinding> templateBindings,
         PageResidency.@Nullable Saved residency,
         List<BaselinePage> baselinePages,
+        List<BaselinePage> evictedFloors,
         List<Integer> pendingRebuild,
         List<Integer> pendingFootprints,
         List<Integer> pendingEdits) {
-    /** The original land heights in column order, in sixteenths above the match bottom. */
-    public record BaselinePage(int index, IntList floors) {
+    /** Original land and navigable water heights in column order, in sixteenths above the match bottom. */
+    public record BaselinePage(int index, IntList floors, IntList waterFloors) {
         static final int NO_LAND = -1;
+        private static final int MAX_FLOOR = MatchBounds.MAX_HEIGHT * 16 + 8;
 
         public BaselinePage {
-            if (index < 0 || floors.size() != SurfacePage.COLUMNS) {
+            if (index < 0
+                    || floors.size() != SurfacePage.COLUMNS
+                    || (!waterFloors.isEmpty() && waterFloors.size() != SurfacePage.COLUMNS)) {
                 throw new IllegalArgumentException("invalid baseline page");
             }
-            floors = new IntImmutableList(floors.toIntArray());
-            for (int col = 0; col < floors.size(); col++) {
-                int floor = floors.getInt(col);
-                if (floor < NO_LAND || floor > MatchBounds.MAX_HEIGHT * 16 + 8) {
+            floors = copyFloors(floors);
+            waterFloors = waterFloors.isEmpty() ? IntList.of() : copyFloors(waterFloors);
+            if (!waterFloors.isEmpty() && waterFloors.intStream().allMatch(floor -> floor == NO_LAND)) {
+                waterFloors = IntList.of();
+            }
+        }
+
+        private static IntList copyFloors(IntList floors) {
+            var copy = new IntImmutableList(floors.toIntArray());
+            for (int col = 0; col < copy.size(); col++) {
+                int floor = copy.getInt(col);
+                if (floor < NO_LAND || floor > MAX_FLOOR) {
                     throw new IllegalArgumentException("invalid baseline floor");
                 }
             }
+            return copy;
+        }
+
+        int waterFloor(int column) {
+            return waterFloors.isEmpty() ? NO_LAND : waterFloors.getInt(column);
         }
     }
 
@@ -104,15 +121,11 @@ public record MatchSnapshot(
         pendingCommands = List.copyOf(pendingCommands);
         pages = List.copyOf(pages);
         baselinePages = List.copyOf(baselinePages);
+        evictedFloors = List.copyOf(evictedFloors);
         int pageCount =
                 ((config.bounds().sizeX() + 15) / 16) * ((config.bounds().sizeZ() + 15) / 16);
-        int previous = -1;
-        for (BaselinePage page : baselinePages) {
-            if (page.index() <= previous || page.index() >= pageCount) {
-                throw new IllegalArgumentException("baseline pages must be in bounds and in page order");
-            }
-            previous = page.index();
-        }
+        checkFloorPages(baselinePages, pageCount);
+        checkFloorPages(evictedFloors, pageCount);
         pendingRebuild = List.copyOf(pendingRebuild);
         pendingFootprints = List.copyOf(pendingFootprints);
         pendingEdits = List.copyOf(pendingEdits);
@@ -121,6 +134,16 @@ public record MatchSnapshot(
         }
         if (pendingFootprints.size() % 4 != 0) {
             throw new IllegalArgumentException("pending footprint changes come in fours");
+        }
+    }
+
+    private static void checkFloorPages(List<BaselinePage> pages, int pageCount) {
+        int previous = -1;
+        for (BaselinePage page : pages) {
+            if (page.index() <= previous || page.index() >= pageCount) {
+                throw new IllegalArgumentException("placement floor pages must be in bounds and in page order");
+            }
+            previous = page.index();
         }
     }
 
@@ -211,6 +234,7 @@ public record MatchSnapshot(
                 play,
                 templateBindings,
                 residency,
+                List.of(),
                 List.of(),
                 pendingRebuild,
                 pendingFootprints,

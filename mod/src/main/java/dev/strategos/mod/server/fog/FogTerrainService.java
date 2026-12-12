@@ -16,14 +16,20 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.LongPredicate;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.Connection;
@@ -43,6 +49,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.network.payload.AuxiliaryLightDataPayload;
@@ -129,13 +136,38 @@ public final class FogTerrainService {
         }
     }
 
-    /** Packet-filter diagnostics are owned by the running server, including off-thread send failures. */
+    /**
+     * The outbound filter's instance state: its diagnostics, the realms whose fogged terrain it guards, and one guard
+     * per connection so a viewer failed closed is never dropped or kicked twice.
+     *
+     * <p>It is written on the server thread and read by whichever thread reaches the transport hook, so only
+     * concurrent collections and immutable snapshots cross between them.
+     */
     public static final class PacketFilter {
+        /** One player on one connection; {@code transport} is null until a player is attached to the connection. */
+        record Guard(UUID player, @Nullable Object transport) {
+            static Guard of(UUID player, @Nullable Object transport) {
+                return new Guard(player, transport);
+            }
+        }
+
         private final AtomicLong offThreadDrops = new AtomicLong();
-        private final AtomicLong lastOffThreadWarning = new AtomicLong();
+        private final AtomicLong offThreadPasses = new AtomicLong();
         private final AtomicLong filterFailures = new AtomicLong();
-        // Use a unique empty list to distinguish pass-through from a filtered packet with no replacements.
-        private final List<Packet<?>> passThrough = Collections.unmodifiableList(new ArrayList<>());
+        private final AtomicLong disconnectedViewers = new AtomicLong();
+        private final AtomicLong lastOffThreadWarning = new AtomicLong();
+
+        private record FogSnapshot(Set<Object> dimensions, Map<Guard, Boolean> viewers) {}
+
+        // Authenticated login/logout and snapshot publication are server-thread only.
+        private final Map<UUID, Object> connections = new HashMap<>();
+        private volatile FogSnapshot fog = new FogSnapshot(Set.of(), Map.of());
+        private final Set<Guard> disconnecting = ConcurrentHashMap.newKeySet();
+        // The realm a listener sends from; a seam for offline tests, read-only everywhere else.
+        private volatile RealmResolver realms = PacketFilter::listenerRealm;
+        // Use a unique empty list to distinguish pass-through from a filtered packet with no
+        // replacements.
+        final List<Packet<?>> passThrough = Collections.unmodifiableList(new ArrayList<>());
 
         <T> @Nullable List<? extends Packet<?>> filterOrDrop(
                 UUID viewerId,
@@ -144,31 +176,128 @@ public final class FogTerrainService {
                 boolean onServerThread,
                 BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
                 Consumer<T> disconnect) {
-            if (onServerThread) {
-                try {
+            Guard guard = Guard.of(viewerId, transportOf(viewer));
+            // Only the server thread can tell a reconnected player from the one a guard belongs to.
+            if (onServerThread) forgetStaleGuards(viewerId, guard.transport());
+            // A kicked viewer's remaining packets leave silently: no second drop, no second kick.
+            if (disconnecting.contains(guard)) return null;
+            try {
+                if (onServerThread) {
                     var filtered = filter.apply(viewer, packet);
                     return filtered == null ? passThrough : filtered;
-                } catch (RuntimeException | AssertionError failure) {
-                    filterFailures.incrementAndGet();
-                    LOGGER.error(
-                            "Dropping fog terrain packet {} for viewer {}",
-                            packet.getClass().getSimpleName(),
-                            viewerId,
-                            failure);
                 }
-            } else {
                 if (!containsTerrain(packet)) return passThrough;
+                FogSnapshot snapshot = fog;
+                if (snapshot.dimensions().isEmpty() || mayPass(snapshot, guard, realms.realmOf(viewer))) {
+                    offThreadPasses.incrementAndGet();
+                    return passThrough;
+                }
                 recordOffThreadDrop(viewerId, packet);
+            } catch (Throwable failure) {
+                filterFailures.incrementAndGet();
+                logFailure(viewerId, packet, failure);
             }
+            if (!disconnecting.add(guard)) {
+                LOGGER.debug("Viewer {} was already dropped and kicked; staying silent", viewerId);
+                return null;
+            }
+            disconnectedViewers.incrementAndGet();
             try {
                 disconnect.accept(viewer);
-            } catch (RuntimeException | AssertionError disconnectFailure) {
-                LOGGER.error(
-                        "Could not disconnect viewer {} after dropping a fog terrain packet",
-                        viewerId,
-                        disconnectFailure);
+            } catch (Throwable disconnectFailure) {
+                logDisconnectFailure(viewerId, disconnectFailure);
             }
             return null;
+        }
+
+        private static boolean mayPass(FogSnapshot snapshot, Guard guard, @Nullable Object realm) {
+            if (realm == null || guard.transport() == null) return false;
+            Boolean omniscient = snapshot.viewers().get(guard);
+            return omniscient != null && (omniscient || !snapshot.dimensions().contains(realm));
+        }
+
+        public void loggedIn(ServerPlayer player) {
+            var connection = player.connection.getConnection();
+            if (connection != null) rememberConnection(player.getUUID(), connection);
+        }
+
+        public void loggedOut(ServerPlayer player) {
+            connections.remove(player.getUUID(), player.connection.getConnection());
+        }
+
+        void rememberConnection(UUID player, Object transport) {
+            connections.put(player, transport);
+        }
+
+        /** Publish the server-thread fog and authenticated connection state together for the transport hook. */
+        public void sync(MatchRegistry matches) {
+            Set<Object> dimensions = new HashSet<>();
+            for (MatchRuntime match : matches.all()) {
+                var core = match.core();
+                if (match.fogTerrain() != null
+                        && active(match)
+                        && core != null
+                        && !core.queries().config().rules().play().revealMap()) {
+                    dimensions.add(match.space().level());
+                }
+            }
+            Map<PacketFilter.Guard, Boolean> viewers = new HashMap<>();
+            connections.forEach((player, transport) -> {
+                var seat = matches.seatOf(player);
+                viewers.put(
+                        Guard.of(player, transport),
+                        seat != null
+                                && seat.omniscient()
+                                && seat.match().roster().isConnected(player));
+            });
+            updateActiveFog(dimensions, viewers);
+        }
+
+        void updateActiveFog(Set<? extends Object> dimensions, Map<Guard, Boolean> viewers) {
+            fog = new FogSnapshot(Set.copyOf(dimensions), Map.copyOf(viewers));
+        }
+
+        /**
+         * Publishes a tighter snapshot BEFORE a seat changes, so an off-thread send never sees the old omniscient
+         * exemption of {@code player} while the seat is being replaced: the player's exemptions are withdrawn, and
+         * the dimension of {@code target} is guarded first when its fog is active. Server thread only; the final
+         * {@link #sync} follows the change and may restore what is still due.
+         */
+        public void revokeBeforeSeating(UUID player, @Nullable MatchRuntime target) {
+            FogSnapshot current = fog;
+            Set<Object> dimensions = new HashSet<>(current.dimensions());
+            if (target != null) {
+                var core = target.core();
+                if (target.fogTerrain() != null
+                        && active(target)
+                        && core != null
+                        && !core.queries().config().rules().play().revealMap()) {
+                    dimensions.add(target.space().level());
+                }
+            }
+            Map<Guard, Boolean> viewers = new HashMap<>(current.viewers());
+            viewers.replaceAll((guard, omniscient) -> guard.player().equals(player) ? Boolean.FALSE : omniscient);
+            updateActiveFog(dimensions, viewers);
+        }
+
+        /** Guards {@code dimension} at once, before the end-of-tick sync, when its map stops being revealed. */
+        public void ensureFogDimension(Object dimension) {
+            FogSnapshot current = fog;
+            if (current.dimensions().contains(dimension)) return;
+            Set<Object> dimensions = new HashSet<>(current.dimensions());
+            dimensions.add(dimension);
+            updateActiveFog(dimensions, current.viewers());
+        }
+
+        /** Whether this connection was already dropped and kicked as {@code viewerId}. */
+        boolean isDisconnecting(UUID viewerId, Object viewer) {
+            return disconnecting.contains(Guard.of(viewerId, transportOf(viewer)));
+        }
+
+        /** A player that joins again on a new connection is not the viewer that was kicked: its guard goes with it. */
+        boolean forgetStaleGuards(UUID viewerId, @Nullable Object transport) {
+            return disconnecting.removeIf(
+                    guard -> guard.player().equals(viewerId) && !Objects.equals(guard.transport(), transport));
         }
 
         long filterFailures() {
@@ -177,6 +306,51 @@ public final class FogTerrainService {
 
         long offThreadDrops() {
             return offThreadDrops.get();
+        }
+
+        /** Off-thread terrain packets let through because no fogged terrain was at stake. */
+        long offThreadPasses() {
+            return offThreadPasses.get();
+        }
+
+        long disconnectedViewers() {
+            return disconnectedViewers.get();
+        }
+
+        /** The transport a viewer's packets leave on: a listener's connection, or the viewer itself in a test. */
+        private static @Nullable Object transportOf(Object viewer) {
+            return viewer instanceof ServerGamePacketListenerImpl listener ? listener.getConnection() : viewer;
+        }
+
+        /** The realm reported by a live listener, or null before a player joins. */
+        private static @Nullable Object listenerRealm(Object viewer) {
+            if (!(viewer instanceof ServerGamePacketListenerImpl listener)) return null;
+            ServerPlayer player = listener.player;
+            if (player == null) return null;
+            Level level = player.level();
+            return level == null ? null : level.dimension();
+        }
+
+        @FunctionalInterface
+        interface RealmResolver {
+            @Nullable Object realmOf(Object viewer);
+        }
+
+        /** Redirects the realm resolver; offline tests use a stand-in for a listener's level. */
+        void realms(RealmResolver resolver) {
+            realms = resolver;
+        }
+
+        private static void logFailure(UUID viewerId, Packet<?> packet, Throwable failure) {
+            LOGGER.error(
+                    "Dropping fog terrain packet {} for viewer {}",
+                    packet.getClass().getSimpleName(),
+                    viewerId,
+                    failure);
+        }
+
+        private static void logDisconnectFailure(UUID viewerId, Throwable failure) {
+            LOGGER.error("Could not disconnect viewer {} after dropping a fog terrain packet", viewerId, failure);
         }
 
         private void recordOffThreadDrop(UUID viewer, Packet<?> packet) {
@@ -400,7 +574,7 @@ public final class FogTerrainService {
                 && minZ < originZ + space.sizeZ() + radius;
     }
 
-    /** Schedules a fresh projection for tracked chunks that vanilla has already sent to this session. */
+    /** Schedules a fresh projection of every touched chunk this session already got, nearest first. */
     public void resendTrackedChunks(ServerPlayer player) {
         UUID viewer = player.getUUID();
         if (!space.level().equals(player.serverLevel().dimension())) {
@@ -418,16 +592,15 @@ public final class FogTerrainService {
             return;
         }
         ChunkPos center = player.chunkPosition();
-        chunks.sort(Comparator.comparingInt(pos -> {
-            int dx = pos.x - center.x;
-            int dz = pos.z - center.z;
-            return dx * dx + dz * dz;
-        }));
+        chunks.sort(Comparator.comparingInt(pos -> centerDistanceSquared(pos, center)));
         resends.put(viewer, new ChunkResend(player.connection, new ArrayDeque<>(chunks)));
     }
 
-    private record ChunkResend(ServerGamePacketListenerImpl connection, ArrayDeque<ChunkPos> chunks) {}
-
+    /**
+     * Sends the queued projections in bounded batches: no more than {@link #RESEND_CHUNKS_PER_TICK} packets a tick, one
+     * tick's work at most, none twice, none for a chunk vanilla's own sender still owes, and none to a stale connection
+     * or a viewer that left the realm.
+     */
     @SuppressWarnings("ReferenceEquality") // A reconnect must discard work queued for its previous connection.
     private void drainResends(MinecraftServer server, MatchRegistry registry, MatchRuntime match) {
         for (var it = resends.entrySet().iterator(); it.hasNext(); ) {
@@ -435,33 +608,48 @@ public final class FogTerrainService {
             var player = server.getPlayerList().getPlayer(entry.getKey());
             var seat = registry.seatOf(entry.getKey());
             if (player == null
+                    || !seatStillIn(seat, match)
                     || player.connection != entry.getValue().connection()
                     || !player.connection.isAcceptingMessages()
-                    || seat == null
-                    || seat.match() != match
                     || !space.level().equals(player.serverLevel().dimension())) {
                 it.remove();
                 continue;
             }
             ServerLevel level = player.serverLevel();
-            var chunks = entry.getValue().chunks();
-            for (int i = 0; i < RESEND_CHUNKS_PER_TICK && !chunks.isEmpty(); i++) {
-                ChunkPos pos = chunks.removeFirst();
-                if (!tracks(player, pos.x, pos.z, pos.toLong())) continue;
+            Queue<ChunkPos> chunks = entry.getValue().chunks();
+            drainResendBatch(chunks, RESEND_CHUNKS_PER_TICK, pos -> {
+                if (!tracks(player, pos.x, pos.z, pos.toLong())) return false;
                 LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-                if (chunk == null) continue;
+                if (chunk == null) return false;
                 var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
                 NetGateway.sendRawPacket(player, chunk.getAuxLightManager(pos).sendLightDataTo(packet));
-                if (!player.connection.isAcceptingMessages()) {
-                    chunks.clear();
-                    break;
-                }
-            }
+                if (!player.connection.isAcceptingMessages()) chunks.clear();
+                return true;
+            });
             if (chunks.isEmpty()) it.remove();
         }
     }
 
+    static int drainResendBatch(Queue<ChunkPos> chunks, int limit, Predicate<ChunkPos> trySend) {
+        int processed = 0;
+        while (processed < limit && !chunks.isEmpty()) {
+            if (trySend.test(chunks.remove())) {
+                // sent; either way the chunk is processed
+            }
+            processed++;
+        }
+        return processed;
+    }
+
+    @SuppressWarnings("ReferenceEquality") // Match ownership is tied to the runtime instance.
+    private static boolean seatStillIn(MatchRegistry.@Nullable Seat seat, MatchRuntime match) {
+        return seat != null && seat.match() == match;
+    }
+
+    private record ChunkResend(ServerGamePacketListenerImpl connection, Queue<ChunkPos> chunks) {}
+
     public static void refresh(StrategosServer server) {
+        server.fogPacketFilter().sync(server.matches());
         var players = server.server().getPlayerList().getPlayers();
         for (MatchRuntime match : server.matches().all()) {
             var service = match.fogTerrain();
@@ -544,5 +732,11 @@ public final class FogTerrainService {
 
     private static boolean tracks(ServerPlayer recipient, int cx, int cz, long key) {
         return recipient.getChunkTrackingView().contains(cx, cz) && !recipient.connection.chunkSender.isPending(key);
+    }
+
+    private static int centerDistanceSquared(ChunkPos pos, ChunkPos center) {
+        int dx = pos.x - center.x;
+        int dz = pos.z - center.z;
+        return dx * dx + dz * dz;
     }
 }

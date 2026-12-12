@@ -1,6 +1,5 @@
 package dev.strategos.core.sim.civ;
 
-import dev.strategos.core.shared.Victory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,6 +16,7 @@ import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.ContentSwap;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.KernelAccess;

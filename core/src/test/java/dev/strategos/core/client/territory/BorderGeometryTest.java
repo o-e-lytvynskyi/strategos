@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  */
 class BorderGeometryTest {
     /** The hash of the layout's three non-empty section columns, extracted for viewer 0. */
-    static final long STORED = -4359533006412219566L;
+    static final long STORED = 9012622929552156708L;
 
     private static final int FLOOR = 64;
 
@@ -63,16 +63,16 @@ class BorderGeometryTest {
         // section (0,0): faction 0's 2 × 2 tiles; open edges: west 2, north 2, south 1 (tile (0,1) meets its own tile
         // (0,2)), east 2 (faction 1); each edge is four 2-block pieces
         BorderGeometry.Buffer own = extract(g, 0, 0, 0, false);
-        assertThat(own.count()).isEqualTo(7 * 4);
+        assertThat(own.count()).isEqualTo(7 * 4 * 2);
         for (int q = 0; q < own.count(); q++) {
-            assertThat(own.colour(q)).isEqualTo(BorderGeometry.OWN);
+            assertThat(own.colour(q)).isEqualTo(q % 2 == 0 ? BorderGeometry.OWN : BorderGeometry.EDGE);
             assertThat(own.y(q, 0)).isEqualTo(FLOOR + BorderGeometry.LIFT);
         }
         // section (1,0): faction 1's two tiles, an enemy of viewer 0 (6 edges); an ally to the same viewer when allied
         BorderGeometry.Buffer enemy = extract(g, 1, 0, 0, false);
-        assertThat(enemy.count()).isEqualTo(6 * 4);
+        assertThat(enemy.count()).isEqualTo(6 * 4 * 2);
         for (int q = 0; q < enemy.count(); q++) {
-            assertThat(enemy.colour(q)).isEqualTo(BorderGeometry.ENEMY);
+            assertThat(enemy.colour(q)).isEqualTo(q % 2 == 0 ? BorderGeometry.ENEMY : BorderGeometry.EDGE);
         }
         assertThat(extract(g, 1, 0, 0, true).colour(0)).isEqualTo(BorderGeometry.ALLY);
         assertThat(extract(g, 1, 0, 1, false).colour(0)).isEqualTo(BorderGeometry.OWN);
@@ -83,7 +83,7 @@ class BorderGeometryTest {
         // section (0,1): the unconnected tile (0,2) has three open edges (its north meets its own tile) of two kept
         // pieces each
         BorderGeometry.Buffer b = extract(layout(), 0, 1, 0, false);
-        assertThat(b.count()).isEqualTo(3 * 2);
+        assertThat(b.count()).isEqualTo(3 * 2 * 2);
     }
 
     @Test

@@ -8,6 +8,7 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.TerritoryGrid;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
@@ -154,30 +155,91 @@ public final class Placing {
                 return Placing.floor(grid, bounds, x, z);
             }
 
-            @Override
-            public double shoreFloor(int x, int z) {
-                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
-                    return PlacementRules.NO_LAND;
-                }
+            private SurfaceGrid naval() {
                 SurfaceGrid naval = water[0];
                 if (naval == null) {
                     naval = s.surfaces(MobilityClass.NAVAL);
                     water[0] = naval;
                 }
-                return Placing.shoreFloor(naval, bounds, x, z);
+                return naval;
+            }
+
+            @Override
+            public double shoreFloor(int x, int z) {
+                if (!bounds.contains(x, z)) return PlacementRules.NO_LAND;
+                SurfaceGrid naval = naval();
+                if (legacy || visionGrid == null) return Placing.shoreFloor(naval, bounds, x, z);
+
+                boolean shoreInSight = visible(visionGrid, x, z);
+                for (int dir = 0; dir < Dir.COUNT && shoreInSight; dir += 2) {
+                    int nx = x + Dir.dx(dir);
+                    int nz = z + Dir.dz(dir);
+                    shoreInSight = !bounds.contains(nx, nz) || visible(visionGrid, nx, nz);
+                }
+                if (shoreInSight) return Placing.shoreFloor(naval, bounds, x, z);
+
+                double waterFloor = knownWaterFloor(x, z);
+                if (Double.isNaN(waterFloor)) return PlacementRules.NO_LAND;
+                for (int dir = 0; dir < Dir.COUNT; dir += 2) {
+                    int nx = x + Dir.dx(dir);
+                    int nz = z + Dir.dz(dir);
+                    if (!bounds.contains(nx, nz) || !explored(nx, nz)) continue;
+                    double landFloor;
+                    if (visible(visionGrid, nx, nz)) {
+                        if (s.footprintAt(nx, nz)) continue;
+                        landFloor = standFloor(grid, bounds, nx, nz);
+                    } else {
+                        if (occupied(nx, nz)) continue;
+                        landFloor = s.baselineFloor(nx, nz);
+                    }
+                    if (Math.abs(waterFloor - landFloor) <= 1) return waterFloor;
+                }
+                return PlacementRules.NO_LAND;
             }
 
             @Override
             public boolean roomyWater(int x, int z) {
-                if (x < 0 || z < 0 || x >= bounds.sizeX() || z >= bounds.sizeZ()) {
-                    return false;
+                if (!bounds.contains(x, z)) return false;
+                if (legacy || visionGrid == null) return Placing.roomyWater(naval(), x, z);
+
+                double level = knownWaterFloor(x, z);
+                if (Double.isNaN(level)) return false;
+                // Naval links stay at one level, and diagonals require their orthogonal neighbours.
+                // Flood only within the viewer's knowledge, even when the starting column is visible.
+                int limit = PlacementRules.MIN_WATER_ROOM;
+                int[] cells = new int[limit];
+                cells[0] = (x << 16) | z;
+                int found = 1;
+                for (int head = 0; head < found && found < limit; head++) {
+                    for (int dir = 0; dir < Dir.COUNT && found < limit; dir += 2) {
+                        int nx = (cells[head] >>> 16) + Dir.dx(dir);
+                        int nz = (cells[head] & 0xFFFF) + Dir.dz(dir);
+                        if (!bounds.contains(nx, nz) || !waterAtLevel(nx, nz, level, visionGrid)) continue;
+                        int cell = (nx << 16) | nz;
+                        int seen = 0;
+                        while (seen < found && cells[seen] != cell) seen++;
+                        if (seen == found) cells[found++] = cell;
+                    }
                 }
-                SurfaceGrid naval = water[0];
-                if (naval == null) {
-                    naval = s.surfaces(MobilityClass.NAVAL);
-                    water[0] = naval;
+                return found == limit;
+            }
+
+            private double knownWaterFloor(int x, int z) {
+                if (visionGrid == null || visible(visionGrid, x, z)) {
+                    SurfaceGrid naval = naval();
+                    int count = naval.count(x, z);
+                    return count == 0 ? PlacementRules.NO_LAND : bounds.minY() + naval.absFloor(x, z, count - 1) / 16.0;
                 }
-                return Placing.roomyWater(naval, x, z);
+                return explored(x, z) && !occupied(x, z) ? s.baselineWaterFloor(x, z) : PlacementRules.NO_LAND;
+            }
+
+            private boolean waterAtLevel(int x, int z, double level, VisionGrid viewer) {
+                if (!visible(viewer, x, z)) return knownWaterFloor(x, z) == level;
+                SurfaceGrid naval = naval();
+                for (int layer = naval.count(x, z) - 1; layer >= 0; layer--) {
+                    if (bounds.minY() + naval.absFloor(x, z, layer) / 16.0 == level) return true;
+                }
+                return false;
             }
 
             @Override
@@ -209,7 +271,8 @@ public final class Placing {
                 if (legacy || visionGrid == null || visible(visionGrid, x, z)) {
                     return land.ownerAt(x, z);
                 }
-                // Explored but not visible: the live grid would tell of a hidden enemy centre that encroached on
+                // Explored but not visible: the live grid would tell of a hidden enemy centre that
+                // encroached on
                 // the viewer's land, so only the territory its own known sources claim is told here.
                 return known.ownerAt(x, z);
             }
@@ -274,8 +337,10 @@ public final class Placing {
             Footprint at,
             int radiusPath,
             int weightPath) {
-        // TerritorySystem gathers complete buildings of a playing faction only, at the values it recomputes the grid
-        // from, so a source added here claims exactly the land the same building claims on the live grid.
+        // TerritorySystem gathers complete buildings of a playing faction only, at the values it
+        // recomputes the grid
+        // from, so a source added here claims exactly the land the same building claims on the live
+        // grid.
         double radius = s.stats().blockValue(template, owner, radiusPath);
         if (Double.isNaN(radius) || radius < 1) {
             return;
@@ -338,11 +403,11 @@ public final class Placing {
     }
 
     private static boolean allVisible(VisionGrid grid, Footprint at, Blueprint blueprint) {
-        for (int i = 0; i < blueprint.count(); i++) {
-            int x = at.worldX(blueprint.x(i), blueprint.z(i));
-            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
-            if (!visible(grid, x, z)) {
-                return false;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (blueprint.covers(x, z) && !visible(grid, at.worldX(x, z), at.worldZ(x, z))) {
+                    return false;
+                }
             }
         }
         return true;
@@ -352,6 +417,39 @@ public final class Placing {
     public static boolean hasPlacementSight(MatchState s, int faction, Footprint at, Blueprint blueprint) {
         VisionGrid vision = placementVision(s, faction);
         return vision == null || allVisible(vision, at, blueprint);
+    }
+
+    /** Nearest unseen covered column the builder has yet to scout, with ties in blueprint order. */
+    public static @Nullable Vec2d nextScoutPoint(MatchState s, int site, int unit) {
+        VisionGrid vision = placementVision(s, s.buildings().faction(site));
+        if (vision == null) return null;
+        Footprint at = s.footprintOf(site);
+        Blueprint blueprint = s.blueprintOf(site);
+        var orders = s.orders();
+        double startX = s.motion().x(unit);
+        double startZ = s.motion().z(unit);
+        double bestDistance = Double.POSITIVE_INFINITY;
+        @Nullable Vec2d best = null;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (!blueprint.covers(x, z)) continue;
+                int wx = at.worldX(x, z);
+                int wz = at.worldZ(x, z);
+                if (visible(vision, wx, wz)) continue;
+                double dx = wx + 0.5 - startX;
+                double dz = wz + 0.5 - startZ;
+                double distance = dx * dx + dz * dz;
+                if (distance >= bestDistance) continue;
+                Vec2d point = new Vec2d(wx + 0.5, wz + 0.5);
+                int checked = 0;
+                while (checked < orders.anchorCount(unit) && !point.equals(orders.anchor(unit, checked))) checked++;
+                if (checked == orders.anchorCount(unit)) {
+                    bestDistance = distance;
+                    best = point;
+                }
+            }
+        }
+        return best;
     }
 
     /** Checks coordinates before consulting the viewer's sight or live placement state. */
@@ -380,11 +478,12 @@ public final class Placing {
         if (vision == null) {
             return true;
         }
-        for (int i = 0; i < blueprint.count(); i++) {
-            int x = at.worldX(blueprint.x(i), blueprint.z(i));
-            int z = at.worldZ(blueprint.x(i), blueprint.z(i));
-            if (!vision.isExplored(VisionGrid.cellOf(x), VisionGrid.cellOf(z))) {
-                return false;
+        for (int x = 0; x < blueprint.sizeX(); x++) {
+            for (int z = 0; z < blueprint.sizeZ(); z++) {
+                if (blueprint.covers(x, z)
+                        && !vision.isExplored(VisionGrid.cellOf(at.worldX(x, z)), VisionGrid.cellOf(at.worldZ(x, z)))) {
+                    return false;
+                }
             }
         }
         return true;

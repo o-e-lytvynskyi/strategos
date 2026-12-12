@@ -178,9 +178,7 @@ final class QueriesImpl implements MatchQueries {
     public boolean trains(FactionSlot faction, TemplateId building, TemplateId unit) {
         UnitTemplate b = state.templates().byId(building);
         UnitTemplate u = state.templates().byId(unit);
-        return b != null
-                && u != null
-                && Production.trains(state, faction.value(), b.netIndex(), u.netIndex());
+        return b != null && u != null && Production.trains(state, faction.value(), b.netIndex(), u.netIndex());
     }
 
     @Override

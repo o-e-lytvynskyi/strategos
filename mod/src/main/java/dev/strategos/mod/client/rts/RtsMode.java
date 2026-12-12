@@ -40,6 +40,7 @@ import dev.strategos.mod.server.persist.DiskJournal;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -481,28 +482,51 @@ public final class RtsMode {
                 source.sizeZ() / 2.0,
                 0,
                 180);
-        playback.projectTo(StrategosClient.model(), REPLAY_MATCH);
-        replayParent = mc.screen;
-        replayCamera = camera;
-        replaySource = source;
-        replay = playback;
-        input = new InputState(keys.current());
-        zoom = 0;
-        mc.setScreen(new RtsScreen(this));
+        var replayInput = new InputState(keys.current());
+        var screen = new RtsScreen(this);
+        Screen previous = mc.screen;
+        InputState previousInput = input;
+        double previousZoom = zoom;
+        try {
+            playback.projectTo(StrategosClient.model(), REPLAY_MATCH);
+            replayParent = previous;
+            replayCamera = camera;
+            replaySource = source;
+            replay = playback;
+            input = replayInput;
+            zoom = 0;
+            mc.setScreen(screen);
+        } catch (RuntimeException | Error failure) {
+            clearReplay();
+            input = previousInput;
+            zoom = previousZoom;
+            if (!Objects.equals(mc.screen, previous)) {
+                try {
+                    mc.setScreen(previous);
+                } catch (RuntimeException | Error cleanup) {
+                    if (!Objects.equals(cleanup, failure)) failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
+        }
     }
 
     public void exitReplay() {
         if (replay == null) return;
         replay.cancelSeekPreview();
+        Screen previous = replayParent;
+        clearReplay();
+        input = null;
+        zoom = 0;
+        Minecraft.getInstance().setScreen(previous);
+    }
+
+    private void clearReplay() {
         replay = null;
         replayCamera = null;
         replaySource = null;
-        input = null;
-        zoom = 0;
-        StrategosClient.model().clear();
-        Screen previous = replayParent;
         replayParent = null;
-        Minecraft.getInstance().setScreen(previous);
+        StrategosClient.model().clear();
     }
 
     public @Nullable ReplayPlaybackController replay() {

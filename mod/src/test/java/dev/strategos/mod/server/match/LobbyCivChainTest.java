@@ -13,7 +13,14 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.CorePorts;
+import dev.strategos.core.sim.MatchBounds;
+import dev.strategos.core.sim.MatchConfig;
+import dev.strategos.core.sim.MatchCore;
+import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.civ.AiHint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +47,8 @@ class LobbyCivChainTest {
                 TRIBE,
                 "data/t/strategos/civs/tribe.json",
                 JsonParser.parseString("{\"roles\":{\"house\":\"strategos:building/house\"},"
-                                + "\"art\":{\"palette\":\"strategos:roman\"}}")
+                                + "\"art\":{\"palette\":\"strategos:roman\"},"
+                                + "\"rules\":{\"delivery\":{\"id\":\"direct\"}}}")
                         .getAsJsonObject());
         RawCiv base = new RawCiv(
                 CivId.DEFAULT,
@@ -106,6 +114,29 @@ class LobbyCivChainTest {
                 .as("the tribe's art, not the seat's")
                 .isTrue();
         assertThat(presentation.style(1).colour()).isEqualTo(1);
+    }
+
+    @Test
+    void preparationBindsTheChosenCivilisationsRules() {
+        var launch =
+                plan(with(List.of(CivId.DEFAULT, TRIBE)), CivilisationArt.PLACEHOLDER, CivilisationArt.PLACEHOLDER);
+        var options = LobbyPreparation.options(launch);
+        assertThat(options.civs()).containsExactly(CivId.DEFAULT, TRIBE);
+
+        var config = new MatchConfig(
+                new MatchId(1),
+                1L,
+                new MatchBounds(32, 32, 0, 16, 1.0),
+                options.factions(),
+                MatchRules.DEFAULTS.withPlay(options.play()),
+                STARTS,
+                options.civs());
+        var queries = MatchCore.create(config, set(), CorePorts.of(() -> 0L)).queries();
+
+        assertThat(AiHint.NEEDS_DROPSITES.in(queries.aiHints(new FactionSlot(0))))
+                .isTrue();
+        assertThat(AiHint.NEEDS_DROPSITES.in(queries.aiHints(new FactionSlot(1))))
+                .isFalse();
     }
 
     @Test

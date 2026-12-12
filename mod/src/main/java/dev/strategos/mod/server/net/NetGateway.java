@@ -19,6 +19,7 @@ import dev.strategos.core.shared.MatchId;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.MatchConfig;
 import dev.strategos.core.sim.MatchCore;
+import dev.strategos.core.sim.replicate.Visibility;
 import dev.strategos.mod.entity.UnitEntity;
 import dev.strategos.mod.registry.ModPayloads;
 import dev.strategos.mod.server.match.MatchRegistry;

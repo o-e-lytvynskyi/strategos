@@ -2,6 +2,7 @@ package dev.strategos.core.sim.unitai;
 
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.shared.DetMath;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.Arrived;
 import dev.strategos.core.sim.MatchBounds;
 import dev.strategos.core.sim.MatchState;
@@ -27,6 +28,8 @@ final class Constructing {
     /** How far from the site's floor a slot's floor may be, in blocks. */
     static final double SLOT_RISE = 2;
 
+    private static final int MAX_SCOUT_STEPS = 4;
+
     private Constructing() {}
 
     /** Entering the approach: a free slot round the building, walked to; none, or a building done, ends the order. */
@@ -51,6 +54,7 @@ final class Constructing {
         s.carry().setSite(i, site);
         int cell = buildings.slot(site, slot);
         s.orders().retarget(i, site, slot);
+        s.orders().clearAnchors(i);
         s.orders().setPlace(i, (cell >>> 16) + 0.5, (cell & 0xFFFF) + 0.5);
         s.bus().publish(new PlaceMoved(ctx.handle()));
     }
@@ -58,8 +62,29 @@ final class Constructing {
     /** The approach's think: a building finished or lost on the way ends the order. */
     static void keepApproaching(Context<MatchState> ctx) {
         MatchState s = ctx.host();
-        if (!workable(s, ctx.unit(), s.orders().target(ctx.unit()))) {
+        int i = ctx.unit();
+        int site = s.orders().target(i);
+        if (!workable(s, i, site)) {
             UnitAi.finishOrder(ctx, false);
+        } else if (s.orders().anchorCount(i) > 0
+                && (!needsSight(s, site)
+                        || s.motion().latched(i)
+                        || (s.motion().x(i) == s.orders().targetX(i)
+                                && s.motion().z(i) == s.orders().targetZ(i)))) {
+            // WORLD has sampled sight since arrival.
+            keepScouting(ctx, site);
+        }
+    }
+
+    /** At a scouting point: build if the whole site is in sight now, else on to the next unseen point. */
+    private static void keepScouting(Context<MatchState> ctx, int site) {
+        MatchState s = ctx.host();
+        if (needsSight(s, site)) {
+            scout(ctx, site);
+        } else if (Construction.commit(s, site)) {
+            approach(ctx);
+        } else {
+            UnitAi.finishOrder(ctx, true);
         }
     }
 
@@ -68,13 +93,54 @@ final class Constructing {
         MatchState s = ctx.host();
         int i = ctx.unit();
         OrderQueues orders = s.orders();
+        int site = orders.target(i);
+        if (!workable(s, i, site)) {
+            return;
+        }
+        if (orders.anchorCount(i) > 0) {
+            // Arrived fires during MOVEMENT before WORLD refreshes sight; keepApproaching decides next tick.
+            return;
+        }
         double d =
                 DetMath.length(s.motion().x(i) - orders.targetX(i), s.motion().z(i) - orders.targetZ(i));
         if (d <= BUILD_REACH) {
-            ctx.go(UnitAi.BUILDING);
+            if (needsSight(s, site)) {
+                scout(ctx, site);
+            } else {
+                ctx.go(UnitAi.BUILDING);
+            }
         } else {
             s.bus().publish(new PlaceMoved(ctx.handle()));
         }
+    }
+
+    private static void scout(Context<MatchState> ctx, int site) {
+        MatchState s = ctx.host();
+        int unit = ctx.unit();
+        OrderQueues orders = s.orders();
+        int steps = orders.anchorCount(unit);
+        if (steps >= MAX_SCOUT_STEPS) {
+            UnitAi.finishOrder(ctx, true);
+            return;
+        }
+        Footprint at = s.footprintOf(site);
+        Vec2d point = steps == 0
+                ? new Vec2d(at.anchorX() + at.spanX() / 2.0, at.anchorZ() + at.spanZ() / 2.0)
+                : Placing.nextScoutPoint(s, site, unit);
+        if (point == null) {
+            UnitAi.finishOrder(ctx, true);
+            return;
+        }
+        // Order anchors retain the visited points and step count across save and replay.
+        orders.addAnchor(unit, point);
+        orders.setPlace(unit, point.x(), point.z());
+        s.bus().publish(new PlaceMoved(ctx.handle()));
+    }
+
+    private static boolean needsSight(MatchState s, int site) {
+        return !s.legacyReplay()
+                && s.buildings().state(site) == BuildingStore.FOUNDATION
+                && !Placing.hasPlacementSight(s, s.buildings().faction(site), s.footprintOf(site), s.blueprintOf(site));
     }
 
     /** Entering BUILDING: the first builder commits a foundation; the builder faces the footprint's middle. */
@@ -109,6 +175,10 @@ final class Constructing {
         int site = s.orders().target(i);
         if (!workable(s, i, site)) {
             UnitAi.finishOrder(ctx, false);
+            return;
+        }
+        if (s.buildings().state(site) == BuildingStore.FOUNDATION) {
+            ctx.go(UnitAi.BUILD_APPROACHING);
             return;
         }
         int path = s.stats().path(Construction.RATE);

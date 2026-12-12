@@ -108,15 +108,33 @@ public final class ReplayDriver {
                 }
             }
         }
+        // Legacy journals may precede built-in content additions. If their recorded indices are intact,
+        // let the existing checkpoint comparisons decide whether the supplied set can reproduce the match.
+        if (journal.legacyReplay() && legacyBindingsMatch(journal, snapshot, opening)) return opening;
         throw new IllegalArgumentException("Replay segment at tick " + snapshot.tick() + " requires template set "
                 + Long.toUnsignedString(snapshot.templateSetHash(), 16));
     }
 
     static boolean matchesTemplates(MatchSnapshot snapshot, TemplateSet templates) {
-        return templates.hash() == snapshot.templateSetHash()
-                && snapshot.templateBindings().stream()
-                        .allMatch(binding -> templates.has(binding.index())
-                                && templates.byIndex(binding.index()).id().equals(binding.id()));
+        return templates.hash() == snapshot.templateSetHash() && matchesBindings(snapshot, templates);
+    }
+
+    private static boolean legacyBindingsMatch(Journal journal, MatchSnapshot snapshot, TemplateSet templates) {
+        if (!snapshot.templateBindings().isEmpty()) return matchesBindings(snapshot, templates);
+        // The tick-zero snapshot can precede the first saved index table.
+        return journal.segments().stream()
+                .map(Journal.Segment::start)
+                .filter(start -> start.templateSetHash() == snapshot.templateSetHash())
+                .filter(start -> !start.templateBindings().isEmpty())
+                .findFirst()
+                .filter(start -> matchesBindings(start, templates))
+                .isPresent();
+    }
+
+    private static boolean matchesBindings(MatchSnapshot snapshot, TemplateSet templates) {
+        return snapshot.templateBindings().stream()
+                .allMatch(binding -> templates.has(binding.index())
+                        && templates.byIndex(binding.index()).id().equals(binding.id()));
     }
 
     public static ReplayResult replay(Journal journal, TemplateSet templates) {

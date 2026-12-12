@@ -76,7 +76,10 @@ public final class MatchSnapshotCodec {
                     Codec.INT.fieldOf("index").forGetter(MatchSnapshot.BaselinePage::index),
                     INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
                             .fieldOf("floors")
-                            .forGetter(MatchSnapshot.BaselinePage::floors))
+                            .forGetter(MatchSnapshot.BaselinePage::floors),
+                    INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
+                            .optionalFieldOf("waterFloors", IntList.of())
+                            .forGetter(MatchSnapshot.BaselinePage::waterFloors))
             .apply(i, MatchSnapshot.BaselinePage::new));
 
     private record Tail(
@@ -84,6 +87,7 @@ public final class MatchSnapshotCodec {
             List<MatchSnapshot.TemplateBinding> bindings,
             Optional<PageResidency.Saved> residency,
             List<MatchSnapshot.BaselinePage> baselinePages,
+            List<MatchSnapshot.BaselinePage> evictedFloors,
             List<Integer> pendingRebuild,
             List<Integer> pendingFootprints,
             List<Integer> pendingEdits) {}
@@ -94,7 +98,14 @@ public final class MatchSnapshotCodec {
                             .optionalFieldOf("templateBindings", List.of())
                             .forGetter(Tail::bindings),
                     RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency),
-                    BASELINE_PAGE.listOf().optionalFieldOf("baselinePages", List.of()).forGetter(Tail::baselinePages),
+                    BASELINE_PAGE
+                            .listOf()
+                            .optionalFieldOf("baselinePages", List.of())
+                            .forGetter(Tail::baselinePages),
+                    BASELINE_PAGE
+                            .listOf()
+                            .optionalFieldOf("evictedFloors", List.of())
+                            .forGetter(Tail::evictedFloors),
                     Codec.INT
                             .listOf()
                             .optionalFieldOf("pendingRebuild", List.of())
@@ -147,6 +158,7 @@ public final class MatchSnapshotCodec {
                             s.templateBindings(),
                             Optional.ofNullable(s.residency()),
                             s.baselinePages(),
+                            s.evictedFloors(),
                             s.pendingRebuild(),
                             s.pendingFootprints(),
                             s.pendingEdits())))
@@ -213,6 +225,7 @@ public final class MatchSnapshotCodec {
                 tail.bindings(),
                 saved,
                 tail.baselinePages(),
+                tail.evictedFloors(),
                 tail.pendingRebuild(),
                 tail.pendingFootprints(),
                 tail.pendingEdits());

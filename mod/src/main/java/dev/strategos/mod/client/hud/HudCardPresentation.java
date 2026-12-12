@@ -79,10 +79,7 @@ final class HudCardPresentation {
             case BARTER_SELL, BARTER_BUY -> {
                 MarketRules market = MarketRules.of(templates);
                 yield BarterCard.describe(
-                        b,
-                        resources,
-                        StrategosClient.model().faction(),
-                        market == null ? 100 : market.fee());
+                        b, resources, StrategosClient.model().faction(), market == null ? 100 : market.fee());
             }
         };
         StringBuilder text = new StringBuilder(what);
