@@ -11,6 +11,7 @@ import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.territory.TerritoryRules;
 import dev.strategos.core.sim.victory.VictoryRules;
+import dev.strategos.mod.StrategosConfig;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.persist.MatchData;
@@ -28,7 +29,18 @@ public final class OfflineMatchFixture {
     public static MatchRegistry registry(Path path) {
         return new MatchRegistry(
                 null,
-                StrategosSettings.fromSystemProperties(path),
+                new StrategosSettings(
+                        false,
+                        StrategosSettings.SPAWNS_PER_TICK,
+                        path.resolve("strategos").resolve("faults"),
+                        false,
+                        64,
+                        8_192,
+                        StrategosConfig.Journal.MEMORY,
+                        -1,
+                        10,
+                        false,
+                        ReconnectSettings.DEFAULTS),
                 new SpawnBudget(),
                 new BlockWriter(16, 16),
                 () -> {
