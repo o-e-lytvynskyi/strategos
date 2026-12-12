@@ -467,6 +467,15 @@ public final class MatchRegistry {
         if (scope.faction() >= core.queries().config().factions()) {
             throw new MatchRefusedException("observer faction is outside this match");
         }
+        if (!slot.isAdmin()) {
+            if (!scope.isAll()) throw new IllegalArgumentException("only an observer can have an observer scope");
+            for (UUID member : rt.roster().members()) {
+                if (!member.equals(player) && slot.equals(rt.roster().slotOf(member))) {
+                    throw new MatchRefusedException("slot " + slot.value() + " is taken");
+                }
+            }
+        }
+        // every refusal is decided above: a rejected join never strips a viewer's exemption
         seatingRevocation.accept(player, rt); // publish the tighter fog snapshot BEFORE the seat is mutated
         try {
             rt.roster().seat(player, slot, scope); // refused before anything changes if the slot is taken

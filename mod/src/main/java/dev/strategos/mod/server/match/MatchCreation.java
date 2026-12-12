@@ -441,7 +441,7 @@ final class MatchCreation {
             prepare.run();
             finish.run();
             return rt;
-        } catch (RuntimeException | Error failure) {
+        } catch (Throwable failure) {
             if (prepareEntered) rollback(failure, release);
             rollback(failure, rt::releaseFollowTickets);
             rollback(failure, rt::clearImport);
@@ -459,7 +459,7 @@ final class MatchCreation {
     private static void rollback(Throwable failure, Runnable undo) {
         try {
             undo.run();
-        } catch (RuntimeException | Error cleanup) {
+        } catch (Throwable cleanup) {
             if (cleanup != failure) failure.addSuppressed(cleanup);
         }
     }
@@ -493,10 +493,10 @@ final class MatchCreation {
         MatchPersistence persistence = registry.persistence();
         RegistryData saved = options.persistent() ? persistence.usableRegistry() : null;
         AreaRegistry areas = registry.areas();
+        MatchId id = persistence.allocateId(); // before the area changes state: nothing to undo if it fails
         if (areas != null) {
             areas.markInMatch(area.id()); // can refuse: before anything is placed or registered
         }
-        MatchId id = persistence.allocateId();
         return guardedAreaCreate(
                 registry,
                 id,

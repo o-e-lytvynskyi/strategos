@@ -341,7 +341,23 @@ final class MatchTerrain {
         return top < 0 ? MatchSnapshot.BaselinePage.NO_LAND : (slice.base() + top + 1) * 16;
     }
 
-    private record PlacementFloors(short[] land, short[] water) {}
+    private static final class PlacementFloors {
+        private final short[] land;
+        private final short[] water;
+
+        PlacementFloors(short[] land, short[] water) {
+            this.land = land;
+            this.water = water;
+        }
+
+        short[] land() {
+            return land;
+        }
+
+        short[] water() {
+            return water;
+        }
+    }
 
     private static PlacementFloors placementFloors(SurfacePage page, @Nullable VoxelSlice water) {
         short[] land = new short[SurfacePage.COLUMNS];
@@ -697,13 +713,6 @@ final class MatchTerrain {
                 }
                 if (evicted != null) {
                     captureBaseline(index, evicted, placementFloors(next, publishedWater(decoded, index)));
-                } else if (wasSummary && changes) {
-                    // An older disk summary may outlive its original slice. Keep the baseline unknown
-                    // if the newly captured slice has already changed.
-                    int[] unknown = new int[SurfacePage.COLUMNS];
-                    Arrays.fill(unknown, MatchSnapshot.BaselinePage.NO_LAND);
-                    baselinePages.put(index, new MatchSnapshot.BaselinePage(index, IntList.of(unknown), IntList.of()));
-                    baselineHashDirty = true;
                 } else if (!previous.equals(next) || (wasPublished && changes) || terrainEdits.count(index) > 0) {
                     byte[] original = wasPublished && previousSlice != null ? previousSlice : page.slice();
                     captureBaseline(

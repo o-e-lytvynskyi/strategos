@@ -94,6 +94,45 @@ class MatchCreationRollbackTest {
         assertAreaRollback(dir, new AssertionError("area prepare died with an Error"));
     }
 
+    @Test
+    void areaCreationRollsBackACheckedPrepareFailureToo(@TempDir Path dir) throws Exception {
+        assertAreaRollback(dir, new java.io.IOException("area prepare threw a checked exception"));
+    }
+
+    @Test
+    void areaCreationFailingBeforeInstallRethrowsTheOriginalAndLeavesNothingRegistered(@TempDir Path dir) {
+        MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        var failure = new IllegalStateException("failed before install");
+        var id = new dev.strategos.core.shared.MatchId(9);
+        assertThatThrownBy(() -> MatchCreation.guardedAreaCreate(registry, id, 7, () -> {
+                    throw failure;
+                }))
+                .isSameAs(failure);
+        assertThat(registry.matchesMap()).isEmpty();
+        assertThat(registry.terrainStores()).isEmpty();
+    }
+
+    @Test
+    void rejectedJoinNeverRevokesAnExistingViewer(@TempDir Path dir) {
+        MatchRegistry registry = OfflineMatchFixture.registry(dir);
+        var space = new MatchSpace(Level.OVERWORLD, new BlockPos(0, 4, 0), 16, 16, 4, 15);
+        MatchRuntime rt = OfflineMatchFixture.registerCreated(registry, space);
+        var revocations = new AtomicInteger();
+        registry.onSeatingRevocation((player, target) -> revocations.incrementAndGet());
+        var first = java.util.UUID.randomUUID();
+        var second = java.util.UUID.randomUUID();
+        var slot = new dev.strategos.core.shared.PlayerSlot(0);
+
+        registry.join(rt, first, slot);
+        assertThat(revocations.get()).isEqualTo(1);
+
+        assertThatThrownBy(() -> registry.join(rt, second, slot)).isInstanceOf(MatchRefusedException.class);
+
+        assertThat(revocations.get()).isEqualTo(1);
+        assertThat(rt.roster().slotOf(second)).isNull();
+        assertThat(rt.roster().slotOf(first)).isEqualTo(slot);
+    }
+
     /** The area path runs through the same install and rollback as an arena, whatever the Throwable. */
     private static void assertAreaRollback(Path dir, Throwable failure) throws Exception {
         MatchRegistry registry = OfflineMatchFixture.registry(dir);
