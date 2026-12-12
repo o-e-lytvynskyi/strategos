@@ -407,6 +407,41 @@ class ReplaySeekTest {
     }
 
     @Test
+    void dockSpanningLandAndWaterPagesMatchesChainedReplayAfterRestartWithoutSlices() {
+        var templates = TemplateSet.builtin();
+        var bounds = new MatchBounds(32, 16, 0, 15, 4);
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+        var run1 = SimHarness.builder()
+                .templates(templates)
+                .bounds(bounds)
+                .rules(rules)
+                .build();
+        var world = VoxelFixtures.flat(32, 16, 16, 4);
+        world.fill(16, 2, 0, 31, 3, 15, VoxelFixtures.WATER);
+        run1.publishAll(world);
+        run1.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/dock"), new FactionSlot(0), 14, 5, 0));
+        run1.runTicks(40);
+        assertThat(run1.core().snapshot().baselinePages())
+                .extracting(MatchSnapshot.BaselinePage::index)
+                .containsExactly(0, 1);
+
+        var run2 = SimHarness.restore(run1.core().snapshot(), templates);
+        assertThat(run2.stateHash()).isEqualTo(run1.stateHash());
+        world.fill(16, 2, 5, 18, 4, 9, VoxelFixtures.SOLID);
+        run2.publishAll(world);
+        run2.runTicks(40);
+
+        var report = ReplayRunner.chain(
+                templates,
+                run2.stateHash(),
+                List.of(run1.core().journal(), run2.core().journal()));
+        assertThat(report.ok()).as(report.message()).isTrue();
+        assertThat(KernelAccess.state(run2.core()).baselineWaterFloor(17, 7)).isEqualTo(4);
+    }
+
+    @Test
     void seeksAcrossGatheringConstructionAndCombat() {
         var templates = TemplateSet.builtin();
         var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, true, true, false));

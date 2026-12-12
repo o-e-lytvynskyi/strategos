@@ -385,10 +385,14 @@ final class MatchTerrain {
         return new MatchSnapshot.BaselinePage(index, land, water);
     }
 
-    private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
-        if (original.equals(current)) return;
+    private void recordBaseline(MatchSnapshot.BaselinePage original) {
         baselinePages.put(original.index(), original);
         baselineHashDirty = true;
+    }
+
+    private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
+        if (original.equals(current)) return;
+        recordBaseline(original);
     }
 
     List<MatchSnapshot.BaselinePage> saveEvictedFloors() {
@@ -737,8 +741,12 @@ final class MatchTerrain {
                                 ? placementFloors(index, page.page(), VoxelSlice.decode(page.slice()))
                                 : placementFloors(index, terrainSurface(index, original), original);
                     }
-                    var after = terrainEdits.count(index) == 0 && !footprints.any(index) ? page.page() : next;
-                    captureBaseline(before, placementFloors(index, after, current));
+                    if (footprints.any(index)) {
+                        recordBaseline(before);
+                    } else {
+                        var after = terrainEdits.count(index) == 0 ? page.page() : next;
+                        captureBaseline(before, placementFloors(index, after, current));
+                    }
                 }
             }
             built.add(next);
@@ -939,8 +947,12 @@ final class MatchTerrain {
                 VoxelSlice original = baselineSlice(i);
                 VoxelSlice current = decoded[i];
                 if (original != null && current != null) {
-                    captureBaseline(
-                            placementFloors(i, originalLand(i, original), original), placementFloors(i, next, current));
+                    var before = placementFloors(i, originalLand(i, original), original);
+                    if (footprints.any(i)) {
+                        recordBaseline(before);
+                    } else {
+                        captureBaseline(before, placementFloors(i, next, current));
+                    }
                 }
             }
             built.add(next);
