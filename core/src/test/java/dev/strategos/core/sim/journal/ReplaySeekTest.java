@@ -387,7 +387,8 @@ class ReplaySeekTest {
                 PlayerSlot.ADMIN,
                 new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 0, 0, 0));
         run1.runTicks(40);
-        assertThat(run1.core().snapshot().baselinePages())
+        assertThat(run1.core().snapshot().baselinePages()).isEmpty();
+        assertThat(run1.core().snapshot().evictedFloors())
                 .singleElement()
                 .satisfies(page -> assertThat(page.index()).isZero());
 
@@ -403,6 +404,9 @@ class ReplaySeekTest {
                 run2.stateHash(),
                 List.of(run1.core().journal(), run2.core().journal()));
         assertThat(report.ok()).as(report.message()).isTrue();
+        assertThat(run2.core().snapshot().baselinePages())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isZero());
         assertThat(KernelAccess.state(run2.core()).baselineFloor(1, 1)).isEqualTo(1);
     }
 
@@ -423,7 +427,8 @@ class ReplaySeekTest {
                 PlayerSlot.ADMIN,
                 new SpawnBuilding(new TemplateId("strategos:building/dock"), new FactionSlot(0), 14, 5, 0));
         run1.runTicks(40);
-        assertThat(run1.core().snapshot().baselinePages())
+        assertThat(run1.core().snapshot().baselinePages()).isEmpty();
+        assertThat(run1.core().snapshot().evictedFloors())
                 .extracting(MatchSnapshot.BaselinePage::index)
                 .containsExactly(0, 1);
 
@@ -438,6 +443,9 @@ class ReplaySeekTest {
                 run2.stateHash(),
                 List.of(run1.core().journal(), run2.core().journal()));
         assertThat(report.ok()).as(report.message()).isTrue();
+        assertThat(run2.core().snapshot().baselinePages())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isEqualTo(1));
         assertThat(KernelAccess.state(run2.core()).baselineWaterFloor(17, 7)).isEqualTo(4);
     }
 

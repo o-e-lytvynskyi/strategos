@@ -297,7 +297,7 @@ final class MatchTerrain {
         for (int k = 0; k < victims.length; k++) {
             int v = victims[k];
             inf[k] = PageSummary.of(surfaces, v);
-            if (tracksEvictedFloors(v)) {
+            if (tracksEvictedFloors(v) && !evictedFloors.containsKey(v)) {
                 VoxelSlice slice = baselineSlice(v);
                 if (slice != null) {
                     SurfacePage land = hasTerrainOverlay(v)
@@ -385,14 +385,11 @@ final class MatchTerrain {
         return new MatchSnapshot.BaselinePage(index, land, water);
     }
 
-    private void recordBaseline(MatchSnapshot.BaselinePage original) {
-        baselinePages.put(original.index(), original);
-        baselineHashDirty = true;
-    }
-
     private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
         if (original.equals(current)) return;
-        recordBaseline(original);
+        baselinePages.put(original.index(), original);
+        evictedFloors.remove(original.index());
+        baselineHashDirty = true;
     }
 
     List<MatchSnapshot.BaselinePage> saveEvictedFloors() {
@@ -727,7 +724,7 @@ final class MatchTerrain {
                 continue;
             }
             if (!restoringSnapshot
-                    && tracksBaseline(index)
+                    && (tracksBaseline(index) || tracksEvictedFloors(index))
                     && (evicted != null
                             || (wasPublished && changes)
                             || terrainEdits.count(index) > 0
@@ -741,11 +738,13 @@ final class MatchTerrain {
                                 ? placementFloors(index, page.page(), VoxelSlice.decode(page.slice()))
                                 : placementFloors(index, terrainSurface(index, original), original);
                     }
-                    if (footprints.any(index)) {
-                        recordBaseline(before);
-                    } else {
-                        var after = terrainEdits.count(index) == 0 ? page.page() : next;
+                    if (tracksBaseline(index)
+                            && (evicted != null || (wasPublished && changes) || terrainEdits.count(index) > 0)) {
+                        var after = terrainEdits.count(index) == 0 ? page.page() : terrainSurface(index, current);
                         captureBaseline(before, placementFloors(index, after, current));
+                    }
+                    if (footprints.any(index) && tracksEvictedFloors(index)) {
+                        evictedFloors.put(index, before);
                     }
                 }
             }
@@ -943,15 +942,20 @@ final class MatchTerrain {
             }
             PageCoord coord = new PageCoord(i % surfaces.pagesX(), i / surfaces.pagesX());
             SurfacePage next = rebuilt(i, coord, decoded);
-            if (tracksBaseline(i) && (terrainEdits.count(i) > 0 || footprints.any(i))) {
+            if ((tracksBaseline(i) && terrainEdits.count(i) > 0)
+                    || (tracksEvictedFloors(i) && footprints.any(i) && !evictedFloors.containsKey(i))) {
                 VoxelSlice original = baselineSlice(i);
                 VoxelSlice current = decoded[i];
                 if (original != null && current != null) {
-                    var before = placementFloors(i, originalLand(i, original), original);
-                    if (footprints.any(i)) {
-                        recordBaseline(before);
-                    } else {
-                        captureBaseline(before, placementFloors(i, next, current));
+                    var before = evictedFloors.get(i);
+                    if (before == null) {
+                        before = placementFloors(i, originalLand(i, original), original);
+                    }
+                    if (tracksBaseline(i) && terrainEdits.count(i) > 0) {
+                        captureBaseline(before, placementFloors(i, terrainSurface(i, current), current));
+                    }
+                    if (footprints.any(i) && tracksEvictedFloors(i)) {
+                        evictedFloors.put(i, before);
                     }
                 }
             }
