@@ -24,6 +24,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.DimensionDataStorage;
+import net.neoforged.neoforge.common.IOUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -56,6 +57,7 @@ class MatchCreationRollbackTest {
                             () -> {
                                 tickets.add(id);
                                 storage.save();
+                                IOUtilities.waitUntilIOWorkerComplete();
                                 assertThat(blob).exists();
                                 assertThat(registry.get(id)).isSameAs(rt);
                                 assertThat(saved.record(id)).isNotNull();
@@ -75,6 +77,7 @@ class MatchCreationRollbackTest {
             assertThat(storage.get(MatchData.factory(id), MatchData.name(id))).isNull();
             assertThat(data.state()).isEqualTo(MatchData.State.DISPOSED);
             storage.save();
+            IOUtilities.waitUntilIOWorkerComplete();
             assertThat(Files.exists(blob)).isFalse();
             assertThat(tickets).isEmpty();
             assertThat(registry.persistence().hasOpenJournal(id)).isFalse();

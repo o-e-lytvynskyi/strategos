@@ -208,6 +208,13 @@ public final class MotionSystem implements MatchSystem {
             switch (mode[i]) {
                 case WALKING -> stride(s, i);
                 case SPENT -> {
+                    if (s.orders().kind(i) == OrderKind.BUILD
+                            && s.orders().anchorCount(i) > 0
+                            && s.motion().latched(i)) {
+                        clearNet(s, i);
+                        settle(s, i);
+                        break;
+                    }
                     boolean nowhere = s.paths().status(i) == PathStatus.NO_PATH;
                     if (nowhere) {
                         arrive(s, i, entities.handleAt(i)); // nowhere nearer to go

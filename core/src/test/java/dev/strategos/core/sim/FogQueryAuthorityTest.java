@@ -542,6 +542,18 @@ class FogQueryAuthorityTest {
         assertThat(state.orders().size(unit)).isEqualTo(1);
         trial.assertPending();
 
+        // Even a saturated stall counter must not cancel the latched builder before keepApproaching runs.
+        state.motion()
+                .setNet(
+                        unit,
+                        state.motion().x(unit),
+                        state.motion().z(unit),
+                        1_000,
+                        state.motion().netOrder(unit));
+        state.motion()
+                .setNetBest(
+                        unit, 0, state.orders().targetX(unit), state.orders().targetZ(unit));
+
         // Next tick's WORLD phase refreshes sight from the fourth scouting point before keepApproaching decides.
         state.stats().removePersonal(handle, 1);
         assertThat(trial.h().runUntil(() -> state.buildings().state(trial.site()) == BuildingStore.CONSTRUCTING, 40))
