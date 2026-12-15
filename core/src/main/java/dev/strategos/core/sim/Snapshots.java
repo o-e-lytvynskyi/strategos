@@ -477,7 +477,6 @@ final class Snapshots {
         for (PageRef ref : snapshot.pages()) {
             if (ref.pending()) {
                 state.terrain().expect(ref);
-                state.terrain().restoreEvictedFloors(ref, slices);
                 if (residency == null || !residency.isSummary(ref.z() * pagesX + ref.x())) {
                     missing++;
                 }

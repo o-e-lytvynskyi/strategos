@@ -542,22 +542,6 @@ final class MatchTerrain {
         sliceBytes[page] = null;
     }
 
-    /** Only footprints guarantee that older snapshots had a floor to recover. Edits can arrive after eviction. */
-    void restoreEvictedFloors(PageRef ref, SliceSource slices) {
-        int index = ref.z() * surfaces.pagesX() + ref.x();
-        if (residency == null
-                || !residency.isSummary(index)
-                || !tracksEvictedFloors(index)
-                || !footprints.any(index)
-                || evictedFloors.containsKey(index)) return;
-        byte[] raw = slices.slice(ref.slice());
-        if (raw == null) return;
-        TerrainPage page = TerrainPage.rebuild(new PageCoord(ref.x(), ref.z()), raw);
-        if (page.sliceHash() == ref.slice()) {
-            putEvictedFloors(index, placementFloors(index, page.page(), VoxelSlice.decode(raw)));
-        }
-    }
-
     int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
         if (residency == null) {
             return 0;
@@ -928,12 +912,14 @@ final class MatchTerrain {
         footprints.block(x, z);
     }
 
-    /** Releases a footprint column; its page is rebuilt in this tick's WORLD phase. */
+    /** Releases a footprint column and schedules its page for the next WORLD rebuild. */
     public void releaseColumn(int x, int z) {
         large.beforeChange();
         boolean wasBlocked = footprints.blocked(x, z);
         footprints.release(x, z);
         int page = footprints.pageOf(x, z);
+        // A restored match can republish the page before the next scheduled rebuild.
+        if (!footprints.any(page)) removeEvictedFloors(page);
         rebuild.set(page);
         if (wasBlocked != footprints.blocked(x, z)) {
             markSummaryFootprintEdge(page, x & 15, z & 15);

@@ -63,6 +63,8 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ReplaySeekTest {
     @Test
@@ -399,8 +401,9 @@ class ReplaySeekTest {
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
     }
 
-    @Test
-    void releasingTheLastFootprintClearsFloorsBeforeCleanEviction() {
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void releasingTheLastFootprintClearsFloorsBeforeCleanEviction(int offset) {
         var templates = TemplateSet.builtin();
         var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
         var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
@@ -415,28 +418,66 @@ class ReplaySeekTest {
         live.submit(
                 PlayerSlot.ADMIN,
                 new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 16, 0, 0));
-        live.runTicks(10);
+        live.runTicks(10 + offset);
         int house = live.queries().buildings().getFirst().handle();
         assertThat(live.core().snapshot().evictedFloors()).hasSize(1);
         KernelAccess.state(live.core()).queueDamage(new Damage(house, 0, 0, 0, 0, 0, List.of(), true));
         live.step();
-        // COMBAT released the footprint after WORLD. Only the restored match republishes the page.
+        // Only the restored match republishes the page, possibly before the next scheduled rebuild.
         assertThat(live.queries().buildings()).isEmpty();
+        assertThat(live.core().snapshot().evictedFloors()).isEmpty();
         var resumed = SimHarness.restore(live.core().snapshot(), templates);
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
         resumed.publishAll(world);
         for (int tick = 0; tick < 5; tick++) {
             live.step();
             resumed.step();
+            assertThat(live.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
             assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         }
         for (var run : List.of(live, resumed)) {
-            assertThat(run.core().snapshot().evictedFloors()).isEmpty();
             KernelAccess.evict(run.core(), 0, 1);
             assertThat(run.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
             assertThat(run.core().snapshot().evictedFloors()).isEmpty();
         }
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+    }
+
+    @Test
+    void aGateAddedAfterCleanEvictionRestoresWithoutInventingFloors() {
+        var templates = TemplateSet.builtin();
+        var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var live = SimHarness.builder().templates(templates).bounds(bounds).build();
+        live.publishAll(VoxelFixtures.flat(32, 16, 16, 1));
+        live.step();
+        KernelAccess.evict(live.core(), 0, 1);
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        var state = KernelAccess.state(live.core());
+        state.play().addGate(0, new int[] {(24 << 16) | 10});
+        live.runTicks(state.config().rules().pageK());
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        var saved = live.core().snapshot();
+        assertThat(saved.evictedFloors()).isEmpty();
+        var segment = live.core().journal().segments().getLast();
+        var ref =
+                saved.pages().stream().filter(page -> page.x() == 1).findFirst().orElseThrow();
+        assertThat(ref.pending()).isTrue();
+        assertThat(segment.slice(ref.slice())).isNotNull();
+        for (var slices : List.<SliceSource>of(segment::slice, SliceSource.NONE)) {
+            var resumed = restoreWithSummaries(live, saved, templates, slices);
+            assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        }
+    }
+
+    private static SimHarness restoreWithSummaries(
+            SimHarness live, MatchSnapshot saved, TemplateSet templates, SliceSource slices) {
+        return SimHarness.restore(saved, templates, slices, (page, mobility) -> {
+            var summary = live.queries().pageSummary(page, mobility);
+            return summary == null ? null : PageSummary.decode(summary.encode());
+        });
     }
 
     @Test
@@ -454,10 +495,7 @@ class ReplaySeekTest {
         assertThat(saved.evictedFloors()).isEmpty();
         var segment = live.core().journal().segments().getLast();
         for (var slices : List.<SliceSource>of(segment::slice, SliceSource.NONE)) {
-            var resumed = SimHarness.restore(saved, templates, slices, (page, mobility) -> {
-                var summary = live.queries().pageSummary(page, mobility);
-                return summary == null ? null : PageSummary.decode(summary.encode());
-            });
+            var resumed = restoreWithSummaries(live, saved, templates, slices);
             assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
             assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         }
@@ -516,19 +554,17 @@ class ReplaySeekTest {
         assertThat(saved.evictedFloors())
                 .singleElement()
                 .satisfies(page -> assertThat(page.index()).isOne());
-        var jsonBefore = MatchSnapshotCodec.encode(JsonOps.INSTANCE, saved).getAsJsonObject();
-        jsonBefore.remove("evictedFloors");
-        var older = decodeSnapshot(jsonBefore);
-        assertThat(older.evictedFloors()).isEmpty();
-        var resumed = SimHarness.restore(older, templates, slices::slice, (page, mobility) -> {
-            var summary = live.queries().pageSummary(page, mobility);
-            return summary == null ? null : PageSummary.decode(summary.encode());
-        });
-        assertThat(resumed.core().snapshot().baselinePages()).isEmpty();
-        assertThat(resumed.core().snapshot().evictedFloors()).isEqualTo(saved.evictedFloors());
-        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        var decoded = decodeSnapshot(
+                MatchSnapshotCodec.encode(JsonOps.INSTANCE, saved).getAsJsonObject());
+        var resumed = restoreWithSummaries(live, decoded, templates, slices::slice);
+        var withoutSlices = restoreWithSummaries(live, decoded, templates, SliceSource.NONE);
+        for (var run : List.of(resumed, withoutSlices)) {
+            assertThat(run.core().snapshot().baselinePages()).isEmpty();
+            assertThat(run.core().snapshot().evictedFloors()).isEqualTo(saved.evictedFloors());
+            assertThat(run.stateHash()).isEqualTo(live.stateHash());
+        }
         world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
-        for (SimHarness run : List.of(live, resumed)) {
+        for (SimHarness run : List.of(live, resumed, withoutSlices)) {
             var state = KernelAccess.state(run.core());
             assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
             run.publishAll(world);
@@ -543,6 +579,7 @@ class ReplaySeekTest {
                     .satisfies(page -> assertThat(page.index()).isEqualTo(1));
         }
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        assertThat(withoutSlices.stateHash()).isEqualTo(live.stateHash());
 
         var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
         var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
