@@ -38,8 +38,8 @@ class ProbeFixtureTest {
         }
     }
 
-    // AFTER-M14: bind CIV-04 landmarks@1 and mercenaries@1 variants to M14 CIV-03 civilisations and run 4-civ QA-16
-    // BalanceMatrix (80-120/200)
+    // Follow-up (m14-civs, after D-03): bind CIV-04 landmarks@1 and mercenaries@1 to CIV-03 and run
+    // the four-civilisation QA-16 BalanceMatrix (80-120/200).
     @Test
     void signaturesAreOptIn() {
         var templates = dev.strategos.core.testkit.ProbeCiv.signatureSet();

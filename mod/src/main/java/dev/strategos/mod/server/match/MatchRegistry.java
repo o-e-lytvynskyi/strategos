@@ -32,6 +32,8 @@ import dev.strategos.mod.server.world.ArenaPolicy;
 import dev.strategos.mod.server.world.BlockClassTable;
 import dev.strategos.mod.server.world.BlockWriter;
 import dev.strategos.mod.server.world.MaterialTable;
+import dev.strategos.mod.server.world.RegionPolicy;
+import dev.strategos.mod.server.world.SpacePolicy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -128,7 +130,7 @@ public final class MatchRegistry {
         this.economy = economy;
         this.victoryRules = victoryRules;
         this.territoryRules = territoryRules;
-        this.persistence = new MatchPersistence(server, settings, spawnBudget, writer, templates, replayFiles);
+        this.persistence = new MatchPersistence(server, settings, writer, templates, replayFiles);
     }
 
     /**
@@ -554,10 +556,6 @@ public final class MatchRegistry {
         return settings;
     }
 
-    SpawnBudget spawnBudget() {
-        return spawnBudget;
-    }
-
     BlockWriter writer() {
         return writer;
     }
@@ -613,6 +611,38 @@ public final class MatchRegistry {
     /** The core's ports: the server's clock and path jobs, and the journal setting's sink. */
     CorePorts ports(MetricsSink metrics, MatchId id, boolean persistent, boolean restoring) {
         return new CorePorts(metrics, System::nanoTime, jobs, persistence.journalSink(id, persistent, restoring));
+    }
+
+    static boolean masksTerrain(SpacePolicy policy, MatchSource source) {
+        // GameTests use bounded fixture spaces in place of an arena.
+        return policy instanceof ArenaPolicy || (policy instanceof RegionPolicy && source == MatchSource.GAMETEST);
+    }
+
+    MatchRuntime runtime(
+            MatchId id,
+            MatchSpace space,
+            MatchSource source,
+            FaultPolicy policy,
+            boolean persistent,
+            @Nullable MatchCore core,
+            @Nullable MatchData data,
+            @Nullable ResourceLocation map,
+            @Nullable Integer areaId) {
+        return new MatchRuntime(
+                id,
+                space,
+                source,
+                policy,
+                persistent,
+                core,
+                data,
+                spawnBudget,
+                map,
+                areaId,
+                areaId == null
+                        && core != null
+                        && masksTerrain(SpacePolicy.of(server, space, source, map != null), source),
+                settings.reconnect().timeoutNanos());
     }
 
     FaultPolicy defaultPolicy() {

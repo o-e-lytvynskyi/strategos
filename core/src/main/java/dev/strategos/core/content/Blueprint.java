@@ -37,6 +37,7 @@ public final class Blueprint {
     private final List<String> palette;
     private final int[] blocks;
     private final int[] ranks;
+    private final int[] columns;
     private final List<Marker> markers;
 
     /** {@code blocks} four numbers a block (x, y, z, palette index) in build order; {@code ranks} one each. */
@@ -61,6 +62,19 @@ public final class Blueprint {
         this.blocks = blocks.clone();
         this.ranks = ranks.clone();
         this.markers = List.copyOf(markers);
+        int[] cells = new int[ranks.length];
+        int size = 0;
+        for (int i = 0; i < ranks.length; i++) {
+            int x = x(i);
+            int z = z(i);
+            if (x >= 0 && x < sizeX && z >= 0 && z < sizeZ) cells[size++] = (x << 16) | z;
+        }
+        Arrays.sort(cells, 0, size);
+        int unique = 0;
+        for (int i = 0; i < size; i++) {
+            if (unique == 0 || cells[i] != cells[unique - 1]) cells[unique++] = cells[i];
+        }
+        this.columns = Arrays.copyOf(cells, unique);
     }
 
     public String id() {
@@ -144,6 +158,16 @@ public final class Blueprint {
             }
         }
         return null;
+    }
+
+    /** Occupied local columns, counted once even when several blocks share a column. */
+    public int columnCount() {
+        return columns.length;
+    }
+
+    /** Local {@code x << 16 | z}, in X then Z order before rotation (the scout tie-break). */
+    public int column(int index) {
+        return columns[index];
     }
 
     /** Whether column (x, z) of the blueprint holds a block: the footprint. */

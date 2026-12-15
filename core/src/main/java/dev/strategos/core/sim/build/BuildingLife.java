@@ -49,6 +49,10 @@ public final class BuildingLife {
         if (!s.legacyReplay()) {
             buildings.recordFoundationCost(handle, cost);
         }
+        Blueprint b = s.blueprintOf(handle);
+        if (s.legacyReplay() || Placing.hasPlacementSight(s, faction, at, b)) {
+            WallTops.checkFlat(s, handle, template, faction, b, at);
+        }
         buildings.setSlots(handle, Placing.slots(s, at));
         s.civs().rules(faction).construction().onPlaced(s, handle);
         return handle;

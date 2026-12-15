@@ -45,6 +45,7 @@ class MatchCreationRollbackTest {
         var tickets = new HashSet<>();
         var fogSyncs = new AtomicInteger();
         registry.onFogStateChanged(fogSyncs::incrementAndGet);
+        var protectedBlocks = registry.writer().protectedBlocks(space.level());
         var failure = new IllegalStateException("ticket acquisition stopped partway");
         Path archive = dir.resolve("failed.strj");
 
@@ -56,6 +57,8 @@ class MatchCreationRollbackTest {
                             target,
                             () -> {
                                 tickets.add(id);
+                                protectedBlocks.protect(space.origin(), id.value(), 1);
+                                assertThat(protectedBlocks.size()).isOne();
                                 storage.save();
                                 IOUtilities.waitUntilIOWorkerComplete();
                                 assertThat(blob).exists();
@@ -75,6 +78,7 @@ class MatchCreationRollbackTest {
             assertThat(registry.regionsOf(space.level()).at(space.origin())).isNull();
             assertThat(saved.record(id)).isNull();
             assertThat(storage.get(MatchData.factory(id), MatchData.name(id))).isNull();
+            assertThat(protectedBlocks.size()).isZero();
             assertThat(data.state()).isEqualTo(MatchData.State.DISPOSED);
             storage.save();
             IOUtilities.waitUntilIOWorkerComplete();

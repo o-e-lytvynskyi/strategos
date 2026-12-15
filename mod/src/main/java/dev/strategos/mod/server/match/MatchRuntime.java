@@ -482,9 +482,7 @@ public final class MatchRuntime {
 
     private void stepStartup(ServerLevel level, TickInputs inputs) {
         MatchCore c = requireCore();
-        boolean revealedBefore = mapRevealed(c);
-        TickOutputs out = c.step(inputs);
-        fogRevealStepped(c, revealedBefore);
+        TickOutputs out = stepCore(inputs);
         for (OutputEvent event : out.events()) {
             if (event instanceof CommandResult result) {
                 CommandEnvelope source = result.source();
@@ -540,9 +538,7 @@ public final class MatchRuntime {
             diplomacySetup = null;
             presentationSetup = null;
         }
-        boolean revealedBefore = mapRevealed(c);
-        TickOutputs out = c.step(inputs);
-        fogRevealStepped(c, revealedBefore);
+        TickOutputs out = stepCore(inputs);
         for (OutputEvent event : out.events()) {
             if ((event instanceof WorldEffect w && !w.propertiesOnly()) || event instanceof BuildingDestroyed) {
                 claimIndex.invalidate();
@@ -676,7 +672,7 @@ public final class MatchRuntime {
         onLifecycleChange.run();
     }
 
-    /** The registry's hook: runs on the server thread right after a step that stops revealing the map. */
+    /** The registry's hook: runs on the server thread right after a step that changes map visibility. */
     void onFogRevealChanged(Runnable hook) {
         this.onFogRevealChanged = hook;
     }
@@ -685,9 +681,17 @@ public final class MatchRuntime {
         return c.queries().config().rules().play().revealMap();
     }
 
-    /** Re-guards the fogged terrain before this tick's packets leave, not at the end-of-tick refresh. */
+    TickOutputs stepCore(TickInputs inputs) {
+        MatchCore core = requireCore();
+        boolean revealedBefore = mapRevealed(core);
+        TickOutputs out = core.step(inputs);
+        fogRevealStepped(core, revealedBefore);
+        return out;
+    }
+
+    /** Publishes both transitions before this tick's packets leave. */
     private void fogRevealStepped(MatchCore c, boolean revealedBefore) {
-        if (revealedBefore && !mapRevealed(c)) onFogRevealChanged.run();
+        if (revealedBefore != mapRevealed(c)) onFogRevealChanged.run();
     }
 
     /** The registry's hook: a saved match's record follows its lifecycle. */

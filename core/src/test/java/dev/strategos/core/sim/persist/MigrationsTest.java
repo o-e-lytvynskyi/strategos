@@ -73,6 +73,47 @@ class MigrationsTest {
     }
 
     @Test
+    void schemaNineKeepsEveryM14SectionWhileDiscardingLegacyScenarioMetadata() throws IOException {
+        try (InputStream stream =
+                Objects.requireNonNull(MigrationsTest.class.getResourceAsStream("/fixtures/match_v9.json"))) {
+            var old = json(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            var root = old.getValue().getAsJsonObject();
+            var play = root.getAsJsonObject("play");
+            assertThat(root.get("v").getAsInt()).isEqualTo(9);
+            assertThat(play.has("scenario")).isTrue();
+            var sections = JsonParser.parseString("""
+                {
+                  "victory":[{"condition":1,"holder":0,"endTick":200,"target":9}],
+                  "relics":[{"kind":1,"a":3,"b":4,"c":5}],
+                  "sites":[{"x":4,"y":1,"z":6,"owner":0}],
+                  "herds":[{"handle":11,"owner":0}],
+                  "market":[110,90,100,100],
+                  "trade":[{"handle":12,"home":13,"far":14,"cargo":5}],
+                  "auras":{"ids":["test:aura"],"rows":[{"emitter":15,"aura":0,"targets":[16]}]},
+                  "heroes":[{"faction":0,"alive":15,"used":["test:hero"],"regicide":15}]
+                }
+                """).getAsJsonObject();
+            sections.entrySet()
+                    .forEach(entry -> play.add(entry.getKey(), entry.getValue().deepCopy()));
+            root.add("pendingFootprints", JsonParser.parseString("[1,2,0,1]"));
+
+            var migrations = Migrations.production();
+            var migrated = migrations.migrate(old, SchemaVersion.CURRENT).getOrThrow();
+            assertThat(migrated.get("v").asInt(-1)).isEqualTo(10);
+            assertThat(migrated.get("play").get("scenario").result()).isEmpty();
+            var decoded = MatchSnapshotCodec.decode(old, migrations).getOrThrow();
+            assertThat(decoded.play().scenario()).isEqualTo(ScenarioRuntime.Saved.EMPTY);
+            assertThat(decoded.pendingFootprints()).containsExactly(1, 2, 0, 1);
+            var encoded = MatchSnapshotCodec.encode(JsonOps.INSTANCE, decoded).getAsJsonObject();
+            for (var entry : sections.entrySet()) {
+                assertThat(encoded.getAsJsonObject("play").get(entry.getKey()))
+                        .as(entry.getKey())
+                        .isEqualTo(entry.getValue());
+            }
+        }
+    }
+
+    @Test
     void aMissingVersionFails() {
         DataResult<Dynamic<JsonElement>> result = Migrations.production().migrate(json("{\"tick\":1}"), 1);
         assertThat(result.error()).isPresent();

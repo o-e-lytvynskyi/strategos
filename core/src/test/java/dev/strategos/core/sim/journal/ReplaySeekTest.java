@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import dev.strategos.core.content.TemplateSet;
+import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.port.JournalSink;
 import dev.strategos.core.protocol.Attack;
 import dev.strategos.core.protocol.Build;
@@ -35,25 +38,35 @@ import dev.strategos.core.sim.MatchQueries.PageState;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.SliceSource;
+import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.civ.RuleCatalogue;
+import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.nav.PageSummary;
+import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
 import dev.strategos.core.sim.persist.Migrations;
 import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.testkit.ReplayRunner;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ReplaySeekTest {
     @Test
@@ -244,6 +257,7 @@ class ReplaySeekTest {
         assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
         assertThat(resident.queries().pageState(1)).isEqualTo(PageState.RESIDENT);
         assertThat(live.core().snapshot().baselinePages()).isEqualTo(original);
+        assertThat(live.core().snapshot().evictedFloors()).isEmpty();
 
         // Rehydrate and touch the same pages in both matches to align the residency clocks hashed by
         // StateHasher.
@@ -259,6 +273,7 @@ class ReplaySeekTest {
         }
         assertThat(live.queries().pageState(1)).isEqualTo(PageState.RESIDENT);
         assertThat(live.core().snapshot().baselinePages()).isEqualTo(original);
+        assertThat(live.core().snapshot().evictedFloors()).isEmpty();
         assertThat(live.stateHash()).isEqualTo(resident.stateHash());
 
         var journal = live.core().journal();
@@ -275,7 +290,92 @@ class ReplaySeekTest {
     }
 
     @Test
-    void editRepublishedAfterCleanEvictionKeepsTheOriginalFogFloorAcrossRestore() {
+    void evictedLandAndWaterAffectOnlyModernHashes() {
+        var templates = TemplateSet.builtin();
+        var empty = SimHarness.builder().templates(templates).build().core().snapshot();
+        var modern = MatchCore.restoreReplay(
+                empty, templates, RuleCatalogue.DEFAULT, CorePorts.of(() -> 0L), SliceSource.NONE, false);
+        var legacy = MatchCore.restoreReplay(
+                empty, templates, RuleCatalogue.DEFAULT, CorePorts.of(() -> 0L), SliceSource.NONE, true);
+        long clean = modern.stateHash();
+        long historical = legacy.stateHash();
+        KernelAccess.restoreEvictedFloors(modern, List.of());
+        assertThat(modern.stateHash()).isEqualTo(clean);
+
+        int[] heights = new int[SurfacePage.COLUMNS];
+        Arrays.fill(heights, 16);
+        var land = IntList.of(heights);
+        KernelAccess.restoreEvictedFloors(modern, List.of(new MatchSnapshot.BaselinePage(0, land, IntList.of())));
+        long dry = modern.stateHash();
+        assertThat(dry).isNotEqualTo(clean);
+        KernelAccess.restoreEvictedFloors(modern, List.of(new MatchSnapshot.BaselinePage(0, land, land)));
+        long wet = modern.stateHash();
+        assertThat(wet).isNotEqualTo(dry);
+        assertThat(modern.stateHash()).isEqualTo(wet);
+
+        int[] changed = heights.clone();
+        changed[SurfacePage.COLUMNS - 1] = 32;
+        var raised = new MatchSnapshot.BaselinePage(0, IntList.of(changed), land);
+        KernelAccess.restoreEvictedFloors(modern, List.of(raised));
+        long higher = modern.stateHash();
+        assertThat(higher).isNotEqualTo(wet);
+        var flooded = new MatchSnapshot.BaselinePage(0, raised.floors(), IntList.of(changed));
+        KernelAccess.restoreEvictedFloors(modern, List.of(flooded));
+        assertThat(modern.stateHash()).isNotEqualTo(higher);
+        KernelAccess.restoreEvictedFloors(legacy, List.of(flooded));
+        assertThat(legacy.stateHash()).isEqualTo(historical);
+    }
+
+    private static MatchSnapshot decodeSnapshot(JsonObject json) {
+        return MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
+                .getOrThrow();
+    }
+
+    @Test
+    void matchingLegacyBindingsStillRequireTheRecordedMovementCheckpoints() {
+        var original = workerSet(TemplateSet.WORKER, 0.1);
+        var faster = workerSet(TemplateSet.WORKER, 0.3);
+        var other = workerSet(new TemplateId("strategos:unit/other"), 0.1);
+        var run = SimHarness.builder().templates(original).build();
+        int[] units = run.spawn(new FactionSlot(0), new Vec2d(4, 4), 1, 0);
+        run.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(units), new Vec2d(24, 4)));
+        run.runTicks(19);
+        var recorded = run.core().journal();
+        // Unit-only snapshots normally omit the binding table. Supply the table an older writer
+        // recorded.
+        var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, recorded.start()).getAsJsonObject();
+        var bindings = new JsonArray();
+        var binding = new JsonObject();
+        binding.addProperty("index", 0);
+        binding.addProperty("id", TemplateSet.WORKER.value());
+        bindings.add(binding);
+        json.add("templateBindings", bindings);
+        var start = decodeSnapshot(json);
+        assertThat(start.templateBindings()).containsExactly(new MatchSnapshot.TemplateBinding(0, TemplateSet.WORKER));
+        assertThat(faster.hash()).isNotEqualTo(original.hash());
+        var segment = new Journal.Segment(
+                start, run.tick(), recorded.nonEmptyTicks(), recorded.checkpointTicks(), recorded.checkpointHashes());
+        var legacy = new Journal(Journal.DEFAULT_CHECKPOINT_EVERY, List.of(segment), true);
+        var modern = new Journal(Journal.DEFAULT_CHECKPOINT_EVERY, List.of(segment));
+        assertThat(recorded.checkpointTicks()).containsExactly(run.tick());
+        assertThat(ReplayDriver.seekToTick(legacy, run.tick(), original).checkpointsMatched())
+                .isTrue();
+        assertThat(ReplayDriver.seekToTick(legacy, run.tick(), faster).checkpointsMatched())
+                .isFalse();
+        assertThatThrownBy(() -> ReplayDriver.seekToTick(modern, run.tick(), faster))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires template set");
+        assertThatThrownBy(() -> ReplayDriver.seekToTick(legacy, run.tick(), other))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires template set");
+    }
+
+    private static TemplateSet workerSet(TemplateId id, double speed) {
+        return new TemplateSet(List.of(new UnitTemplate(id, 0, "minecraft:villager", speed, 0.6f, 1.8f)));
+    }
+
+    @Test
+    void cleanEvictionAndSliceRestoreKeepBothFloorMapsEmpty() {
         var templates = TemplateSet.builtin();
         var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
         var bounds = new MatchBounds(144, 128, 0, 15, 1, ChunkMask.of(9, 8, (x, z) -> true));
@@ -298,28 +398,229 @@ class ReplaySeekTest {
             return summary == null ? null : PageSummary.decode(summary.encode());
         });
         assertThat(resumed.core().snapshot().baselinePages()).isEmpty();
+        assertThat(live.core().snapshot().evictedFloors()).isEmpty();
+        assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void releasingTheLastFootprintClearsFloorsBeforeCleanEviction(int offset) {
+        var templates = TemplateSet.builtin();
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+        var world = VoxelFixtures.flat(32, 16, 16, 1);
+
+        // Unmasked: only the restored match republishes the page before stepping.
+        var plain = new MatchBounds(32, 16, 0, 15, 1);
+        var live = SimHarness.builder()
+                .templates(templates)
+                .bounds(plain)
+                .rules(rules)
+                .build();
+        live.publishAll(world);
+        live.step();
+        live.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 16, 0, 0));
+        live.runTicks(10 + offset);
+        int house = live.queries().buildings().getFirst().handle();
+        assertThat(live.core().snapshot().evictedFloors()).hasSize(1);
+        KernelAccess.state(live.core()).queueDamage(new Damage(house, 0, 0, 0, 0, 0, List.of(), true));
+        live.step();
+        assertThat(live.queries().buildings()).isEmpty();
+        assertThat(live.core().snapshot().evictedFloors()).isEmpty();
+        var resumed = SimHarness.restore(live.core().snapshot(), templates);
+        assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        resumed.publishAll(world);
+        for (int tick = 0; tick < 5; tick++) {
+            live.step();
+            resumed.step();
+            assertThat(live.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        }
+
+        // Masked: slice-backed restore, then clean eviction on both.
+        var masked = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var maskedLive = SimHarness.builder()
+                .templates(templates)
+                .bounds(masked)
+                .rules(rules)
+                .build();
+        maskedLive.publishAll(world);
+        maskedLive.step();
+        maskedLive.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 16, 0, 0));
+        maskedLive.runTicks(10 + offset);
+        int maskedHouse = maskedLive.queries().buildings().getFirst().handle();
+        KernelAccess.state(maskedLive.core()).queueDamage(new Damage(maskedHouse, 0, 0, 0, 0, 0, List.of(), true));
+        maskedLive.step();
+        assertThat(maskedLive.core().snapshot().evictedFloors()).isEmpty();
+        var maskedResumed = SimHarness.restore(
+                maskedLive.core().snapshot(),
+                templates,
+                maskedLive.core().journal().segments().getLast()::slice);
+        for (int tick = 0; tick < 5; tick++) {
+            maskedLive.step();
+            maskedResumed.step();
+            assertThat(maskedLive.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(maskedResumed.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(maskedResumed.stateHash()).isEqualTo(maskedLive.stateHash());
+        }
+        for (var run : List.of(maskedLive, maskedResumed)) {
+            var pageCoord = new PageCoord(1, 0);
+            run.publish(TerrainPage.rebuild(pageCoord, world.slice(pageCoord).encode(), run.tick()));
+            run.step();
+            KernelAccess.evict(run.core(), 0, 1);
+            assertThat(run.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+            assertThat(run.core().snapshot().evictedFloors()).isEmpty();
+        }
+        assertThat(maskedResumed.stateHash()).isEqualTo(maskedLive.stateHash());
+    }
+
+    @Test
+    void aGateAddedAfterCleanEvictionRestoresWithoutInventingFloors() {
+        var templates = TemplateSet.builtin();
+        var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var live = SimHarness.builder().templates(templates).bounds(bounds).build();
+        live.publishAll(VoxelFixtures.flat(32, 16, 16, 1));
+        live.step();
+        KernelAccess.evict(live.core(), 0, 1);
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        var state = KernelAccess.state(live.core());
+        state.play().addGate(0, new int[] {(24 << 16) | 10});
+        live.runTicks(state.config().rules().pageK());
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        var saved = live.core().snapshot();
+        assertThat(saved.evictedFloors()).isEmpty();
+        var segment = live.core().journal().segments().getLast();
+        var ref =
+                saved.pages().stream().filter(page -> page.x() == 1).findFirst().orElseThrow();
+        assertThat(ref.pending()).isTrue();
+        assertThat(segment.slice(ref.slice())).isNotNull();
+        for (var slices : List.<SliceSource>of(segment::slice, SliceSource.NONE)) {
+            var resumed = restoreWithSummaries(live, saved, templates, slices);
+            assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        }
+    }
+
+    private static SimHarness restoreWithSummaries(
+            SimHarness live, MatchSnapshot saved, TemplateSet templates, SliceSource slices) {
+        return SimHarness.restore(saved, templates, slices, (page, mobility) -> {
+            var summary = live.queries().pageSummary(page, mobility);
+            return summary == null ? null : PageSummary.decode(summary.encode());
+        });
+    }
+
+    @Test
+    void anEditQueuedAfterCleanEvictionRestoresWithoutInventingFloors() {
+        var templates = TemplateSet.builtin();
+        var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var live = SimHarness.builder().templates(templates).bounds(bounds).build();
+        live.publishAll(VoxelFixtures.flat(32, 16, 16, 1));
+        live.step();
+        KernelAccess.evict(live.core(), 0, 1);
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        KernelAccess.state(live.core()).editVoxel(24, 1, 10, VoxelFixtures.SOLID);
+        var saved = live.core().snapshot();
+        assertThat(saved.terrainEdits()).isNotEmpty();
+        assertThat(saved.evictedFloors()).isEmpty();
+        var segment = live.core().journal().segments().getLast();
+        for (var slices : List.<SliceSource>of(segment::slice, SliceSource.NONE)) {
+            var resumed = restoreWithSummaries(live, saved, templates, slices);
+            assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        }
+    }
+
+    @Test
+    void evictionBeforeAnEditRebuildRetainsTheOriginalFloorUntilPublication() {
+        var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.of(2, 1, (x, z) -> true));
+        var live = SimHarness.builder().bounds(bounds).build();
+        var world = VoxelFixtures.flat(32, 16, 16, 1);
+        live.publishAll(world);
+        live.step();
+        var state = KernelAccess.state(live.core());
+        state.editVoxel(24, 1, 10, VoxelFixtures.SOLID);
+        KernelAccess.evict(live.core(), 0, 1);
+        var saved = live.core().snapshot();
+        assertThat(saved.baselinePages()).isEmpty();
+        assertThat(saved.evictedFloors())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isOne());
+        assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
+
+        live.publishAll(world);
+        live.step();
+        assertThat(live.core().snapshot().evictedFloors()).isEmpty();
+        assertThat(live.core().snapshot().baselinePages()).isEqualTo(saved.evictedFloors());
+        assertThat(Placing.world(state, -1).floor(24, 10)).isEqualTo(2);
+        assertThat(Placing.world(state, 0).floor(24, 10)).isEqualTo(1);
+    }
+
+    @Test
+    void editRepublishedAfterFootprintEvictionKeepsTheOriginalFogFloorAcrossRestore() {
+        var templates = TemplateSet.builtin();
+        var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
+        var bounds = new MatchBounds(144, 128, 0, 15, 1, ChunkMask.of(9, 8, (x, z) -> true));
+        var live = SimHarness.builder()
+                .templates(templates)
+                .bounds(bounds)
+                .rules(rules)
+                .build();
+        var world = VoxelFixtures.flat(144, 128, 16, 1);
+        live.publishAll(world);
+        live.step();
+        live.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(1), 16, 0, 0));
+        live.runTicks(10);
+        // The normal victim selector pins buildings. Exercise an older summary with a footprint
+        // directly.
+        KernelAccess.evict(live.core(), 0, 1);
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        assertThat(live.core().snapshot().baselinePages()).isEmpty();
+
+        var slices = live.core().journal().segments().getLast();
+        var saved = live.core().snapshot();
+        assertThat(saved.evictedFloors())
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isOne());
+        var decoded = decodeSnapshot(
+                MatchSnapshotCodec.encode(JsonOps.INSTANCE, saved).getAsJsonObject());
+        var resumed = restoreWithSummaries(live, decoded, templates, slices::slice);
+        var withoutSlices = restoreWithSummaries(live, decoded, templates, SliceSource.NONE);
+        for (var run : List.of(resumed, withoutSlices)) {
+            assertThat(run.core().snapshot().baselinePages()).isEmpty();
+            assertThat(run.core().snapshot().evictedFloors()).isEqualTo(saved.evictedFloors());
+        }
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
-        for (SimHarness run : List.of(live, resumed)) {
+        for (SimHarness run : List.of(live, resumed, withoutSlices)) {
             var state = KernelAccess.state(run.core());
             assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
-            run.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", Integer.toString(rules.residentPages())));
             run.publishAll(world);
             run.step();
             assertThat(run.queries().pageState(1)).isEqualTo(PageState.RESIDENT);
             assertThat(run.queries().visibleCell(0, 24, 10)).isFalse();
             assertThat(Placing.world(state, -1).floor(24, 10)).isEqualTo(3);
             assertThat(Placing.world(state, 0).floor(24, 10)).isEqualTo(1);
+            assertThat(run.core().snapshot().evictedFloors()).isEmpty();
             assertThat(run.core().snapshot().baselinePages())
                     .singleElement()
                     .satisfies(page -> assertThat(page.index()).isEqualTo(1));
         }
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        // Slice-less masked republish rebuilds all 72 pages' pace/residency state; resumed checks full hash parity.
 
         var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
-        var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
+        var decodedAfterEdit = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
                 .getOrThrow();
         var updatedSlices = live.core().journal().segments().getLast();
-        var restored = SimHarness.restore(decoded, templates, updatedSlices::slice);
+        var restored = SimHarness.restore(decodedAfterEdit, templates, updatedSlices::slice);
         var restoredState = KernelAccess.state(restored.core());
         assertThat(Placing.world(restoredState, 0).floor(24, 10)).isEqualTo(1);
         assertThat(Placing.world(restoredState, -1).floor(24, 10)).isEqualTo(3);
@@ -353,11 +654,19 @@ class ReplaySeekTest {
             var summary = live.queries().pageSummary(page, mobility);
             return summary == null ? null : PageSummary.decode(summary.encode());
         });
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        for (SimHarness run : List.of(live, resumed)) {
+            assertThat(run.core().snapshot().evictedFloors()).isEmpty();
+            run.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", Integer.toString(rules.residentPages())));
+            run.publishAll(world);
+            run.step();
+            assertThat(run.core().snapshot().baselinePages()).isEmpty();
+        }
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
         for (SimHarness run : List.of(live, resumed)) {
             var state = KernelAccess.state(run.core());
             assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
-            run.submit(PlayerSlot.ADMIN, new RuleChange("residentPages", Integer.toString(rules.residentPages())));
             run.publishAll(world);
             run.step();
             assertThat(run.queries().pageState(1)).isEqualTo(PageState.RESIDENT);

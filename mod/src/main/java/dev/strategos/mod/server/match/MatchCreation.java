@@ -367,19 +367,8 @@ final class MatchCreation {
                             MatchPersistence.snapshotSupplier(core, null),
                             saved::epoch,
                             registry.settings().reconnect().timeoutNanos());
-            MatchRuntime rt = new MatchRuntime(
-                    id,
-                    space,
-                    options.source(),
-                    policy,
-                    saved != null,
-                    core,
-                    data,
-                    registry.spawnBudget(),
-                    mapId,
-                    null,
-                    true,
-                    registry.settings().reconnect().timeoutNanos());
+            MatchRuntime rt =
+                    registry.runtime(id, space, options.source(), policy, saved != null, core, data, mapId, null);
             SaveTarget save = saved == null
                     ? null
                     : new SaveTarget(
@@ -454,6 +443,7 @@ final class MatchCreation {
             if (prepareEntered) rollback(failure, release);
             rollback(failure, rt::releaseFollowTickets);
             rollback(failure, rt::clearImport);
+            rollback(failure, () -> registry.writer().forget(rt.space().level(), id.value()));
             if (registry.get(id) != null) rollback(failure, () -> registry.drop(rt));
             if (save != null) {
                 rollback(failure, () -> registry.persistence().forget(rt, save.registry(), save.file()));
@@ -567,19 +557,8 @@ final class MatchCreation {
                     saved::epoch,
                     registry.settings().reconnect().timeoutNanos());
         }
-        MatchRuntime rt = new MatchRuntime(
-                id,
-                space,
-                options.source(),
-                policy,
-                saved != null,
-                core,
-                data,
-                registry.spawnBudget(),
-                mapId,
-                area.id(),
-                false,
-                registry.settings().reconnect().timeoutNanos());
+        MatchRuntime rt =
+                registry.runtime(id, space, options.source(), policy, saved != null, core, data, mapId, area.id());
         SaveTarget save = saved == null
                 ? null
                 : new SaveTarget(

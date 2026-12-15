@@ -133,13 +133,15 @@ public final class StateHasher {
             }
         }
 
-        if (!s.treasury().empty()) { // only once a faction holds or spent something, so older states keep their hashes
+        if (!s.treasury().empty()) { // only once a faction holds or spent something, so older states keep their
+            // hashes
             h = s.treasury().mix(h);
         }
         if (!s.terrainEdits().empty()) { // only once the core edited its terrain (M3)
             h = s.terrainEdits().mix(h);
         }
         h = s.terrain().mixBaseline(h);
+        h = s.terrain().mixEvictedFloors(h);
         if (s.nodes().count() > 0) { // only once a match found resource nodes (ECO-02)
             h = s.nodes().mix(h);
         }
@@ -301,7 +303,8 @@ public final class StateHasher {
             h = Hasher.mix(h, rules.followTickets());
         }
 
-        if (config.hasCustomCivs()) { // the civilisations by id string, in faction order; the default hashes as before
+        if (config.hasCustomCivs()) { // the civilisations by id string, in faction order; the default hashes
+            // as before
             for (int f = 0; f < config.factions(); f++) {
                 String civ = config.civ(f).value();
                 h = Hasher.mix(h, civ.length());

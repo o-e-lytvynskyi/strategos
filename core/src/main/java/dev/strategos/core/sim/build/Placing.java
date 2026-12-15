@@ -403,12 +403,11 @@ public final class Placing {
     }
 
     private static boolean allVisible(VisionGrid grid, Footprint at, Blueprint blueprint) {
-        for (int x = 0; x < blueprint.sizeX(); x++) {
-            for (int z = 0; z < blueprint.sizeZ(); z++) {
-                if (blueprint.covers(x, z) && !visible(grid, at.worldX(x, z), at.worldZ(x, z))) {
-                    return false;
-                }
-            }
+        for (int i = 0; i < blueprint.columnCount(); i++) {
+            int column = blueprint.column(i);
+            int x = column >>> 16;
+            int z = column & 0xFFFF;
+            if (!visible(grid, at.worldX(x, z), at.worldZ(x, z))) return false;
         }
         return true;
     }
@@ -430,23 +429,23 @@ public final class Placing {
         double startZ = s.motion().z(unit);
         double bestDistance = Double.POSITIVE_INFINITY;
         @Nullable Vec2d best = null;
-        for (int x = 0; x < blueprint.sizeX(); x++) {
-            for (int z = 0; z < blueprint.sizeZ(); z++) {
-                if (!blueprint.covers(x, z)) continue;
-                int wx = at.worldX(x, z);
-                int wz = at.worldZ(x, z);
-                if (visible(vision, wx, wz)) continue;
-                double dx = wx + 0.5 - startX;
-                double dz = wz + 0.5 - startZ;
-                double distance = dx * dx + dz * dz;
-                if (distance >= bestDistance) continue;
-                Vec2d point = new Vec2d(wx + 0.5, wz + 0.5);
-                int checked = 0;
-                while (checked < orders.anchorCount(unit) && !point.equals(orders.anchor(unit, checked))) checked++;
-                if (checked == orders.anchorCount(unit)) {
-                    bestDistance = distance;
-                    best = point;
-                }
+        for (int i = 0; i < blueprint.columnCount(); i++) {
+            int column = blueprint.column(i);
+            int x = column >>> 16;
+            int z = column & 0xFFFF;
+            int wx = at.worldX(x, z);
+            int wz = at.worldZ(x, z);
+            if (visible(vision, wx, wz)) continue;
+            double dx = wx + 0.5 - startX;
+            double dz = wz + 0.5 - startZ;
+            double distance = dx * dx + dz * dz;
+            if (distance >= bestDistance) continue;
+            Vec2d point = new Vec2d(wx + 0.5, wz + 0.5);
+            int checked = 0;
+            while (checked < orders.anchorCount(unit) && !point.equals(orders.anchor(unit, checked))) checked++;
+            if (checked == orders.anchorCount(unit)) {
+                bestDistance = distance;
+                best = point;
             }
         }
         return best;
@@ -478,12 +477,12 @@ public final class Placing {
         if (vision == null) {
             return true;
         }
-        for (int x = 0; x < blueprint.sizeX(); x++) {
-            for (int z = 0; z < blueprint.sizeZ(); z++) {
-                if (blueprint.covers(x, z)
-                        && !vision.isExplored(VisionGrid.cellOf(at.worldX(x, z)), VisionGrid.cellOf(at.worldZ(x, z)))) {
-                    return false;
-                }
+        for (int i = 0; i < blueprint.columnCount(); i++) {
+            int column = blueprint.column(i);
+            int x = column >>> 16;
+            int z = column & 0xFFFF;
+            if (!vision.isExplored(VisionGrid.cellOf(at.worldX(x, z)), VisionGrid.cellOf(at.worldZ(x, z)))) {
+                return false;
             }
         }
         return true;

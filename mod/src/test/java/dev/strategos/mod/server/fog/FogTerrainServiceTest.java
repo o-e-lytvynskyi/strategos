@@ -13,7 +13,6 @@ import dev.strategos.mod.server.match.OfflineMatchFixture;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -391,23 +390,36 @@ class FogTerrainServiceTest {
     }
 
     @Test
-    void resendBatchesCountProcessedChunksAndSkipUntracked() {
-        var chunks = new ArrayDeque<ChunkPos>();
-        for (int i = 0; i < 18; i++) chunks.add(new ChunkPos(i, 0));
-        var sent = new ArrayList<ChunkPos>();
-        java.util.function.Predicate<ChunkPos> sendTracked = pos -> {
-            if (pos.x == 2) return false;
-            sent.add(pos);
-            return true;
-        };
-        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isEqualTo(8);
-        assertThat(chunks).hasSize(10);
-        assertThat(sent).hasSize(7).doesNotContain(new ChunkPos(2, 0));
-        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isEqualTo(8);
-        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isEqualTo(2);
-        assertThat(chunks).isEmpty();
-        assertThat(FogTerrainService.drainResendBatch(chunks, 8, sendTracked)).isZero();
-        assertThat(sent).hasSize(17);
+    void resendsWaitForTicksAndRecheckTrackingAndConnection() {
+        var service = new FogTerrainService(new MatchSpace(Level.OVERWORLD, BlockPos.ZERO, 320, 16, 0, 15), 2, null);
+        var viewer = new UUID(0, 25);
+        var chunks = new ArrayList<ChunkPos>();
+        for (int x = 19; x >= 0; x--) chunks.add(new ChunkPos(x, 0));
+        var sent = new ArrayList<Integer>();
+        var target = new FogTerrainService.ResendTarget(
+                new Object(), pos -> pos.x != 10, pos -> sent.add(pos.x), () -> true);
+        var center = new ChunkPos(0, 0);
+        service.resendTrackedChunks(viewer, target, center, chunks::forEach, pos -> false);
+        assertThat(sent).isEmpty();
+
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2, 3, 4, 5, 6, 7);
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15);
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19);
+        service.drainResends(id -> {
+            throw new AssertionError("drained queue retained");
+        });
+
+        var stale =
+                new FogTerrainService.ResendTarget(new Object(), target.tracks(), target.send(), target.accepting());
+        service.resendTrackedChunks(viewer, stale, center, chunks::forEach, pos -> false);
+        service.drainResends(id -> target);
+        assertThat(sent).hasSize(19);
+        service.drainResends(id -> {
+            throw new AssertionError("stale queue retained");
+        });
     }
 
     private @Nullable Object offThreadSend(UUID viewer, Object connection) {
@@ -449,32 +461,35 @@ class FogTerrainServiceTest {
     }
 
     @Test
-    void offThreadTerrainFailsClosedOnceARevealedMapStopsBeingRevealed() {
+    void ruleChangesPublishBothRevealTransitionsBeforeRefresh(@TempDir Path dir) {
         var viewer = new UUID(0, 23);
         var connection = new Object();
-        packetFilter.realms(ignored -> Level.OVERWORLD);
-        // revealMap was true: no fogged realm is published and an off-thread terrain send passes.
-        packetFilter.updateActiveFog(Set.of(), Map.of());
-        assertThat(offThreadSend(viewer, connection)).isSameAs(packetFilter.passThrough);
+        var registry = fixture(dir, viewer, connection);
+        var match = OfflineMatchFixture.registerCreated(registry, space);
+        OfflineMatchFixture.activate(match);
 
-        // revealMap flips to false inside the step: the realm is guarded before any packet of the tick leaves.
-        packetFilter.ensureFogDimension(Level.OVERWORLD);
-
-        assertThat(offThreadSend(viewer, connection)).isNull();
+        OfflineMatchFixture.stepReveal(match, true);
+        assertThat(offThreadTerrain(viewer, connection)).isSameAs(packetFilter.passThrough);
+        OfflineMatchFixture.stepReveal(match, false);
+        assertThat(offThreadTerrain(viewer, connection)).isNull();
         assertThat(packetFilter.offThreadDrops()).isOne();
     }
 
     @Test
-    void ensureFogDimensionKeepsLegitimateOmniscientViewersExempt() {
-        var observer = new UUID(0, 24);
-        var connection = new Object();
+    void lateLogoutOnlyClearsTheDepartingTransportGuard() {
+        var viewer = new UUID(0, 24);
+        var old = new Object();
+        var current = new Object();
         packetFilter.realms(ignored -> Level.OVERWORLD);
-        packetFilter.updateActiveFog(Set.of(), Map.of(new Guard(observer, connection), true));
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
+        assertThat(offThreadSend(viewer, old)).isNull();
+        assertThat(offThreadSend(viewer, current)).isNull();
+        assertThat(packetFilter.isDisconnecting(viewer, old)).isTrue();
+        assertThat(packetFilter.isDisconnecting(viewer, current)).isTrue();
 
-        packetFilter.ensureFogDimension(Level.OVERWORLD);
-        packetFilter.ensureFogDimension(Level.OVERWORLD); // idempotent
-
-        assertThat(offThreadSend(observer, connection)).isSameAs(packetFilter.passThrough);
+        packetFilter.loggedOut(viewer, old);
+        assertThat(packetFilter.isDisconnecting(viewer, old)).isFalse();
+        assertThat(packetFilter.isDisconnecting(viewer, current)).isTrue();
     }
 
     private static ClientboundLevelChunkWithLightPacket chunkPacket(int x, int z) {

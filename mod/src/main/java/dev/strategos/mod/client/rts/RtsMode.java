@@ -41,6 +41,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -475,6 +477,14 @@ public final class RtsMode {
         var journal = JournalFormat.decode(DiskJournal.readReplay(StrategosClient.replayFiles(), file))
                 .journal();
         var source = JournalPlayback.open(journal, StrategosClient.templates(), TemplateSet.builtin());
+        openReplay(source, StrategosClient.model(), () -> mc.screen, mc::setScreen);
+    }
+
+    void openReplay(
+            JournalPlayback source,
+            ClientMatchModel model,
+            Supplier<@Nullable Screen> currentScreen,
+            Consumer<@Nullable Screen> setScreen) {
         var playback = new ReplayPlaybackController(source);
         var camera = new CameraRig(
                 new CameraLimits(0, 0, source.sizeX(), source.sizeZ(), CameraLimits.MARGIN),
@@ -484,25 +494,25 @@ public final class RtsMode {
                 180);
         var replayInput = new InputState(keys.current());
         var screen = new RtsScreen(this);
-        Screen previous = mc.screen;
+        Screen previous = currentScreen.get();
         InputState previousInput = input;
         double previousZoom = zoom;
         try {
-            playback.projectTo(StrategosClient.model(), REPLAY_MATCH);
+            playback.projectTo(model, REPLAY_MATCH);
             replayParent = previous;
             replayCamera = camera;
             replaySource = source;
             replay = playback;
             input = replayInput;
             zoom = 0;
-            mc.setScreen(screen);
+            setScreen.accept(screen);
         } catch (RuntimeException | Error failure) {
-            clearReplay();
+            clearReplay(model);
             input = previousInput;
             zoom = previousZoom;
-            if (!Objects.equals(mc.screen, previous)) {
+            if (!Objects.equals(currentScreen.get(), previous)) {
                 try {
-                    mc.setScreen(previous);
+                    setScreen.accept(previous);
                 } catch (RuntimeException | Error cleanup) {
                     if (!Objects.equals(cleanup, failure)) failure.addSuppressed(cleanup);
                 }
@@ -515,18 +525,18 @@ public final class RtsMode {
         if (replay == null) return;
         replay.cancelSeekPreview();
         Screen previous = replayParent;
-        clearReplay();
+        clearReplay(StrategosClient.model());
         input = null;
         zoom = 0;
         Minecraft.getInstance().setScreen(previous);
     }
 
-    private void clearReplay() {
+    private void clearReplay(ClientMatchModel model) {
         replay = null;
         replayCamera = null;
         replaySource = null;
         replayParent = null;
-        StrategosClient.model().clear();
+        model.clear();
     }
 
     public @Nullable ReplayPlaybackController replay() {
@@ -648,6 +658,10 @@ public final class RtsMode {
     /** Whether the key pressed is the current key of {@code action}'s mapping, rebinds included. */
     public boolean isKey(Action action, int keyCode, int scanCode) {
         return keys.mapping(action).matches(keyCode, scanCode);
+    }
+
+    double pendingZoom() {
+        return zoom;
     }
 
     void zoom(double notches) {

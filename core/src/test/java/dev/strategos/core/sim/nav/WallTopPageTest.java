@@ -5,23 +5,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.strategos.core.content.Blueprint;
 import dev.strategos.core.content.Footprint;
 import dev.strategos.core.content.PlaceholderBlueprints;
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Victory;
+import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.KernelAccess;
 import dev.strategos.core.sim.MatchBounds;
+import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.TerrainPage;
+import dev.strategos.core.sim.build.BuildingLife;
+import dev.strategos.core.sim.build.BuildingStore;
+import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.build.WallTops;
+import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.space.ChunkMask;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -262,6 +270,47 @@ class WallTopPageTest {
         assertThat(o.lowerTop(5, 5, 5)).isTrue();
         assertThat(o.of(page).hasTops()).isFalse();
         assertThat(o.copy().topAt(5, 5, 5 * 16)).isFalse();
+    }
+
+    @Test
+    void foundationChecksSlopeOnlyWithSightOrLegacyRulesUntilCommit() {
+        var templates = TemplateSet.builtin();
+        var h = SimHarness.builder()
+                .templates(templates)
+                .size(32, 32)
+                .yBand(0, 31, 1)
+                .build();
+        var world = VoxelFixtures.flat(32, 32, 32, 1);
+        world.fill(10, 1, 5, 11, 1, 8, VoxelFixtures.SOLID);
+        h.publishAll(world);
+        h.step();
+        var snapshot = h.core().snapshot();
+        var segment = h.core().journal().segments().getLast();
+        int wall = Objects.requireNonNull(templates.byId(new TemplateId("strategos:building/stone_wall")))
+                .netIndex();
+        var at = Footprint.of(Objects.requireNonNull(templates.blueprint(wall)), 8, 6, 0);
+        for (boolean legacy : List.of(false, true)) {
+            for (boolean visible : List.of(false, true)) {
+                var core = MatchCore.restoreReplay(
+                        snapshot, templates, RuleCatalogue.DEFAULT, CorePorts.of(() -> 0L), segment::slice, legacy);
+                var state = KernelAccess.state(core);
+                var grid = Objects.requireNonNull(core.vision()).grid(0);
+                if (visible) grid.revealAll();
+                var cost = new long[state.config().rules().economy().size()];
+                int site = BuildingLife.placeFoundation(state, wall, 0, at, 1, cost);
+                assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.FOUNDATION);
+                assertThat(state.buildings().sloped(site)).isEqualTo(visible || legacy);
+                if (!visible && !legacy) {
+                    assertThat(Construction.commit(state, site)).isTrue();
+                    assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.FOUNDATION);
+                    assertThat(state.buildings().sloped(site)).isFalse();
+                    grid.revealAll();
+                    assertThat(Construction.commit(state, site)).isTrue();
+                    assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.CONSTRUCTING);
+                    assertThat(state.buildings().sloped(site)).isTrue();
+                }
+            }
+        }
     }
 
     @Test

@@ -589,10 +589,15 @@ class SacredSiteTest {
         return h;
     }
 
-    /** The hash a conquest match with no sites had on the commit before sacred sites (M14 T12, 1abc2185), same scene. */
     private static final long LEGACY_SEED = 7L;
 
-    private static final long LEGACY_HASH = -4918476460567468565L;
+    /**
+     * This site-free conquest scene hashed to -4918476460567468565L before sacred sites (M14 T12, 1abc2185).
+     * M15 FOW-06 hashes pre-footprint evictedFloors in this fogged, non-legacy match so a restart without
+     * slices preserves the same hidden terrain. An empty SiteStore still contributes nothing to the hash.
+     * STRJ v1/v2 legacy replays retain their original hashes.
+     */
+    private static final long LEGACY_HASH = 5518595337997847216L;
 
     @Test
     void aLegacyMatchKeepsTheStateHashItHadBeforeSites() {

@@ -61,7 +61,7 @@ public final class ScenarioSystem implements MatchSystem {
             }
             boolean warn = fired < 0 || state.tick() / 200 != fired / 200;
             boolean repeatable = trigger.repeatable();
-            if ((repeatable || preflightOneShot(state, trigger.actions(), i, warn))
+            if ((repeatable || state.legacyReplay() || preflightOneShot(state, trigger.actions(), i, warn))
                     && (executeActions(state, trigger.actions(), i, warn) || repeatable)) {
                 runtime.fired(i, state.tick());
             } else {

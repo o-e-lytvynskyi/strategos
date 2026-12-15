@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("slow") // a whole match or scene: verifySlow, not verify (core-test-budget)
 class AiHintsTest {
-    private static final CivId VARIANT = new CivId("t:variant");
+    static final CivId VARIANT = new CivId("t:variant");
     private static final TemplateId HOUSE = new TemplateId("strategos:building/house");
     private static final TemplateId STOREHOUSE = new TemplateId("strategos:building/storehouse");
     private static final long MINUTE = 1_200;
@@ -41,7 +41,7 @@ class AiHintsTest {
     private static final long[] SEEDS = {1, 2, 3};
 
     /** The built-in templates with civilisation {@link #VARIANT}: the default's, playing {@code rules}. */
-    private static TemplateSet variant(String rules) {
+    static TemplateSet variant(String rules) {
         TemplateSet builtin = TemplateSet.builtin();
         List<TemplateCompiler.Flat> flats = new ArrayList<>();
         for (UnitTemplate t : builtin.all()) {

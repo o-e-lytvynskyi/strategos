@@ -27,7 +27,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -222,7 +224,12 @@ public final class FogTerrainService {
         }
 
         public void loggedOut(ServerPlayer player) {
-            connections.remove(player.getUUID(), player.connection.getConnection());
+            loggedOut(player.getUUID(), player.connection.getConnection());
+        }
+
+        void loggedOut(UUID player, Object transport) {
+            connections.remove(player, transport);
+            disconnecting.remove(Guard.of(player, transport));
         }
 
         void rememberConnection(UUID player, Object transport) {
@@ -278,15 +285,6 @@ public final class FogTerrainService {
             Map<Guard, Boolean> viewers = new HashMap<>(current.viewers());
             viewers.replaceAll((guard, omniscient) -> guard.player().equals(player) ? Boolean.FALSE : omniscient);
             updateActiveFog(dimensions, viewers);
-        }
-
-        /** Guards {@code dimension} at once, before the end-of-tick sync, when its map stops being revealed. */
-        public void ensureFogDimension(Object dimension) {
-            FogSnapshot current = fog;
-            if (current.dimensions().contains(dimension)) return;
-            Set<Object> dimensions = new HashSet<>(current.dimensions());
-            dimensions.add(dimension);
-            updateActiveFog(dimensions, current.viewers());
         }
 
         /** Whether this connection was already dropped and kicked as {@code viewerId}. */
@@ -581,64 +579,81 @@ public final class FogTerrainService {
             resends.remove(viewer);
             return;
         }
+        resendTrackedChunks(
+                viewer,
+                resendTarget(player),
+                player.chunkPosition(),
+                player.getChunkTrackingView()::forEach,
+                pos -> player.connection.chunkSender.isPending(pos.toLong()));
+    }
+
+    void resendTrackedChunks(
+            UUID viewer,
+            ResendTarget target,
+            ChunkPos center,
+            Consumer<Consumer<ChunkPos>> tracked,
+            Predicate<ChunkPos> pending) {
         List<ChunkPos> chunks = new ArrayList<>();
-        player.getChunkTrackingView().forEach(pos -> {
-            if (affectedLight(pos.x, pos.z) && !player.connection.chunkSender.isPending(pos.toLong())) {
-                chunks.add(pos);
-            }
+        tracked.accept(pos -> {
+            if (affectedLight(pos.x, pos.z) && !pending.test(pos)) chunks.add(pos);
         });
         if (chunks.isEmpty()) {
             resends.remove(viewer);
             return;
         }
-        ChunkPos center = player.chunkPosition();
         chunks.sort(Comparator.comparingInt(pos -> centerDistanceSquared(pos, center)));
-        resends.put(viewer, new ChunkResend(player.connection, new ArrayDeque<>(chunks)));
+        resends.put(viewer, new ChunkResend(target.connection(), new ArrayDeque<>(chunks)));
     }
 
-    /**
-     * Sends the queued projections in bounded batches: no more than {@link #RESEND_CHUNKS_PER_TICK} packets a tick, one
-     * tick's work at most, none twice, none for a chunk vanilla's own sender still owes, and none to a stale connection
-     * or a viewer that left the realm.
-     */
-    @SuppressWarnings("ReferenceEquality") // A reconnect must discard work queued for its previous connection.
+    record ResendTarget(
+            Object connection, Predicate<ChunkPos> tracks, Consumer<ChunkPos> send, BooleanSupplier accepting) {}
+
     private void drainResends(MinecraftServer server, MatchRegistry registry, MatchRuntime match) {
+        drainResends(viewer -> {
+            var player = server.getPlayerList().getPlayer(viewer);
+            if (player == null
+                    || !seatStillIn(registry.seatOf(viewer), match)
+                    || !space.level().equals(player.serverLevel().dimension())) {
+                return null;
+            }
+            return resendTarget(player);
+        });
+    }
+
+    private static ResendTarget resendTarget(ServerPlayer player) {
+        return new ResendTarget(
+                player.connection,
+                pos -> tracks(player, pos.x, pos.z, pos.toLong()),
+                pos -> resend(player, pos),
+                player.connection::isAcceptingMessages);
+    }
+
+    private static void resend(ServerPlayer player, ChunkPos pos) {
+        ServerLevel level = player.serverLevel();
+        LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+        if (chunk == null) return;
+        var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
+        NetGateway.sendRawPacket(player, chunk.getAuxLightManager(pos).sendLightDataTo(packet));
+    }
+
+    /** Recheck the viewer and tracking on every tick. Even skipped chunks consume the work budget. */
+    @SuppressWarnings("ReferenceEquality") // A reconnect must discard work queued for its previous connection.
+    void drainResends(Function<UUID, @Nullable ResendTarget> lookup) {
         for (var it = resends.entrySet().iterator(); it.hasNext(); ) {
             var entry = it.next();
-            var player = server.getPlayerList().getPlayer(entry.getKey());
-            var seat = registry.seatOf(entry.getKey());
-            if (player == null
-                    || !seatStillIn(seat, match)
-                    || player.connection != entry.getValue().connection()
-                    || !player.connection.isAcceptingMessages()
-                    || !space.level().equals(player.serverLevel().dimension())) {
+            var target = lookup.apply(entry.getKey());
+            if (target == null || target.connection() != entry.getValue().connection()) {
                 it.remove();
                 continue;
             }
-            ServerLevel level = player.serverLevel();
             Queue<ChunkPos> chunks = entry.getValue().chunks();
-            drainResendBatch(chunks, RESEND_CHUNKS_PER_TICK, pos -> {
-                if (!tracks(player, pos.x, pos.z, pos.toLong())) return false;
-                LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-                if (chunk == null) return false;
-                var packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
-                NetGateway.sendRawPacket(player, chunk.getAuxLightManager(pos).sendLightDataTo(packet));
-                if (!player.connection.isAcceptingMessages()) chunks.clear();
-                return true;
-            });
-            if (chunks.isEmpty()) it.remove();
-        }
-    }
-
-    static int drainResendBatch(Queue<ChunkPos> chunks, int limit, Predicate<ChunkPos> trySend) {
-        int processed = 0;
-        while (processed < limit && !chunks.isEmpty()) {
-            if (trySend.test(chunks.remove())) {
-                // sent; either way the chunk is processed
+            for (int i = 0; i < RESEND_CHUNKS_PER_TICK && !chunks.isEmpty(); i++) {
+                if (!target.accepting().getAsBoolean()) break;
+                ChunkPos pos = chunks.remove();
+                if (target.tracks().test(pos)) target.send().accept(pos);
             }
-            processed++;
+            if (chunks.isEmpty() || !target.accepting().getAsBoolean()) it.remove();
         }
-        return processed;
     }
 
     @SuppressWarnings("ReferenceEquality") // Match ownership is tied to the runtime instance.
@@ -646,7 +661,7 @@ public final class FogTerrainService {
         return seat != null && seat.match() == match;
     }
 
-    private record ChunkResend(ServerGamePacketListenerImpl connection, Queue<ChunkPos> chunks) {}
+    private record ChunkResend(Object connection, Queue<ChunkPos> chunks) {}
 
     public static void refresh(StrategosServer server) {
         server.fogPacketFilter().sync(server.matches());

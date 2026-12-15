@@ -14,10 +14,17 @@ import dev.strategos.core.protocol.RejectReason;
 import dev.strategos.core.protocol.ScenarioObjectivesView.ObjectiveView;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.sim.CommandEnvelope;
+import dev.strategos.core.sim.CorePorts;
 import dev.strategos.core.sim.MatchBounds;
+import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.MatchEnded;
 import dev.strategos.core.sim.MatchRules;
+import dev.strategos.core.sim.SliceSource;
+import dev.strategos.core.sim.TickInputs;
+import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.sim.command.ScenarioSetup;
+import dev.strategos.core.sim.econ.Amount;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.sim.journal.JournalFormat;
 import dev.strategos.core.sim.journal.ReplayDriver;
@@ -100,11 +107,8 @@ class ScenarioEngineTest {
         assertThat(h.results().getLast().firstReason()).isEqualTo(RejectReason.INVALID_ARGUMENT);
     }
 
-    @Test
-    void aRejectedWaveStopsTheOneShotAndItsFailureSurvivesRestore() {
-        var live =
-                SimHarness.builder().size(64, 64).rules(new MatchRules(64, 1)).build();
-        live.submit(PlayerSlot.ADMIN, new InstallScenario("""
+    private static InstallScenario rejectedWave() {
+        return new InstallScenario("""
             {"objectives":[{"id":"muster","titleKey":"test.muster"}],
              "triggers":[{"id":"arrival","actions":[
                {"type":"SHOW_OBJECTIVE","objectiveId":"muster"},
@@ -113,7 +117,36 @@ class ScenarioEngineTest {
                {"type":"COMPLETE_OBJECTIVE","objectiveId":"muster"},
                {"type":"END_MATCH","winnerFaction":0}
              ]}]}
-            """));
+            """);
+    }
+
+    @Test
+    void legacyOneShotKeepsTheObjectiveAndGrantBeforeARejectedWave() {
+        var start =
+                SimHarness.builder().size(64, 64).rules(new MatchRules(64, 1)).build();
+        var core = MatchCore.restoreReplay(
+                start.core().snapshot(),
+                TEMPLATES,
+                RuleCatalogue.DEFAULT,
+                CorePorts.of(() -> 0L),
+                SliceSource.NONE,
+                true);
+        core.step(new TickInputs(1, List.of(new CommandEnvelope(PlayerSlot.ADMIN, 0, 0, rejectedWave()))));
+
+        assertThat(core.snapshot().play().scenario().lastFired()).containsExactly(ScenarioRuntime.FAILED);
+        assertThat(core.queries().scenarioObjectives(0, false))
+                .containsExactly(new ObjectiveView("muster", "test.muster", State.ACTIVE));
+        var faction = new FactionSlot(0);
+        assertThat(core.queries().unitHandlesOf(faction)).isEmpty();
+        int food = core.queries().config().rules().economy().indexOf("food");
+        assertThat(core.queries().treasury(faction).granted().get(food)).isEqualTo(Amount.UNIT);
+    }
+
+    @Test
+    void aRejectedWaveStopsTheOneShotAndItsFailureSurvivesRestore() {
+        var live =
+                SimHarness.builder().size(64, 64).rules(new MatchRules(64, 1)).build();
+        live.submit(PlayerSlot.ADMIN, rejectedWave());
         live.step();
         var snapshot = live.core().snapshot();
         assertThat(snapshot.play().scenario().lastFired()).containsExactly(ScenarioRuntime.FAILED);

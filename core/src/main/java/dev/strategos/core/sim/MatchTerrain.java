@@ -54,6 +54,8 @@ final class MatchTerrain {
     private @Nullable SurfacePage landBaselinePage;
     private long baselineHash;
     private boolean baselineHashDirty;
+    private long evictedFloorsHash;
+    private boolean evictedFloorsHashDirty;
     private final BitSet wantedPages = new BitSet();
     private final BitSet followPages = new BitSet();
     private final byte @Nullable [] summaryFootprintDirs;
@@ -297,13 +299,13 @@ final class MatchTerrain {
         for (int k = 0; k < victims.length; k++) {
             int v = victims[k];
             inf[k] = PageSummary.of(surfaces, v);
-            if (tracksEvictedFloors(v) && !evictedFloors.containsKey(v)) {
+            if (tracksEvictedFloors(v) && needsEvictedFloors(v) && !evictedFloors.containsKey(v)) {
                 VoxelSlice slice = baselineSlice(v);
                 if (slice != null) {
                     SurfacePage land = hasTerrainOverlay(v)
                             ? originalLand(v, slice)
                             : surfaces.page(v % surfaces.pagesX(), v / surfaces.pagesX());
-                    evictedFloors.put(v, placementFloors(v, land, slice));
+                    putEvictedFloors(v, placementFloors(v, land, slice));
                 }
             }
         }
@@ -329,6 +331,21 @@ final class MatchTerrain {
 
     private boolean tracksEvictedFloors(int index) {
         return !state.legacyReplay() && !baselinePages.containsKey(index);
+    }
+
+    private boolean needsEvictedFloors(int index) {
+        return footprints.any(index)
+                || terrainEdits.count(index) > 0
+                || (pendingEdits != null && pendingEdits[index] != null);
+    }
+
+    private void putEvictedFloors(int index, MatchSnapshot.BaselinePage page) {
+        evictedFloors.put(index, page);
+        evictedFloorsHashDirty = true;
+    }
+
+    private void removeEvictedFloors(int index) {
+        if (evictedFloors.remove(index) != null) evictedFloorsHashDirty = true;
     }
 
     private @Nullable VoxelSlice baselineSlice(int index) {
@@ -392,7 +409,7 @@ final class MatchTerrain {
         SurfacePage land = hasTerrainOverlay(index)
                 ? originalLand(index, slice)
                 : surfaces.page(index % surfaces.pagesX(), index / surfaces.pagesX());
-        evictedFloors.put(index, placementFloors(index, land, slice));
+        putEvictedFloors(index, placementFloors(index, land, slice));
     }
 
     private boolean differsOutsideFootprints(
@@ -416,7 +433,7 @@ final class MatchTerrain {
     private void captureBaseline(MatchSnapshot.BaselinePage original, MatchSnapshot.BaselinePage current) {
         if (!differsOutsideFootprints(original.index(), original, current)) return;
         baselinePages.put(original.index(), original);
-        evictedFloors.remove(original.index());
+        removeEvictedFloors(original.index());
         baselineHashDirty = true;
     }
 
@@ -426,7 +443,7 @@ final class MatchTerrain {
 
     void restoreEvictedFloors(List<MatchSnapshot.BaselinePage> saved) {
         for (var page : saved) {
-            evictedFloors.put(page.index(), page);
+            putEvictedFloors(page.index(), page);
         }
     }
 
@@ -446,23 +463,36 @@ final class MatchTerrain {
             return h;
         }
         if (baselineHashDirty) {
-            long hash = Hasher.start(0xBA5E);
-            for (var page : baselinePages.values()) {
-                hash = Hasher.mix(hash, page.index());
-                for (int col = 0; col < SurfacePage.COLUMNS; col++) {
-                    hash = Hasher.mix(hash, page.floors().getInt(col));
-                }
-                if (!page.waterFloors().isEmpty()) {
-                    hash = Hasher.mix(hash, 0x57415452);
-                    for (int col = 0; col < SurfacePage.COLUMNS; col++) {
-                        hash = Hasher.mix(hash, page.waterFloors().getInt(col));
-                    }
-                }
-            }
-            baselineHash = Hasher.finish(hash);
+            baselineHash = floorHash(0xBA5E, baselinePages);
             baselineHashDirty = false;
         }
         return Hasher.mix(h, baselineHash);
+    }
+
+    long mixEvictedFloors(long h) {
+        if (evictedFloors.isEmpty() || state.legacyReplay()) return h;
+        if (evictedFloorsHashDirty) {
+            evictedFloorsHash = floorHash(0x45564943L, evictedFloors);
+            evictedFloorsHashDirty = false;
+        }
+        return Hasher.mix(h, evictedFloorsHash);
+    }
+
+    private static long floorHash(long seed, NavigableMap<Integer, MatchSnapshot.BaselinePage> pages) {
+        long hash = Hasher.start(seed);
+        for (var page : pages.values()) {
+            hash = Hasher.mix(hash, page.index());
+            for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+                hash = Hasher.mix(hash, page.floors().getInt(col));
+            }
+            if (!page.waterFloors().isEmpty()) {
+                hash = Hasher.mix(hash, 0x57415452);
+                for (int col = 0; col < SurfacePage.COLUMNS; col++) {
+                    hash = Hasher.mix(hash, page.waterFloors().getInt(col));
+                }
+            }
+        }
+        return Hasher.finish(hash);
     }
 
     double baselineFloor(int x, int z) {
@@ -510,21 +540,6 @@ final class MatchTerrain {
             landBaselinePage = null;
         }
         sliceBytes[page] = null;
-    }
-
-    /** Older snapshots can recover an evicted floor from the journal when it has the original slice. */
-    void restoreEvictedFloors(PageRef ref, SliceSource slices) {
-        int index = ref.z() * surfaces.pagesX() + ref.x();
-        if (residency == null
-                || !residency.isSummary(index)
-                || !tracksEvictedFloors(index)
-                || evictedFloors.containsKey(index)) return;
-        byte[] raw = slices.slice(ref.slice());
-        if (raw == null) return;
-        TerrainPage page = TerrainPage.rebuild(new PageCoord(ref.x(), ref.z()), raw);
-        if (page.sliceHash() == ref.slice()) {
-            evictedFloors.put(index, placementFloors(index, page.page(), VoxelSlice.decode(raw)));
-        }
     }
 
     int restoreResidency(PageResidency.Saved saved, SummarySource summaries) {
@@ -772,15 +787,15 @@ final class MatchTerrain {
                             captureBaseline(before, placementFloors(index, after, current));
                         }
                         if (footprints.any(index) && tracksEvictedFloors(index)) {
-                            evictedFloors.put(index, before);
+                            putEvictedFloors(index, before);
                         } else {
-                            evictedFloors.remove(index);
+                            removeEvictedFloors(index);
                         }
                     } else if (!footprints.any(index)) {
-                        evictedFloors.remove(index);
+                        removeEvictedFloors(index);
                     }
                 } else if (!footprints.any(index)) {
-                    evictedFloors.remove(index);
+                    removeEvictedFloors(index);
                 }
             }
             built.add(next);
@@ -897,12 +912,14 @@ final class MatchTerrain {
         footprints.block(x, z);
     }
 
-    /** Releases a footprint column; its page is rebuilt in this tick's WORLD phase. */
+    /** Releases a footprint column and schedules its page for the next WORLD rebuild. */
     public void releaseColumn(int x, int z) {
         large.beforeChange();
         boolean wasBlocked = footprints.blocked(x, z);
         footprints.release(x, z);
         int page = footprints.pageOf(x, z);
+        // A restored match can republish the page before the next scheduled rebuild.
+        if (!footprints.any(page)) removeEvictedFloors(page);
         rebuild.set(page);
         if (wasBlocked != footprints.blocked(x, z)) {
             markSummaryFootprintEdge(page, x & 15, z & 15);
@@ -993,9 +1010,12 @@ final class MatchTerrain {
                         captureBaseline(before, placementFloors(i, terrainSurface(i, current), current));
                     }
                     if (footprints.any(i) && tracksEvictedFloors(i)) {
-                        evictedFloors.put(i, before);
+                        putEvictedFloors(i, before);
                     }
                 }
+            }
+            if (!footprints.any(i)) {
+                removeEvictedFloors(i);
             }
             built.add(next);
             if (changedCount == changed.length) {

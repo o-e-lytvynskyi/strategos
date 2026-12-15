@@ -291,16 +291,25 @@ class DiskJournalArchiveTest {
     }
 
     @Test
-    void aDiskRingWriteFailureMarksTheJournalIncomplete() throws IOException {
+    void aTransientRingFailureRemainsVisibleButTheNextPublicationReplacesTheArchive() throws IOException {
         Path file = directory.resolve("match-1.strj");
         Path temp = Files.createDirectory(directory.resolve("match-1.strj.tmp"));
         Files.createFile(temp.resolve("blocks-the-write"));
         var sink = track(new DiskJournal(file, Journal.SEGMENT_TICKS, false, replayFiles));
-        sink.write(1, new byte[] {1});
+        var h = SimHarness.builder().journal(sink).build();
+        h.runTicks(1);
+        h.core().flushJournal();
         sink.flush();
-
         assertThat(sink.isIncomplete()).isTrue();
         assertThat(file).doesNotExist();
+
+        Files.delete(temp.resolve("blocks-the-write"));
+        Files.delete(temp);
+        h.runTicks(1);
+        h.core().flushJournal();
+        sink.flush();
+        assertThat(read(file).lastTick()).isEqualTo(2);
+        assertThat(sink.isIncomplete()).isTrue();
     }
 
     @Test

@@ -498,7 +498,11 @@ public final class BlockWriter {
 
     /** A disposed match: its waiting writes are dropped and its blocks are no longer protected. */
     public void forget(ServerLevel level, int match) {
-        LevelWrites writes = levels.get(level.dimension());
+        forget(level.dimension(), match);
+    }
+
+    public void forget(ResourceKey<Level> dimension, int match) {
+        LevelWrites writes = levels.get(dimension);
         if (writes == null) {
             return;
         }
@@ -526,7 +530,11 @@ public final class BlockWriter {
     }
 
     public ProtectedBlockIndex protectedBlocks(ServerLevel level) {
-        return writesOf(level).protectedBlocks;
+        return protectedBlocks(level.dimension());
+    }
+
+    public ProtectedBlockIndex protectedBlocks(ResourceKey<Level> dimension) {
+        return levels.computeIfAbsent(dimension, k -> new LevelWrites()).protectedBlocks;
     }
 
     /**

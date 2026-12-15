@@ -480,6 +480,15 @@ final class MatchCommands {
      * {@code <world>/strategos/journals/<name>.strj}, which {@code ReplayRunner} replays in plain JUnit.
      */
     private static String saveJournal(MatchRuntime rt, String name) {
+        Path directory = StrategosServer.get()
+                .server()
+                .getWorldPath(LevelResource.ROOT)
+                .resolve("strategos")
+                .resolve("journals");
+        return saveJournal(registry(), rt, directory, name);
+    }
+
+    static String saveJournal(MatchRegistry registry, MatchRuntime rt, Path directory, String name) {
         if (!JOURNAL_NAME.matcher(name).matches()) {
             throw new MatchRefusedException("journal names are 1 to 64 of a-z, 0-9, _ and -; got '" + name + "'");
         }
@@ -489,21 +498,16 @@ final class MatchCommands {
         }
         MatchCore core = coreOf(rt);
         core.flushJournal();
-        Path file = StrategosServer.get()
-                .server()
-                .getWorldPath(LevelResource.ROOT)
-                .resolve("strategos")
-                .resolve("journals")
-                .resolve(filename);
+        Path file = directory.resolve(filename);
         JournalExport export = new JournalExport(core.journal(), core.queries().tick(), core.stateHash());
         try {
-            Files.createDirectories(file.getParent());
+            Files.createDirectories(directory);
             Files.write(file, JournalFormat.encode(export));
         } catch (IOException e) {
             throw new MatchRefusedException("cannot write " + file + ": " + e.getMessage());
         }
         String warning = "";
-        if (registry().isJournalIncomplete(rt.id())) {
+        if (registry.isJournalIncomplete(rt.id())) {
             warning = ". Warning: this match's automatic replay archive is incomplete";
             rt.log()
                     .warn(

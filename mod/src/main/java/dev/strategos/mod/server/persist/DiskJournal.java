@@ -262,7 +262,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
 
     @Override
     public synchronized void publish(Publication publication) {
-        if (closing != null || incomplete || publicationFailure != null) return;
+        if (closing != null || (full && incomplete) || publicationFailure != null) return;
         try {
             if (!full) {
                 write(publication.lastTick(), publication.ring().get());
@@ -287,7 +287,7 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
 
     @Override
     public synchronized void write(long tick, byte[] journal) {
-        if (closing == null && !incomplete && publicationFailure == null) {
+        if (closing == null && (!full || !incomplete) && publicationFailure == null) {
             enqueue(new Write(0, tick, 0, false, journal.clone(), null));
         }
     }
@@ -336,7 +336,13 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                     if (write != null) {
                         Tail tail = write.tail;
                         if (tail == null) {
-                            writeRing(write.bytes);
+                            try {
+                                writeRing(write.bytes);
+                            } catch (IOException failureWritingRing) {
+                                if (full) throw failureWritingRing;
+                                // Every ring publication replaces the whole file. Keep the diagnostic sticky.
+                                markIncomplete(failureWritingRing);
+                            }
                         } else {
                             publishFull(write, tail);
                         }

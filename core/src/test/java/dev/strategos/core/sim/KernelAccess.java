@@ -3,6 +3,7 @@ package dev.strategos.core.sim;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
+import java.util.List;
 
 /** Test-only access to a core's state, for tests in the kernel's subpackages. */
 public final class KernelAccess {
@@ -10,6 +11,16 @@ public final class KernelAccess {
 
     public static MatchState state(MatchCore core) {
         return ((MatchCoreImpl) core).state();
+    }
+
+    /** Exercises summary restoration even for pages the current victim selector pins. */
+    public static void evict(MatchCore core, int... pages) {
+        state(core).terrain().evict(pages);
+    }
+
+    /** Injects retained floors independently of the snapshot reader's legacy filtering. */
+    public static void restoreEvictedFloors(MatchCore core, List<MatchSnapshot.BaselinePage> pages) {
+        state(core).terrain().restoreEvictedFloors(pages);
     }
 
     /** A core whose journal checkpoints and re-bases at the given limits. */

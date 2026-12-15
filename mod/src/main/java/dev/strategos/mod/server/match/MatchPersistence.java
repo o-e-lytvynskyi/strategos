@@ -9,7 +9,6 @@ import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.mod.StrategosSettings;
 import dev.strategos.mod.server.body.BodyInvariant;
-import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.persist.AreaTerrainStore;
 import dev.strategos.mod.server.persist.DiskJournal;
 import dev.strategos.mod.server.persist.MatchData;
@@ -43,7 +42,6 @@ final class MatchPersistence {
 
     private final MinecraftServer server;
     private final StrategosSettings settings;
-    private final SpawnBudget spawnBudget;
     private final BlockWriter writer;
     private final Supplier<dev.strategos.core.content.TemplateSet> templates;
     private final ReplayFiles replayFiles;
@@ -57,13 +55,11 @@ final class MatchPersistence {
     MatchPersistence(
             MinecraftServer server,
             StrategosSettings settings,
-            SpawnBudget spawnBudget,
             BlockWriter writer,
             Supplier<dev.strategos.core.content.TemplateSet> templates,
             ReplayFiles replayFiles) {
         this.server = server;
         this.settings = settings;
-        this.spawnBudget = spawnBudget;
         this.writer = writer;
         this.templates = templates;
         this.replayFiles = replayFiles;
@@ -147,19 +143,7 @@ final class MatchPersistence {
                 reason = "its snapshot does not restore: " + e.getMessage();
             }
         }
-        MatchRuntime rt = new MatchRuntime(
-                record.id(),
-                record.space(),
-                record.source(),
-                registry.defaultPolicy(),
-                true,
-                core,
-                data,
-                spawnBudget,
-                record.map().map(ResourceLocation::parse).orElse(null),
-                record.areaId().orElse(null),
-                record.areaId().isEmpty(),
-                settings.reconnect().timeoutNanos());
+        MatchRuntime rt = restoredRuntime(registry, record, core, data);
         rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
         if (core == null) {
             rt.restoredFaulted(String.valueOf(reason));
@@ -204,7 +188,10 @@ final class MatchPersistence {
 
     /** On server start: the registry blob, then every saved match from its own blob, or FAULTED with the reason. */
     void loadPersisted(MatchRegistry registry) {
-        RegistryData saved = Quarantine.loadRegistry(server.overworld(), System.currentTimeMillis());
+        loadPersisted(registry, Quarantine.loadRegistry(server.overworld(), System.currentTimeMillis()));
+    }
+
+    void loadPersisted(MatchRegistry registry, RegistryData saved) {
         persisted = saved;
         if (saved.quarantineReason() != null) {
             LOG.error("The match registry is quarantined, so no saved match loads: {}", saved.quarantineReason());
@@ -297,20 +284,22 @@ final class MatchPersistence {
         }
     }
 
-    private MatchRuntime registerFaulted(MatchRegistry registry, MatchRecord record, String reason) {
-        MatchRuntime rt = new MatchRuntime(
+    MatchRuntime restoredRuntime(
+            MatchRegistry registry, MatchRecord record, @Nullable MatchCore core, @Nullable MatchData data) {
+        return registry.runtime(
                 record.id(),
                 record.space(),
                 record.source(),
                 registry.defaultPolicy(),
                 true,
-                null,
-                null,
-                spawnBudget,
+                core,
+                data,
                 record.map().map(ResourceLocation::parse).orElse(null),
-                record.areaId().orElse(null),
-                false,
-                settings.reconnect().timeoutNanos());
+                record.areaId().orElse(null));
+    }
+
+    private MatchRuntime registerFaulted(MatchRegistry registry, MatchRecord record, String reason) {
+        MatchRuntime rt = restoredRuntime(registry, record, null, null);
         rt.restoredFaulted(reason);
         rt.onLifecycleChange(() -> registry.lifecycleChanged(rt));
         recordChanged(rt);
