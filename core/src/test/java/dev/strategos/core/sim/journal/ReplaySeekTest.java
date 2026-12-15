@@ -39,6 +39,7 @@ import dev.strategos.core.sim.MatchRules;
 import dev.strategos.core.sim.MatchSnapshot;
 import dev.strategos.core.sim.PlayRules;
 import dev.strategos.core.sim.SliceSource;
+import dev.strategos.core.sim.TerrainPage;
 import dev.strategos.core.sim.TickInputs;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.build.BuildingStore;
@@ -48,6 +49,7 @@ import dev.strategos.core.sim.combat.Damage;
 import dev.strategos.core.sim.nav.BlockClass;
 import dev.strategos.core.sim.nav.Material;
 import dev.strategos.core.sim.nav.MaterialKind;
+import dev.strategos.core.sim.nav.PageCoord;
 import dev.strategos.core.sim.nav.PageSummary;
 import dev.strategos.core.sim.nav.SurfacePage;
 import dev.strategos.core.sim.persist.MatchSnapshotCodec;
@@ -453,8 +455,7 @@ class ReplaySeekTest {
                 new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 16, 0, 0));
         maskedLive.runTicks(10 + offset);
         int maskedHouse = maskedLive.queries().buildings().getFirst().handle();
-        KernelAccess.state(maskedLive.core())
-                .queueDamage(new Damage(maskedHouse, 0, 0, 0, 0, 0, List.of(), true));
+        KernelAccess.state(maskedLive.core()).queueDamage(new Damage(maskedHouse, 0, 0, 0, 0, 0, List.of(), true));
         maskedLive.step();
         assertThat(maskedLive.core().snapshot().evictedFloors()).isEmpty();
         var maskedResumed = SimHarness.restore(
@@ -469,6 +470,9 @@ class ReplaySeekTest {
             assertThat(maskedResumed.stateHash()).isEqualTo(maskedLive.stateHash());
         }
         for (var run : List.of(maskedLive, maskedResumed)) {
+            var pageCoord = new PageCoord(1, 0);
+            run.publish(TerrainPage.rebuild(pageCoord, world.slice(pageCoord).encode(), run.tick()));
+            run.step();
             KernelAccess.evict(run.core(), 0, 1);
             assertThat(run.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
             assertThat(run.core().snapshot().evictedFloors()).isEmpty();
