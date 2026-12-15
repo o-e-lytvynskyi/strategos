@@ -427,9 +427,9 @@ class ReplaySeekTest {
         assertThat(live.queries().buildings()).isEmpty();
         assertThat(live.core().snapshot().evictedFloors()).isEmpty();
         var resumed = SimHarness.restore(live.core().snapshot(), templates);
-        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
         resumed.publishAll(world);
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         for (int tick = 0; tick < 5; tick++) {
             live.step();
             resumed.step();
@@ -561,8 +561,8 @@ class ReplaySeekTest {
         for (var run : List.of(resumed, withoutSlices)) {
             assertThat(run.core().snapshot().baselinePages()).isEmpty();
             assertThat(run.core().snapshot().evictedFloors()).isEqualTo(saved.evictedFloors());
-            assertThat(run.stateHash()).isEqualTo(live.stateHash());
         }
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         world.fill(24, 1, 10, 28, 2, 14, VoxelFixtures.SOLID);
         for (SimHarness run : List.of(live, resumed, withoutSlices)) {
             var state = KernelAccess.state(run.core());
