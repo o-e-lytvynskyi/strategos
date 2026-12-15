@@ -582,10 +582,10 @@ class ReplaySeekTest {
         assertThat(withoutSlices.stateHash()).isEqualTo(live.stateHash());
 
         var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
-        var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
+        var decodedAfterEdit = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
                 .getOrThrow();
         var updatedSlices = live.core().journal().segments().getLast();
-        var restored = SimHarness.restore(decoded, templates, updatedSlices::slice);
+        var restored = SimHarness.restore(decodedAfterEdit, templates, updatedSlices::slice);
         var restoredState = KernelAccess.state(restored.core());
         assertThat(Placing.world(restoredState, 0).floor(24, 10)).isEqualTo(1);
         assertThat(Placing.world(restoredState, -1).floor(24, 10)).isEqualTo(3);
