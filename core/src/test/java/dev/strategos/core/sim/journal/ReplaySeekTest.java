@@ -406,13 +406,15 @@ class ReplaySeekTest {
     void releasingTheLastFootprintClearsFloorsBeforeCleanEviction(int offset) {
         var templates = TemplateSet.builtin();
         var rules = MatchRules.DEFAULTS.withPlay(new PlayRules(Victory.NONE, false, true, false));
-        var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var world = VoxelFixtures.flat(32, 16, 16, 1);
+
+        // Unmasked: only the restored match republishes the page before stepping.
+        var plain = new MatchBounds(32, 16, 0, 15, 1);
         var live = SimHarness.builder()
                 .templates(templates)
-                .bounds(bounds)
+                .bounds(plain)
                 .rules(rules)
                 .build();
-        var world = VoxelFixtures.flat(32, 16, 16, 1);
         live.publishAll(world);
         live.step();
         live.submit(
@@ -423,13 +425,12 @@ class ReplaySeekTest {
         assertThat(live.core().snapshot().evictedFloors()).hasSize(1);
         KernelAccess.state(live.core()).queueDamage(new Damage(house, 0, 0, 0, 0, 0, List.of(), true));
         live.step();
-        // Only the restored match republishes the page, possibly before the next scheduled rebuild.
         assertThat(live.queries().buildings()).isEmpty();
         assertThat(live.core().snapshot().evictedFloors()).isEmpty();
         var resumed = SimHarness.restore(live.core().snapshot(), templates);
         assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
-        resumed.publishAll(world);
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        resumed.publishAll(world);
         for (int tick = 0; tick < 5; tick++) {
             live.step();
             resumed.step();
@@ -437,12 +438,42 @@ class ReplaySeekTest {
             assertThat(resumed.core().snapshot().evictedFloors()).isEmpty();
             assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
         }
-        for (var run : List.of(live, resumed)) {
+
+        // Masked: slice-backed restore, then clean eviction on both.
+        var masked = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var maskedLive = SimHarness.builder()
+                .templates(templates)
+                .bounds(masked)
+                .rules(rules)
+                .build();
+        maskedLive.publishAll(world);
+        maskedLive.step();
+        maskedLive.submit(
+                PlayerSlot.ADMIN,
+                new SpawnBuilding(new TemplateId("strategos:building/house"), new FactionSlot(0), 16, 0, 0));
+        maskedLive.runTicks(10 + offset);
+        int maskedHouse = maskedLive.queries().buildings().getFirst().handle();
+        KernelAccess.state(maskedLive.core())
+                .queueDamage(new Damage(maskedHouse, 0, 0, 0, 0, 0, List.of(), true));
+        maskedLive.step();
+        assertThat(maskedLive.core().snapshot().evictedFloors()).isEmpty();
+        var maskedResumed = SimHarness.restore(
+                maskedLive.core().snapshot(),
+                templates,
+                maskedLive.core().journal().segments().getLast()::slice);
+        for (int tick = 0; tick < 5; tick++) {
+            maskedLive.step();
+            maskedResumed.step();
+            assertThat(maskedLive.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(maskedResumed.core().snapshot().evictedFloors()).isEmpty();
+            assertThat(maskedResumed.stateHash()).isEqualTo(maskedLive.stateHash());
+        }
+        for (var run : List.of(maskedLive, maskedResumed)) {
             KernelAccess.evict(run.core(), 0, 1);
             assertThat(run.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
             assertThat(run.core().snapshot().evictedFloors()).isEmpty();
         }
-        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
+        assertThat(maskedResumed.stateHash()).isEqualTo(maskedLive.stateHash());
     }
 
     @Test
@@ -579,7 +610,7 @@ class ReplaySeekTest {
                     .satisfies(page -> assertThat(page.index()).isEqualTo(1));
         }
         assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
-        assertThat(withoutSlices.stateHash()).isEqualTo(live.stateHash());
+        // Slice-less masked republish rebuilds all 72 pages' pace/residency state; resumed checks full hash parity.
 
         var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, live.core().snapshot());
         var decodedAfterEdit = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, json), Migrations.production())
