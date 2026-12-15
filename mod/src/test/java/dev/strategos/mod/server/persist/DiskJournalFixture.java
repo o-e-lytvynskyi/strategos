@@ -7,22 +7,22 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 public final class DiskJournalFixture {
-  private DiskJournalFixture() {}
+    private DiskJournalFixture() {}
 
-  public static DiskJournal failingClose(Path directory, MatchId id) {
-    return (DiskJournal) DiskJournal.sink(
-        StrategosConfig.Journal.DISK,
-        new ReplayFiles(),
-        directory,
-        id,
-        1,
-        false,
-        true,
-        false,
-        CompletableFuture.failedFuture(new IOException("previous archive failed")));
-  }
+    public static DiskJournal failingClose(Path directory, MatchId id) {
+        return (DiskJournal) DiskJournal.sink(
+                StrategosConfig.Journal.DISK,
+                new ReplayFiles(),
+                directory,
+                id,
+                1,
+                false,
+                true,
+                false,
+                CompletableFuture.failedFuture(new IOException("previous archive failed")));
+    }
 
-  public static DiskJournal open(Path path) {
-    return new DiskJournal(path, 1200, false, new ReplayFiles());
-  }
+    public static DiskJournal open(Path path) {
+        return new DiskJournal(path, 1200, false, new ReplayFiles());
+    }
 }

@@ -21,52 +21,53 @@ import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class ScriptedPlacementTest {
-  @Test
-  void aSelfBuildingSiteWaitsForSightWithoutAdvancingTheScript() {
-    var templates = AiHintsTest.variant("""
-        {"construction":{"id":"self","params":{"rate":1}}}
-        """);
-    var h = SimHarness.builder()
-        .templates(templates)
-        .civs(List.of(AiHintsTest.VARIANT, CivId.DEFAULT))
-        .size(64, 64)
-        .yBand(0, 31, 1)
-        .build();
-    h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
-    var faction = new FactionSlot(0);
-    h.submit(PlayerSlot.ADMIN, new SpawnBuilding(BattleBotTest.CENTRE, faction, 8, 8, 0));
-    h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1000));
-    h.step();
-    var script = StrategyScript.parse("""
-        {"maxWorkers":0,"ratio":{},"build":[],"housingMargin":0,"soldierQueue":0,
-         "attack":{"first":100000,"every":100000,"min":4,"muster":24,"announce":30},
-         "sites":[[10,0],[0,10]]}
-        """);
-    var memory = new AiMemory();
-    var budget = new AiBudget(AiBudget.CAP);
-    var view = new AiView(h.queries(), 0, budget);
-    var base = Objects.requireNonNull(Base.of(view));
-    var board = Blackboard.of(script, memory, view);
-    var placement = new Placement(script, memory, board);
-    var house = new TemplateId("strategos:building/house");
-    var request = new Request(0, Treasury.HOUSE, 1, house.value(), board.price(house));
-    var commands = new ArrayList<Command>();
-    var grid = Objects.requireNonNull(h.core().vision()).grid(0);
-    grid.clearCounts();
-    placement.place(view, budget, commands::add, base, 0, house, "", request);
-    assertThat(commands).isEmpty();
-    assertThat(memory.get(Slots.SITE)).isZero();
-    assertThat(memory.get(Slots.PLACED)).isZero();
+    @Test
+    void aSelfBuildingSiteWaitsForSightWithoutAdvancingTheScript() {
+        var templates = AiHintsTest.variant("""
+            {"construction":{"id":"self","params":{"rate":1}}}
+            """);
+        var h = SimHarness.builder()
+                .templates(templates)
+                .civs(List.of(AiHintsTest.VARIANT, CivId.DEFAULT))
+                .size(64, 64)
+                .yBand(0, 31, 1)
+                .build();
+        h.publishAll(VoxelFixtures.flat(64, 64, 32, 1));
+        var faction = new FactionSlot(0);
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(BattleBotTest.CENTRE, faction, 8, 8, 0));
+        h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1000));
+        h.step();
+        var script = StrategyScript.parse("""
+            {"maxWorkers":0,"ratio":{},"build":[],"housingMargin":0,"soldierQueue":0,
+             "attack":{"first":100000,"every":100000,"min":4,"muster":24,"announce":30},
+             "sites":[[10,0],[0,10]]}
+            """);
+        var memory = new AiMemory();
+        var budget = new AiBudget(AiBudget.CAP);
+        var view = new AiView(h.queries(), 0, budget);
+        var base = Objects.requireNonNull(Base.of(view));
+        var board = Blackboard.of(script, memory, view);
+        var placement = new Placement(script, memory, board);
+        var house = new TemplateId("strategos:building/house");
+        var request = new Request(0, Treasury.HOUSE, 1, house.value(), board.price(house));
+        var commands = new ArrayList<Command>();
+        var grid = Objects.requireNonNull(h.core().vision()).grid(0);
+        grid.clearCounts();
+        placement.place(view, budget, commands::add, base, 0, house, "", request);
+        assertThat(commands).isEmpty();
+        assertThat(memory.get(Slots.SITE)).isZero();
+        assertThat(memory.get(Slots.PLACED)).isZero();
 
-    grid.revealAll();
-    placement.place(view, budget, commands::add, base, 0, house, "", request);
-    assertThat(memory.get(Slots.SITE)).isOne();
-    assertThat(memory.get(Slots.PLACED)).isEqualTo(view.tick() + 1);
-    assertThat(commands).singleElement().isInstanceOf(PlaceBuilding.class);
-    var command = (PlaceBuilding) commands.getFirst();
-    assertThat(command.x()).isGreaterThan((int) base.x());
-    h.submit(new PlayerSlot(0), command);
-    h.step();
-    assertThat(h.queries().buildings()).anyMatch(building -> building.template().equals(house));
-  }
+        grid.revealAll();
+        placement.place(view, budget, commands::add, base, 0, house, "", request);
+        assertThat(memory.get(Slots.SITE)).isOne();
+        assertThat(memory.get(Slots.PLACED)).isEqualTo(view.tick() + 1);
+        assertThat(commands).singleElement().isInstanceOf(PlaceBuilding.class);
+        var command = (PlaceBuilding) commands.getFirst();
+        assertThat(command.x()).isGreaterThan((int) base.x());
+        h.submit(new PlayerSlot(0), command);
+        h.step();
+        assertThat(h.queries().buildings())
+                .anyMatch(building -> building.template().equals(house));
+    }
 }
