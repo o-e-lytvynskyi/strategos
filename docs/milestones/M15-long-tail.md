@@ -58,7 +58,7 @@ playable unit (`DATA-05`).
 | `FOW-06` & `STATE.md` #37 | Include `Placing.world` fog-leak fix (#37B) and `FogGate` zero-allocation cleanup (#37C) in `FOW-06` | `STATE.md` #37 explicitly assigns `Placing.world` to `FOW-06`; eliminating per-call allocations keeps 4×150 budget A clean |
 | `FOW-06` scope | Exclude open-world areas (`MAP-06`) | Matches card Out of scope; `MAP-06` belongs to M13, and the exclusion is explicit: `ChunkLoadArchTest` is extended to `mod.server.fog..`, `FogTerrainBaseline` reads terrain with `getChunkNow` (never loading open-world chunks), and the open-world bypass is covered in `CoexistenceTests` |
 | `FOW-06` explored-fog foundation | Place the foundations under `Placing.allExplored` (`MatchTerrain.baselinePages`) and refund the full cost on a commit-time collision (`Construction.commit` / `BuildingLife.cancelFoundation`) | Keeps zero-oracle secrecy — placement never reads live enemy building state — without breaking building or expansion on explored ground |
-| `CIV-04` split | Build generic rule-seam variants (`PHASE` landmarks, premium-resource mercenaries), `AiHint`s, AI support, and probe-civ L1/L3 tests independently; bind to M14's four civilisations and run 4-civ `QA-16` after M14 (`AFTER-M14`) | M10's `CIV-05` seam catalogue is merged on `main`; M14 is now claimed (`dev/o-e-lytvynskyi/m14`, [PR #81](https://github.com/o-e-lytvynskyi/strategos/pull/81)) but its `CIV-02`/`CIV-03` civilisations are not merged, so exactly 2 `AFTER-M14` code markers remain |
+| `CIV-04` split | Build generic rule-seam variants (`PHASE` landmarks, premium-resource mercenaries), `AiHint`s, AI support, and probe-civ L1/L3 tests independently; bind to M14's four civilisations and run 4-civ `QA-16` after M14 (`AFTER-M14`) | M10's `CIV-05` seam catalogue is merged on `main`; M14 Parts A-D merged at `d71c5681`; Part E (`CIV-02`/`CIV-03`) was split to `m14-civs` after D-03, and the two M15 markers were re-targeted to that follow-up |
 | `MATCH-12` & `UI-18` | Deterministic trigger/objective core and scenario/campaign formats are built independently; tutorial integration is no longer deferred — `AFTER-M12` is retired | M12 (`UI-18`) is merged on `main` and on `dev/lev1pes/m15` (base `origin/main @ 11376887`, [PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77)) |
 | `DATA-05` boundary | Datapack/schema API and authoring guide only; no Java mod API | Matches card Out of scope and preserves core/mod encapsulation |
 | `AUD-03` sourcing | Author original clean-room `.ogg` tracks and cues in `assets/strategos/sounds/` with per-asset entries in `docs/provenance.md` | Enforces [ADR-0005](../adr/0005-clean-room-and-licensing.md); zero copied or unattributed audio |
@@ -152,7 +152,7 @@ playable unit (`DATA-05`).
   - Add corresponding `AiHint` values and teach `TechManager` / `EconomyManager` / `MilitaryManager` to advance via landmarks and hire mercenaries when playing civilisations configured with those variants.
 - **Verification & `AFTER-M14` split:**
   - Validate rules in L1 (`SeamVariantsTest`, `CivRosterTest`), L3 (`CivTests` GameTest), and probe-civ pairings in L1 (`ProbeFixtureTest`).
-  - Mark final binding onto M14's civilisations (`CIV-03`) and running the full 4-civilisation `BalanceMatrix` (`QA-16`, 80–120 wins of 200 per pairing) with `AFTER-M14: bind CIV-04 variants to M14 civs and run 4-civ QA-16 balanceMatrix`.
+  - Mark final binding onto M14's civilisations (`CIV-03`) and running the full 4-civilisation `BalanceMatrix` (`QA-16`, 80–120 wins of 200 per pairing) with `m14-civs` / D-03 follow-up comments.
 
 ### 2.8 `AUD-03` — Original music and sound cues
 
@@ -231,7 +231,7 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 | `MATCH-13` | T8–T9 | 1. Replaying recorded match hits every checkpoint hash in L1. 2. Seeking to any minute takes `< 5 s` in L6. 3. Playback UI golden verified in L4 (consent). |
 | `FOW-06` | T10–T12 | 1. Mock player receives no block change from fogged column with L3 positive control. 2. Rejoining player receives snapshot, not live terrain, in fogged areas (L3). 3. Gating fits budget A at 4 × 150 population (L6): p50 0.78 / 5 ms and p99 3.10 / 10 ms. Mixins minimal, inventoried, and checked against Sodium (client run `48175852426`) and Lithium server transport (run `48175642557`); Moonrise is not pinned and the filtering stays chunk-engine agnostic. |
 | `MATCH-12` | T13–T14 | 1. Sample scenario triggers fire in order in scripted L1 run (`ScenarioEngineTest`). 2. Scenario and campaign data validate with clear errors (L2, `CampaignValidationTest`, including irregular-area `(x, z)` bounds). 3. Sample scenario plays through in L3 GameTest (`ScenarioTests`). The `AFTER-M12` tutorial seam is retired: M12 `UI-18` is merged on `main` and on this branch. |
-| `CIV-04` | T15 | 1. Landmark & mercenary rule-seam variants pass L1 tests. 2. Mechanics work in L3 GameTest. 3. Probe-civ pairings pass L1; full 4-civ `QA-16` 80–120/200 runs `AFTER-M14` (2 code markers remain). |
+| `CIV-04` | T15 | 1. Landmark & mercenary rule-seam variants pass L1 tests. 2. Mechanics work in L3 GameTest. 3. Probe-civ pairings pass L1; full 4-civ `QA-16` 80–120/200 runs `AFTER-M14` (two M15 follow-up comments). |
 | `AUD-03` | T16 | 1. Each phase has its own original track and cues play on event (L7 owner acceptance). 2. Per-asset provenance note exists in `docs/provenance.md` (D, L2 check). |
 
 ## 6. Risks and fallbacks
@@ -240,7 +240,7 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
 - **Disk growth and seek latency on long replays (`MATCH-13`):** store compressed segment deltas/snapshots on disk with an end-of-file/sidecar segment offset table so `ReplayDriver.seekToTick` jumps in O(1) to the target segment rather than streaming preceding segments.
 - **256 KB sync cap (`DATA-05`):** keep `TemplateSetView` compact (`MAX_BYTES = 256 KB`) and split optional documentation/metadata from runtime sync payloads.
 - **Clean-room audio authoring (`AUD-03`):** synthesize/compose original open-licensed `.ogg` cues and loops directly and document exact provenance per file; never sample or import external game/mod audio.
-- **Upstream contract drift (`M12`, `M14`):** isolate integration hooks behind narrow interfaces tagged `AFTER-M12` / `AFTER-M14` and test independent seams first. M12 landed before T13–T14, so `AFTER-M12` is retired; `AFTER-M14` stays on the `CIV-04` binding until M14's civilisations merge.
+- **Upstream contract drift (`M12`, `M14`):** isolate integration hooks behind narrow interfaces tagged `AFTER-M12` / `AFTER-M14` and test independent seams first. M12 landed before T13–T14, so `AFTER-M12` is retired; the `m14-civs` / D-03 follow-up tracks the `CIV-04` binding until the civilisations merge.
 
 ## 7. Owner inputs and consent batch
 
@@ -260,8 +260,8 @@ Every task runs `./gradlew verifyFast` during edits and `./gradlew verify` (plus
    the `MATCH-12` sample scenario, `MATCH-13` replay seeking, `DATA-05` external pack, `UI-19` palette and
    scale, `NET-07` observation and `FOW-06` terrain secrecy.
 6. **`AFTER-M14` binding:** once M14's four civilisations merge, bind the `CIV-04` variants to them and run the
-   4-civ `QA-16` balance matrix (exactly 2 `AFTER-M14` code markers remain: `RuleCatalogue.java:76` and
-   `ProbeFixtureTest.java:41`).
+   4-civ `QA-16` balance matrix (two follow-up comments: `RuleCatalogue.java` and
+   `ProbeFixtureTest.java`).
 7. **CI capacity:** `STATE.md` #40 — `:core:slowTest` still hits its 20-minute timeout when it runs
    concurrently with `:mod:runGameTestSlow` on 2-vCPU runners; the owner decides on sharding.
 
@@ -297,7 +297,7 @@ objective HUD, and L1–L3 tests (`ScenarioEngineTest`, `CampaignValidationTest`
 **T15 (`CIV-04` landmarks and mercenaries):** generic rule-seam variants (`PHASE` landmark advancement,
 premium-resource `mercenaries@1` recruitment), `AiHint`s, AI support, owner and shared-control command cards
 (keeping the owner's treasury and affordability private), and probe-civ L1/L3 tests (`ProbeFixtureTest`,
-`CommandCardMercenaryTest`), with 2 `AFTER-M14` markers for M14 four-civilisation binding and the `QA-16`
+`CommandCardMercenaryTest`), with 2 `m14-civs` / D-03 follow-up comments for four-civilisation binding and the `QA-16`
 balance matrix.
 
 **T16 (`AUD-03` music and cues):** `ModSounds`, `sounds.json`, viewer-faction phase music coordinated with

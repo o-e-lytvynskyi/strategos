@@ -15,47 +15,47 @@ import org.junit.jupiter.api.Test;
  * (read by the L1 tests too) does.
  */
 class ProbeFixtureTest {
-    private static final String PROBE = "strategos:probe";
-    private static final String PROBE_FILE = "civs/probe";
+  private static final String PROBE = "strategos:probe";
+  private static final String PROBE_FILE = "civs/probe";
 
-    private static List<Path> sources(String root) throws IOException {
-        Path dir = Path.of(root);
-        assertThat(dir).as("a source root").isDirectory();
-        try (Stream<Path> files = Files.walk(dir)) {
-            return files.filter(Files::isRegularFile).toList();
+  private static List<Path> sources(String root) throws IOException {
+    Path dir = Path.of(root);
+    assertThat(dir).as("a source root").isDirectory();
+    try (Stream<Path> files = Files.walk(dir)) {
+      return files.filter(Files::isRegularFile).toList();
+    }
+  }
+
+  @Test
+  void noMainSourceNamesTheProbe() throws IOException {
+    for (String root : new String[] {"src/main", "../mod/src/main"}) {
+      for (Path file : sources(root)) {
+        assertThat(file.toString()).as("a probe file in main").doesNotContain(PROBE_FILE);
+        if (file.toString().matches(".*\\.(java|json|lang|mcmeta|toml|txt|md|properties|snbt)$")) {
+          assertThat(Files.readString(file)).as(file.toString()).doesNotContain(PROBE);
         }
+      }
     }
+  }
 
-    @Test
-    void noMainSourceNamesTheProbe() throws IOException {
-        for (String root : new String[] {"src/main", "../mod/src/main"}) {
-            for (Path file : sources(root)) {
-                assertThat(file.toString()).as("a probe file in main").doesNotContain(PROBE_FILE);
-                if (file.toString().matches(".*\\.(java|json|lang|mcmeta|toml|txt|md|properties|snbt)$")) {
-                    assertThat(Files.readString(file)).as(file.toString()).doesNotContain(PROBE);
-                }
-            }
-        }
-    }
+  // Follow-up (m14-civs, after D-03): bind CIV-04 landmarks@1 and mercenaries@1 to CIV-03 and run
+  // the four-civilisation QA-16 BalanceMatrix (80-120/200).
+  @Test
+  void signaturesAreOptIn() {
+    var templates = dev.strategos.core.testkit.ProbeCiv.signatureSet();
+    var probe = templates.civ(dev.strategos.core.testkit.ProbeCiv.SIGNATURE);
+    assertThat(probe).isNotNull();
+    var rules = RuleCatalogue.DEFAULT.resolve(probe);
+    assertThat(rules.hints()).isEqualTo(AiHint.LANDMARK_PHASE.mask() | AiHint.MERCENARIES.mask());
+    assertThat(CivRules.DEFAULTS.hints()).isEqualTo(AiHint.DEFAULT);
+  }
 
-    // AFTER-M14: bind CIV-04 landmarks@1 and mercenaries@1 variants to M14 CIV-03 civilisations and run 4-civ QA-16
-    // BalanceMatrix (80-120/200)
-    @Test
-    void signaturesAreOptIn() {
-        var templates = dev.strategos.core.testkit.ProbeCiv.signatureSet();
-        var probe = templates.civ(dev.strategos.core.testkit.ProbeCiv.SIGNATURE);
-        assertThat(probe).isNotNull();
-        var rules = RuleCatalogue.DEFAULT.resolve(probe);
-        assertThat(rules.hints()).isEqualTo(AiHint.LANDMARK_PHASE.mask() | AiHint.MERCENARIES.mask());
-        assertThat(CivRules.DEFAULTS.hints()).isEqualTo(AiHint.DEFAULT);
-    }
-
-    @Test
-    void theFixtureHoldsTheProbe() throws IOException {
-        Path civ = Path.of("../mod/src/gametest/resources/probe/civs/probe.json");
-        assertThat(civ).isRegularFile();
-        assertThat(sources("src/testFixtures").stream()
-                        .anyMatch(f -> f.toString().endsWith("ProbeCiv.java")))
-                .isTrue();
-    }
+  @Test
+  void theFixtureHoldsTheProbe() throws IOException {
+    Path civ = Path.of("../mod/src/gametest/resources/probe/civs/probe.json");
+    assertThat(civ).isRegularFile();
+    assertThat(sources("src/testFixtures").stream()
+            .anyMatch(f -> f.toString().endsWith("ProbeCiv.java")))
+        .isTrue();
+  }
 }
