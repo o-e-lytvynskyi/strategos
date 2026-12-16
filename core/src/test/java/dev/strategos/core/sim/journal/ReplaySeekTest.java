@@ -537,6 +537,31 @@ class ReplaySeekTest {
     }
 
     @Test
+    void releasingLastFootprintOnEditedSummaryKeepsFogFloorUntilPublication() {
+        var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
+        var live = SimHarness.builder().bounds(bounds).build();
+        var world = VoxelFixtures.flat(32, 16, 16, 1);
+        live.publishAll(world);
+        live.step();
+        var state = KernelAccess.state(live.core());
+        state.blockColumn(18, 2);
+        KernelAccess.evict(live.core(), 0, 1);
+        assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+        var original = live.core().snapshot().evictedFloors();
+        assertThat(original).hasSize(1);
+        state.editVoxel(24, 1, 10, VoxelFixtures.SOLID);
+        state.releaseColumn(18, 2);
+        assertThat(live.core().snapshot().evictedFloors()).isEqualTo(original);
+        assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
+
+        live.publishAll(world);
+        live.step();
+        assertThat(Placing.world(state, -1).floor(24, 10)).isEqualTo(2);
+        assertThat(Placing.world(state, 0).floor(24, 10)).isEqualTo(1);
+        assertThat(live.core().snapshot().baselinePages()).isEqualTo(original);
+    }
+
+    @Test
     void evictionBeforeAnEditRebuildRetainsTheOriginalFloorUntilPublication() {
         var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.of(2, 1, (x, z) -> true));
         var live = SimHarness.builder().bounds(bounds).build();

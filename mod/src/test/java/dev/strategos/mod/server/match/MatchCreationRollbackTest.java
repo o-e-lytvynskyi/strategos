@@ -13,6 +13,7 @@ import dev.strategos.mod.server.area.AreaState;
 import dev.strategos.mod.server.persist.DiskJournalFixture;
 import dev.strategos.mod.server.persist.MatchData;
 import dev.strategos.mod.server.persist.RegistryData;
+import dev.strategos.mod.server.world.BlockWriterFixture;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -45,7 +46,7 @@ class MatchCreationRollbackTest {
         var tickets = new HashSet<>();
         var fogSyncs = new AtomicInteger();
         registry.onFogStateChanged(fogSyncs::incrementAndGet);
-        var protectedBlocks = registry.writer().protectedBlocks(space.level());
+        var protectedBlocks = BlockWriterFixture.protectedBlocks(registry.writer(), space.level());
         var failure = new IllegalStateException("ticket acquisition stopped partway");
         Path archive = dir.resolve("failed.strj");
 

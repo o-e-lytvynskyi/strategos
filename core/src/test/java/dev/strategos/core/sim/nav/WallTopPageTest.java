@@ -300,6 +300,13 @@ class WallTopPageTest {
                 int site = BuildingLife.placeFoundation(state, wall, 0, at, 1, cost);
                 assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.FOUNDATION);
                 assertThat(state.buildings().sloped(site)).isEqualTo(visible || legacy);
+                if (legacy) {
+                    // Model a foundation recorded flat before the terrain changed. M14 kept that decision.
+                    state.buildings().setSloped(site, false);
+                    assertThat(Construction.commit(state, site)).isTrue();
+                    assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.CONSTRUCTING);
+                    assertThat(state.buildings().sloped(site)).isFalse();
+                }
                 if (!visible && !legacy) {
                     assertThat(Construction.commit(state, site)).isTrue();
                     assertThat(state.buildings().state(site)).isEqualTo(BuildingStore.FOUNDATION);

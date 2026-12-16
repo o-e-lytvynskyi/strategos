@@ -136,11 +136,11 @@ public final class Placement {
         if (!view.needs(AiHint.NEEDS_BUILDERS) && !footprintVisible(view, bp, x, z, 0)) {
             return false;
         }
-        if ("TERRITORY".equals(view.placementRefusal(template, x, z))) {
-            return false; // AI-08: wait until the scripted site is on our land
-        }
         memory.set(Slots.SITE, memory.get(Slots.SITE) + 1);
         memory.set(Slots.PLACED, view.tick() + 1);
+        if ("TERRITORY".equals(view.placementRefusal(template, x, z))) {
+            return false; // AI-08: skip a scripted site off our land
+        }
         budget.spend(20);
         board.treasury().ask(request);
         sink.send(new PlaceBuilding(template, x, z, 0, crew, QueueMode.REPLACE));

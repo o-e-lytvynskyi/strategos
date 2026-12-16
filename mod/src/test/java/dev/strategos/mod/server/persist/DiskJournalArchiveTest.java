@@ -291,7 +291,7 @@ class DiskJournalArchiveTest {
     }
 
     @Test
-    void aTransientRingFailureRemainsVisibleButTheNextPublicationReplacesTheArchive() throws IOException {
+    void aSuccessfulRingReplacementClearsTheTransientFailure() throws IOException {
         Path file = directory.resolve("match-1.strj");
         Path temp = Files.createDirectory(directory.resolve("match-1.strj.tmp"));
         Files.createFile(temp.resolve("blocks-the-write"));
@@ -309,7 +309,7 @@ class DiskJournalArchiveTest {
         h.core().flushJournal();
         sink.flush();
         assertThat(read(file).lastTick()).isEqualTo(2);
-        assertThat(sink.isIncomplete()).isTrue();
+        assertThat(sink.isIncomplete()).isFalse();
     }
 
     @Test

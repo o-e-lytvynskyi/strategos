@@ -787,7 +787,7 @@ final class MatchTerrain {
                             captureBaseline(before, placementFloors(index, after, current));
                         }
                         if (footprints.any(index) && tracksEvictedFloors(index)) {
-                            putEvictedFloors(index, before);
+                            if (evicted == null) putEvictedFloors(index, before);
                         } else {
                             removeEvictedFloors(index);
                         }
@@ -919,7 +919,7 @@ final class MatchTerrain {
         footprints.release(x, z);
         int page = footprints.pageOf(x, z);
         // A restored match can republish the page before the next scheduled rebuild.
-        if (!footprints.any(page)) removeEvictedFloors(page);
+        if (!needsEvictedFloors(page)) removeEvictedFloors(page);
         rebuild.set(page);
         if (wasBlocked != footprints.blocked(x, z)) {
             markSummaryFootprintEdge(page, x & 15, z & 15);
@@ -1002,14 +1002,15 @@ final class MatchTerrain {
                 VoxelSlice original = baselineSlice(i);
                 VoxelSlice current = decoded[i];
                 if (original != null && current != null) {
-                    var before = evictedFloors.get(i);
+                    var evicted = evictedFloors.get(i);
+                    var before = evicted;
                     if (before == null) {
                         before = placementFloors(i, originalLand(i, original), original);
                     }
                     if (tracksBaseline(i) && terrainEdits.count(i) > 0) {
                         captureBaseline(before, placementFloors(i, terrainSurface(i, current), current));
                     }
-                    if (footprints.any(i) && tracksEvictedFloors(i)) {
+                    if (evicted == null && footprints.any(i) && tracksEvictedFloors(i)) {
                         putEvictedFloors(i, before);
                     }
                 }

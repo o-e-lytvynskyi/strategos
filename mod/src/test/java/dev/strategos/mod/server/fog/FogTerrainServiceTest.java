@@ -422,6 +422,60 @@ class FogTerrainServiceTest {
         });
     }
 
+    @Test
+    void resendSkipsChunksTheVanillaChunkSenderStillOwes() {
+        var service = new FogTerrainService(new MatchSpace(Level.OVERWORLD, BlockPos.ZERO, 320, 16, 0, 15), 2, null);
+        var viewer = new UUID(0, 26);
+        var chunks = new ArrayList<ChunkPos>();
+        for (int x = 0; x < 20; x++) chunks.add(new ChunkPos(x, 0));
+        var sent = new ArrayList<Integer>();
+        var target = new FogTerrainService.ResendTarget(new Object(), pos -> true, pos -> sent.add(pos.x), () -> true);
+        var center = new ChunkPos(0, 0);
+        // The vanilla chunk sender still owes chunks 5..9: they are skipped and reach the queue later.
+        service.resendTrackedChunks(viewer, target, center, chunks::forEach, pos -> pos.x >= 5 && pos.x < 10);
+        assertThat(sent).isEmpty();
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2, 3, 4, 10, 11, 12);
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19);
+        service.drainResends(id -> {
+            throw new AssertionError("drained queue retained");
+        });
+
+        // Once the vanilla sender has caught up, a fresh resend schedules the previously pending chunks.
+        sent.clear();
+        service.resendTrackedChunks(viewer, target, center, chunks::forEach, pos -> false);
+        service.drainResends(id -> target);
+        service.drainResends(id -> target);
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19);
+        service.drainResends(id -> {
+            throw new AssertionError("drained queue retained");
+        });
+    }
+
+    @Test
+    void resendStopsAndDropsTheQueueWhenTheConnectionStopsAccepting() {
+        var service = new FogTerrainService(new MatchSpace(Level.OVERWORLD, BlockPos.ZERO, 320, 16, 0, 15), 2, null);
+        var viewer = new UUID(0, 27);
+        var chunks = new ArrayList<ChunkPos>();
+        for (int x = 0; x < 20; x++) chunks.add(new ChunkPos(x, 0));
+        var sent = new ArrayList<Integer>();
+        var accepts = new AtomicInteger();
+        var target = new FogTerrainService.ResendTarget(
+                new Object(), pos -> true, pos -> sent.add(pos.x), () -> accepts.getAndIncrement() < 3);
+        var center = new ChunkPos(0, 0);
+        service.resendTrackedChunks(viewer, target, center, chunks::forEach, pos -> false);
+        assertThat(sent).isEmpty();
+
+        // The connection stops accepting mid-burst: the remaining chunks are dropped, not retried.
+        service.drainResends(id -> target);
+        assertThat(sent).containsExactly(0, 1, 2);
+        service.drainResends(id -> {
+            throw new AssertionError("queue retained after the connection stopped accepting");
+        });
+    }
+
     private @Nullable Object offThreadSend(UUID viewer, Object connection) {
         return packetFilter.filterOrDrop(
                 viewer, connection, chunkPacket(0, 0), false, (target, original) -> null, target -> {});
@@ -476,7 +530,7 @@ class FogTerrainServiceTest {
     }
 
     @Test
-    void lateLogoutOnlyClearsTheDepartingTransportGuard() {
+    void logoutKeepsTheDeadTransportGuardSoALatePacketStaysSilent() {
         var viewer = new UUID(0, 24);
         var old = new Object();
         var current = new Object();
@@ -486,10 +540,36 @@ class FogTerrainServiceTest {
         assertThat(offThreadSend(viewer, current)).isNull();
         assertThat(packetFilter.isDisconnecting(viewer, old)).isTrue();
         assertThat(packetFilter.isDisconnecting(viewer, current)).isTrue();
+        assertThat(packetFilter.disconnectedViewers()).isEqualTo(2);
 
         packetFilter.loggedOut(viewer, old);
-        assertThat(packetFilter.isDisconnecting(viewer, old)).isFalse();
+
+        // The dead transport's guard survives logout: a late packet still queued on the closing
+        // connection is dropped without a second kick and without a second disconnectedViewer.
+        assertThat(packetFilter.isDisconnecting(viewer, old)).isTrue();
+        assertThat(offThreadSend(viewer, old)).isNull();
+        assertThat(packetFilter.disconnectedViewers()).isEqualTo(2);
         assertThat(packetFilter.isDisconnecting(viewer, current)).isTrue();
+    }
+
+    @Test
+    void aReloginOnAFreshConnectionClearsTheGuardKeptAtLogout() {
+        var viewer = new UUID(0, 24);
+        var old = new Object();
+        var fresh = new Object();
+        packetFilter.realms(ignored -> Level.OVERWORLD);
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
+        assertThat(offThreadSend(viewer, old)).isNull();
+        packetFilter.loggedOut(viewer, old);
+        assertThat(packetFilter.isDisconnecting(viewer, old)).isTrue();
+
+        // The re-login's first server-thread packet on the fresh connection forgets the stale guard.
+        assertThat(packetFilter.filterOrDrop(
+                        viewer, fresh, chunkPacket(0, 0), true, (target, original) -> List.of(), target -> {}))
+                .isEmpty();
+        assertThat(packetFilter.isDisconnecting(viewer, old)).isFalse();
+        assertThat(packetFilter.isDisconnecting(viewer, fresh)).isFalse();
+        assertThat(packetFilter.disconnectedViewers()).isOne();
     }
 
     private static ClientboundLevelChunkWithLightPacket chunkPacket(int x, int z) {

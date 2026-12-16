@@ -227,9 +227,14 @@ public final class FogTerrainService {
             loggedOut(player.getUUID(), player.connection.getConnection());
         }
 
+        /**
+         * The connection is gone. Its disconnect guard outlives the logout: a packet still queued on the closing
+         * connection must not disconnect the player a second time (a repeat drop would also grow
+         * {@code disconnectedViewers}). A re-login on a fresh transport clears the stale guard through
+         * {@link #forgetStaleGuards} on the server thread.
+         */
         void loggedOut(UUID player, Object transport) {
             connections.remove(player, transport);
-            disconnecting.remove(Guard.of(player, transport));
         }
 
         void rememberConnection(UUID player, Object transport) {

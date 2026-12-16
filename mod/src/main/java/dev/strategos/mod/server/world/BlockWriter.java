@@ -533,7 +533,7 @@ public final class BlockWriter {
         return protectedBlocks(level.dimension());
     }
 
-    public ProtectedBlockIndex protectedBlocks(ResourceKey<Level> dimension) {
+    ProtectedBlockIndex protectedBlocks(ResourceKey<Level> dimension) {
         return levels.computeIfAbsent(dimension, k -> new LevelWrites()).protectedBlocks;
     }
 
