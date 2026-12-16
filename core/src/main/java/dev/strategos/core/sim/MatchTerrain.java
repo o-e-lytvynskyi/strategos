@@ -918,8 +918,10 @@ final class MatchTerrain {
         boolean wasBlocked = footprints.blocked(x, z);
         footprints.release(x, z);
         int page = footprints.pageOf(x, z);
-        // A restored match can republish the page before the next scheduled rebuild.
-        if (!needsEvictedFloors(page)) removeEvictedFloors(page);
+        // Resident pages can recover the original floors from their slice, even before the next rebuild.
+        // Edited summaries have no slice until publication, so keep their fogged floors across the release.
+        boolean summary = residency != null && residency.isSummary(page);
+        if (summary ? !needsEvictedFloors(page) : !footprints.any(page)) removeEvictedFloors(page);
         rebuild.set(page);
         if (wasBlocked != footprints.blocked(x, z)) {
             markSummaryFootprintEdge(page, x & 15, z & 15);
