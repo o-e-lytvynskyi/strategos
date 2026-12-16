@@ -597,11 +597,25 @@ class SacredSiteTest {
      * slices preserves the same hidden terrain. An empty SiteStore still contributes nothing to the hash.
      * STRJ v1/v2 legacy replays retain their original hashes.
      */
-    private static final long LEGACY_HASH = 5518595337997847216L;
+    private static final long PRE_SITES_HASH = -4918476460567468565L;
+
+    private static final long WITH_FLOORS_HASH = 5518595337997847216L;
 
     @Test
-    void aLegacyMatchKeepsTheStateHashItHadBeforeSites() {
-        assertThat(legacyScene().stateHash()).isEqualTo(LEGACY_HASH);
+    void anEmptySiteStoreContributesNothingToTheStateHash() {
+        var live = legacyScene();
+        assertThat(live.stateHash()).isEqualTo(WITH_FLOORS_HASH);
+
+        // Restore the same tick without the optional M15 field, before any terrain is republished.
+        JsonObject snap = MatchSnapshotCodec.encode(
+                        JsonOps.INSTANCE, live.core().snapshot())
+                .getAsJsonObject();
+        assertThat(snap.remove("evictedFloors")).isNotNull();
+        var decoded = MatchSnapshotCodec.decode(new Dynamic<>(JsonOps.INSTANCE, snap), Migrations.production())
+                .getOrThrow();
+        var back = SimHarness.restore(decoded, state(live).templates());
+        assertThat(back.core().snapshot().evictedFloors()).isEmpty();
+        assertThat(back.stateHash()).isEqualTo(PRE_SITES_HASH);
     }
 
     @Test

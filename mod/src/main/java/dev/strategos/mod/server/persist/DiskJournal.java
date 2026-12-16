@@ -338,9 +338,10 @@ public final class DiskJournal implements JournalSink, AutoCloseable {
                         if (tail == null) {
                             try {
                                 writeRing(write.bytes);
+                                // Each successful replacement publishes the entire current ring.
+                                incomplete = false;
                             } catch (IOException failureWritingRing) {
                                 if (full) throw failureWritingRing;
-                                // Every ring publication replaces the whole file. Keep the diagnostic sticky.
                                 markIncomplete(failureWritingRing);
                             }
                         } else {

@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -165,6 +166,8 @@ public final class FogTerrainService {
         private final Map<UUID, Object> connections = new HashMap<>();
         private volatile FogSnapshot fog = new FogSnapshot(Set.of(), Map.of());
         private final Set<Guard> disconnecting = ConcurrentHashMap.newKeySet();
+        // Late packets keep their transport reachable. The filter must not keep it alive after they drain.
+        private final Map<Object, UUID> closed = Collections.synchronizedMap(new WeakHashMap<>());
         // The realm a listener sends from; a seam for offline tests, read-only everywhere else.
         private volatile RealmResolver realms = PacketFilter::listenerRealm;
         // Use a unique empty list to distinguish pass-through from a filtered packet with no
@@ -179,6 +182,7 @@ public final class FogTerrainService {
                 BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
                 Consumer<T> disconnect) {
             Guard guard = Guard.of(viewerId, transportOf(viewer));
+            if (isClosed(guard)) return null;
             // Only the server thread can tell a reconnected player from the one a guard belongs to.
             if (onServerThread) forgetStaleGuards(viewerId, guard.transport());
             // A kicked viewer's remaining packets leave silently: no second drop, no second kick.
@@ -201,6 +205,11 @@ public final class FogTerrainService {
             }
             if (!disconnecting.add(guard)) {
                 LOGGER.debug("Viewer {} was already dropped and kicked; staying silent", viewerId);
+                return null;
+            }
+            // Logout may have retired this transport while the packet was being filtered.
+            if (isClosed(guard)) {
+                disconnecting.remove(guard);
                 return null;
             }
             disconnectedViewers.incrementAndGet();
@@ -227,7 +236,14 @@ public final class FogTerrainService {
             loggedOut(player.getUUID(), player.connection.getConnection());
         }
 
+        private boolean isClosed(Guard guard) {
+            Object transport = guard.transport();
+            return transport != null && guard.player().equals(closed.get(transport));
+        }
+
         void loggedOut(UUID player, Object transport) {
+            // Publish the weak guard before dropping the strong one, including on a late logout after re-login.
+            closed.put(transport, player);
             connections.remove(player, transport);
             disconnecting.remove(Guard.of(player, transport));
         }

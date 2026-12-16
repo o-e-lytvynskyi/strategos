@@ -349,5 +349,11 @@ tree.
   journal IO now runs through `JournalIoExecutor` in `server.jobs`, and the fog filter diagnostics plus replay-file
   reservations/stripes are instance state owned by `StrategosServer`/`StrategosClient` instead of statics.
 
+- PR #82 round 4 (2026-12-16) — scripted placement skips visible sites outside the AI's territory.
+  Edited summaries retain fogged floors after demolition, and resident pages preserve restore hashes.
+  Legacy foundation slope checks, archive recovery and fog transport cleanup have regression coverage.
+  [Cloud verify](https://github.com/o-e-lytvynskyi/strategos/actions/runs/49870138554) passed all 6,008 cases
+  on `627c1c7d`, including 420 GameTests. See the [branch log](../branches/lev1pes-m15.md) for the breakdown.
+
 **Open owner items** are listed in §7: card approvals, the `goldens-proposed` promotion, the L7 audio and
 playtest acceptance, the `AFTER-M14` four-civilisation binding, and `STATE.md` #40 `:core:slowTest` sharding.

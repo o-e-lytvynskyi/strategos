@@ -92,8 +92,8 @@ public final class Construction {
                 BuildingLife.cancelFoundation(s, handle);
                 return false;
             }
+            WallTops.checkFlat(s, handle, buildings.template(handle), buildings.faction(handle), b, at);
         }
-        WallTops.checkFlat(s, handle, buildings.template(handle), buildings.faction(handle), b, at);
         int baseY = buildings.baseY(handle);
         int site = Handle.index(handle);
         MatchBounds bounds = s.config().bounds();
