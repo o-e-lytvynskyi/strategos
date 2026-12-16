@@ -530,7 +530,7 @@ class FogTerrainServiceTest {
     }
 
     @Test
-    void logoutKeepsTheDeadTransportGuardSoALatePacketStaysSilent() {
+    void logoutReleasesOnlyTheDepartingTransportAndSilencesItsLatePackets() {
         var viewer = new UUID(0, 24);
         var old = new Object();
         var current = new Object();
@@ -544,16 +544,14 @@ class FogTerrainServiceTest {
 
         packetFilter.loggedOut(viewer, old);
 
-        // The dead transport's guard survives logout: a late packet still queued on the closing
-        // connection is dropped without a second kick and without a second disconnectedViewer.
-        assertThat(packetFilter.isDisconnecting(viewer, old)).isTrue();
+        assertThat(packetFilter.isDisconnecting(viewer, old)).isFalse();
         assertThat(offThreadSend(viewer, old)).isNull();
         assertThat(packetFilter.disconnectedViewers()).isEqualTo(2);
         assertThat(packetFilter.isDisconnecting(viewer, current)).isTrue();
     }
 
     @Test
-    void aReloginOnAFreshConnectionClearsTheGuardKeptAtLogout() {
+    void latePacketsStaySilentAfterTheViewerReconnects() {
         var viewer = new UUID(0, 24);
         var old = new Object();
         var fresh = new Object();
@@ -561,15 +559,35 @@ class FogTerrainServiceTest {
         packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
         assertThat(offThreadSend(viewer, old)).isNull();
         packetFilter.loggedOut(viewer, old);
-        assertThat(packetFilter.isDisconnecting(viewer, old)).isTrue();
-
-        // The re-login's first server-thread packet on the fresh connection forgets the stale guard.
         assertThat(packetFilter.filterOrDrop(
                         viewer, fresh, chunkPacket(0, 0), true, (target, original) -> List.of(), target -> {}))
                 .isEmpty();
         assertThat(packetFilter.isDisconnecting(viewer, old)).isFalse();
         assertThat(packetFilter.isDisconnecting(viewer, fresh)).isFalse();
+        assertThat(offThreadSend(viewer, old)).isNull();
+        assertThat(packetFilter.offThreadDrops()).isOne();
         assertThat(packetFilter.disconnectedViewers()).isOne();
+    }
+
+    @Test
+    void logoutDuringFilteringDoesNotReinstallTheDisconnectGuard() {
+        var viewer = new UUID(0, 27);
+        var connection = new Object();
+        assertThat(packetFilter.filterOrDrop(
+                        viewer,
+                        connection,
+                        chunkPacket(0, 0),
+                        true,
+                        (target, original) -> {
+                            packetFilter.loggedOut(viewer, target);
+                            throw new IllegalStateException("closed during filtering");
+                        },
+                        target -> {
+                            throw new AssertionError("already logged out");
+                        }))
+                .isNull();
+        assertThat(packetFilter.isDisconnecting(viewer, connection)).isFalse();
+        assertThat(packetFilter.disconnectedViewers()).isZero();
     }
 
     private static ClientboundLevelChunkWithLightPacket chunkPacket(int x, int z) {
