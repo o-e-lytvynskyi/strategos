@@ -12,7 +12,7 @@ asked for it the same day («прошел первый плейтест … бы
 player sees; M16 Hardening keeps the developers' debt (CI, tests, perf evidence, class sizes), so the
 two milestones run side by side and share no card.
 
-**Where the list comes from.** The owner's thirteen playtest findings of 2026-12-18, each located in
+**Where the list comes from.** The owner's fourteen playtest findings of 2026-12-18, each located in
 the code on `main` at `78f021e4` (M16 proposed). The causes below are **hypotheses** from reading the
 code, not reproductions: every card starts with a failing test that shows its defect (or, where the
 hypothesis is wrong, finds the real cause first) and only then fixes it.
@@ -32,9 +32,10 @@ hypothesis is wrong, finds the real cause first) and only then fixes it.
 | 11 | On the territory border a building was paid for and never built | BLD-19 |
 | 12 | A wall's start point moves with the camera | BLD-20 |
 | 13 | The fog: black stripes far off, broken near vision sources, grey walls in first person | FOW-09 |
+| 14 | Occasional lag spikes on the playtest's server (an Oracle Cloud Always Free instance; two players with up to 65 units each, and bots) | PERF-21 |
 
-**The owner plays.** Playtest 2: the same kind of skirmish as playtest 1, walking through the thirteen
-findings above.
+**The owner plays.** Playtest 2: the same kind of skirmish as playtest 1, walking through the fourteen
+findings above, on the same kind of server.
 
 **Done gate** (automated; plus the cumulative rule): every acceptance criterion of the approved M17
 cards passes, with the L4 criteria run in one consent batch at the end.
@@ -47,8 +48,9 @@ bar). Balance changes carry their provenance line and an AI-ladder run.
 
 **Retires.** No risk from the register.
 
-**Size and critical path.** 13 cards (5 S, 7 M, 1 L), at most 36 card-days. No card depends on
-another, or on M16. BLD-19 goes first (a player loses resources), then FOW-09 (the largest).
+**Size and critical path.** 14 cards (5 S, 7 M, 2 L), at most 46 card-days. No card depends on
+another, or on M16. BLD-19 goes first (a player loses resources), then PERF-21's measurement (its fixes
+need its evidence), then FOW-09 (the largest).
 
 ---
 
@@ -289,4 +291,32 @@ another, or on M16. BLD-19 goes first (a player loses resources), then FOW-09 (t
   3. Every reason has a lang key in every shipped language (L0).
   4. A golden of a tooltip with two missing requirements (L4, with consent; the owner signs it).
 - **Tests:** L0, L1, L2, L4 · **Depends on:** — · **Size:** M · **Tier:** —
+- **Status:** proposed
+
+#### PERF-21 · No lag spikes on a small dedicated server
+- **Value:** A match on a cheap rented server plays smoothly (P3; F-R1).
+- **The finding.** Playtest 1 ran on an Oracle Cloud Always Free instance: two players with up to 65 units each,
+  bots with fewer, and occasional lag spikes. Every perf gate so far measures the Mac or the 2-vCPU CI runner;
+  none measures a small cloud instance, and the mod logs no tick timings, so the spikes cannot be told apart
+  yet: a long server tick (simulation, pathing, AI, fog, replication, chunk I/O, a GC pause), the network, or the
+  client's frame.
+- **In scope:**
+  - **Measure.** Server-side tick telemetry, off by default: per-system time per tick, and a spike log for every
+    tick over 50 ms with its breakdown and the GC pauses inside it, readable by a command and written to a file.
+    The client logs its frame-time spikes and the server's tick and ping as it sees them.
+  - **Reproduce.** A dedicated-server perf scenario of the playtest's shape (two mock players with 65 units each
+    and two bots, a full match on the playtest's map size), run under a CPU and memory limit matching the
+    instance (recorded from the owner; Always Free is an Ampere A1 ARM shape of up to 4 OCPUs and 24 GB, or a
+    1/8-OCPU micro). On CI, or on the self-hosted runner with the owner's word.
+  - **Fix** the spike sources the evidence names, coordinated with M16's PERF-20 (hot-path costs) so the two
+    do not fix the same spot twice. Record the instance's limits in `docs/` (the units and players it carries).
+- **Out of scope:** a new average tick budget; raising any existing threshold.
+- **Acceptance:**
+  1. A tick over 50 ms writes one spike record with the per-system breakdown and the GC pause; a tick under it
+     writes none (control) (L2).
+  2. The playtest-shaped scenario runs a full match under the instance's limits with no tick over 100 ms and
+     the 99th percentile under 50 ms, or the gap is recorded with its causes as a card for the owner (L6).
+  3. The earlier perf gates still pass (the cumulative rule) (L6).
+  4. Playtest 2 on the same server: the telemetry's spike log is attached to the verdict (L7).
+- **Tests:** L2, L6, L7 · **Depends on:** — · **Size:** L · **Tier:** —
 - **Status:** proposed

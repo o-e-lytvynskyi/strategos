@@ -105,8 +105,8 @@ below, and mirror the statuses here. Revised on 2026-10-21 from the
 | [M14 Expansion](roadmap/M14-expansion.md) | Trade, heroes, catapults, walls, naval play, more victories, sacred sites, two more civilisations | Each approved feature | Four-civilisation pairings in bounds · per feature | 16 / 110 |
 | [M15 Long tail](roadmap/M15-long-tail.md) | Scenarios, replays, terrain secrecy, a content API, localisation, spectators, music | Each approved feature | Per card · per feature | 8 / 52 |
 | [M16 Hardening](roadmap/M16-hardening.md) | Every open finding of M0–M15 closed: CI gates green on CI, flaky and wall-clock tests, review test gaps, fog and net cleanups, M12 map minors, honest perf evidence, class sizes, wall-tower stairs, the commander's view | The M15 demo again; walls that hold; `V` on the hero | `verify`, `verifySlow`, `verifySoak` green on CI; `nightly` and `full-ci` green three runs running · the owner reviews the list | 17 / 66 |
-| [M17 Playtest 1](roadmap/M17-playtest-1.md) | The first playtest's thirteen findings fixed: the camera's bounds, the minimap's view and terrain, the fog drawn near and far, paid foundations built or refunded, wall anchors, melee on the move, carcasses, health bars, the end and lobby screens, leaving a match, readable tooltips, five gatherers a vein | Playtest 2 through the thirteen findings | Each card's failing test first, then green · playtest 2 | 13 / 36 |
-| **All** | | | | **273 / 1030**, plus 2 reserve cards (13) |
+| [M17 Playtest 1](roadmap/M17-playtest-1.md) | The first playtest's fourteen findings fixed: the camera's bounds, the minimap's view and terrain, the fog drawn near and far, paid foundations built or refunded, wall anchors, melee on the move, carcasses, health bars, the end and lobby screens, leaving a match, readable tooltips, five gatherers a vein, no lag spikes on a small server | Playtest 2 through the fourteen findings | Each card's failing test first, then green · playtest 2 | 14 / 46 |
+| **All** | | | | **274 / 1040**, plus 2 reserve cards (13) |
 
 ### Order and the two tracks
 
@@ -688,7 +688,7 @@ the owner's word of 2026-12-18 (every problem found while building M0–M15, in 
 
 ### M17 · Playtest 1
 
-Cards: [roadmap/M17-playtest-1.md](roadmap/M17-playtest-1.md#cards). 13 cards, at most 36 card-days. Proposed on
+Cards: [roadmap/M17-playtest-1.md](roadmap/M17-playtest-1.md#cards). 14 cards, at most 46 card-days. Proposed on
 the owner's word of 2026-12-18 (the findings of the first playtest, as a milestone of their own beside M16); the
 cards are `proposed` until the owner approves them. No card depends on M16.
 
@@ -707,6 +707,7 @@ cards are `proposed` until the owner approves them. No card depends on M16.
 | UI-25 | Lobby buttons that do not flicker | S | — | proposed |
 | MATCH-17 | Leave a match for the lobby | M | — | proposed |
 | UI-26 | Tooltips that say what is missing | M | — | proposed |
+| PERF-21 | No lag spikes on a small dedicated server | L | — | proposed |
 
 ## Risks and where they are retired
 
