@@ -31,7 +31,9 @@ Pre-alpha, in active development; not yet a playable release.
 | M11 Adaptive AI | Managers with one budget, expansion, attack plans, five levels | done |
 | M12 Maps and game setup | Random maps, authoring tools, the full setup screen, a tutorial | done |
 | M13 Open world | Matches in an ordinary survival world | done |
-| M14 Expansion | Trade, heroes, catapults, walls, naval play, more victories, two more civilisations | next |
+| M14 Expansion | Trade, heroes, catapults, walls, naval play, more victories, sacred sites (two more civilisations wait for D-03) | done |
+| M15 Long tail | Scenarios, replays, terrain secrecy, a content API, localisation, spectators, music | done |
+| M16 Hardening | Every open finding of M0–M15 closed | proposed |
 
 The roadmap, features and decisions: [docs/ROADMAP.md](docs/ROADMAP.md); where things stand:
 [docs/STATE.md](docs/STATE.md).

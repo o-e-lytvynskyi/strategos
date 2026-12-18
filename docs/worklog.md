@@ -9,6 +9,29 @@ Append-only session log, newest first. Each entry says:
 The owner reads it to see what happened since the last visit; [STATE.md](STATE.md) shows where
 things stand now. Commits are named `Mx Tn: …`, so `git log --grep "M0 T3"` finds a task's work.
 
+## 2026-12-18 — maintainer: M14 and M15 merge records (#83, #82); M16 Hardening proposed
+
+- **M15 Long tail** (`lev1pes`) merged by the owner 2026-12-18 ([PR #82](https://github.com/o-e-lytvynskyi/strategos/pull/82),
+  2d47bd8e): scenarios and campaigns, full-match replays with seeking, terrain secrecy (FOW-06), landmarks and
+  mercenaries, a versioned content API, localisation and accessibility, spectators, music; 18 of 18 tasks; the eight
+  cards stay `proposed` until the owner approves them. Five maintainer review rounds; the last (697a8c15, 2026-12-17)
+  found no blocker or major. Gates on 697a8c15: `verify` green on CI; `:core:slowTest` 96/96, `:mod:runGameTestSlow`
+  54/54 in 4 of 5 runs, `:core:soak` 200/200, `:mod:runGameTestSoak` 1/1 (72 min). The fifth slow run failed M14's
+  `decaytests.in_game`: it samples on match tick 10 while `building_state` goes out on server ticks % 10, so the phase
+  between the two counters decides it (pre-existing; 5/5 isolated and 3/3 full runs on `main` passed). `jmhCompare`
+  was not run before the merge. Log: [branch file](branches/lev1pes-m15.md).
+- **M14 Expansion** merged by the owner 2026-12-11 ([PR #83](https://github.com/o-e-lytvynskyi/strategos/pull/83),
+  d71c5681): trade, heroes, catapults, walls, naval play, victories, sacred sites, decay; Parts A–D, 28 of 33 tasks;
+  Part E (the civilisations) is `m14-civs` after D-03. Gates at the hand-in: `verify verifySlow verifySoak` green at
+  99c00060; PERF-18 A p99 2.40 ms, C p95 7.38 ms; `jmhCompare` green. Its records were not folded at the merge, so
+  `claims.py check` and every pull request's `records` run were red until now. Log:
+  [branch file](branches/o-e-lytvynskyi-m14.md).
+- **M16 Hardening proposed** on the owner's word: every open finding of M0–M15, swept from the records, the review
+  rounds and the code and checked against `main`, as 17 cards ([roadmap/M16-hardening.md](roadmap/M16-hardening.md)).
+- STATE: the header, items 42–44, the Milestones rows, Decisions taken, Known follow-ups. README's status table up to
+  M16. Both branch files `merged`.
+- Next: the owner approves M16's and M15's cards; `m14-civs` after D-03.
+
 ## 2026-12-08 — maintainer: M11, M12 and M13 merge records (#75, #77, #78)
 
 - **M13 Open world** merged by the owner 2026-12-08 ([PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78)):

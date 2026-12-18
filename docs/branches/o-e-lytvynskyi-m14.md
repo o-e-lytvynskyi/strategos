@@ -1,8 +1,8 @@
 # M14 on dev/o-e-lytvynskyi/m14
 
-**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m14 · **Work:** M14 · **Base:** main @ 3b0afa71 · **Claimed:** 2026-12-08 · **Status:** ready for review
+**Developer:** o-e-lytvynskyi (Claude Code, Opus) · **Branch:** dev/o-e-lytvynskyi/m14 · **Work:** M14 · **Base:** main @ 3b0afa71 · **Claimed:** 2026-12-08 · **Status:** merged 2026-12-11
 
-**Note:** the owner's word in the developer session, 2026-12-08: «м13 влита, приведи в порядок репо и проект, готовимся брать м14». The claim covers the M14 spec and every M14 task: the 15 cards of [roadmap/M14-expansion.md](../roadmap/M14-expansion.md#cards) (ECO-12, ECO-13, CMB-14, CMB-15, BLD-14, TERR-04, MATCH-10, MATCH-11, MATCH-15, ORD-08, PATH-14, UNIT-08, CIV-03, ART-05, PERF-18) and CIV-02 and ART-04, deferred from M10 to M14. The cards are `proposed`; the spec is written first and proposes their order (and a split, at 106 card-days); the cards become `specified` once the owner approves them. M13's follow-ups the owner accepted on 2026-12-08 (PERF-13's halo strips, the M12 import's per-chunk lighting) are proposed as cards in the spec.
+**Note:** delivered by [PR #83](https://github.com/o-e-lytvynskyi/strategos/pull/83), merged by the owner 2026-12-11 (d71c5681); records folded into worklog.md and STATE.md on 2026-12-18. The owner's word in the developer session, 2026-12-08: «м13 влита, приведи в порядок репо и проект, готовимся брать м14». The claim covers the M14 spec and every M14 task: the 15 cards of [roadmap/M14-expansion.md](../roadmap/M14-expansion.md#cards) (ECO-12, ECO-13, CMB-14, CMB-15, BLD-14, TERR-04, MATCH-10, MATCH-11, MATCH-15, ORD-08, PATH-14, UNIT-08, CIV-03, ART-05, PERF-18) and CIV-02 and ART-04, deferred from M10 to M14. The cards are `proposed`; the spec is written first and proposes their order (and a split, at 106 card-days); the cards become `specified` once the owner approves them. M13's follow-ups the owner accepted on 2026-12-08 (PERF-13's halo strips, the M12 import's per-chunk lighting) are proposed as cards in the spec.
 
 ## Now
 
@@ -10,7 +10,7 @@
   [M14-expansion.md](../milestones/M14-expansion.md), Results §10.
 - **In progress:** none — the hand-in pull request waits for review.
 - **Last finished task:** T33 · Close (2026-12-11).
-- **Next task:** review fixes, if any; `m14-civs` once D-03 is answered ("For the owner" 1, 13).
+- **Next task:** merged 2026-12-11 (PR #83); `m14-civs` once D-03 is answered ("For the owner" 1, 13); the open follow-ups are cards of [M16](../roadmap/M16-hardening.md).
 - **Merged from main last:** 11376887 (2026-12-08, the claim PR #81 and the records PR #80); `main` unmoved since.
 
 ## Depends on unfinished work
