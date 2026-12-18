@@ -105,7 +105,8 @@ below, and mirror the statuses here. Revised on 2026-10-21 from the
 | [M14 Expansion](roadmap/M14-expansion.md) | Trade, heroes, catapults, walls, naval play, more victories, sacred sites, two more civilisations | Each approved feature | Four-civilisation pairings in bounds · per feature | 16 / 110 |
 | [M15 Long tail](roadmap/M15-long-tail.md) | Scenarios, replays, terrain secrecy, a content API, localisation, spectators, music | Each approved feature | Per card · per feature | 8 / 52 |
 | [M16 Hardening](roadmap/M16-hardening.md) | Every open finding of M0–M15 closed: CI gates green on CI, flaky and wall-clock tests, review test gaps, fog and net cleanups, M12 map minors, honest perf evidence, class sizes, wall-tower stairs, the commander's view | The M15 demo again; walls that hold; `V` on the hero | `verify`, `verifySlow`, `verifySoak` green on CI; `nightly` and `full-ci` green three runs running · the owner reviews the list | 17 / 66 |
-| **All** | | | | **260 / 994**, plus 2 reserve cards (13) |
+| [M17 Playtest 1](roadmap/M17-playtest-1.md) | The first playtest's thirteen findings fixed: the camera's bounds, the minimap's view and terrain, the fog drawn near and far, paid foundations built or refunded, wall anchors, melee on the move, carcasses, health bars, the end and lobby screens, leaving a match, readable tooltips, five gatherers a vein | Playtest 2 through the thirteen findings | Each card's failing test first, then green · playtest 2 | 13 / 36 |
+| **All** | | | | **273 / 1030**, plus 2 reserve cards (13) |
 
 ### Order and the two tracks
 
@@ -135,6 +136,7 @@ flowchart LR
   M12 --> M15["M15 Long tail"]
   M14 --> M15
   M15 --> M16["M16 Hardening"]
+  M15 --> M17["M17 Playtest 1"]
 ```
 
 ## Decisions needed from the owner
@@ -683,6 +685,28 @@ the owner's word of 2026-12-18 (every problem found while building M0–M15, in 
 | CAM-08 | The commander's first-person view on the hero | L | — | proposed |
 | QA-23 | Records and documentation drift | S | — | proposed |
 | QA-24 | Dependency alerts triaged | M | — | proposed |
+
+### M17 · Playtest 1
+
+Cards: [roadmap/M17-playtest-1.md](roadmap/M17-playtest-1.md#cards). 13 cards, at most 36 card-days. Proposed on
+the owner's word of 2026-12-18 (the findings of the first playtest, as a milestone of their own beside M16); the
+cards are `proposed` until the owner approves them. No card depends on M16.
+
+| ID | Feature | Size | Depends on | Status |
+|---|---|---|---|---|
+| CAM-09 | The camera stays over the map | M | — | proposed |
+| UI-23 | The minimap shows the view and keeps the terrain | M | — | proposed |
+| FOW-09 | The fog drawn on the ground, near and far | L | — | proposed |
+| BLD-19 | A paid foundation is built or refunded | M | — | proposed |
+| BLD-20 | A wall's start stays where it was pressed | S | — | proposed |
+| CMB-18 | Melee lands on the move | M | — | proposed |
+| ECO-18 | Carcasses stay visible | M | — | proposed |
+| ECO-19 | Five gatherers on a vein | S | — | proposed |
+| NET-11 | Health bars start full | S | — | proposed |
+| UI-24 | The end screen's buttons work | S | — | proposed |
+| UI-25 | Lobby buttons that do not flicker | S | — | proposed |
+| MATCH-17 | Leave a match for the lobby | M | — | proposed |
+| UI-26 | Tooltips that say what is missing | M | — | proposed |
 
 ## Risks and where they are retired
 

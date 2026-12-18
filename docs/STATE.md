@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-18 · **Owner last seen:** 2026-12-18 · **Milestones done:** M0–M15 (M0 accepted; M14 without Part E) · **Open for claims:** none (M16 proposed, item 43)
+**Last update:** 2026-12-18 · **Owner last seen:** 2026-12-18 · **Milestones done:** M0–M15 (M0 accepted; M14 without Part E) · **Open for claims:** none (M16 and M17 proposed, items 43 and 45)
 
 ## For the owner
 
@@ -205,6 +205,16 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
     - `m14-civs` binding of CIV-04 after D-03 (4), and `:core:slowTest` sharding (5, item 40) are in M16 or wait for
       D-03.
 
+45. **M17 Playtest 1: proposed on your word of 2026-12-18** (the first playtest's findings, «реши, добавить это в 16ый
+    малстоун или следующий отдельный» → a milestone of their own). Thirteen findings, each located in the code on
+    `main` at `78f021e4`, are 13 cards in [roadmap/M17-playtest-1.md](roadmap/M17-playtest-1.md), 36 card-days at most:
+    the camera's bounds, the minimap (trapezoid, inversion, unloaded chunks), the fog's rendering, a paid foundation
+    left unbuilt on the border, the wall's start anchor, melee on the move, carcasses, health bars, the end screen's
+    button, lobby flicker, leaving a match for the lobby, tooltips. Not in M16: M16 holds the developers' debt and
+    gates on CI; M17 is what a player sees and closes with playtest 2; no card of one depends on the other, so they
+    run side by side. Your word: approve the cards (ECO-19's values with them: 5 and 10 gatherers recommended), and
+    open M17 for claims. Recommendation: approve all; BLD-19 first (a player loses resources), FOW-09 the largest.
+
 ## Since the owner's last visit
 
 Nothing yet: the owner was here on 2026-12-18.
@@ -230,6 +240,7 @@ Nothing yet: the owner was here on 2026-12-18.
 | M14 Expansion | Done 2026-12-11 (Parts A–D) | the owner's sessions (`o-e-lytvynskyi`) | [M14](milestones/M14-expansion.md) | Delivered by [PR #83](https://github.com/o-e-lytvynskyi/strategos/pull/83), merged by the owner 2026-12-11; Part E is `m14-civs` after D-03; MATCH-10, MATCH-15 `in_progress` (goldens, item 42); Accepted waits for the demo |
 | M15 Long tail | Done 2026-12-18 | `lev1pes` | [M15](milestones/M15-long-tail.md) | Delivered by [PR #82](https://github.com/o-e-lytvynskyi/strategos/pull/82) after five review rounds, merged by the owner 2026-12-18; its eight cards stay `proposed` until approved (item 44); Accepted waits for the L7 protocol |
 | M16 Hardening | Proposed 2026-12-18 | — | — | 17 cards `proposed` on the owner's word (item 43); not open for claims |
+| M17 Playtest 1 | Proposed 2026-12-18 | — | — | 13 cards `proposed` on the owner's word (item 45): the first playtest's findings; beside M16, not after it; not open for claims |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
 
