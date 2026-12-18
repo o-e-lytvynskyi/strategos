@@ -46,7 +46,7 @@ public record TechTreeModel(List<Column> columns, List<Row> rows) {
 
     /**
      * One technology: its state, the pair's name when {@code LOCKED}, the building template that researches it for the
-     * viewer (null for none, a phase's included), its cost and time, and its effect summary for the tooltip.
+     * viewer (null for none, a phase's included), and its cost and time.
      */
     public record Cell(
             TechDef tech,
@@ -54,11 +54,10 @@ public record TechTreeModel(List<Column> columns, List<Row> rows) {
             @Nullable String lockedBy,
             @Nullable String researcher,
             Map<String, Double> cost,
-            double time,
-            List<String> effects) {}
+            double time) {}
 
     /** A line of the tree: a name key and, per column, the technologies standing in it. */
-    public record Row(String line, List<List<Cell>> cells) {}
+    public record Row(String nameKey, String fallbackNameKey, List<List<Cell>> cells) {}
 
     public TechTreeModel {
         columns = List.copyOf(columns);
@@ -96,7 +95,14 @@ public record TechTreeModel(List<Column> columns, List<Row> rows) {
                 int column = Math.min(columns.size() - 1, Math.max(0, phaseOf(templates, tech.requires())));
                 cells.get(column).add(cell(templates, view, civ, queued, tech));
             }
-            rows.add(new Row(lineName(line.get(0)), cells));
+            TechDef first = line.stream()
+                    .filter(tech -> tech.supersedes() == null)
+                    .findFirst()
+                    .orElse(line.getFirst());
+            String branch = lineName(first);
+            String id = first.id().value();
+            String namespace = id.substring(0, id.indexOf(':'));
+            rows.add(new Row(namespace + ".tech.branch." + branch.replace('/', '.'), first.name(), cells));
         }
         return new TechTreeModel(columns, rows);
     }
@@ -116,8 +122,7 @@ public record TechTreeModel(List<Column> columns, List<Row> rows) {
                 state == State.LOCKED ? CommandCard.lockedBy(templates, view, queued, tech) : null,
                 researcher(templates, view, civ, tech),
                 tech.cost(),
-                tech.time(),
-                CommandCard.techEffects(tech));
+                tech.time());
     }
 
     /**

@@ -1,6 +1,7 @@
 package dev.strategos.mod.server.match;
 
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,8 +20,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@link LobbyService#start} checks the host, freezes this value with {@link #prepare()}, has the backend validate
  * it with the accepted setup, and only then begins preparation; admission, payload privacy and partial-match cleanup
- * are the service's and its backend's. Rolling back this value alone is not world cleanup. No spectator or
- * combat-mode selection is added here.
+ * are the service's and its backend's. Rolling back this value alone is not world cleanup.
  */
 public final class MatchLobby {
     public static final int MAX_SEATS = 4;
@@ -29,7 +29,16 @@ public final class MatchLobby {
     public enum Kind {
         HUMAN,
         AI,
-        CLOSED
+        CLOSED,
+        OBSERVER;
+
+        public boolean admitsMember() {
+            return this == HUMAN || this == OBSERVER;
+        }
+
+        public boolean plays() {
+            return this == HUMAN || this == AI;
+        }
     }
 
     public enum Phase {
@@ -45,13 +54,28 @@ public final class MatchLobby {
             FactionSlot faction,
             int team,
             String civilisation,
-            int colour) {
+            int colour,
+            ObserverScope observerScope) {
+        public Seat(
+                PlayerSlot player,
+                Kind kind,
+                @Nullable UUID occupant,
+                FactionSlot faction,
+                int team,
+                String civilisation,
+                int colour) {
+            this(player, kind, occupant, faction, team, civilisation, colour, ObserverScope.ALL);
+        }
+
         public Seat {
             if (player.isAdmin() || player.value() >= MAX_SEATS) {
                 throw new IllegalArgumentException("lobby player outside 0..3");
             }
-            if (kind != Kind.HUMAN && occupant != null) {
-                throw new IllegalArgumentException("only human seats have UUID occupants");
+            if (!kind.admitsMember() && occupant != null) {
+                throw new IllegalArgumentException("only human and observer seats have UUID occupants");
+            }
+            if (kind != Kind.OBSERVER && !observerScope.isAll()) {
+                throw new IllegalArgumentException("only observer seats can have an observer scope");
             }
             if (team < 0 || team > FactionSlot.MAX || colour < 0 || colour > FactionSlot.MAX) {
                 throw new IllegalArgumentException("lobby team or colour outside 0..15");
@@ -107,9 +131,11 @@ public final class MatchLobby {
             if (!players.add(seat.player())) throw new IllegalArgumentException("duplicate lobby player slot");
             UUID member = seat.occupant();
             if (member != null && !members.add(member)) throw new IllegalArgumentException("duplicate lobby member");
-            if (seat.faction().value() >= capacity)
-                throw new IllegalArgumentException("faction outside lobby capacity");
-            if (seat.kind() == Kind.CLOSED) continue;
+            int faction = seat.kind() == Kind.OBSERVER
+                    ? seat.observerScope().faction()
+                    : seat.faction().value();
+            if (faction >= capacity) throw new IllegalArgumentException("faction outside lobby capacity");
+            if (!seat.kind().plays()) continue;
             Seat first = factions.putIfAbsent(seat.faction(), seat);
             if (first != null
                     && (first.team() != seat.team()

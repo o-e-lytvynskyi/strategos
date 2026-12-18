@@ -1,6 +1,7 @@
 package dev.strategos.mod.server.match;
 
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import java.util.ArrayList;
@@ -18,16 +19,21 @@ import net.minecraft.nbt.Tag;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Who sits in a match (NET-01, spec §2.7): players by UUID, each in a player slot whose primary faction is resolved through
- * the current diplomacy binding; a slot holds one player. The administrator's slot seats observers, any number of them, who see every
- * faction and issue nothing (the gateway refuses their commands). A command's issuer is the slot bound to its sender's UUID, never a name or a
- * payload field. Saved with the match's blob; the registry keeps a player in one match at a time.
+ * Match membership and connection reservations. Each occupied player slot has a primary faction through diplomacy.
+ * The administrator slot can seat multiple read-only observers, each with its own viewing scope. The gateway derives
+ * command identity from the authenticated UUID, and the registry keeps each UUID in one match at a time.
  */
 public final class MatchRoster {
     public static final long DEFAULT_RECONNECT_NANOS = ReconnectSettings.DEFAULT_SECONDS * 1_000_000_000L;
     public static final long MAX_RECONNECT_NANOS = ReconnectSettings.MAX_SECONDS * 1_000_000_000L;
 
-    private record SeatState(PlayerSlot slot, boolean connected, long reservedAt, long remaining, long generation) {}
+    private record SeatState(
+            PlayerSlot slot,
+            ObserverScope scope,
+            boolean connected,
+            long reservedAt,
+            long remaining,
+            long generation) {}
 
     private final TreeMap<UUID, SeatState> seats = new TreeMap<>();
     private long nextGeneration;
@@ -57,6 +63,11 @@ public final class MatchRoster {
         return seat == null ? null : seat.slot();
     }
 
+    public ObserverScope observerScopeOf(UUID player) {
+        SeatState seat = seats.get(player);
+        return seat == null ? ObserverScope.ALL : seat.scope();
+    }
+
     /** A live per-player transport generation; absent/disconnected seats have none. Never persisted. */
     public long generationOf(UUID player) {
         SeatState seat = seats.get(player);
@@ -70,16 +81,20 @@ public final class MatchRoster {
 
     /** Seats {@code player} in {@code slot}: a player's (0 to 15) which no one else holds, or the observers'. */
     void seat(UUID player, PlayerSlot slot) {
-        if (slot.isAdmin()) {
-            seats.put(player, new SeatState(slot, true, 0, reclaimNanos, newGeneration()));
-            return;
-        }
-        for (Map.Entry<UUID, SeatState> e : seats.entrySet()) {
-            if (e.getValue().slot().equals(slot) && !e.getKey().equals(player)) {
-                throw new MatchRefusedException("slot " + slot.value() + " is taken");
+        seat(player, slot, ObserverScope.ALL);
+    }
+
+    void seat(UUID player, PlayerSlot slot, ObserverScope scope) {
+        Objects.requireNonNull(scope);
+        if (!slot.isAdmin()) {
+            if (!scope.isAll()) throw new IllegalArgumentException("only an observer can have an observer scope");
+            for (Map.Entry<UUID, SeatState> e : seats.entrySet()) {
+                if (e.getValue().slot().equals(slot) && !e.getKey().equals(player)) {
+                    throw new MatchRefusedException("slot " + slot.value() + " is taken");
+                }
             }
         }
-        seats.put(player, new SeatState(slot, true, 0, reclaimNanos, newGeneration()));
+        seats.put(player, new SeatState(slot, scope, true, 0, reclaimNanos, newGeneration()));
     }
 
     void unseat(UUID player) {
@@ -97,7 +112,7 @@ public final class MatchRoster {
         if (seat == null) return false;
         if (seat.connected()) return true;
         if (remainingNanos(player) == 0) return false;
-        seats.put(player, new SeatState(seat.slot(), true, 0, reclaimNanos, newGeneration()));
+        seats.put(player, new SeatState(seat.slot(), seat.scope(), true, 0, reclaimNanos, newGeneration()));
         return true;
     }
 
@@ -105,14 +120,20 @@ public final class MatchRoster {
     void renew(UUID player) {
         SeatState seat = seats.get(player);
         if (seat != null && seat.connected())
-            seats.put(player, new SeatState(seat.slot(), true, seat.reservedAt(), seat.remaining(), newGeneration()));
+            seats.put(
+                    player,
+                    new SeatState(
+                            seat.slot(), seat.scope(), true, seat.reservedAt(), seat.remaining(), newGeneration()));
     }
 
     /** Repeated disconnect notifications cannot restart a reserved seat's timer. */
     public void disconnect(UUID player) {
         SeatState seat = seats.get(player);
         if (seat != null && seat.connected()) {
-            seats.put(player, new SeatState(seat.slot(), false, clock.getAsLong(), reclaimNanos, seat.generation()));
+            seats.put(
+                    player,
+                    new SeatState(
+                            seat.slot(), seat.scope(), false, clock.getAsLong(), reclaimNanos, seat.generation()));
         }
     }
 
@@ -170,6 +191,8 @@ public final class MatchRoster {
             CompoundTag seat = new CompoundTag();
             seat.put("uuid", NbtUtils.createUUID(e.getKey()));
             seat.putInt("slot", e.getValue().slot().value());
+            if (!e.getValue().scope().isAll())
+                seat.putInt("observerScope", e.getValue().scope().faction());
             if (sessions) seat.putLong("remainingNanos", remainingNanos(e.getKey()));
             list.add(seat);
         }
@@ -219,8 +242,14 @@ public final class MatchRoster {
                 }
             }
             PlayerSlot slot = new PlayerSlot(seat.getInt("slot"));
-            roster.seat(member, slot);
-            roster.seats.put(member, new SeatState(slot, false, restoredAt, remaining, roster.nextGeneration));
+            if (seat.contains("observerScope") && !seat.contains("observerScope", Tag.TAG_INT)) {
+                throw new IllegalArgumentException("roster observer scope is not an integer");
+            }
+            ObserverScope scope = seat.contains("observerScope")
+                    ? new ObserverScope(seat.getInt("observerScope"))
+                    : ObserverScope.ALL;
+            roster.seat(member, slot, scope);
+            roster.seats.put(member, new SeatState(slot, scope, false, restoredAt, remaining, roster.nextGeneration));
         }
         return roster;
     }

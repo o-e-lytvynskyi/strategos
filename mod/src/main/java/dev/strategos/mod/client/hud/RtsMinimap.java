@@ -4,10 +4,10 @@ import com.mojang.blaze3d.platform.NativeImage;
 import dev.strategos.core.client.camera.CameraRig;
 import dev.strategos.core.client.hud.DirtyTiles;
 import dev.strategos.core.client.hud.HudRect;
-import dev.strategos.core.client.hud.HudTheme;
 import dev.strategos.core.client.hud.Minimap;
 import dev.strategos.core.client.hud.MinimapImage;
 import dev.strategos.core.client.hud.MinimapPings;
+import dev.strategos.core.client.look.PaletteMode;
 import dev.strategos.core.client.pick.View;
 import dev.strategos.core.client.territory.BorderGeometry;
 import dev.strategos.core.protocol.MatchJoin;
@@ -55,6 +55,7 @@ final class RtsMinimap {
     private long uploadedAt = -1_000; // "long ago", without the overflow Long.MIN_VALUE would give a subtraction
     private int visionRevision = -1;
     private int territoryVersion = -1;
+    private PaletteMode paletteMode = PaletteMode.DEFAULT;
     private DirtyTiles dirtyTiles = new DirtyTiles(0, 0);
     private final MinimapPings pings = new MinimapPings();
 
@@ -104,6 +105,11 @@ final class RtsMinimap {
         if (rev != visionRevision) {
             Arrays.fill(tileHashes, 1); // fog changed: every chunk must be rewritten
             visionRevision = rev;
+        }
+        PaletteMode activePalette = StrategosClient.paletteMode();
+        if (activePalette != paletteMode) {
+            Arrays.fill(tileHashes, 1);
+            paletteMode = activePalette;
         }
         TerritoryGrid grid = model.territory().grid();
         int version = model.territory().version();
@@ -160,7 +166,7 @@ final class RtsMinimap {
             int chunksX) {
         int cx = c % chunksX;
         int cz = c / chunksX;
-        int[] tile = MinimapImage.tile(columns, fog, grid, HudTheme.DEFAULT, cx, cz, sizeX, sizeZ);
+        int[] tile = MinimapImage.tile(columns, fog, grid, StrategosClient::colour, cx, cz, sizeX, sizeZ);
         int hash = Arrays.hashCode(tile);
         if (hash == tileHashes[c]) {
             return;
@@ -196,6 +202,7 @@ final class RtsMinimap {
         uploadedAt = -1_000;
         visionRevision = -1;
         territoryVersion = -1;
+        paletteMode = StrategosClient.paletteMode();
     }
 
     private void close(Minecraft mc) {

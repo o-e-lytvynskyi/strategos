@@ -1,6 +1,7 @@
 package dev.strategos.core.sim.prod;
 
 import dev.strategos.core.content.Requirements;
+import dev.strategos.core.content.ScenarioScript.Event;
 import dev.strategos.core.content.TechDef;
 import dev.strategos.core.content.TechEffect;
 import dev.strategos.core.content.TemplateSet;
@@ -58,6 +59,9 @@ public final class Techs {
             return RejectReason.UNSUPPORTED;
         }
         int faction = b.faction(building);
+        if (!s.civs().rules(faction).phase().allowsResearch(tech)) {
+            return RejectReason.UNSUPPORTED;
+        }
         if (!s.civs().hasTech(faction, tech.netIndex())) { // outside the owner's civilisation's roster (CIV-01)
             return RejectReason.UNSUPPORTED;
         }
@@ -127,7 +131,7 @@ public final class Techs {
      * {@code faction} finishes researching {@code tech}: it is researched, its stats' tech sources are derived afresh
      * (as a restore derives them, so live and restored stats agree), and the event is posted.
      */
-    static void complete(MatchState s, int faction, TechDef tech) {
+    public static void complete(MatchState s, int faction, TechDef tech) {
         s.progress().complete(faction, tech.id());
         if (tech.isPhase()) {
             s.matchStats().phaseReached(faction, tech.ordinal(), s.tick());
@@ -138,6 +142,7 @@ public final class Techs {
                 DamageStages.update(s, handle);
             }
         }
+        s.scenario().signal(Event.TECH_RESEARCHED);
         s.outputs().add(new TechResearched(new FactionSlot(faction), tech.id()));
         if (!tech.isPhase()) { // a phase reaches the feed as match news (TECH-02)
             s.outputs()

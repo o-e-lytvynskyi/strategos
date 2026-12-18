@@ -30,6 +30,7 @@ public final class DemoDirector {
     private static final String STOP_REASON = "server stopped during the chapter";
 
     private static volatile DemoScript.@Nullable Look look;
+    private static volatile DemoScript.@Nullable HudStyle hudStyle;
     private static final AtomicLong LOOKS = new AtomicLong();
     private static volatile boolean viewerAway;
     private static final AtomicLong SAYS = new AtomicLong();
@@ -114,6 +115,15 @@ public final class DemoDirector {
 
     public static long lookSeq() {
         return LOOKS.get();
+    }
+
+    /** The temporary HUD style requested by the active chapter. */
+    public static DemoScript.@Nullable HudStyle hudStyle() {
+        return hudStyle;
+    }
+
+    static void hudStyle(DemoScript.HudStyle style) {
+        hudStyle = style;
     }
 
     /**
@@ -253,6 +263,7 @@ public final class DemoDirector {
         if (c == null || s == null) {
             return false;
         }
+        hudStyle = null;
         RuntimeException cleanup = null;
         if (!stopping) {
             try {

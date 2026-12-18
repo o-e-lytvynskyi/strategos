@@ -78,6 +78,10 @@ public final class DebugFeed {
      * refused: the player lacks the permission, or sent too many.
      */
     public boolean subscribe(ServerPlayer player, DebugSubscribe request) {
+        if (hasScopedObserverSeat(player)) {
+            net.rejected(player, IngressReason.OBSERVER);
+            return false;
+        }
         IngressReason reason = !player.hasPermissions(permission)
                 ? IngressReason.DEBUG_PERMISSION
                 : !take(player.getUUID()) ? IngressReason.DEBUG_RATE : null;
@@ -119,12 +123,17 @@ public final class DebugFeed {
         while (it.hasNext()) {
             Map.Entry<UUID, Subscriber> e = it.next();
             ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
-            if (player == null || !player.hasPermissions(permission)) {
+            if (player == null || !player.hasPermissions(permission) || hasScopedObserverSeat(player)) {
                 it.remove();
                 continue;
             }
             feed(player, e.getValue(), now);
         }
+    }
+
+    private boolean hasScopedObserverSeat(ServerPlayer player) {
+        var seat = matches.get().seatOf(player.getUUID());
+        return seat != null && seat.slot().isAdmin() && !seat.omniscient();
     }
 
     /** Server ticks between two updates of a layer. */

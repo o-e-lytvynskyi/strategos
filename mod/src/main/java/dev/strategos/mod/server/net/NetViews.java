@@ -166,6 +166,10 @@ final class NetViews {
                                 authority.orElseThrow(),
                                 civs(core.queries().config()))));
         net.send(new Audience.Player(player), new MatchPresentationPayload(presentation(rt)));
+        var terrain = rt.fogTerrain();
+        if (terrain != null && !core.queries().config().rules().play().revealMap()) {
+            terrain.resendTrackedChunks(player);
+        }
         long matchTick = core.queries().tick();
         for (var countdown : core.queries().countdowns()) {
             net.send(
@@ -236,16 +240,19 @@ final class NetViews {
     }
 
     /** Offers this faction's live full projection to each authenticated current view. */
-    void offerSummary(MatchRuntime match, FactionSlot faction, Supplier<UnitSummaryPayload> project) {
-        var core = match.core();
-        if (core == null) return;
+    void offerSummary(MatchRuntime match, @Nullable FactionSlot faction, Supplier<UnitSummaryPayload> project) {
+        if (match.core() == null) return;
         int tick = server.getTickCount();
         var offer = new SummaryOffer(match, project, tick);
-        for (UUID player : match.roster().of(faction, core.queries().diplomacy())) {
+        for (UUID player : match.roster().members()) {
             var view = wireViews.get(player);
-            if (view == null || view.origin().primary() != faction.value()) continue;
+            if (view == null) continue;
             var seat = view.origin().seat();
             if (seat == null || seat.match() != match) continue;
+            boolean samePerspective = faction == null
+                    ? seat.omniscient()
+                    : seat.viewingFaction().filter(faction::equals).isPresent();
+            if (!samePerspective) continue;
             var lane = view.summaries();
             lane.pending = offer;
             lane.retryAt = tick;
@@ -288,6 +295,11 @@ final class NetViews {
 
     /** Project each event, not its coarse batching page; a control grant never grants vision. */
     void toVisibleEvents(NetGateway net, MatchId match, CustomPacketPayload payload, boolean eitherEnd) {
+        toVisibleEvents(net, match, payload, eitherEnd, false);
+    }
+
+    void toVisibleEvents(
+            NetGateway net, MatchId match, CustomPacketPayload payload, boolean eitherEnd, boolean observersOnly) {
         if (!(payload instanceof FxPayload frame)) {
             throw new IllegalArgumentException("visibility audiences require an fx payload");
         }
@@ -303,14 +315,17 @@ final class NetViews {
         var vision = core.vision();
         for (UUID player : rt.roster().members()) {
             MatchRegistry.Seat seat = registry.seatOf(player);
-            if (seat == null || seat.match() != rt) continue;
-            if (seat.slot().isAdmin() || revealed) {
+            if (seat == null
+                    || seat.match() != rt
+                    || !seat.hasPerspective()
+                    || (observersOnly && !seat.slot().isAdmin())) continue;
+            if (seat.omniscient() || revealed) {
                 net.queue(player, payload);
                 continue;
             }
-            var primary = seat.primaryFaction();
-            if (primary.isEmpty() || vision == null) continue;
-            VisionGrid grid = vision.grid(primary.orElseThrow().value());
+            var faction = seat.viewingFaction();
+            if (faction.isEmpty() || vision == null) continue;
+            VisionGrid grid = vision.grid(faction.orElseThrow().value());
             List<Fx.Event> visible = frame.fx().events().stream()
                     .filter(event -> seesEvent(grid, event, eitherEnd))
                     .toList();

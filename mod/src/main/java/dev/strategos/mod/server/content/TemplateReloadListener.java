@@ -42,6 +42,6 @@ public final class TemplateReloadListener extends SimplePreparableReloadListener
         List<RawTemplate> raws = TemplateFiles.raws(read, makeConditionalOps(), problems);
         List<RawTech> techs = TemplateFiles.rawTechs(read, makeConditionalOps(), problems);
         List<RawCiv> civs = TemplateFiles.rawCivs(read, makeConditionalOps(), problems);
-        server.loadTemplates(raws, techs, civs, problems, TemplateFiles.blueprints(read, problems));
+        server.loadTemplates(raws, techs, civs, problems, TemplateFiles.blueprints(read, problems), resources);
     }
 }

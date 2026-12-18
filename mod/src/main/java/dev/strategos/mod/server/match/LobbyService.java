@@ -103,7 +103,7 @@ public final class LobbyService {
             UUID occupant = seat.occupant();
             if (occupant != null) {
                 if (!occupant.equals(member)) throw new IllegalArgumentException("members must join their own seats");
-                hasHost = true;
+                hasHost = seat.kind() == MatchLobby.Kind.HUMAN;
             }
         }
         if (!hasHost) throw new IllegalArgumentException("the host needs a human seat");
@@ -115,6 +115,14 @@ public final class LobbyService {
 
     /** Admit the authenticated caller to the first vacant human seat; reveal no roster before admission. */
     public void joinAvailable(UUID member) {
+        joinAvailable(member, MatchLobby.Kind.HUMAN);
+    }
+
+    public void joinObserver(UUID member) {
+        joinAvailable(member, MatchLobby.Kind.OBSERVER);
+    }
+
+    private void joinAvailable(UUID member, MatchLobby.Kind kind) {
         Snapshot before = editing();
         if (!backend.online(member) || backend.seated(member))
             throw new IllegalArgumentException("member is not available");
@@ -125,12 +133,12 @@ public final class LobbyService {
             }
         }
         for (MatchLobby.Seat seat : before.lobby().seats()) {
-            if (seat.kind() == MatchLobby.Kind.HUMAN && seat.occupant() == null) {
+            if (seat.kind() == kind && seat.occupant() == null) {
                 join(member, seat.player());
                 return;
             }
         }
-        throw new IllegalStateException("no human seat is available");
+        throw new IllegalStateException("no member seat is available");
     }
 
     public void join(UUID member, PlayerSlot player) {
@@ -146,8 +154,8 @@ public final class LobbyService {
             }
             if (seat.player().equals(player)) target = seat;
         }
-        if (target == null || target.kind() != MatchLobby.Kind.HUMAN || target.occupant() != null) {
-            throw new IllegalArgumentException("human seat is unavailable");
+        if (target == null || !target.kind().admitsMember() || target.occupant() != null) {
+            throw new IllegalArgumentException("member seat is unavailable");
         }
         MatchLobby lobby = before.lobby()
                 .withSeat(new MatchLobby.Seat(
@@ -157,7 +165,8 @@ public final class LobbyService {
                         target.faction(),
                         target.team(),
                         target.civilisation(),
-                        target.colour()));
+                        target.colour(),
+                        target.observerScope()));
         current = new Snapshot(lobby, before.setup(), State.EDITING, "");
         publish();
     }
@@ -180,8 +189,9 @@ public final class LobbyService {
         for (MatchLobby.Seat seat : before.lobby().seats()) {
             if (seat.occupant() == null) continue;
             boolean retained = candidate.seats().stream()
-                    .anyMatch(next ->
-                            next.player().equals(seat.player()) && Objects.equals(next.occupant(), seat.occupant()));
+                    .anyMatch(next -> next.player().equals(seat.player())
+                            && next.kind() == seat.kind()
+                            && Objects.equals(next.occupant(), seat.occupant()));
             if (!retained) throw new IllegalArgumentException("configuration cannot reassign members");
         }
         for (MatchLobby.Seat seat : candidate.seats()) {
@@ -257,7 +267,8 @@ public final class LobbyService {
                                         seat.faction(),
                                         seat.team(),
                                         seat.civilisation(),
-                                        seat.colour())),
+                                        seat.colour(),
+                                        seat.observerScope())),
                         before.setup(),
                         State.EDITING,
                         "");

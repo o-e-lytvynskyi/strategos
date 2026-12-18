@@ -17,6 +17,7 @@ import dev.strategos.core.sim.OrderReceived;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Construction;
 import dev.strategos.core.sim.build.Placing;
+import dev.strategos.core.sim.civ.MercenaryRule;
 import dev.strategos.core.sim.civ.PopulationRule;
 import dev.strategos.core.sim.econ.Dropsites;
 import dev.strategos.core.sim.econ.Fields;
@@ -48,13 +49,41 @@ public final class Production {
      */
     public static boolean trains(MatchState s, int handle, int template) {
         BuildingStore b = s.buildings();
-        if (!s.civs().hasTemplate(b.faction(handle), template)) {
+        return trains(s, b.faction(handle), b.template(handle), template);
+    }
+
+    /** The trainee list of a building template under its owner's rules. */
+    public static boolean trains(MatchState s, int faction, int building, int template) {
+        if (!s.civs().hasTemplate(faction, template)) {
             return false;
         }
+        var unit = s.templates().byIndex(template).id();
+        var hire = s.civs().rules(faction).mercenary().hire(unit);
+        if (hire != null) {
+            return hire.building().equals(s.templates().byIndex(building).id());
+        }
         int path = s.stats().tokenPath(TRAINER);
-        List<String> units = path < 0 ? null : s.stats().blockTokens(b.template(handle), b.faction(handle), path);
-        return units != null
-                && units.contains(s.templates().byIndex(template).id().value());
+        List<String> units = path < 0 ? null : s.stats().blockTokens(building, faction, path);
+        return units != null && units.contains(unit.value());
+    }
+
+    /** The price of one trainee, in match resource order. The same contract is used on cancellation. */
+    public static long[] cost(MatchState s, int faction, int template) {
+        MercenaryRule rule = s.civs().rules(faction).mercenary();
+        var hire = rule.hire(s.templates().byIndex(template).id());
+        if (hire == null) {
+            return s.costs().of(s.stats(), template, faction);
+        }
+        long[] cost = new long[s.treasury().resources()];
+        cost[s.config().rules().economy().indexOf(rule.resource())] = hire.cost();
+        return cost;
+    }
+
+    /** Mercenary orders at the cap are refused before payment. The queue still reserves population on start. */
+    public static boolean hireFits(MatchState s, int faction, int template, int count) {
+        var rules = s.civs().rules(faction);
+        return rules.mercenary().hire(s.templates().byIndex(template).id()) == null
+                || rules.population().fits(s.population(), faction, s.templatePopulation(template, faction) * count);
     }
 
     /** The path of a building's batch exponent (PROD-02). */
@@ -84,6 +113,13 @@ public final class Production {
         }
         BuildingStore b = s.buildings();
         int faction = b.faction(handle);
+        var hire = s.civs()
+                .rules(faction)
+                .mercenary()
+                .hire(s.templates().byIndex(template).id());
+        if (hire != null) {
+            return (long) hire.ticks() * count;
+        }
         if (count <= 1) {
             return ticks(s, template, faction);
         }
@@ -325,7 +361,7 @@ public final class Production {
             s.population().remove(faction, s.templatePopulation(b.queues().queue(handle)[0], faction) * count);
         }
         int template = b.queues().dequeue(handle, index);
-        long[] cost = s.costs().of(s.stats(), template, faction);
+        long[] cost = cost(s, faction, template);
         for (int r = 0; r < cost.length; r++) {
             cost[r] = Math.multiplyExact(cost[r], count);
         }

@@ -18,6 +18,7 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.UnitCreated;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.Construction;
+import dev.strategos.core.sim.build.Placing;
 import dev.strategos.core.sim.move.MotionSystem;
 import dev.strategos.core.sim.order.OrderKind;
 import dev.strategos.core.sim.unitai.UnitAi;
@@ -53,9 +54,10 @@ class LargeIntegrationTest {
         int template = Objects.requireNonNull(s.templates().byId(HOUSE)).netIndex();
         var blueprint = Objects.requireNonNull(s.templates().blueprint(template));
         Footprint at = Footprint.of(blueprint, 30, 30, 0);
-        int house = s.buildings().create(template, 0, at, 1, BuildingStore.FOUNDATION, 0);
+        int baseY = Placing.baseY(s, blueprint, at);
+        int house = s.buildings().create(template, 0, at, baseY, BuildingStore.FOUNDATION, 0);
         if (commit) {
-            Construction.commit(s, house);
+            assertThat(Construction.commit(s, house)).isTrue();
         } else {
             for (int cell : at.columns(blueprint)) s.blockColumn(cell >>> 16, cell & 0xFFFF);
             Construction.evictBlocked(s);

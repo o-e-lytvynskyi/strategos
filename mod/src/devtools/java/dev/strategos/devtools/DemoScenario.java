@@ -37,6 +37,8 @@ final class DemoScenario implements Scenario {
     private long applied = -1;
     private long matchSeen = Long.MIN_VALUE;
     private int rested;
+    private DemoScript.@Nullable HudStyle savedHudStyle;
+    private DemoScript.@Nullable HudStyle appliedHudStyle;
     /** {@code -Pdemo.shots}: a frame two seconds after each line, {@code demo-NN.png}, to check the show without a viewer. */
     private final boolean shots = Boolean.getBoolean("strategos.demo.shots");
 
@@ -121,6 +123,7 @@ final class DemoScenario implements Scenario {
             return abortTick(ctx, d);
         }
         rts();
+        applyHudStyle();
         shoot(ctx);
         if (!d.finished()) {
             return false;
@@ -131,6 +134,34 @@ final class DemoScenario implements Scenario {
         reportChapters(ctx, d);
         ctx.result.addProperty("ok", d.failures().isEmpty());
         return true;
+    }
+
+    private void applyHudStyle() {
+        DemoScript.HudStyle style = DemoDirector.hudStyle();
+        if (style == null) {
+            cleanup();
+        } else if (!style.equals(appliedHudStyle)) {
+            if (savedHudStyle == null) {
+                savedHudStyle = new DemoScript.HudStyle(StrategosClient.paletteMode(), StrategosClient.hudScale());
+            }
+            setHudStyle(style);
+            appliedHudStyle = style;
+        }
+    }
+
+    @Override
+    public void cleanup() {
+        DemoScript.HudStyle saved = savedHudStyle;
+        if (saved != null) {
+            setHudStyle(saved);
+            savedHudStyle = null;
+            appliedHudStyle = null;
+        }
+    }
+
+    private static void setHudStyle(DemoScript.HudStyle style) {
+        StrategosClientConfig.INSTANCE.paletteMode.set(style.palette());
+        StrategosClientConfig.INSTANCE.hudScale.set(style.scale());
     }
 
     private boolean abortTick(ScenarioContext ctx, DemoDirector d) {

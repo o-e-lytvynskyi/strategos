@@ -16,8 +16,12 @@ import dev.strategos.core.sim.MatchState;
 import dev.strategos.core.sim.PageResidency;
 import dev.strategos.core.sim.PlaySnapshot;
 import dev.strategos.core.sim.nav.PathStore;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,10 +70,24 @@ public final class MatchSnapshotCodec {
                     (bits, last, inf, lrg, nav, wtr) ->
                             new PageResidency.Saved(bits, last, inf, lrg, nav.orElse(null), wtr)));
 
+    private static final Codec<int[]> INTS = Codec.INT_STREAM.xmap(IntStream::toArray, Arrays::stream);
+
+    private static final Codec<MatchSnapshot.BaselinePage> BASELINE_PAGE = RecordCodecBuilder.create(i -> i.group(
+                    Codec.INT.fieldOf("index").forGetter(MatchSnapshot.BaselinePage::index),
+                    INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
+                            .fieldOf("floors")
+                            .forGetter(MatchSnapshot.BaselinePage::floors),
+                    INTS.<IntList>xmap(IntArrayList::new, IntList::toIntArray)
+                            .optionalFieldOf("waterFloors", IntList.of())
+                            .forGetter(MatchSnapshot.BaselinePage::waterFloors))
+            .apply(i, MatchSnapshot.BaselinePage::new));
+
     private record Tail(
             PlaySnapshot play,
             List<MatchSnapshot.TemplateBinding> bindings,
             Optional<PageResidency.Saved> residency,
+            List<MatchSnapshot.BaselinePage> baselinePages,
+            List<MatchSnapshot.BaselinePage> evictedFloors,
             List<Integer> pendingRebuild,
             List<Integer> pendingFootprints,
             List<Integer> pendingEdits) {}
@@ -80,6 +98,14 @@ public final class MatchSnapshotCodec {
                             .optionalFieldOf("templateBindings", List.of())
                             .forGetter(Tail::bindings),
                     RESIDENCY.optionalFieldOf("residency").forGetter(Tail::residency),
+                    BASELINE_PAGE
+                            .listOf()
+                            .optionalFieldOf("baselinePages", List.of())
+                            .forGetter(Tail::baselinePages),
+                    BASELINE_PAGE
+                            .listOf()
+                            .optionalFieldOf("evictedFloors", List.of())
+                            .forGetter(Tail::evictedFloors),
                     Codec.INT
                             .listOf()
                             .optionalFieldOf("pendingRebuild", List.of())
@@ -131,6 +157,8 @@ public final class MatchSnapshotCodec {
                             s.play(),
                             s.templateBindings(),
                             Optional.ofNullable(s.residency()),
+                            s.baselinePages(),
+                            s.evictedFloors(),
                             s.pendingRebuild(),
                             s.pendingFootprints(),
                             s.pendingEdits())))
@@ -196,6 +224,8 @@ public final class MatchSnapshotCodec {
                 tail.play(),
                 tail.bindings(),
                 saved,
+                tail.baselinePages(),
+                tail.evictedFloors(),
                 tail.pendingRebuild(),
                 tail.pendingFootprints(),
                 tail.pendingEdits());

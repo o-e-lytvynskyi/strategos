@@ -43,12 +43,14 @@ import org.jspecify.annotations.Nullable;
  *
  * A segment runs from its 'S' to the next 'S' or the 'E', and holds the slices of its start's terrain pages (which the
  * snapshot lists, schema 2) and of its inputs', so it replays on its own. Snapshots migrate when read, as saves do; a
- * file written by another command catalogue is refused, since its command numbers mean other things. Version 1, before
- * terrain, still reads.
+ * file with incompatible command numbers is refused. Version 3 identifies checkpoints under the current fog placement
+ * and observation rules. Versions 1 and 2 select the pre-M15 fog rules. Playback across earlier simulation changes
+ * still requires matching checkpoint hashes.
  */
 @CoreApi
 public final class JournalFormat {
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
+    static final int LEGACY_VERSION = 2;
 
     /** "STRJ" in ASCII. */
     private static final int MAGIC = 0x5354_524A;
@@ -64,49 +66,91 @@ public final class JournalFormat {
     public static byte[] encode(JournalExport export) {
         Journal journal = export.journal();
         WireWriter out = new WireWriter(4_096);
-        out.writeInt(MAGIC);
-        out.writeShort(VERSION);
-        out.writeString(CommandKinds.DEFAULT.fingerprint(), FINGERPRINT_BYTES);
-        out.writeVarInt(journal.checkpointEvery());
+        writeHeader(out, journal.checkpointEvery(), journal.formatVersion());
         for (Journal.Segment segment : journal.segments()) {
-            out.writeByte('S');
-            out.writeVarLong(segment.startTick());
-            out.writeBytes(deflate(snapshotJson(segment.start())));
-            out.writeVarInt(0);
-            for (long hash : segment.sliceHashes()) {
-                out.writeByte('L');
-                out.writeLong(hash);
-                out.writeBytes(Objects.requireNonNull(segment.slice(hash)));
-            }
-            List<TickInputs> ticks = segment.nonEmptyTicks();
-            long[] checkpointTicks = segment.checkpointTicks();
-            long[] checkpointHashes = segment.checkpointHashes();
-            int t = 0;
-            int c = 0;
-            while (t < ticks.size() || c < checkpointTicks.length) {
-                boolean inputsFirst = c == checkpointTicks.length
-                        || (t < ticks.size() && ticks.get(t).tick() <= checkpointTicks[c]);
-                if (inputsFirst) {
-                    TickInputs tick = ticks.get(t++);
-                    out.writeByte('K');
-                    out.writeVarLong(tick.tick());
-                    out.writeVarInt(tick.events().size());
-                    for (InputEvent event : tick.events()) {
-                        InputCodec.write(out, event);
-                    }
-                } else {
-                    out.writeByte('C');
-                    out.writeVarLong(checkpointTicks[c]);
-                    out.writeLong(checkpointHashes[c]);
-                    c++;
+            writeSegment(out, segment, segment.lastTick());
+        }
+        writeEnd(out, journal.lastTick(), export.liveTick(), export.liveHash());
+        return out.toByteArray();
+    }
+
+    /** The current file header for sinks streaming complete segment records to disk. */
+    public static byte[] header(int checkpointEvery) {
+        WireWriter out = new WireWriter(128);
+        writeHeader(out, checkpointEvery, VERSION);
+        return out.toByteArray();
+    }
+
+    /** One v2 segment's records, ready to append before the file terminator. */
+    public static byte[] segmentRecords(Journal.Segment segment) {
+        return segmentRecords(segment, segment.lastTick());
+    }
+
+    /** Records through a saved tick, used when the replay had advanced past that save before a restart. */
+    public static byte[] segmentRecords(Journal.Segment segment, long through) {
+        if (through < segment.startTick() || through > segment.lastTick()) {
+            throw new IllegalArgumentException("tick outside segment: " + through);
+        }
+        WireWriter out = new WireWriter(4_096);
+        writeSegment(out, segment, through);
+        return out.toByteArray();
+    }
+
+    public static byte[] end(long tick, long hash) {
+        WireWriter out = new WireWriter(32);
+        writeEnd(out, tick, tick, hash);
+        return out.toByteArray();
+    }
+
+    private static void writeHeader(WireWriter out, int checkpointEvery, int version) {
+        out.writeInt(MAGIC);
+        out.writeShort(version);
+        out.writeString(CommandKinds.DEFAULT.fingerprint(), FINGERPRINT_BYTES);
+        out.writeVarInt(checkpointEvery);
+    }
+
+    private static void writeSegment(WireWriter out, Journal.Segment segment, long through) {
+        out.writeByte('S');
+        out.writeVarLong(segment.startTick());
+        out.writeBytes(deflate(snapshotJson(segment.start())));
+        out.writeVarInt(0);
+        for (long hash : segment.sliceHashes()) {
+            out.writeByte('L');
+            out.writeLong(hash);
+            out.writeBytes(Objects.requireNonNull(segment.slice(hash)));
+        }
+        List<TickInputs> ticks = segment.nonEmptyTicks();
+        long[] checkpointTicks = segment.checkpointTicks();
+        long[] checkpointHashes = segment.checkpointHashes();
+        int t = 0;
+        int c = 0;
+        while (t < ticks.size() || c < checkpointTicks.length) {
+            boolean inputsFirst = c == checkpointTicks.length
+                    || (t < ticks.size() && ticks.get(t).tick() <= checkpointTicks[c]);
+            if (inputsFirst) {
+                TickInputs tick = ticks.get(t++);
+                if (tick.tick() > through) break;
+                out.writeByte('K');
+                out.writeVarLong(tick.tick());
+                out.writeVarInt(tick.events().size());
+                for (InputEvent event : tick.events()) {
+                    InputCodec.write(out, event);
                 }
+            } else {
+                if (checkpointTicks[c] > through) break;
+                out.writeByte('C');
+                out.writeVarLong(checkpointTicks[c]);
+                out.writeLong(checkpointHashes[c]);
+                c++;
             }
         }
+    }
+
+    private static void writeEnd(WireWriter out, long lastTick, long liveTick, long liveHash) {
         out.writeByte('E');
-        out.writeVarLong(journal.lastTick());
-        out.writeVarLong(export.liveTick());
-        out.writeLong(export.liveHash());
-        return out.toByteArray();
+        out.writeVarLong(lastTick);
+        out.writeVarLong(liveTick);
+        out.writeLong(liveHash);
     }
 
     /** Reads a whole file; anything malformed throws {@link WireException} with the reason. */
@@ -116,8 +160,8 @@ public final class JournalFormat {
             throw new WireException("not a Strategos journal (no STRJ header)");
         }
         int version = in.readUnsignedShort();
-        if (version != VERSION && version != 1) {
-            throw new WireException("journal format version " + version + "; this build reads 1 and " + VERSION);
+        if (version < 1 || version > VERSION) {
+            throw new WireException("journal format version " + version + "; this build reads 1 through " + VERSION);
         }
         String fingerprint = in.readString(FINGERPRINT_BYTES);
         if (!CommandKinds.DEFAULT.reads(fingerprint)) {
@@ -172,7 +216,7 @@ public final class JournalFormat {
                     in.expectEnd();
                     segments.add(segment.build(lastTick));
                     try {
-                        return new JournalExport(new Journal(checkpointEvery, segments), liveTick, liveHash);
+                        return new JournalExport(new Journal(checkpointEvery, segments, version), liveTick, liveHash);
                     } catch (IllegalArgumentException e) {
                         throw new WireException(String.valueOf(e.getMessage()));
                     }

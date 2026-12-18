@@ -9,6 +9,7 @@ import dev.strategos.core.diag.SystemTimes;
 import dev.strategos.core.protocol.FactionLook;
 import dev.strategos.core.protocol.FactionPresentation;
 import dev.strategos.core.protocol.MatchResults;
+import dev.strategos.core.protocol.ScenarioObjectivesView.ObjectiveView;
 import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Stance;
@@ -17,6 +18,8 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.sim.build.BuildingView;
 import dev.strategos.core.sim.build.GateDoor;
 import dev.strategos.core.sim.civ.AiHint;
+import dev.strategos.core.sim.civ.MercenaryRule.Hire;
+import dev.strategos.core.sim.civ.PhaseRule.Landmark;
 import dev.strategos.core.sim.combat.CombatTimes;
 import dev.strategos.core.sim.diplomacy.DiplomacyView;
 import dev.strategos.core.sim.econ.EconomyTimes;
@@ -50,6 +53,11 @@ public interface MatchQueries {
 
     /** The personality and opening a computer player drew; {@link ComputerStyle#NONE} for a faction none plays. */
     ComputerStyle computerStyle(FactionSlot faction);
+
+    /** Ordered objective views for this perspective. */
+    default List<ObjectiveView> scenarioObjectives(int faction, boolean omniscient) {
+        return List.of();
+    }
 
     /** Detached public faction presentation at this completed tick. */
     FactionPresentation presentation();
@@ -257,11 +265,27 @@ public interface MatchQueries {
     boolean trains(FactionSlot faction, TemplateId building, TemplateId unit);
 
     /**
-     * What the rules {@code faction} plays imply for its computer player, a mask of {@code AiHint}s (CIV-05); every hint
-     * for a faction outside the match.
+     * What the rules {@code faction} plays imply for its computer player, a mask of {@code AiHint}s (CIV-05).
+     * A faction outside the match has the default needs.
      */
     default int aiHints(FactionSlot faction) {
-        return AiHint.ALL;
+        return AiHint.DEFAULT;
+    }
+
+    default @Nullable Landmark nextLandmark(FactionSlot faction) {
+        return null;
+    }
+
+    default List<Hire> mercenaries(FactionSlot faction) {
+        return List.of();
+    }
+
+    default @Nullable String premiumResource(FactionSlot faction) {
+        return null;
+    }
+
+    default int trainingPopulation(FactionSlot faction, int template) {
+        return 1;
     }
 
     /** Whether {@code faction}'s civilisation uses resource {@code resource} (an id of the match's economy), CIV-05. */

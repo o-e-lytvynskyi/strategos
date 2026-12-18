@@ -11,6 +11,7 @@ import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.protocol.Command;
 import dev.strategos.core.protocol.Grant;
+import dev.strategos.core.protocol.InstallScenario;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SetAi;
 import dev.strategos.core.protocol.SpawnBuilding;
@@ -23,6 +24,7 @@ import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.econ.Deposits;
 import dev.strategos.core.sim.econ.Livestock;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +89,13 @@ public final class ScenarioSetup {
         }
         List<Command> out = new ArrayList<>();
         out.add(new RuleChange("victory", scenario.victory()));
+        if (!scenario.script().empty()) {
+            String encoded = scenario.script().canonicalJson();
+            if (encoded.getBytes(StandardCharsets.UTF_8).length > InstallScenario.SCRIPT_BYTES) {
+                throw new IllegalArgumentException("scenario script exceeds the journal command size");
+            }
+            out.add(new InstallScenario(encoded));
+        }
         for (int k = 0; k < slots.size(); k++) {
             Scenario.Slot slot = slots.get(k);
             StartSlot at = starts.get(k);

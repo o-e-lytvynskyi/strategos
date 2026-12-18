@@ -57,6 +57,37 @@ class BuildingMemoryTest {
     }
 
     @Test
+    void onlyObservedCompletionSurvivesTheCodec() {
+        var legacy = seen(7, 1, 125, 33);
+        var complete = new BuildingMemory.Seen(
+                legacy.handle(),
+                legacy.template(),
+                1,
+                8,
+                64,
+                12,
+                0,
+                125,
+                33,
+                5,
+                5,
+                true,
+                new BuildingMemory.Influence(32, 120));
+        var current = BuildingMemory.Seen.CODEC
+                .encodeStart(JsonOps.INSTANCE, complete)
+                .getOrThrow();
+        assertThat(BuildingMemory.Seen.CODEC.parse(JsonOps.INSTANCE, current).getOrThrow())
+                .isEqualTo(complete);
+        current.getAsJsonObject().remove("complete");
+        current.getAsJsonObject().remove("influence");
+        assertThat(BuildingMemory.Seen.CODEC
+                        .parse(JsonOps.INSTANCE, current)
+                        .getOrThrow()
+                        .complete())
+                .isFalse();
+    }
+
+    @Test
     void stableIdAndRemovalWatermarkSurviveSnapshotRoundTrip() {
         BuildingMemory memory =
                 BuildingMemory.empty().observe(seen(7, 1, 125, 33)).scoutedEmpty(handle(99), 40);

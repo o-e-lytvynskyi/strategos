@@ -1,5 +1,7 @@
 package dev.strategos.core.client.hud;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import dev.strategos.core.content.AbilityDef;
 import dev.strategos.core.content.CivDef;
 import dev.strategos.core.content.CorePaths;
@@ -12,14 +14,19 @@ import dev.strategos.core.content.ValuePath;
 import dev.strategos.core.protocol.BuildingState;
 import dev.strategos.core.protocol.FactionState;
 import dev.strategos.core.protocol.UnitDetail;
+import dev.strategos.core.shared.CoreApi;
 import dev.strategos.core.shared.QueueEntry;
 import dev.strategos.core.shared.Stance;
 import dev.strategos.core.shared.TechId;
+import dev.strategos.core.shared.TemplateId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 import org.jspecify.annotations.Nullable;
 
@@ -33,6 +40,7 @@ import org.jspecify.annotations.Nullable;
  * selected units' templates in the set's order, in {@link #abilitySlot}; one still resting shows its ticks left.
  * Drawing and clicks use the same cells.
  */
+@CoreApi
 public record CommandCard(Page page, List<Button> buttons) {
     public static final int COLUMNS = 5;
     public static final int ROWS = 3;
@@ -351,12 +359,25 @@ public record CommandCard(Page page, List<Button> buttons) {
 
     /** Control grants permit orders, while owner-only queue, stock and research stay undisclosed. */
     public static CommandCard of(Input in, BuildingState.@Nullable Entry building, IntPredicate controls) {
-        if (building == null) return of(in, null);
-        if (!controls.test(building.faction())) return EMPTY;
-        return building.own() ? of(in, building) : new CommandCard(Page.BUILDING, sharedBuildingButtons(in, building));
+        return of(in, building, controls, faction -> null);
     }
 
-    private static List<Button> sharedBuildingButtons(Input in, BuildingState.Entry building) {
+    /** Resolves the owner's synced civilisation for a building controlled through a grant. */
+    public static CommandCard of(
+            Input in,
+            BuildingState.@Nullable Entry building,
+            IntPredicate controls,
+            IntFunction<@Nullable CivDef> civs) {
+        if (building == null) return of(in, null);
+        if (!controls.test(building.faction())) return EMPTY;
+        if (!building.own()) {
+            return new CommandCard(Page.BUILDING, sharedBuildingButtons(in, building, civs.apply(building.faction())));
+        }
+        return new CommandCard(Page.BUILDING, buildingButtons(in, building));
+    }
+
+    private static List<Button> sharedBuildingButtons(
+            Input in, BuildingState.Entry building, @Nullable CivDef ownerCiv) {
         List<Button> out = new ArrayList<>();
         int template = building.template();
         if (!in.templates().has(template)) return out;
@@ -368,8 +389,14 @@ public record CommandCard(Page page, List<Button> buttons) {
         boolean auto = reseeder != null && in.templates().value(template, reseeder.id()) > 0;
         int limit = SLOTS - 4 - (auto ? 2 : 0);
         int slot = 0;
-        List<Integer> training = trains(in.templates(), template);
-        List<TechDef> research = researches(in.templates(), template);
+        var templates = in.templates();
+        var host = templates.byIndex(template).id();
+        var mercenaries = Mercenaries.of(ownerCiv);
+        var training = new LinkedHashSet<>(trains(templates, template));
+        mercenaries.addTraining(templates, host, training);
+        training.removeIf(unit -> CardGate.outside(ownerCiv, templates, unit)
+                || !mercenaries.trainsAt(host, templates.byIndex(unit).id()));
+        List<TechDef> research = researches(templates, template);
         for (int unit : training) {
             if (slot >= limit) break;
             out.add(new Button(Kind.TRAIN, slot++, unit, List.of(), true));
@@ -542,14 +569,32 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         int slot = 0;
         ClientFactionView view = new ClientFactionView(in.templates(), in.faction(), in.buildings(), in.civ());
-        for (int t : CardLists.trains(in.templates(), view, b.template())) {
+        var host = in.templates().byIndex(b.template()).id();
+        Mercenaries mercenaries = Mercenaries.of(in.civ());
+        int premium = mercenaries.resource().isEmpty() ? -1 : in.resources().indexOf(mercenaries.resource());
+        var training = new LinkedHashSet<>(CardLists.trains(in.templates(), view, b.template()));
+        if (premium >= 0) {
+            mercenaries.addTraining(in.templates(), host, training);
+        }
+        for (int t : training) {
             if (slot == SLOTS - 1) {
                 break;
             }
             if (CardGate.outside(in.civ(), in.templates(), t)) {
                 continue; // not in the viewer's civilisation's roster (CIV-01)
             }
-            Button train = button(in, Kind.TRAIN, slot++, t, cost(in, t, "Cost/resources/"));
+            var hire = mercenaries.hire(in.templates().byIndex(t).id());
+            if (hire != null && (premium < 0 || !hire.building().equals(host))) {
+                continue;
+            }
+            List<Long> price;
+            if (hire == null) {
+                price = cost(in, t, "Cost/resources/");
+            } else {
+                price = new ArrayList<>(Collections.nCopies(in.resources().size(), 0L));
+                price.set(premium, hire.cost());
+            }
+            Button train = button(in, Kind.TRAIN, slot++, t, price);
             if (train.reason() == null && b.queue().size() >= QUEUE_MAX) {
                 train = disabled(train, "Queue full");
             } else if (train.reason() == null && !CardGate.houses(in, t)) {
@@ -593,6 +638,91 @@ public record CommandCard(Page page, List<Button> buttons) {
         }
         out.add(new Button(Kind.DEMOLISH, SLOTS - 1, b.template(), List.of(), true, in.demolishAsked()));
         return out;
+    }
+
+    private record MercenaryHire(TemplateId building, TemplateId unit, long cost) {}
+
+    private record Mercenaries(String resource, List<MercenaryHire> hires) {
+        private static final Mercenaries EMPTY = new Mercenaries("", List.of());
+
+        private static Mercenaries of(@Nullable CivDef civ) {
+            if (civ == null) {
+                return EMPTY;
+            }
+            CivDef.Rule rule = civ.rules().get("mercenary");
+            if (rule == null || !"mercenaries@1".equals(rule.id())) {
+                return EMPTY;
+            }
+            try {
+                return parse(rule.params());
+            } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+                return EMPTY;
+            }
+        }
+
+        private static Mercenaries parse(JsonObject params) {
+            JsonElement res = params.get("resource");
+            String resource = res != null
+                            && res.isJsonPrimitive()
+                            && res.getAsJsonPrimitive().isString()
+                    ? res.getAsString()
+                    : "";
+            JsonElement rawHires = params.get("hires");
+            if (resource.isEmpty() || rawHires == null || !rawHires.isJsonArray()) {
+                return EMPTY;
+            }
+            List<MercenaryHire> hires = new ArrayList<>();
+            for (JsonElement element : rawHires.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject entry = element.getAsJsonObject();
+                JsonElement b = entry.get("building");
+                JsonElement u = entry.get("unit");
+                JsonElement c = entry.get("cost");
+                if (b == null
+                        || u == null
+                        || c == null
+                        || !b.isJsonPrimitive()
+                        || !b.getAsJsonPrimitive().isString()
+                        || !u.isJsonPrimitive()
+                        || !u.getAsJsonPrimitive().isString()
+                        || !c.isJsonPrimitive()
+                        || !c.getAsJsonPrimitive().isNumber()
+                        || !Double.isFinite(c.getAsDouble())) {
+                    continue;
+                }
+                long cost = Math.round(c.getAsDouble() * 1_000L);
+                if (cost <= 0) {
+                    continue;
+                }
+                hires.add(new MercenaryHire(new TemplateId(b.getAsString()), new TemplateId(u.getAsString()), cost));
+            }
+            return new Mercenaries(resource, List.copyOf(hires));
+        }
+
+        private void addTraining(TemplateSet templates, TemplateId host, LinkedHashSet<Integer> training) {
+            for (var hire : hires) {
+                UnitTemplate unit = templates.byId(hire.unit());
+                if (unit != null && hire.building().equals(host)) {
+                    training.add(unit.netIndex());
+                }
+            }
+        }
+
+        private boolean trainsAt(TemplateId host, TemplateId unit) {
+            MercenaryHire hire = hire(unit);
+            return hire == null || hire.building().equals(host);
+        }
+
+        private @Nullable MercenaryHire hire(TemplateId unit) {
+            for (MercenaryHire hire : hires) {
+                if (hire.unit().equals(unit)) {
+                    return hire;
+                }
+            }
+            return null;
+        }
     }
 
     /** The most entries a queue holds (BuildingStore.QUEUE_MAX). */
@@ -689,11 +819,15 @@ public record CommandCard(Page page, List<Button> buttons) {
     public static List<String> techEffects(TechDef tech) {
         List<String> out = new ArrayList<>();
         for (TechEffect e : tech.effects()) {
-            String filter = e.filter().isBlank() ? "" : " for " + e.filter();
-            String value = e.tokens() != null ? e.tokens() : plain(e.value());
-            out.add(e.path() + " " + e.op().name().toLowerCase(java.util.Locale.ROOT) + " " + value + filter);
+            String filter = e.filter().isBlank() ? "" : " (" + e.filter() + ")";
+            out.add(e.path() + " " + e.op().name().toLowerCase(java.util.Locale.ROOT) + " " + effectValue(e) + filter);
         }
         return out;
+    }
+
+    /** The value argument of an effect description, whether numeric or a token expression. */
+    public static String effectValue(TechEffect effect) {
+        return effect.tokens() != null ? effect.tokens() : plain(effect.value());
     }
 
     private static String plain(double v) {

@@ -17,8 +17,9 @@ public final class SchemaVersion {
      * <p>7 requires public faction presentation; older matches migrate with unchanged legacy colours and hashes.
      * <p>8 preserves known terrain references whose restored geometry is still pending, including in journal starts.
      * <p>9 stores permanent exploration received from direct allies and faction-scoped building observations.
+     * <p>10 stores the scenario definition, objective states, trigger clocks, and pending script events.
      */
-    public static final int CURRENT = 9;
+    public static final int CURRENT = 10;
 
     private SchemaVersion() {}
 }

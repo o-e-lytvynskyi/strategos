@@ -1,0 +1,56 @@
+{
+  "music.village": {
+    "sounds": [
+      {
+        "name": "strategos:music/village",
+        "stream": true
+      }
+    ]
+  },
+  "music.town": {
+    "sounds": [
+      {
+        "name": "strategos:music/town",
+        "stream": true
+      }
+    ]
+  },
+  "music.city": {
+    "sounds": [
+      {
+        "name": "strategos:music/city",
+        "stream": true
+      }
+    ]
+  },
+  "cue.match_start": {
+    "subtitle": "strategos.lobby.status.started",
+    "sounds": [
+      "strategos:cue/match_start"
+    ]
+  },
+  "cue.phase_advance": {
+    "subtitle": "strategos.subtitle.phase_advance",
+    "sounds": [
+      "strategos:cue/phase_advance"
+    ]
+  },
+  "cue.under_attack": {
+    "subtitle": "strategos.feed.under_attack",
+    "sounds": [
+      "strategos:cue/under_attack"
+    ]
+  },
+  "cue.victory": {
+    "subtitle": "strategos.end.victory",
+    "sounds": [
+      "strategos:cue/victory"
+    ]
+  },
+  "cue.defeat": {
+    "subtitle": "strategos.end.defeat",
+    "sounds": [
+      "strategos:cue/defeat"
+    ]
+  }
+}

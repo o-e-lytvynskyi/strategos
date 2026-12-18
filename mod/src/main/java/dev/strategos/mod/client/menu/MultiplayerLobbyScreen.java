@@ -4,9 +4,11 @@ import dev.strategos.core.content.CivilisationArt;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.mod.client.StrategosClient;
+import dev.strategos.mod.server.match.MatchLobby;
 import dev.strategos.mod.server.net.LobbyAction;
 import dev.strategos.mod.server.net.LobbyConfiguration;
 import dev.strategos.mod.server.net.LobbyReply;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -81,6 +83,16 @@ public final class MultiplayerLobbyScreen extends Screen {
         settings(model, settingsY);
         footerY = settingsY + 24;
         statusY = footerY + 26;
+        int freeSeat = IntStream.range(0, MatchLobby.MAX_SEATS)
+                .filter(i -> rows.stream().noneMatch(row -> row.configuration().player() == i))
+                .findFirst()
+                .orElse(-1);
+        if (model.mayConfigure() && freeSeat >= 0) {
+            var add = addRenderableWidget(Button.builder(text("add_observer"), b -> addObserver(freeSeat))
+                    .bounds(left + panelWidth - 94, top + 8, 86, 20)
+                    .build());
+            add.active = !waiting;
+        }
         int part = (panelWidth - 24) / 3;
         var ready = addRenderableWidget(Button.builder(
                         text(model.ownReady() ? "not_ready" : "ready"),
@@ -99,7 +111,7 @@ public final class MultiplayerLobbyScreen extends Screen {
     }
 
     private void entry() {
-        int part = (panelWidth - 20) / 2;
+        int part = (panelWidth - 24) / 3;
         var create = addRenderableWidget(Button.builder(
                         text("create"),
                         b -> ClientLobby.request(new LobbyAction.Open(LobbyScreenModel.defaultConfiguration())))
@@ -111,6 +123,10 @@ public final class MultiplayerLobbyScreen extends Screen {
                         .bounds(left + 12 + part, top + 56, part, 20)
                         .build());
         join.active = ClientLobby.available() && !waiting;
+        var watch = addRenderableWidget(Button.builder(text("watch"), b -> ClientLobby.request(new LobbyAction.Watch()))
+                .bounds(left + 16 + 2 * part, top + 56, part, 20)
+                .build());
+        watch.active = ClientLobby.available() && !waiting;
         var teamSkirmish = addRenderableWidget(Button.builder(
                         text("create_team_skirmish"),
                         b -> ClientLobby.request(new LobbyAction.Open(LobbyScreenModel.teamSkirmishConfiguration())))
@@ -147,21 +163,37 @@ public final class MultiplayerLobbyScreen extends Screen {
                         (b, v) -> changeSeat(
                                 seat.player(),
                                 s -> new LobbyConfiguration.Seat(
-                                        s.player(), v, s.faction(), s.team(), s.civilisation(), s.colour()))));
+                                        s.player(),
+                                        v,
+                                        v == LobbyConfiguration.Kind.OBSERVER
+                                                ? -1
+                                                : s.faction() < 0
+                                                        ? s.player()
+                                                                % model.state()
+                                                                        .configuration()
+                                                                        .factionCapacity()
+                                                        : s.faction(),
+                                        s.team(),
+                                        s.civilisation(),
+                                        s.colour()))));
         kind.active = edit && !row.occupied();
-        var faction = addRenderableWidget(CycleButton.<Integer>builder(
-                        v -> Component.translatable("strategos.lobby.faction_value", v + 1))
+        boolean observer = seat.kind() == LobbyConfiguration.Kind.OBSERVER;
+        var faction = addRenderableWidget(CycleButton.<Integer>builder(v ->
+                        v < 0 ? text("observer_all") : Component.translatable("strategos.lobby.faction_value", v + 1))
                 .withValues(model.factionsFor(seat.player()))
                 .withInitialValue(seat.faction())
                 .displayOnlyValue()
-                .create(
-                        column(2),
-                        y,
-                        columns[2],
-                        20,
-                        text("faction"),
-                        (b, v) -> ClientLobby.request(model.factionIntent(seat.player(), v))));
-        faction.active = edit && seat.kind() == LobbyConfiguration.Kind.HUMAN;
+                .create(column(2), y, columns[2], 20, text("faction"), (b, v) -> {
+                    if (observer) {
+                        changeSeat(
+                                seat.player(),
+                                s -> new LobbyConfiguration.Seat(
+                                        s.player(), s.kind(), v, s.team(), s.civilisation(), s.colour()));
+                    } else {
+                        ClientLobby.request(model.factionIntent(seat.player(), v));
+                    }
+                }));
+        faction.active = edit && (observer || seat.kind() == LobbyConfiguration.Kind.HUMAN);
         var team = addRenderableWidget(CycleButton.<Integer>builder(
                         v -> Component.translatable("strategos.lobby.team_value", v + 1))
                 .withValues(IntStream.range(0, 16).boxed().toList())
@@ -177,7 +209,7 @@ public final class MultiplayerLobbyScreen extends Screen {
                                 seat.player(),
                                 s -> new LobbyConfiguration.Seat(
                                         s.player(), s.kind(), s.faction(), v, s.civilisation(), s.colour()))));
-        team.active = edit && seat.kind() != LobbyConfiguration.Kind.CLOSED;
+        team.active = edit && seat.kind().plays();
         if (!compact) {
             var civilisation = addRenderableWidget(Button.builder(
                             civilisationLabel(model.state().configuration(), seat), b -> {
@@ -194,15 +226,14 @@ public final class MultiplayerLobbyScreen extends Screen {
                             })
                     .bounds(column(4), y, columns[4], 20)
                     .build());
-            civilisation.active = edit && seat.kind() != LobbyConfiguration.Kind.CLOSED;
+            civilisation.active = edit && seat.kind().plays();
         }
         int colourColumn = compact ? 4 : 5;
         var choices = IntStream.range(0, 16)
                 .filter(value -> value == seat.colour()
                         || model.state().configuration().seats().stream()
-                                .noneMatch(s -> s.kind() != LobbyConfiguration.Kind.CLOSED
-                                        && s.faction() != seat.faction()
-                                        && s.colour() == value))
+                                .noneMatch(
+                                        s -> s.kind().plays() && s.faction() != seat.faction() && s.colour() == value))
                 .boxed()
                 .toList();
         var colour = addRenderableWidget(CycleButton.<Integer>builder(v -> {
@@ -230,7 +261,16 @@ public final class MultiplayerLobbyScreen extends Screen {
                                 seat.player(),
                                 s -> new LobbyConfiguration.Seat(
                                         s.player(), s.kind(), s.faction(), s.team(), s.civilisation(), v))));
-        colour.active = edit && seat.kind() != LobbyConfiguration.Kind.CLOSED;
+        colour.active = edit && seat.kind().plays();
+    }
+
+    private void addObserver(int player) {
+        edit(config -> {
+            var seats = new ArrayList<>(config.seats());
+            seats.add(new LobbyConfiguration.Seat(
+                    player, LobbyConfiguration.Kind.OBSERVER, -1, 0, CivilisationArt.PLACEHOLDER, 0));
+            return new LobbyConfiguration(config.factionCapacity(), seats, config.setup());
+        });
     }
 
     private void changeSeat(int player, UnaryOperator<LobbyConfiguration.Seat> change) {
@@ -266,7 +306,7 @@ public final class MultiplayerLobbyScreen extends Screen {
             return new LobbyConfiguration(
                     config.factionCapacity(),
                     config.seats().stream()
-                            .map(s -> s.faction() == faction ? change.apply(s) : s)
+                            .map(s -> s.kind().plays() && s.faction() == faction ? change.apply(s) : s)
                             .toList(),
                     config.setup());
         });

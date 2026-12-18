@@ -59,6 +59,7 @@ public final class CommandRules {
                 .register(new DemolishRule())
                 .register(new SpawnDepositRule())
                 .register(new SpawnTreasureRule())
+                .register(new InstallScenarioRule())
                 .register(new ResearchRules.ResearchRule())
                 .register(new UpgradeRules.UpgradeBuildingRule())
                 .register(new PlaceWallRule())

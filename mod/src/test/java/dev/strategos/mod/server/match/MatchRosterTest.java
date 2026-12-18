@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.mod.server.persist.MatchData;
@@ -50,6 +51,30 @@ class MatchRosterTest {
         assertThat(roster.slotOf(BOB)).isEqualTo(PlayerSlot.ADMIN);
         assertThat(roster.of(new FactionSlot(0))).isEmpty();
         assertThat(MatchRoster.load(roster.save()).slotOf(ANN)).isEqualTo(PlayerSlot.ADMIN);
+    }
+
+    @Test
+    void observerScopeSurvivesReservationsAndOlderRowsDefaultToAll() {
+        MatchRoster roster = new MatchRoster();
+        ObserverScope team = ObserverScope.ofFaction(new FactionSlot(1));
+        roster.seat(ANN, PlayerSlot.ADMIN, team);
+        roster.seat(BOB, PlayerSlot.ADMIN);
+        roster.disconnect(ANN);
+        assertThat(roster.connect(ANN)).isTrue();
+        roster.renew(ANN);
+
+        var saved = roster.saveSessions();
+        assertThat(saved.getCompound(1).contains("observerScope")).isFalse();
+        MatchRoster loaded = MatchRoster.loadSessions(saved);
+        assertThat(loaded.slotOf(ANN)).isEqualTo(PlayerSlot.ADMIN);
+        assertThat(loaded.observerScopeOf(ANN)).isEqualTo(team);
+        assertThat(loaded.observerScopeOf(BOB)).isEqualTo(ObserverScope.ALL);
+        assertThat(MatchRoster.load(roster.save()).observerScopeOf(BOB)).isEqualTo(ObserverScope.ALL);
+
+        saved.getCompound(0).putInt("observerScope", 16);
+        assertThatThrownBy(() -> MatchRoster.loadSessions(saved)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> roster.seat(ANN, new PlayerSlot(0), team))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

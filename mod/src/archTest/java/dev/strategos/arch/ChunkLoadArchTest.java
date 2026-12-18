@@ -14,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * M13 T7 (PATH-13): navigation, block writing, tick and match code never force-load chunks synchronously via {@code
+ * M13 T7 (PATH-13): navigation, block writing, fog, tick and match code never force-load chunks synchronously via {@code
  * getChunk}, {@code getChunkAt}, {@code setBlock}, or the readers that call {@code getChunk} ({@code getBlockState},
  * {@code getFluidState}, {@code getBlockEntity}: a {@code getBlockState} in the output applier waited on a chunk and ran
  * other chunks' load tasks inside its call, M13 T16b). Only {@code BlockWriter}'s loaded-chunk path, {@code MapImporter}
@@ -39,6 +39,7 @@ class ChunkLoadArchTest {
             .resideInAnyPackage(
                     "dev.strategos.mod.server.world..",
                     "dev.strategos.mod.server.body..",
+                    "dev.strategos.mod.server.fog..",
                     "dev.strategos.mod.server.tick..",
                     "dev.strategos.mod.server.match..")
             .should()

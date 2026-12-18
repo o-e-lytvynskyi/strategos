@@ -560,7 +560,9 @@ public final class CoexistenceTests {
     private static MatchRuntime startMatch(StrategosServer server, ServerLevel level, AreaRecord claimed) {
         AreaRecord ready = Objects.requireNonNull(server.areas().byId(claimed.id()));
         long seed = Seeds.set("skeleton-20").skip(3).findFirst().orElseThrow();
-        return server.matches().create(level, ready, MatchOptions.gameTest(seed, 64));
+        MatchRuntime match = server.matches().create(level, ready, MatchOptions.gameTest(seed, 64));
+        check(match.fogTerrain() == null, "an open-world match applied arena terrain masking");
+        return match;
     }
 
     private static MobSpawnEvent.PositionCheck.Result post(

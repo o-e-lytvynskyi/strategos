@@ -22,7 +22,7 @@ class SetRelationWireTest {
         assertThat(CommandKinds.DEFAULT.of(relation).id()).isEqualTo("strategos:set_relation");
         assertThat(CommandKinds.DEFAULT.of(relation).adminOnly()).isFalse();
         assertThat(CommandKinds.DEFAULT.byWireId(48)).isSameAs(CommandKinds.SET_RELATION);
-        assertThat(CommandKinds.DEFAULT.byWireId(53)).isNull();
+        assertThat(CommandKinds.DEFAULT.byWireId(54)).isNull();
         byte[] body = WireCodec.encode(SetRelation.WIRE, relation);
         assertThat(body).hasSize(3).hasSizeLessThanOrEqualTo(SetRelation.WIRE.maxSize());
         assertThat(SetRelation.WIRE.maxSize()).isEqualTo(3);

@@ -144,6 +144,18 @@ public final class VisionSystem implements MatchSystem {
         }
     }
 
+    /** Scenario waves spawn after the normal vision phase; save and restore must see the same stamped units. */
+    public void refreshScenarioSpawns(MatchState state) {
+        update(state, true);
+    }
+
+    /** Reveals the terrain's exploration without granting live sight of units. */
+    public void explore(MatchState state, int faction, double x, double z, int radiusBlocks) {
+        grids[faction].exploreDisc(
+                VisionGrid.cellOf(x), VisionGrid.cellOf(z), (radiusBlocks + DiscOffsets.CELL - 1) / DiscOffsets.CELL);
+        projectTeams(state, true);
+    }
+
     private void update(MatchState state, boolean accumulate) {
         NightFactor.refresh(state); // MATCH-16: night's modifiers move only at dusk and dawn, so the stamps re-cut then
         var play = state.config().rules().play();

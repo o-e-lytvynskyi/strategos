@@ -39,6 +39,7 @@ public final class Loot {
         if (!pays(s, killer, owner)) {
             return;
         }
+        s.civs().rules(killer).mercenary().reward(s, killer);
         StatService stats = s.stats();
         Costs costs = s.costs();
         for (int r = 0; r < s.treasury().resources(); r++) {
@@ -63,6 +64,7 @@ public final class Loot {
             return;
         }
         int template = s.buildings().template(building);
+        s.civs().rules(killer).mercenary().reward(s, killer);
         StatService stats = s.stats();
         Costs costs = s.costs();
         for (int r = 0; r < s.treasury().resources(); r++) {

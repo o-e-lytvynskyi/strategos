@@ -52,6 +52,7 @@ final class BuildTransitionRows {
         s.ai().set(i, from);
         if (from.equals(UnitAi.BUILDING)) {
             u.place(u.handle, (cell >>> 16) + 0.5, (cell & 0xFFFF) + 0.5);
+            Objects.requireNonNull(s.visionSystem()).run(s);
             Construction.commit(s, u.site);
         }
     }
@@ -116,6 +117,8 @@ final class BuildTransitionRows {
                                     u.handle,
                                     u.state.orders().targetX(u.index()),
                                     u.state.orders().targetZ(u.index()));
+                            // The fixture moved the builder directly. Refresh the sight normally supplied by movement.
+                            Objects.requireNonNull(u.state.visionSystem()).run(u.state);
                             return new Arrived(u.handle);
                         },
                         building,

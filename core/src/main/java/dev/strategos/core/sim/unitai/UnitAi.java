@@ -276,7 +276,7 @@ public final class UnitAi {
                                 .thinkEvery(1)
                                 .enter(Constructing::begin)
                                 .think(Constructing::work)
-                                .transitions(next())
+                                .transitions(next(BUILD_APPROACHING))
                                 .build(),
                         StateDef.<MatchState>child(BURN, INDIVIDUAL)
                                 .initial(BURN_APPROACHING)

@@ -77,8 +77,8 @@ public final class CommanderGuard {
                 || !seat.match().roster().isConnected(viewer.getUUID())
                 || !target.match().roster().isConnected(subject.getUUID())) return false;
         if (!seat.hasPerspective() || !target.hasPerspective()) return false;
-        if (seat.slot().isAdmin()) return true;
-        var primary = seat.primaryFaction();
+        if (seat.omniscient()) return true;
+        var primary = seat.viewingFaction();
         var targetPrimary = target.primaryFaction();
         if (primary.isEmpty() || targetPrimary.isEmpty()) return false;
         if (primary.orElseThrow().equals(targetPrimary.orElseThrow())) return true;

@@ -135,7 +135,7 @@ public final class ConstructionTests {
     @StrategosTest(batch = "construction", timeoutTicks = 200)
     public static void aPlacementTheServerRefusesHasAReason(GameTestHelper h) {
         h.setBlock(new BlockPos(20, 2, 20), Blocks.OAK_LOG);
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 0);
         var state = new Object() {
             CommandResult result;
@@ -196,7 +196,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", timeoutTicks = 1_500)
     public static void aFinishedHouseEqualsItsBlueprint(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 3);
         rt.submit(
                 PlayerSlot.ADMIN,
@@ -249,7 +249,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", timeoutTicks = 1_500)
     public static void workersSentToAFoundationFinishIt(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 2);
         h.startSequence()
                 .thenWaitUntil(() -> check(handles(rt).length == 2, "not spawned yet"))
@@ -273,7 +273,7 @@ public final class ConstructionTests {
     public static void saveMidBuildResumesAtTheSameBlock(GameTestHelper h) {
         MatchRegistry registry = StrategosServer.get().matches();
         MatchRuntime rt = MatchFixture.create(
-                h, MatchFixture.options(SimHarness.DEFAULT_SEED, h).withPersistent(true));
+                h, MatchFixture.revealedOptions(SimHarness.DEFAULT_SEED, h).withPersistent(true));
         town(rt, 1);
         var state = new Object() {
             MatchRuntime back = rt;
@@ -324,7 +324,7 @@ public final class ConstructionTests {
         };
         Runnable start = () -> {
             writer.budget(state.run == 0 ? 64 : 8);
-            state.rt = MatchFixture.create(h, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
+            state.rt = MatchFixture.create(h, MatchFixture.revealedOptions(SimHarness.DEFAULT_SEED, h));
             town(state.rt, 2);
         };
         start.run();
@@ -372,7 +372,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", arena = "arena_flat_48", timeoutTicks = 1_500)
     public static void threeSitesWithinTheWriterBudget(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 9);
         BlockWriter writer = StrategosServer.get().writer();
         Map<Long, Integer> perTick = new HashMap<>();
@@ -471,7 +471,7 @@ public final class ConstructionTests {
     @StrategosTest(batch = "construction", arena = "arena_flat_48", timeoutTicks = 3_000)
     public static void aBarracksOnASlopeIsPreparedAndCompleted(GameTestHelper h) {
         slopes(h);
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         barracksTown(rt);
         var state = new Object() {
             CommandResult steep;
@@ -517,7 +517,7 @@ public final class ConstructionTests {
     @StrategosTest(batch = "construction_prep", arena = "arena_flat_48", timeoutTicks = 4_000, solo = true)
     public static void preparationWithinTheWriterBudget(GameTestHelper h) {
         slopes(h);
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         barracksTown(rt);
         BlockWriter writer = StrategosServer.get().writer();
         int budget = writer.budget();
@@ -599,7 +599,7 @@ public final class ConstructionTests {
     private static void stagesAndRepairSurviveSave(GameTestHelper h, boolean roman) {
         MatchRegistry registry = StrategosServer.get().matches();
         MatchRuntime rt = MatchFixture.create(
-                h, MatchFixture.options(SimHarness.DEFAULT_SEED, h).withPersistent(true));
+                h, MatchFixture.revealedOptions(SimHarness.DEFAULT_SEED, h).withPersistent(true));
         if (roman) {
             romanTown(rt);
         }
@@ -724,7 +724,7 @@ public final class ConstructionTests {
     /** BLD-17.4: four workers raise a defence tower on the sheet's stone and wood; finished, it equals its blueprint. */
     @StrategosTest(batch = "construction", timeoutTicks = 3_000)
     public static void tower_is_built_and_equals_its_blueprint(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 4);
         rt.submit(PlayerSlot.ADMIN, new Grant(new FactionSlot(0), "stone", 150));
         rt.queueSwap(new ContentSwap(towerOpenToVillage()));
@@ -745,7 +745,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", timeoutTicks = 6_000)
     public static void tower_damage_stages_remove_its_ranked_blocks(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 0);
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(TOWER, new FactionSlot(0), 20, 20, 0));
         rt.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.INFANTRY, new FactionSlot(1), new Vec2d(22, 28), 16, 2));
@@ -831,7 +831,7 @@ public final class ConstructionTests {
     }
 
     private static void builtEqualsBlueprint(GameTestHelper h, TemplateId id, boolean cropAgeFree, boolean roman) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         if (roman) {
             romanTown(rt);
         }
@@ -854,7 +854,7 @@ public final class ConstructionTests {
      * gone, and the stage's ranked blocks are air in the world.
      */
     private static void damageStagesRemoveRankedBlocks(GameTestHelper h, TemplateId id, int raiders) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 0);
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(id, new FactionSlot(0), 20, 20, 0));
         rt.submit(
@@ -969,7 +969,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", timeoutTicks = 600)
     public static void deposits_stand_as_their_blueprints(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         List<TemplateId> ids = List.of(
                 new TemplateId("strategos:building/quarry"),
                 new TemplateId("strategos:building/quarry_large"),
@@ -1018,7 +1018,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", timeoutTicks = 600)
     public static void demolishRemovesEveryBlockAndEffect(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 0);
         rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, new FactionSlot(0), 20, 20, 0));
         var state = new Object() {
@@ -1077,7 +1077,7 @@ public final class ConstructionTests {
      */
     @StrategosTest(batch = "construction", arena = "arena_flat_48", timeoutTicks = 3_000)
     public static void shiftPlacedFoundationsAreBuiltInOrder(GameTestHelper h) {
-        MatchRuntime rt = Units.match(h);
+        MatchRuntime rt = MatchFixture.createRevealed(h);
         town(rt, 2);
         var state = new Object() {
             int first;

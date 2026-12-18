@@ -1,6 +1,5 @@
 package dev.strategos.mod.server.net;
 
-import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.mod.server.match.LobbyService;
 import dev.strategos.mod.server.match.MatchLobby;
@@ -22,14 +21,7 @@ public final class LobbyIntents {
                         .min()
                         .orElseThrow(() -> new IllegalArgumentException("lobby needs a host seat"));
                 var seats = config.seats().stream()
-                        .map(s -> new MatchLobby.Seat(
-                                new PlayerSlot(s.player()),
-                                LobbyConfiguration.matchKind(s.kind()),
-                                s.player() == hostSeat ? sender : null,
-                                new FactionSlot(s.faction()),
-                                s.team(),
-                                s.civilisation(),
-                                s.colour()))
+                        .map(s -> s.matchSeat(s.player() == hostSeat ? sender : null))
                         .toList();
                 service.open(sender, config.factionCapacity(), seats, config.setup());
             }
@@ -45,20 +37,14 @@ public final class LobbyIntents {
                 var seats = config.seats().stream()
                         .map(s -> {
                             MatchLobby.Seat old = previous.get(s.player());
-                            return new MatchLobby.Seat(
-                                    new PlayerSlot(s.player()),
-                                    LobbyConfiguration.matchKind(s.kind()),
-                                    old == null ? null : old.occupant(),
-                                    new FactionSlot(s.faction()),
-                                    s.team(),
-                                    s.civilisation(),
-                                    s.colour());
+                            return s.matchSeat(old == null ? null : old.occupant());
                         })
                         .toList();
                 service.edit(sender, seats, config.setup());
             }
             case LobbyAction.Join join -> service.join(sender, new PlayerSlot(join.player()));
             case LobbyAction.JoinAvailable ignored -> service.joinAvailable(sender);
+            case LobbyAction.Watch ignored -> service.joinObserver(sender);
             case LobbyAction.Cancel ignored -> service.cancel(sender);
             case LobbyAction.Ready ready -> service.ready(sender, ready.ready(), ready.configurationRevision());
             case LobbyAction.Leave ignored -> service.leave(sender);

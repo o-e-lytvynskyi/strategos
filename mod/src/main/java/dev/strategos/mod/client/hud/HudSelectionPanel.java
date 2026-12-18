@@ -75,8 +75,10 @@ final class HudSelectionPanel {
                         r,
                         1,
                         u.own()
-                                ? Math.round(u.health()) + " / " + Math.round(u.maxHealth()) + " HP"
-                                : Math.round(100.0 * u.health() / u.maxHealth()) + " % HP",
+                                ? HudCardPresentation.tr(
+                                        "strategos.hud.unit.hp_own", Math.round(u.health()), Math.round(u.maxHealth()))
+                                : HudCardPresentation.tr(
+                                        "strategos.hud.unit.hp_other", Math.round(100.0 * u.health() / u.maxHealth())),
                         theme.text());
                 if (u.own()) {
                     String state = UnitState.ofCode(u.state()).id();
@@ -98,7 +100,8 @@ final class HudSelectionPanel {
                 buildingCard.building(g, font, templates, r, pad, selected);
                 MatchJoin joined = StrategosClient.match();
                 if (!selected.own() && joined != null && joined.controlsFaction(selected.faction())) {
-                    paint.text(g, font, r, 3, "Orders use allied resources", theme.dimText());
+                    paint.text(
+                            g, font, r, 3, HudCardPresentation.tr("strategos.hud.allied_resources"), theme.dimText());
                 }
             }
             case DEPOSIT -> {

@@ -1,5 +1,6 @@
 package dev.strategos.devtools.demo;
 
+import dev.strategos.core.client.look.PaletteMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -19,6 +20,18 @@ public final class DemoScript {
 
     /** What a camera step asks of the client: the view's centre, world blocks, and its distance from it. */
     public record Look(double x, double z, double distance) {}
+
+    /** A temporary accessibility setting to apply on the client thread. */
+    public record HudStyle(PaletteMode palette, double scale) {}
+
+    DemoScript hudStyle(PaletteMode palette, double scale) {
+        HudStyle style = new HudStyle(palette, scale);
+        steps.add((stage, tick) -> {
+            DemoDirector.hudStyle(style);
+            return true;
+        });
+        return this;
+    }
 
     /** The longest line the screen shows whole at the scenario's 1280 × 720 and GUI scale. */
     static final int MAX_LINE = 55;

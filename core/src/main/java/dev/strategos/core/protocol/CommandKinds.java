@@ -119,6 +119,9 @@ public final class CommandKinds {
     public static final CommandKind<Unload> UNLOAD =
             new CommandKind<>("strategos:unload", 52, Unload.class, Unload.CODEC, Unload.WIRE, false);
 
+    public static final CommandKind<InstallScenario> INSTALL_SCENARIO = new CommandKind<>(
+            "strategos:install_scenario", 53, InstallScenario.class, InstallScenario.CODEC, InstallScenario.WIRE, true);
+
     public static final CommandKinds DEFAULT = new CommandKinds(List.of(
             MOVE,
             STOP,
@@ -171,7 +174,8 @@ public final class CommandKinds {
             TRIBUTE,
             SPAWN_SHOALS,
             LOAD,
-            UNLOAD));
+            UNLOAD,
+            INSTALL_SCENARIO));
 
     private final List<CommandKind<?>> kinds;
     private final Codec<Command> codec;

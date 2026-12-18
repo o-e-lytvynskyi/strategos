@@ -33,6 +33,8 @@ import java.util.List;
  * building's own trainee list, and a bonus puts the barracks on the workers' build list).
  */
 public final class ProbeCiv {
+    public static final String PREMIUM = "renown";
+    public static final CivId SIGNATURE = new CivId("strategos:probe_signature");
     public static final CivId ID = new CivId("strategos:probe");
 
     /** The probe's data files, laid out as a pack's {@code strategos/} folder; {@code core} tests read them by relative path. */
@@ -45,6 +47,14 @@ public final class ProbeCiv {
 
     /** The built-in templates and the default civilisation, with the probe's templates and the probe civilisation. */
     public static TemplateSet set() {
+        return set(false);
+    }
+
+    public static TemplateSet signatureSet() {
+        return set(true);
+    }
+
+    private static TemplateSet set(boolean signatures) {
         TemplateSet builtin = TemplateSet.builtin();
         List<TemplateCompiler.Flat> flats = new ArrayList<>();
         List<RawTemplate> parents = new ArrayList<>();
@@ -76,12 +86,16 @@ public final class ProbeCiv {
         }
         List<TemplateCompiler.TechFlat> techs =
                 builtin.techs().stream().map(TemplateCompiler.TechFlat::of).toList();
+        JsonObject probe = json("civs/probe.json");
+        if (signatures) {
+            withSignatures(probe, json("civs/signature_rules.json"));
+        }
         List<RawCiv> civs = List.of(
                 new RawCiv(
                         CivId.DEFAULT,
                         "default.json",
                         builtin.civ(CivId.DEFAULT).toJson()),
-                new RawCiv(ID, "probe.json", json("civs/probe.json")));
+                new RawCiv(signatures ? SIGNATURE : ID, "probe.json", probe));
         TemplateCompiler.Result r = TemplateCompiler.fromFlattened(flats, techs, civs);
         if (!r.problems().isEmpty()) {
             throw new AssertionError(r.problems().toString());
@@ -92,6 +106,18 @@ public final class ProbeCiv {
     /** The probe's strategy script, as the data pack holds it: {@code ai/probe.json}, with its level table. */
     public static String script() {
         return text("ai/probe.json");
+    }
+
+    public static void withSignatures(JsonObject probe, JsonObject signatureRules) {
+        JsonObject rules = probe.getAsJsonObject("rules");
+        signatureRules.entrySet().forEach(entry -> rules.add(entry.getKey(), entry.getValue()));
+    }
+
+    public static dev.strategos.core.sim.econ.EconomyRules withPremium(
+            dev.strategos.core.sim.econ.EconomyRules economy) {
+        var resources = new ArrayList<>(economy.resources());
+        resources.add(new dev.strategos.core.sim.econ.ResourceDef(PREMIUM, List.of(), 0));
+        return new dev.strategos.core.sim.econ.EconomyRules(resources, economy.populationMax());
     }
 
     private static String path(String templateId) {

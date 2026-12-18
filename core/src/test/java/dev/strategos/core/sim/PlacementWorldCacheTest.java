@@ -32,14 +32,22 @@ final class PlacementWorldCacheTest {
     /** What the rules say with a read taken now, as {@code QueriesImpl.placementRefusal} maps it. */
     private static @Nullable String fresh(MatchState s, UnitTemplate t, int x, int z, int faction) {
         var b = s.templates().blueprint(t.netIndex());
-        var failed = PlacementRules.check(
-                        s.civs().rules(faction).placement(),
-                        Placing.world(s, faction),
-                        b,
-                        Footprint.of(b, x, z, 0),
-                        faction,
-                        Placing.params(s, t.netIndex(), faction))
-                .failed();
+        var at = Footprint.of(b, x, z, 0);
+        PlacementRules.Rule failed;
+        if (!Placing.inside(s.config().bounds(), at, b)) {
+            failed = PlacementRules.Rule.INSIDE;
+        } else if (!Placing.allExplored(s, faction, at, b)) {
+            failed = PlacementRules.Rule.EXPLORED;
+        } else {
+            failed = PlacementRules.check(
+                            s.civs().rules(faction).placement(),
+                            Placing.world(s, faction),
+                            b,
+                            at,
+                            faction,
+                            Placing.params(s, t.netIndex(), faction))
+                    .failed();
+        }
         return failed == null || failed == PlacementRules.Rule.AFFORDABLE ? null : failed.name();
     }
 

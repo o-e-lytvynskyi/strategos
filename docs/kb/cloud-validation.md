@@ -41,6 +41,8 @@ Record the source SHA, exact command, exit code, XML test counts and failures, c
 
 ## Artifact retrieval and source compilation
 
+- Match Spotless's full Java pipeline in standalone formatting diagnostics. Palantir's command-line formatter can break a type-use annotation onto another line; the project's `formatAnnotations()` step puts it back beside the return type. Run both steps before taking the validation snapshot. The cloud Spotless task remains the acceptance check.
+
 - GitHub API requests require a `User-Agent` header. For authenticated artifact downloads, follow the authenticated GET that returns HTTP 302, then fetch the unchanged redirect URL in a separate client without forwarding the authorization header. Do not decode or re-encode the signed URL, and do not log it or the token.
 - Before applying a generated formatting or balance patch, preserve its exact format and provenance hash, and verify the source snapshot it was generated from. Apply only the literal patch to the matching source.
 - Before an expensive full suite, compile both changed Java source sets (GameTest and Devtools) to catch source-level errors early. This is a diagnostic step only; it does not replace or waive any required tests or gates.

@@ -30,6 +30,8 @@ class RuleCatalogueTest {
                                 case POPULATION -> List.of("default", "fixed");
                                 case DELIVERY -> List.of("default", "direct");
                                 case CONSTRUCTION -> List.of("default", "self");
+                                case PHASE -> List.of("default", "landmarks@1");
+                                case MERCENARY -> List.of("default", "mercenaries@1");
                                 default -> List.of("default");
                             });
         }
@@ -43,16 +45,17 @@ class RuleCatalogueTest {
                         "resources",
                         "phase",
                         "placement",
-                        "defeat");
+                        "defeat",
+                        "mercenary");
     }
 
     @Test
     void withWidensACatalogueAndLeavesTheDefaultAlone() {
         RuleCatalogue wider = TestRules.catalogue();
 
-        assertThat(wider.ids(SeamKind.PHASE)).containsExactly("buildings", "default");
+        assertThat(wider.ids(SeamKind.PHASE)).containsExactly("buildings", "default", "landmarks@1");
         assertThat(wider.ids(SeamKind.UPKEEP)).containsExactly("default", "income");
-        assertThat(RuleCatalogue.DEFAULT.ids(SeamKind.PHASE)).containsExactly("default");
+        assertThat(RuleCatalogue.DEFAULT.ids(SeamKind.PHASE)).containsExactly("default", "landmarks@1");
     }
 
     @Test

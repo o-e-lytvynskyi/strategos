@@ -5,8 +5,7 @@ import dev.strategos.core.shared.CoreApi;
 /**
  * What the computer player must provide for its faction because of the rules the faction plays (ADR-0028, CIV-05): a
  * seam's rule declares what it implies in {@code hints()}, {@link CivRules} combines the declarations once at bind, and the
- * AI branches on the hint, never on a rule or civilisation id. A hint is a need: the default rules set every one, a
- * variant clears the one its mechanic removes.
+ * AI branches on the hint, never on a rule or civilisation id. The default rules set the original three needs. Signature mechanics opt in to their own hints.
  */
 @CoreApi
 public enum AiHint {
@@ -15,7 +14,9 @@ public enum AiHint {
     /** Dropsites are needed to bank loads: the AI places storehouses and farmsteads near its nodes. */
     NEEDS_DROPSITES(2),
     /** Builders are needed to finish a foundation: the AI assigns them and waits on them. */
-    NEEDS_BUILDERS(4);
+    NEEDS_BUILDERS(4),
+    LANDMARK_PHASE(8),
+    MERCENARIES(16);
 
     private final int bit;
 
@@ -33,6 +34,9 @@ public enum AiHint {
         return (hints & mask()) != 0;
     }
 
-    /** The mask with every hint set: today's behaviour, and a faction outside the match. */
-    public static final int ALL = 7;
+    /** The original needs of a default faction, including one outside the match. */
+    public static final int DEFAULT = 7;
+
+    /** All supported hint bits. */
+    public static final int ALL = 31;
 }

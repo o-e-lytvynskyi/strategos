@@ -1,5 +1,6 @@
 package dev.strategos.mod.client.rts;
 
+import dev.strategos.core.client.look.PaletteMode;
 import dev.strategos.core.client.select.Selection;
 import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.mod.client.StrategosClient;
@@ -23,9 +24,10 @@ final class RtsOutlines {
                 UnitSpawnData data = body.spawnData();
                 if (data != null) {
                     var palette = StrategosClient.palette(data.matchId());
+                    PaletteMode mode = StrategosClient.paletteMode();
                     body.factionColourOnClient(
-                            palette.hasExplicitColour(data.faction())
-                                    ? (palette.colour(data.faction()) & 0xFFFFFF)
+                            mode != PaletteMode.DEFAULT || palette.hasExplicitColour(data.faction())
+                                    ? (palette.colour(data.faction(), mode) & 0xFFFFFF)
                                     : -1);
                 }
                 body.selectedOnClient(data != null

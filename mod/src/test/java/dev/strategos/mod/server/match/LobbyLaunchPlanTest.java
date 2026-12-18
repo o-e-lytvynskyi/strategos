@@ -11,6 +11,7 @@ import dev.strategos.core.protocol.Grant;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SkirmishSetup;
 import dev.strategos.core.shared.FactionSlot;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,7 @@ class LobbyLaunchPlanTest {
         MatchLobby lobby = MatchLobby.create(2, seats);
         for (MatchLobby.Seat seat : seats) {
             UUID member = seat.occupant();
-            if (member != null) lobby = lobby.withReady(member, true, 0);
+            if (member != null && seat.kind() == MatchLobby.Kind.HUMAN) lobby = lobby.withReady(member, true, 0);
         }
         return lobby.prepare();
     }
@@ -75,6 +76,29 @@ class LobbyLaunchPlanTest {
         for (int p = 0; p < 4; p++) {
             assertThat(authority.factionOf(new PlayerSlot(p))).contains(new FactionSlot(p / 2));
         }
+    }
+
+    @Test
+    void observerAdmissionsKeepTheirScopeWithoutBindingControllers() {
+        FactionSlot f0 = new FactionSlot(0);
+        ObserverScope team = ObserverScope.ofFaction(new FactionSlot(1));
+        UUID scoped = new UUID(7, 3);
+        UUID global = new UUID(7, 4);
+        MatchLobby lobby = ready(List.of(
+                seat(0, MatchLobby.Kind.HUMAN, 0),
+                seat(1, MatchLobby.Kind.HUMAN, 1),
+                new MatchLobby.Seat(new PlayerSlot(2), MatchLobby.Kind.OBSERVER, scoped, f0, 0, CIV, 0, team),
+                new MatchLobby.Seat(new PlayerSlot(3), MatchLobby.Kind.OBSERVER, global, f0, 0, CIV, 0)));
+        LobbyLaunchPlan launch = plan(lobby, null);
+        assertThat(launch.admissions())
+                .contains(
+                        new LobbyLaunchPlan.Admission(scoped, PlayerSlot.ADMIN, team),
+                        new LobbyLaunchPlan.Admission(global, PlayerSlot.ADMIN, ObserverScope.ALL));
+        var authority = dev.strategos.core.sim.diplomacy.DiplomacyState.restore(
+                launch.authority().snapshot());
+        assertThat(authority.factionOf(new PlayerSlot(2))).isEmpty();
+        assertThat(authority.factionOf(new PlayerSlot(3))).isEmpty();
+        assertThat(launch.commands().stream().filter(Grant.class::isInstance)).hasSize(2);
     }
 
     @Test

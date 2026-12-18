@@ -14,6 +14,7 @@ import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.TreasuryMode;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.nav.MaterialKind;
 import java.util.List;
@@ -132,14 +133,37 @@ public final class Placement {
         if (crew == null) {
             return false;
         }
+        if (!view.needs(AiHint.NEEDS_BUILDERS) && !footprintVisible(view, bp, x, z, 0)) {
+            return false;
+        }
         memory.set(Slots.SITE, memory.get(Slots.SITE) + 1);
         memory.set(Slots.PLACED, view.tick() + 1);
         if ("TERRITORY".equals(view.placementRefusal(template, x, z))) {
-            return false; // AI-08: a scripted site off its land is skipped, not sent to be refused
+            return false; // AI-08: skip a scripted site off our land
         }
         budget.spend(20);
         board.treasury().ask(request);
         sink.send(new PlaceBuilding(template, x, z, 0, crew, QueueMode.REPLACE));
+        return true;
+    }
+
+    /** Whether live sight covers every occupied column, using the same quarter turns as {@link Footprint}. */
+    public static boolean footprintVisible(AiView view, Blueprint bp, int x, int z, int rotation) {
+        for (int i = 0; i < bp.columnCount(); i++) {
+            int column = bp.column(i);
+            int cx = column >>> 16;
+            int cz = column & 0xFFFF;
+            boolean visible = switch (rotation) {
+                case 0 -> view.positivelySees(x + cx, z + cz);
+                case 1 -> view.positivelySees(x + bp.sizeZ() - 1 - cz, z + cx);
+                case 2 -> view.positivelySees(x + bp.sizeX() - 1 - cx, z + bp.sizeZ() - 1 - cz);
+                case 3 -> view.positivelySees(x + cz, z + bp.sizeX() - 1 - cx);
+                default -> throw new IllegalArgumentException("rotation outside 0..3");
+            };
+            if (!visible) {
+                return false;
+            }
+        }
         return true;
     }
 

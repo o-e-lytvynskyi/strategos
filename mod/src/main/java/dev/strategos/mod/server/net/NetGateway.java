@@ -10,6 +10,7 @@ import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.MatchStateMsg;
 import dev.strategos.core.protocol.PlayerAuthority;
+import dev.strategos.core.protocol.ScenarioObjectivesView;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.protocol.WireCodec;
 import dev.strategos.core.protocol.WireWriter;
@@ -34,6 +35,7 @@ import dev.strategos.mod.server.net.payload.MatchPresentationPayload;
 import dev.strategos.mod.server.net.payload.MatchStatePayload;
 import dev.strategos.mod.server.net.payload.PingPayload;
 import dev.strategos.mod.server.net.payload.PlayerAuthorityPayload;
+import dev.strategos.mod.server.net.payload.ScenarioObjectivesPayload;
 import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TutorialStartPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
@@ -47,6 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
@@ -120,6 +123,22 @@ public final class NetGateway {
                                 .forEach(player -> queue(player, payload));
                 }
             }
+            case Audience.ViewingFaction f -> {
+                MatchRegistry registry = matches.get();
+                MatchRuntime rt = registry.get(f.match());
+                if (rt != null) {
+                    for (UUID member : rt.roster().members()) {
+                        MatchRegistry.Seat seat = registry.seatOf(member);
+                        if (seat == null || seat.match() != rt) continue;
+                        if (seat.omniscient()
+                                || seat.viewingFaction()
+                                        .filter(f.faction()::equals)
+                                        .isPresent()) {
+                            queue(member, payload);
+                        }
+                    }
+                }
+            }
             case Audience.SeesCell c -> views.toVisibleEvents(this, c.match(), payload, false);
             case Audience.SeesEither e -> views.toVisibleEvents(this, e.match(), payload, true);
             case Audience.Match m -> toMembers(m.match(), payload);
@@ -185,7 +204,18 @@ public final class NetGateway {
 
     /** Bounded player-name team packets; the caller owns an isolated board, never a global broadcast. */
     void sendPlayerPacket(ServerPlayer player, Packet<?> packet) {
+        sendRawPacket(player, packet);
+    }
+
+    /** Sends a vanilla fog/terrain update to one resolved match viewer (B6 single-sender boundary). */
+    public static void sendRawPacket(ServerPlayer player, Packet<?> packet) {
         player.connection.send(packet);
+    }
+
+    /** Forwards a filtered or pass-through packet at the listener's transport boundary (B6 single-sender boundary). */
+    public static void sendTransportPacket(
+            Connection connection, Packet<?> packet, @Nullable PacketSendListener listener, boolean flush) {
+        connection.send(packet, listener, flush);
     }
 
     /** Refuses a payload type the server does not send ({@code spec} null or client-to-server) or an audience it lacks. */
@@ -288,8 +318,13 @@ public final class NetGateway {
     }
 
     /** Admit a map-local intent from the timed handler and project it to current primary allies. */
-    void ping(ServerPlayer player, PingPayload.Point point) {
-        ingress.ping(this, views, player, point);
+    public void ping(ServerPlayer player, PingPayload payload) {
+        PingPayload.Point point = payload.point();
+        if (point == null) {
+            refused(player, IngressReason.INVALID_PING);
+            return;
+        }
+        if (allowAuxiliaryIntent(player)) ingress.ping(this, views, player, point);
     }
 
     /** A well-formed auxiliary request, before its type-specific permission/rate/state checks. */
@@ -337,7 +372,7 @@ public final class NetGateway {
     }
 
     /** Offers this faction's live full projection to each authenticated current view. */
-    public void offerSummary(MatchRuntime match, FactionSlot faction, Supplier<UnitSummaryPayload> project) {
+    public void offerSummary(MatchRuntime match, @Nullable FactionSlot faction, Supplier<UnitSummaryPayload> project) {
         views.offerSummary(match, faction, project);
     }
 
@@ -351,10 +386,20 @@ public final class NetGateway {
     private void toTrackers(Audience.TrackersOf trackers, CustomPacketPayload payload) {
         MatchRuntime rt = matches.get().get(trackers.match());
         UnitEntity body = rt == null ? null : rt.bodies().get(trackers.handle());
-        if (body != null) {
+        if (body == null) return;
+        if (payload instanceof FxPayload && body.level() instanceof ServerLevel level) {
+            // Pairing can lag sight changes during a step. Observers get FX from their current view.
+            for (ServerPlayer player : level.getChunkSource().chunkMap.getPlayersWatching(body)) {
+                var seat = matches.get().seatOf(player.getUUID());
+                if (seat != null && seat.match() == rt && !seat.slot().isAdmin() && acceptsLogin(player)) {
+                    PacketDistributor.sendToPlayer(player, payload);
+                }
+            }
+            views.toVisibleEvents(this, trackers.match(), payload, false, true);
+        } else {
             PacketDistributor.sendToPlayersTrackingEntity(body, payload);
-            counters.sent(payload.type().id(), "trackers", size(payload));
         }
+        counters.sent(payload.type().id(), "trackers", size(payload));
     }
 
     /** The units a command names, which the rate limiter counts (security.md): every unit-set command counts. */
@@ -370,6 +415,7 @@ public final class NetGateway {
                 UnitSummary.WIRE.write(out, p.summary());
                 yield out.size();
             }
+            case ScenarioObjectivesPayload p -> WireCodec.encode(ScenarioObjectivesView.WIRE, p.view()).length;
             case BuildingMemoryStatePayload p -> WireCodec.encode(BuildingMemoryState.WIRE, p.state()).length;
             case TutorialStartPayload p -> TutorialStartPayload.SPEC.cap();
             case TeamPingPayload p -> TeamPingPayload.SPEC.cap();

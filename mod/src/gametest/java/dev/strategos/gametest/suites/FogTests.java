@@ -3,15 +3,19 @@ package dev.strategos.gametest.suites;
 import static dev.strategos.gametest.suites.Units.check;
 import static dev.strategos.gametest.suites.Units.core;
 
+import dev.strategos.core.client.model.ClientMatchModel;
 import dev.strategos.core.client.territory.ClientTerritory;
 import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.port.MetricsSink;
 import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.BuildingState;
+import dev.strategos.core.protocol.CommandBatch;
 import dev.strategos.core.protocol.Demolish;
 import dev.strategos.core.protocol.DepositState;
 import dev.strategos.core.protocol.Fx;
 import dev.strategos.core.protocol.FxKind;
+import dev.strategos.core.protocol.MatchControl;
+import dev.strategos.core.protocol.ModeSwitch;
 import dev.strategos.core.protocol.Move;
 import dev.strategos.core.protocol.RuleChange;
 import dev.strategos.core.protocol.SpawnBuilding;
@@ -25,6 +29,7 @@ import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.protocol.UnitSummary;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
+import dev.strategos.core.shared.ObserverScope;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.TerritoryGrid;
@@ -51,27 +56,46 @@ import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
 import dev.strategos.mod.server.match.MatchSource;
 import dev.strategos.mod.server.net.FxSender;
+import dev.strategos.mod.server.net.IngressReason;
+import dev.strategos.mod.server.net.NetGateway;
 import dev.strategos.mod.server.net.payload.BuildingMemoryStatePayload;
 import dev.strategos.mod.server.net.payload.BuildingStatePayload;
+import dev.strategos.mod.server.net.payload.CommandsPayload;
 import dev.strategos.mod.server.net.payload.DepositStatePayload;
+import dev.strategos.mod.server.net.payload.FactionStatePayload;
+import dev.strategos.mod.server.net.payload.MatchControlPayload;
+import dev.strategos.mod.server.net.payload.ModeSwitchPayload;
+import dev.strategos.mod.server.net.payload.PingPayload;
+import dev.strategos.mod.server.net.payload.TeamPingPayload;
 import dev.strategos.mod.server.net.payload.TerritoryPayload;
 import dev.strategos.mod.server.net.payload.UiQueryPayload;
 import dev.strategos.mod.server.net.payload.UnitDetailPayload;
 import dev.strategos.mod.server.net.payload.UnitHudPayload;
 import dev.strategos.mod.server.net.payload.UnitSummaryPayload;
+import dev.strategos.mod.server.net.payload.VisionDeltaPayload;
 import dev.strategos.mod.server.persist.MatchData;
+import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundLightUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
@@ -81,6 +105,12 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -202,6 +232,338 @@ public final class FogTests {
         return vision(rt).grid(0).count(VisionGrid.cellOf(unit.x()), VisionGrid.cellOf(unit.z())) > 0;
     }
 
+    @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
+    public static void fogTerrainBlockChangeSecrecy(GameTestHelper h) {
+        var rt = fogMatch(h);
+        var level = h.getLevel();
+        var viewer = viewerAtOwn(level, rt, "stg-fog-block");
+        BlockPos visible = rt.space().origin().offset(4, 1, 4);
+        BlockPos hidden = rt.space().origin().offset(24, 1, 24);
+        BlockPos hiddenInSameSection = hidden.offset((hidden.getX() & 15) == 15 ? -1 : 1, 0, 0);
+        BlockState visibleState = Blocks.GOLD_BLOCK.defaultBlockState();
+        BlockState hiddenState = Blocks.DIAMOND_BLOCK.defaultBlockState();
+        spawn(rt, FACTION_0, OWN);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
+                    check(core(rt).queries().visibleCell(0, 4, 4), "own terrain is not visible");
+                    check(!core(rt).queries().visibleCell(0, 24, 24), "enemy terrain is visible");
+                })
+                .thenExecute(() -> {
+                    viewer.capture().clear();
+                    level.setBlock(hidden, hiddenState, Block.UPDATE_ALL);
+                    level.setBlock(hiddenInSameSection, hiddenState, Block.UPDATE_ALL);
+                    level.setBlock(visible, visibleState, Block.UPDATE_ALL);
+                })
+                .thenWaitUntil(() -> {
+                    viewer.poll();
+                    check(blockUpdates(viewer, visible).contains(visibleState), "visible block update was lost");
+                })
+                .thenExecuteAfter(3, () -> {
+                    viewer.poll();
+                    check(blockUpdates(viewer, hidden).isEmpty(), "a live block update reached a viewer in fog");
+                    check(
+                            blockUpdates(viewer, hiddenInSameSection).isEmpty(),
+                            "a section update reached a viewer in fog");
+                    spawn(rt, FACTION_0, new Vec2d(23, 24));
+                })
+                .thenWaitUntil(() -> {
+                    viewer.poll();
+                    check(
+                            blockUpdates(viewer, hidden).contains(hiddenState),
+                            "scouting did not resync the hidden edit");
+                })
+                .thenExecute(viewer::close)
+                .thenSucceed();
+    }
+
+    @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
+    public static void fogTerrainRejoinReceivesSnapshot(GameTestHelper h) {
+        var rt = MatchFixture.create(
+                h, MatchFixture.fogOptions(SimHarness.DEFAULT_SEED, h).withPersistent(true));
+        var level = h.getLevel();
+        var first = viewerAtOwn(level, rt, "stg-fog-rejoin");
+        BlockPos visible = rt.space().origin().offset(4, 1, 4);
+        BlockPos hidden = rt.space().origin().offset(24, 1, 24);
+        BlockState baseline = level.getBlockState(hidden);
+        BlockState visibleState = Blocks.GOLD_BLOCK.defaultBlockState();
+        BlockState hiddenState = Blocks.DIAMOND_BLOCK.defaultBlockState();
+        spawn(rt, FACTION_0, OWN);
+        var state = new Object() {
+            @Nullable MockViewer rejoined;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, first, OWN, HIDDEN_CORNER);
+                    check(core(rt).queries().visibleCell(0, 4, 4), "own terrain is not visible");
+                    check(!core(rt).queries().visibleCell(0, 24, 24), "enemy terrain is visible");
+                })
+                .thenExecute(() -> {
+                    first.close();
+                    level.setBlock(hidden, hiddenState, Block.UPDATE_ALL);
+                    level.setBlock(visible, visibleState, Block.UPDATE_ALL);
+                    var data = present(rt.data(), "persistent match did not create a save");
+                    var restored = MatchData.load(rt.id(), data.save(new CompoundTag(), level.registryAccess()));
+                    var savedBaseline = present(restored.fogTerrain(), "match baseline did not survive save and load");
+                    check(
+                            savedBaseline.state(hidden.getX(), hidden.getY(), hidden.getZ()) == baseline,
+                            "saved baseline captured the live fogged edit");
+                    StrategosServer.get().matches().join(rt, MockViewer.uuidOf("stg-fog-rejoin"), new PlayerSlot(0));
+                    state.rejoined = viewerAtOwn(level, rt, "stg-fog-rejoin");
+                })
+                .thenWaitUntil(() -> {
+                    var viewer = present(state.rejoined, "recipient did not reconnect");
+                    chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
+                    check(
+                            chunkBlock(level, viewer, hidden) == baseline,
+                            "rejoining viewer received live hidden terrain");
+                    check(
+                            chunkBlock(level, viewer, visible) == visibleState,
+                            "rejoining viewer missed visible terrain");
+                    check(level.getBlockState(hidden).equals(hiddenState), "masking mutated the shared chunk");
+                })
+                .thenExecute(() ->
+                        present(state.rejoined, "recipient did not reconnect").close())
+                .thenSucceed();
+    }
+
+    @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
+    public static void hiddenLightCannotChangeTerrainBytesAcrossAChunkBorder(GameTestHelper h) {
+        var rt = fogMatch(h);
+        var level = h.getLevel();
+        var viewer = viewerAtOwn(level, rt, "stg-fog-light");
+        spawn(rt, FACTION_0, OWN);
+        var trial = new Object() {
+            @Nullable LightBoundary boundary;
+
+            int unlit;
+
+            @Nullable TerrainProbe rawControl;
+
+            List<byte[]> projectedControl = List.of();
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
+                    check(core(rt).queries().visibleCell(0, 4, 4), "own terrain is not visible");
+                    var boundary = lightBoundary(rt, level);
+                    check(viewer.chunks().containsAll(boundary.chunks()), "boundary chunks are not sent yet");
+                    trial.boundary = boundary;
+                })
+                .thenExecute(() -> {
+                    var boundary = present(trial.boundary, "missing boundary");
+                    trial.unlit = blockLight(level, boundary.visible());
+                    trial.rawControl = sendTerrainProbe(level, viewer, boundary, false);
+                    trial.projectedControl = projectedTerrainBytes(level, viewer, boundary);
+                    level.setBlock(boundary.hidden(), Blocks.GLOWSTONE.defaultBlockState(), Block.UPDATE_ALL);
+                })
+                .thenWaitUntil(() -> {
+                    var boundary = present(trial.boundary, "missing boundary");
+                    check(blockLight(level, boundary.visible()) > trial.unlit, "engine has not lit the visible chunk");
+                })
+                .thenExecute(() -> {
+                    var boundary = present(trial.boundary, "missing boundary");
+                    var lit = sendTerrainProbe(level, viewer, boundary, true);
+                    var control = present(trial.rawControl, "missing control packets");
+                    check(
+                            !Arrays.equals(
+                                    control.chunks().getLast(), lit.chunks().getLast()),
+                            "raw visible chunk bytes must depend on hidden lighting");
+                    check(
+                            !Arrays.equals(
+                                    control.light().getLast(), lit.light().getLast()),
+                            "raw visible light packet must depend on hidden lighting");
+                    var projected = projectedTerrainBytes(level, viewer, boundary);
+                    for (int i = 0; i < projected.size(); i++) {
+                        check(
+                                Arrays.equals(trial.projectedControl.get(i), projected.get(i)),
+                                "hidden light changed projected chunk "
+                                        + boundary.chunks().get(i));
+                    }
+                    level.setBlock(boundary.hidden(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                })
+                .thenExecute(viewer::close)
+                .thenSucceed();
+    }
+
+    private record LightBoundary(BlockPos hidden, BlockPos visible) {
+        List<ChunkPos> chunks() {
+            return List.of(new ChunkPos(hidden), new ChunkPos(visible));
+        }
+    }
+
+    private static LightBoundary lightBoundary(MatchRuntime rt, ServerLevel level) {
+        var space = rt.space();
+        for (int z = 1; z < space.sizeZ() - 1; z++) {
+            for (int x = 1; x < space.sizeX() - 1; x++) {
+                if (core(rt).queries().visibleCell(0, x, z)) continue;
+                BlockPos hidden = space.origin().offset(x, 2, z);
+                if (!level.getBlockState(hidden).is(Blocks.AIR)) continue;
+                for (Direction direction : Direction.Plane.HORIZONTAL) {
+                    for (int distance = 1; distance <= 8; distance++) {
+                        BlockPos at = hidden.relative(direction, distance);
+                        if (!space.contains(at) || !level.getBlockState(at).isAir()) break;
+                        boolean acrossChunk =
+                                (at.getX() >> 4) != (hidden.getX() >> 4) || (at.getZ() >> 4) != (hidden.getZ() >> 4);
+                        if (acrossChunk
+                                && core(rt).queries()
+                                        .visibleCell(
+                                                0,
+                                                at.getX() - space.origin().getX(),
+                                                at.getZ() - space.origin().getZ())
+                                && blockLight(level, at) < 15 - distance) {
+                            return new LightBoundary(hidden, at);
+                        }
+                    }
+                }
+            }
+        }
+        throw new GameTestAssertException("need an open sight boundary near a chunk border");
+    }
+
+    private static int blockLight(ServerLevel level, BlockPos pos) {
+        return level.getLightEngine().getLayerListener(LightLayer.BLOCK).getLightValue(pos);
+    }
+
+    private record TerrainProbe(List<byte[]> chunks, List<byte[]> light) {}
+
+    private static TerrainProbe sendTerrainProbe(
+            ServerLevel level, MockViewer viewer, LightBoundary boundary, boolean changed) {
+        viewer.poll();
+        if (changed) checkNoBoundaryLightUpdates(viewer, boundary);
+        viewer.capture().clear();
+        List<byte[]> chunks = new ArrayList<>();
+        List<byte[]> updates = new ArrayList<>();
+        for (ChunkPos pos : boundary.chunks()) {
+            var chunk = present(level.getChunkSource().getChunkNow(pos.x, pos.z), "boundary chunk is not loaded");
+            var terrain = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null);
+            var light = new ClientboundLightUpdatePacket(pos, level.getLightEngine(), null, null);
+            chunks.add(chunkBytes(level, terrain));
+            updates.add(lightBytes(light));
+            NetGateway.sendRawPacket(viewer.player(), terrain);
+            NetGateway.sendRawPacket(viewer.player(), light);
+        }
+        viewer.poll();
+        checkNoBoundaryLightUpdates(viewer, boundary);
+        return new TerrainProbe(chunks, updates);
+    }
+
+    private static void checkNoBoundaryLightUpdates(MockViewer viewer, LightBoundary boundary) {
+        for (var light : viewer.capture().of(ClientboundLightUpdatePacket.class)) {
+            check(
+                    !boundary.chunks().contains(new ChunkPos(light.getX(), light.getZ())),
+                    "an engine light update crossed the fog boundary");
+        }
+    }
+
+    private static List<byte[]> projectedTerrainBytes(ServerLevel level, MockViewer viewer, LightBoundary boundary) {
+        return List.of(
+                chunkBytes(level, chunkPacket(viewer, boundary.hidden())),
+                chunkBytes(level, chunkPacket(viewer, boundary.visible())));
+    }
+
+    @StrategosTest(batch = "fog_terrain", timeoutTicks = 240)
+    public static void stationaryFactionObserverReceivesLiveChunkWhenSwitchingToAll(GameTestHelper h) {
+        var rt = fogMatch(h);
+        var level = h.getLevel();
+        var viewer = viewerAtOwn(level, rt, "stg-fog-scope");
+        var player = viewer.player();
+        var host = StrategosServer.get();
+        BlockPos hidden = rt.space().origin().offset(24, 1, 24);
+        BlockState baseline = level.getBlockState(hidden);
+        BlockState live = Blocks.DIAMOND_BLOCK.defaultBlockState();
+        spawn(rt, FACTION_0, OWN);
+        var state = new Object() {
+            @Nullable Vec3 positionBeforeSwitch;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, viewer, OWN, HIDDEN_CORNER);
+                    check(!core(rt).queries().visibleCell(0, 24, 24), "test column must be in fog");
+                })
+                .thenExecute(() -> {
+                    level.setBlock(hidden, live, Block.UPDATE_ALL);
+                    viewer.capture().clear();
+                    host.matches().join(rt, player.getUUID(), PlayerSlot.ADMIN, ObserverScope.ofFaction(FACTION_0));
+                    host.net().joined(rt, player, PlayerSlot.ADMIN);
+                })
+                .thenWaitUntil(() -> {
+                    viewer.poll();
+                    check(chunkBlock(level, viewer, hidden).equals(baseline), "faction observer saw the fogged block");
+                })
+                .thenExecute(() -> {
+                    viewer.capture().clear();
+                    state.positionBeforeSwitch = player.position();
+                    host.matches().join(rt, player.getUUID(), PlayerSlot.ADMIN, ObserverScope.ALL);
+                    host.net().joined(rt, player, PlayerSlot.ADMIN);
+                })
+                .thenWaitUntil(() -> {
+                    viewer.poll();
+                    check(chunkBlock(level, viewer, hidden).equals(live), "full observer kept the masked chunk");
+                    check(player.position().equals(state.positionBeforeSwitch), "observer moved while switching scope");
+                })
+                .thenExecute(viewer::close)
+                .thenSucceed();
+    }
+
+    private static byte[] chunkBytes(ServerLevel level, ClientboundLevelChunkWithLightPacket packet) {
+        var wire = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            ClientboundLevelChunkWithLightPacket.STREAM_CODEC.encode(wire, packet);
+            byte[] bytes = new byte[wire.readableBytes()];
+            wire.readBytes(bytes);
+            return bytes;
+        } finally {
+            wire.release();
+        }
+    }
+
+    private static byte[] lightBytes(ClientboundLightUpdatePacket packet) {
+        var wire = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            ClientboundLightUpdatePacket.STREAM_CODEC.encode(wire, packet);
+            byte[] bytes = new byte[wire.readableBytes()];
+            wire.readBytes(bytes);
+            return bytes;
+        } finally {
+            wire.release();
+        }
+    }
+
+    private static List<BlockState> blockUpdates(MockViewer viewer, BlockPos target) {
+        List<BlockState> states = new ArrayList<>();
+        for (var packet : viewer.capture().of(ClientboundBlockUpdatePacket.class)) {
+            if (packet.getPos().equals(target)) states.add(packet.getBlockState());
+        }
+        for (var packet : viewer.capture().of(ClientboundSectionBlocksUpdatePacket.class)) {
+            packet.runUpdates((pos, state) -> {
+                if (pos.equals(target)) states.add(state);
+            });
+        }
+        return states;
+    }
+
+    private static ClientboundLevelChunkWithLightPacket chunkPacket(MockViewer viewer, BlockPos target) {
+        var pos = new ChunkPos(target);
+        return viewer.capture().of(ClientboundLevelChunkWithLightPacket.class).stream()
+                .filter(p -> p.getX() == pos.x && p.getZ() == pos.z)
+                .findFirst()
+                .orElseThrow(() -> new GameTestAssertException("arena chunk did not reach the viewer"));
+    }
+
+    private static BlockState chunkBlock(ServerLevel level, MockViewer viewer, BlockPos target) {
+        var packet = chunkPacket(viewer, target);
+        var buffer = packet.getChunkData().getReadBuffer();
+        try {
+            var section = new LevelChunkSection(level.registryAccess().registryOrThrow(Registries.BIOME));
+            int last = level.getSectionIndex(target.getY());
+            for (int i = 0; i <= last; i++) section.read(buffer);
+            return section.getBlockState(target.getX() & 15, target.getY() & 15, target.getZ() & 15);
+        } finally {
+            buffer.release();
+        }
+    }
+
     @StrategosTest(batch = "fog_no_match_pairs", solo = true, timeoutTicks = 200)
     public static void ordinaryPlayersDoNotScheduleStrategosTrackingRepairs(GameTestHelper h) {
         var server = StrategosServer.get();
@@ -232,7 +594,8 @@ public final class FogTests {
                     check(isolated.targetedPairs() == 0, "ordinary player pairs reached Strategos tracking");
                     check(isolated.trackedViews() == 0, "empty server allocated tracking views for ordinary players");
 
-                    // Also prove ordinary non-match players remain zero-overhead while an active match is running.
+                    // Also prove ordinary non-match players remain zero-overhead while an active match is
+                    // running.
                     MatchRuntime rt = fogMatch(h);
                     spawn(rt, FACTION_0, OWN);
                     state.active = rt;
@@ -255,7 +618,8 @@ public final class FogTests {
                             "ordinary non-match players triggered tracking repairs during an active match");
                     check(
                             isolated.trackedViews() == 0,
-                            "ordinary non-match players grew Strategos tracking view state during an active match");
+                            "ordinary non-match players grew Strategos tracking view state during an active"
+                                    + " match");
                     first.close();
                     second.close();
                 })
@@ -1062,6 +1426,257 @@ public final class FogTests {
 
     private static MockViewer viewer(@Nullable MockViewer viewer) {
         return present(viewer, "no viewer yet");
+    }
+
+    @StrategosTest(batch = "observer_commands", timeoutTicks = 200)
+    public static void observerCannotIssueMatchCommands(GameTestHelper h) {
+        MatchRuntime rt = fogMatch(h);
+        spawn(rt, FACTION_0, OWN);
+        MockViewer player = viewerAtOwn(h.getLevel(), rt, "obs-cmd-player");
+        MockViewer team = observerAtOwn(h, rt, "obs-cmd-team", ObserverScope.ofFaction(FACTION_0));
+        MockViewer all = observerAtOwn(h, rt, "obs-cmd-all", ObserverScope.ALL);
+        var counters = StrategosServer.get().net().counters();
+        var state = new Object() {
+            int handle;
+            int journalSize;
+            Vec2d start = OWN;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    int[] units = core(rt).queries().unitHandlesOf(FACTION_0);
+                    check(units.length == 1, "waiting for the command target");
+                    state.handle = units[0];
+                    team.poll();
+                    all.poll();
+                    player.poll();
+                    check(team.epoch() > 0 && all.epoch() > 0 && player.epoch() > 0, "waiting for the three joins");
+                })
+                .thenExecute(() -> {
+                    state.journalSize = NetFixtures.envelopes(rt, -1).size();
+                    UnitView unit = present(core(rt).queries().unit(state.handle), "command target disappeared");
+                    state.start = new Vec2d(unit.x(), unit.z());
+                    var move = Move.replace(UnitSet.of(state.handle), OUT_OF_VISION);
+                    for (MockViewer observer : List.of(team, all)) {
+                        observer.send(CommandsPayload.of(new CommandBatch(1, List.of(move))));
+                        observer.send(new PingPayload(0, 5, 7));
+                        observer.send(new ModeSwitchPayload(new ModeSwitch(true, 5, 7)));
+                        observer.send(new MatchControlPayload(MatchControl.PAUSE_NOW));
+                    }
+                })
+                .thenExecuteAfter(5, () -> {
+                    player.poll();
+                    check(NetFixtures.envelopes(rt, -1).size() == state.journalSize, "observer wrote the journal");
+                    UnitView unit = present(core(rt).queries().unit(state.handle), "command target disappeared");
+                    check(dist2(unit, state.start.x(), state.start.z()) < 0.01, "observer moved the target");
+                    check(NetFixtures.payloads(player, TeamPingPayload.class).isEmpty(), "observer sent a team ping");
+                    var rejections = counters.toJson().getAsJsonObject("rejections");
+                    for (MockViewer observer : List.of(team, all)) {
+                        String key = observer.player().getGameProfile().getName() + " " + IngressReason.OBSERVER.code();
+                        check(
+                                rejections.has(key) && rejections.get(key).getAsInt() == 4,
+                                "observer ingress was not denied");
+                    }
+
+                    player.send(CommandsPayload.of(
+                            new CommandBatch(1, List.of(Move.replace(UnitSet.of(state.handle), OUT_OF_VISION)))));
+                    player.send(new PingPayload(0, 6, 7));
+                })
+                .thenWaitUntil(() -> {
+                    player.poll();
+                    check(
+                            NetFixtures.envelopes(rt, -1).size() == state.journalSize + 1,
+                            "player did not write the journal");
+                    UnitView unit = present(core(rt).queries().unit(state.handle), "command target disappeared");
+                    check(dist2(unit, state.start.x(), state.start.z()) > 1, "player's unit has not moved");
+                    check(
+                            NetFixtures.payloads(player, TeamPingPayload.class).size() == 1,
+                            "player's ping not delivered");
+                })
+                .thenExecute(team::close)
+                .thenExecute(all::close)
+                .thenExecute(player::close)
+                .thenSucceed();
+    }
+
+    @StrategosTest(arena = "arena_flat_48", batch = "observer_vision", timeoutTicks = 600)
+    public static void teamObserverSeesOnlyTeamVisionWithPositiveControl(GameTestHelper h) {
+        MatchRuntime rt = fogMatch(h);
+        spawn(rt, FACTION_0, OWN);
+        spawn(rt, FACTION_1, IN_VISION);
+        spawn(rt, FACTION_1, OUT_OF_VISION);
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, FACTION_0, 4, 8, 0));
+        rt.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, FACTION_1, 26, 8, 0));
+        MockViewer team = observerAtOwn(h, rt, "obs-fog-team", ObserverScope.ofFaction(FACTION_0));
+        MockViewer all = observerAtOwn(h, rt, "obs-fog-all", ObserverScope.ALL);
+        var state = new Object() {
+            int own;
+            int near;
+            int hidden;
+            int hiddenBuilding;
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    chunksSent(rt, team, OWN, OUT_OF_VISION);
+                    chunksSent(rt, all, OWN, OUT_OF_VISION);
+                    int[] units = core(rt).queries().unitHandlesOf(FACTION_0);
+                    var buildings = core(rt).queries().buildings();
+                    check(
+                            units.length == 1
+                                    && buildings.size() == 2
+                                    && core(rt).queries().unitHandlesOf(FACTION_1).length == 2,
+                            "waiting for the fixture");
+                    state.own = units[0];
+                    state.near = enemyNear(rt, IN_VISION);
+                    state.hidden = enemyNear(rt, OUT_OF_VISION);
+                    state.hiddenBuilding = buildings.stream()
+                            .filter(b -> b.faction() == FACTION_1.value())
+                            .findFirst()
+                            .orElseThrow()
+                            .handle();
+                    check(
+                            vision(rt).visibility(0).isVisible(state.near)
+                                    && !vision(rt).visibility(0).isVisible(state.hidden),
+                            "waiting for team vision");
+                    check(
+                            added(all).containsAll(List.of(bodyId(rt, state.own), bodyId(rt, state.hidden))),
+                            "all-scope tracking positive control");
+                    check(
+                            added(team).containsAll(List.of(bodyId(rt, state.own), bodyId(rt, state.near))),
+                            "team has not paired its own and the visible enemy body");
+                    check(!added(team).contains(bodyId(rt, state.hidden)), "team tracked a hidden body");
+                })
+                .thenExecute(() -> {
+                    var net = StrategosServer.get().net();
+                    int y = rt.space().origin().getY() + 2;
+                    FxSender.send(
+                            rt,
+                            new TickOutputs(
+                                    core(rt).queries().tick(),
+                                    BodyFrame.EMPTY,
+                                    List.of(new BlockCracked(4, y, 4, 4), new BlockCracked(24, y, 4, 4))),
+                            net);
+                    rt.damage(new ExternalDamage(
+                            state.hidden, ExternalDamage.Kind.HACK, 20, ExternalDamage.SourceKind.NONE));
+                })
+                .thenExecuteAfter(20, () -> {
+                    team.poll();
+                    all.poll();
+                    check(
+                            summaryContains(team, state.own) && summaryContains(team, state.near),
+                            "team summaries missed own or visible enemy units");
+                    check(
+                            !summaryContains(team, state.hidden) && summaryContains(all, state.hidden),
+                            "hidden unit summary differs from expected scopes");
+                    check(
+                            NetFixtures.payloads(team, FactionStatePayload.class).stream()
+                                    .map(p -> p.state().faction())
+                                    .distinct()
+                                    .toList()
+                                    .equals(List.of(0)),
+                            "team faction state should contain only faction zero");
+                    check(
+                            NetFixtures.payloads(all, FactionStatePayload.class).stream()
+                                    .map(p -> p.state().faction())
+                                    .distinct()
+                                    .sorted()
+                                    .toList()
+                                    .equals(List.of(0, 1)),
+                            "all factions' state did not reach the global observer");
+                    check(
+                            buildingKnown(team, FACTION_0.value())
+                                    && !buildingKnown(team, FACTION_1.value())
+                                    && buildingKnown(all, FACTION_1.value()),
+                            "live buildings differ from scoped sight");
+                    check(
+                            NetFixtures.payloads(team, BuildingMemoryStatePayload.class).stream()
+                                    .noneMatch(p -> p.state().entries().stream()
+                                            .anyMatch(e -> e.handle() == state.hiddenBuilding)),
+                            "unseen building leaked as memory");
+                    check(
+                            !hudContains(team, state.hidden) && hudContains(all, state.hidden),
+                            "hidden health update differs from expected scopes");
+                    check(
+                            hasCrack(team, rt, 4) && !hasCrack(team, rt, 24) && hasCrack(all, rt, 24),
+                            "world FX differ from scoped sight");
+                    check(!hasEnemyHit(team, rt) && hasEnemyHit(all, rt), "hidden unit FX differ from scoped sight");
+                    check(
+                            observerVision(team, rt).isVisible(1, 1)
+                                    && !observerVision(team, rt).isVisible(6, 1)
+                                    && observerVision(all, rt).isVisible(6, 1),
+                            "vision bitmap differs from scoped sight");
+                    rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(state.own), new Vec2d(24, 8)));
+                })
+                .thenWaitUntil(() -> {
+                    team.poll();
+                    check(added(team).contains(bodyId(rt, state.hidden)), "revealed enemy body has not paired");
+                    check(
+                            summaryContains(team, state.hidden) && buildingKnown(team, FACTION_1.value()),
+                            "revealed enemy is missing from live replication");
+                    check(observerVision(team, rt).isVisible(6, 1), "team has not received the vision delta");
+                })
+                .thenExecute(() -> {
+                    int y = rt.space().origin().getY() + 2;
+                    FxSender.send(
+                            rt,
+                            new TickOutputs(
+                                    core(rt).queries().tick(), BodyFrame.EMPTY, List.of(new BlockCracked(24, y, 4, 4))),
+                            StrategosServer.get().net());
+                    rt.submit(PlayerSlot.ADMIN, Move.replace(UnitSet.of(state.own), OWN));
+                })
+                .thenWaitUntil(() -> {
+                    team.poll();
+                    check(hasCrack(team, rt, 24), "FX for the scouted cell did not reach the team observer");
+                    check(
+                            NetFixtures.payloads(team, BuildingMemoryStatePayload.class).stream()
+                                    .anyMatch(p -> p.state().entries().stream()
+                                            .anyMatch(e -> e.handle() == state.hiddenBuilding)),
+                            "previously scouted building did not enter team memory");
+                })
+                .thenExecute(team::close)
+                .thenExecute(all::close)
+                .thenSucceed();
+    }
+
+    private static MockViewer observerAtOwn(GameTestHelper h, MatchRuntime rt, String name, ObserverScope scope) {
+        BlockPos origin = rt.space().origin();
+        MockViewer viewer = MockViewer.join(
+                h.getLevel(), name, origin.getX() + OWN.x(), origin.getY() + 2, origin.getZ() + OWN.z(), 2);
+        var server = StrategosServer.get();
+        server.matches().join(rt, viewer.player().getUUID(), PlayerSlot.ADMIN, scope);
+        server.net().joined(rt, viewer.player(), PlayerSlot.ADMIN);
+        return viewer;
+    }
+
+    private static boolean summaryContains(MockViewer viewer, int handle) {
+        return NetFixtures.payloads(viewer, UnitSummaryPayload.class).stream()
+                .anyMatch(p -> p.summary().units().stream().anyMatch(u -> u.index() == Handle.index(handle)));
+    }
+
+    private static boolean buildingKnown(MockViewer viewer, int faction) {
+        return NetFixtures.payloads(viewer, BuildingStatePayload.class).stream()
+                .anyMatch(p -> p.state().buildings().stream().anyMatch(b -> b.faction() == faction));
+    }
+
+    private static boolean hudContains(MockViewer viewer, int handle) {
+        return NetFixtures.payloads(viewer, UnitHudPayload.class).stream()
+                .anyMatch(p -> p.hud().units().stream().anyMatch(u -> u.index() == Handle.index(handle)));
+    }
+
+    private static boolean hasCrack(MockViewer viewer, MatchRuntime rt, int x) {
+        return NetFixtures.fxOf(viewer, rt).stream()
+                .anyMatch(fx -> fx.kind() == FxKind.BLOCK_CRACK && (fx.x8() >> 3) == x);
+    }
+
+    private static boolean hasEnemyHit(MockViewer viewer, MatchRuntime rt) {
+        return NetFixtures.fxOf(viewer, rt).stream().anyMatch(fx -> fx.kind() == FxKind.UNIT_HIT && fx.x8() >= 20 * 8);
+    }
+
+    private static ClientMatchModel observerVision(MockViewer viewer, MatchRuntime rt) {
+        var model = new ClientMatchModel();
+        for (var frame : NetFixtures.payloads(viewer, VisionDeltaPayload.class)) {
+            model.acceptVision(frame.delta(), rt.id().value());
+        }
+        return model;
     }
 
     private static <T> T present(@Nullable T value, String failure) {

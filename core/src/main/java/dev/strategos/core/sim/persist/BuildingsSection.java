@@ -8,6 +8,7 @@ import dev.strategos.core.shared.TechId;
 import dev.strategos.core.sim.PageRef;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.econ.CarryStore;
+import dev.strategos.core.sim.econ.EconomyRules;
 import dev.strategos.core.sim.econ.NodeStore;
 import java.util.List;
 
@@ -92,7 +93,12 @@ final class BuildingsSection {
                     Codec.LONG.optionalFieldOf("work", 0L).forGetter(BuildingStore.Site::work),
                     Codec.INT.optionalFieldOf("placed", 0).forGetter(BuildingStore.Site::placed),
                     Codec.INT.listOf().optionalFieldOf("slots", List.of()).forGetter(BuildingStore.Site::slots),
-                    Codec.INT.listOf().optionalFieldOf("claims", List.of()).forGetter(BuildingStore.Site::claims))
+                    Codec.INT.listOf().optionalFieldOf("claims", List.of()).forGetter(BuildingStore.Site::claims),
+                    Codec.LONG
+                            .validate(Codec.checkRange(0L, Long.MAX_VALUE))
+                            .listOf(0, EconomyRules.MAX)
+                            .optionalFieldOf("paidCost")
+                            .forGetter(BuildingStore.Site::paidCost))
             .apply(i, BuildingStore.Site::new));
 
     /** Tech ids as strings, each checked as a {@link TechId} when read: a malformed one fails the decode. */

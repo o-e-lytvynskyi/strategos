@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import dev.strategos.core.client.tutorial.TutorialProgress.Observation;
 import dev.strategos.core.client.tutorial.TutorialProgress.Step;
+import dev.strategos.core.content.ScenarioScript.State;
+import dev.strategos.core.protocol.ScenarioObjectivesView;
+import dev.strategos.core.protocol.ScenarioObjectivesView.ObjectiveView;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** UI-18 at L1: a match progresses through observed outcomes and can be paused, skipped or restarted. */
@@ -143,5 +147,24 @@ class TutorialProgressTest {
         assertThat(Step.CAMERA.goalKey()).isEqualTo("strategos.tutorial.camera.goal");
         assertThat(Step.values()).extracting(Step::hintKey).doesNotHaveDuplicates();
         assertThat(Step.values()).extracting(Step::goalKey).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void authoritativeObjectivesSupplementGameplayStepsAndRespectPause() {
+        var complete = new ScenarioObjectivesView(
+                7, 1, List.of(new ObjectiveView("tutorial.gather", "strategos.tutorial.gather.goal", State.COMPLETED)));
+        var zero = new TutorialProgress.Observation(0, 0, 0, 0, 0, 0);
+        var selected = new TutorialProgress.Observation(1, 1, 0, 0, 0, 0);
+        var camera = TutorialProgress.start(zero);
+        assertThat(TutorialObjectiveAdapter.completed(complete, 7, camera.step()))
+                .isFalse();
+        var gathering = camera.observe(new TutorialProgress.Observation(1, 0, 0, 0, 0, 0), false)
+                .observe(selected, false);
+        assertThat(gathering.step()).isEqualTo(TutorialProgress.Step.GATHER);
+        assertThat(TutorialObjectiveAdapter.completed(complete, 8, gathering.step()))
+                .isFalse();
+        boolean completed = TutorialObjectiveAdapter.completed(complete, 7, gathering.step());
+        assertThat(gathering.observe(selected, true, completed).step()).isEqualTo(TutorialProgress.Step.GATHER);
+        assertThat(gathering.observe(selected, false, completed).step()).isEqualTo(TutorialProgress.Step.BUILD);
     }
 }

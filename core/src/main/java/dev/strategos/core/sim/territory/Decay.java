@@ -75,7 +75,9 @@ public final class Decay implements MatchSystem {
     }
 
     private void step(MatchState s) {
-        if (s.tick() % SECOND != 0 || s.buildings().empty()) {
+        if (!s.territoryDecayEnabled()
+                || s.tick() % SECOND != 0
+                || s.buildings().empty()) {
             return;
         }
         @Nullable TerritorySystem territory = s.play().territorySystem();
@@ -277,7 +279,9 @@ public final class Decay implements MatchSystem {
      * none, takes no points, and the building heals as it always did.
      */
     public static boolean takesPoints(MatchState s, int handle) {
-        if (s.buildings().state(handle) != BuildingStore.COMPLETE || !standsOffItsOwnersLand(s, handle)) {
+        if (!s.territoryDecayEnabled()
+                || s.buildings().state(handle) != BuildingStore.COMPLETE
+                || !standsOffItsOwnersLand(s, handle)) {
             return false;
         }
         return loss(s, handle, CaptureSystem.total(s, handle)) > 0;

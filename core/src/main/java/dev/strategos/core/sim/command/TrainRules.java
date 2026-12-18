@@ -83,7 +83,10 @@ final class TrainRules {
             if (b.queues().queueSize(train.building()) >= BuildingStore.QUEUE_MAX) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.QUEUE_FULL);
             }
-            long[] cost = state.costs().of(state.stats(), template.netIndex(), faction);
+            if (!Production.hireFits(state, faction, template.netIndex(), 1)) {
+                return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNIT_CAP);
+            }
+            long[] cost = Production.cost(state, faction, template.netIndex());
             long[] missing = state.treasury().missing(faction, cost);
             if (missing != null) {
                 return Tally.unaffordable(envelope, kind(), 1, missing, state, faction);
@@ -133,7 +136,10 @@ final class TrainRules {
             if (b.queues().queueSize(train.building()) >= BuildingStore.QUEUE_MAX) {
                 return Tally.rejectAll(envelope, kind(), 1, RejectReason.QUEUE_FULL);
             }
-            long[] cost = state.costs().of(state.stats(), template.netIndex(), faction);
+            if (!Production.hireFits(state, faction, template.netIndex(), train.count())) {
+                return Tally.rejectAll(envelope, kind(), 1, RejectReason.UNIT_CAP);
+            }
+            long[] cost = Production.cost(state, faction, template.netIndex());
             for (int r = 0; r < cost.length; r++) {
                 cost[r] = Math.multiplyExact(cost[r], train.count());
             }

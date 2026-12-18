@@ -1,5 +1,6 @@
 package dev.strategos.core.client.audio;
 
+import dev.strategos.core.client.hud.NotificationFeed;
 import dev.strategos.core.protocol.CommandOutcome;
 import dev.strategos.core.protocol.FxKind;
 
@@ -25,6 +26,34 @@ public final class Sounds {
     public static final Cue SHOT_LAUNCH = new Cue("minecraft:entity.arrow.shoot", Category.UNITS, 1.0F, 1.0F);
     public static final Cue SHOT_IMPACT = new Cue("minecraft:entity.arrow.hit", Category.UNITS, 1.0F, 1.0F);
     public static final Cue BELL = new Cue("minecraft:block.bell.use", Category.UNITS, 2.0F, 1.0F);
+
+    /** The original match cues and their shared registry paths. */
+    public enum MatchCue {
+        MATCH_START("strategos:cue.match_start"),
+        PHASE_ADVANCE("strategos:cue.phase_advance"),
+        UNDER_ATTACK("strategos:cue.under_attack"),
+        VICTORY("strategos:cue.victory"),
+        DEFEAT("strategos:cue.defeat");
+
+        private final String sound;
+
+        MatchCue(String sound) {
+            this.sound = sound;
+        }
+
+        public String sound() {
+            return sound;
+        }
+    }
+
+    /** Substitutes an original sound for a feed cue after the existing plan allows it. */
+    public static String alertSound(NotificationFeed.Kind kind, String fallback) {
+        return switch (kind) {
+            case UNDER_ATTACK -> MatchCue.UNDER_ATTACK.sound();
+            case PHASE -> MatchCue.PHASE_ADVANCE.sound();
+            default -> fallback;
+        };
+    }
 
     /** Vanilla's distance over which a sound at volume 1 fades out. */
     public static final double ATTENUATION = 16;

@@ -123,13 +123,19 @@ public final class TutorialProgress {
      * A sample with any counter regression is ignored. A pause still takes effect with a stale sample.
      */
     public TutorialProgress observe(Observation current, boolean paused) {
+        return observe(current, paused, false);
+    }
+
+    public TutorialProgress observe(Observation current, boolean paused, boolean authoritativeCompletion) {
         if (step == Step.COMPLETE) {
             return this;
         }
         if (!current.follows(last)) {
             return paused && !this.paused ? new TutorialProgress(step, last, true) : this;
         }
-        Step next = !paused && !this.paused && current.count(step) > last.count(step) ? step.next() : step;
+        Step next = !paused && !this.paused && (authoritativeCompletion || current.count(step) > last.count(step))
+                ? step.next()
+                : step;
         if (next == step && paused == this.paused && current.equals(last)) {
             return this;
         }

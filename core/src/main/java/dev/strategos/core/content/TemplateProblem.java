@@ -14,6 +14,10 @@ public record TemplateProblem(String file, String pointer, Severity severity, St
         return new TemplateProblem(file, pointer, Severity.ERROR, message);
     }
 
+    public static TemplateProblem warning(String file, String pointer, String message) {
+        return new TemplateProblem(file, pointer, Severity.WARNING, message);
+    }
+
     @Override
     public String toString() {
         return file + ": " + (pointer.isEmpty() ? "/" : pointer) + ": " + message;

@@ -22,7 +22,7 @@ import java.util.TreeMap;
  * start kit in their place (CIV-01, ADR-0028).
  */
 @CoreApi
-public record Scenario(String map, String victory, List<Slot> slots) {
+public record Scenario(String map, String victory, List<Slot> slots, ScenarioScript script) {
     /**
      * One slot: its player, its starting resources in whole units, its entities, the civilisation it was written for,
      * and whether it takes its civilisation's start kit ahead of its entities when none of them is flagged.
@@ -77,6 +77,10 @@ public record Scenario(String map, String victory, List<Slot> slots) {
                 .apply(i, Entity::new));
     }
 
+    public Scenario(String map, String victory, List<Slot> slots) {
+        this(map, victory, slots, ScenarioScript.EMPTY);
+    }
+
     public Scenario {
         slots = List.copyOf(slots);
     }
@@ -97,6 +101,7 @@ public record Scenario(String map, String victory, List<Slot> slots) {
                             .validate(Scenario::knownVictory)
                             .optionalFieldOf("victory", "civic_centre")
                             .forGetter(Scenario::victory),
-                    Slot.CODEC.listOf().fieldOf("slots").forGetter(Scenario::slots))
+                    Slot.CODEC.listOf().fieldOf("slots").forGetter(Scenario::slots),
+                    ScenarioScript.FIELDS.forGetter(Scenario::script))
             .apply(i, Scenario::new));
 }

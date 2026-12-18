@@ -78,6 +78,7 @@ public final class BorderRenderer {
         int localZ = origin.getZ() - join.originZ();
         ClientLevel level = mc.level;
         int viewer = join.primaryFaction(); // MATCH-06: the viewer's own faction and its allies, from its authority
+        var mode = StrategosClient.paletteMode();
         BorderGeometry.Buffer buffer = new BorderGeometry.Buffer();
         float[] coords = new float[12 * 32];
         int[] colours = new int[32];
@@ -92,7 +93,16 @@ public final class BorderRenderer {
                     continue;
                 }
                 BorderGeometry.extract(
-                        grid, lx, lz, viewer, join::alliedFaction, (x, z) -> floor(level, join, x, z), buffer);
+                        grid,
+                        lx,
+                        lz,
+                        viewer,
+                        join::alliedFaction,
+                        (x, z) -> floor(level, join, x, z),
+                        mode.ownBorder(),
+                        mode.allyBorder(),
+                        mode.enemyBorder(),
+                        buffer);
                 for (int q = 0; q < buffer.count(); q++) {
                     // the quad belongs to the section holding its first corner, at its own height
                     float dx = lx * 16 + buffer.x(q, 0) - localX;

@@ -47,7 +47,7 @@ public final class PlayState {
         this.owner = owner;
         this.capture = new CaptureStore(config.factions(), config.factions() + 1); // Gaia's slot after the players'
         this.gates = new GateOverlay(
-                config.factions(), config.bounds().sizeX(), config.bounds().sizeZ());
+                config.factions(), config.bounds().sizeX(), config.bounds().sizeZ(), owner.legacyReplay());
         this.heroes = new HeroRoster(config.factions());
         this.sites = new SiteStore(config.factions());
         this.market = new MarketBook(config.factions(), config.rules().economy().size());

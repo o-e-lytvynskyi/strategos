@@ -5,7 +5,7 @@ import dev.strategos.core.shared.CoreApi;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The eight places a civilisation may vary the rules (ADR-0028), each with the name a civilisation file keys it by
+ * The places a civilisation may vary the rules (ADR-0028), each with the name a civilisation file keys it by
  * ({@code rules.<name>}) and the interface its variants implement.
  */
 @CoreApi
@@ -17,7 +17,8 @@ public enum SeamKind {
     RESOURCES("resources", ResourceRule.class),
     PHASE("phase", PhaseRule.class),
     PLACEMENT("placement", PlacementRule.class),
-    DEFEAT("defeat", DefeatRule.class);
+    DEFEAT("defeat", DefeatRule.class),
+    MERCENARY("mercenary", MercenaryRule.class);
 
     private final String dataName;
     private final Class<?> type;

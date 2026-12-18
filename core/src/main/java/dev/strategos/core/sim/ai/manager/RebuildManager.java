@@ -13,12 +13,14 @@ import dev.strategos.core.sim.ai.AiMemory;
 import dev.strategos.core.sim.ai.AiModule;
 import dev.strategos.core.sim.ai.AiView;
 import dev.strategos.core.sim.ai.CommandSink;
+import dev.strategos.core.sim.ai.Placement;
 import dev.strategos.core.sim.ai.Slots;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.BuildOrder;
 import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.civ.AiHint;
 import java.util.List;
 
 /**
@@ -58,6 +60,7 @@ final class RebuildManager implements AiModule {
             return;
         }
         List<BuildingView> own = view.buildings();
+        boolean needsSight = !view.needs(AiHint.NEEDS_BUILDERS);
         for (DefenceLog.Loss l : losses) {
             TemplateId id = view.templateId(l.template());
             UnitTemplate t = id == null ? null : view.templates().byId(id);
@@ -66,7 +69,9 @@ final class RebuildManager implements AiModule {
                 continue;
             }
             Request request = board.treasury().request(Managers.REBUILD, Treasury.REBUILD, id.value(), board.price(id));
-            if (!board.treasury().affords(request) || view.placementRefusal(id, l.x(), l.z()) != null) {
+            if (!board.treasury().affords(request)
+                    || (needsSight && !Placement.footprintVisible(view, bp, l.x(), l.z(), l.rotation()))
+                    || view.placementRefusal(id, l.x(), l.z()) != null) {
                 continue; // not yet, or the site is taken: the next loss may do
             }
             Footprint f = Footprint.of(bp, l.x(), l.z(), l.rotation());

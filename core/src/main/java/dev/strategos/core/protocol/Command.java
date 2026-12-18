@@ -58,4 +58,5 @@ public sealed interface Command extends Hashable
                 Tribute,
                 SpawnShoals,
                 Load,
-                Unload {}
+                Unload,
+                InstallScenario {}

@@ -11,6 +11,33 @@ class FogAudienceTest {
     }
 
     @Test
+    void primitiveAndLegacyEvidenceAgreeForEveryChannelAndEvidenceCombination() {
+        for (FogAudience.Channel channel : FogAudience.Channel.values()) {
+            for (int flags = 0; flags < 128; flags++) {
+                var e = new FogAudience.Evidence(
+                        (flags & 1) != 0,
+                        (flags & 2) != 0,
+                        (flags & 4) != 0,
+                        (flags & 8) != 0,
+                        (flags & 16) != 0,
+                        (flags & 32) != 0,
+                        (flags & 64) != 0);
+                assertThat(FogAudience.allows(
+                                channel,
+                                e.member(),
+                                e.observer(),
+                                e.own(),
+                                e.sharing(),
+                                e.sourceVisible(),
+                                e.destinationVisible(),
+                                e.remembered()))
+                        .as("%s with flags %s", channel, flags)
+                        .isEqualTo(FogAudience.allows(channel.name(), e));
+            }
+        }
+    }
+
+    @Test
     void hiddenEntityChannelsDenyAndVisibleControlsPass() {
         for (FogAudience.Channel channel : FogAudience.Channel.values()) {
             if (channel == FogAudience.Channel.COMMANDER || channel == FogAudience.Channel.SCOREBOARD_TEAM) {

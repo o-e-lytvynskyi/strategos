@@ -17,6 +17,7 @@ import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.TreasuryMode;
 import dev.strategos.core.sim.build.BuildingStore;
 import dev.strategos.core.sim.build.BuildingView;
+import dev.strategos.core.sim.civ.AiHint;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -106,7 +107,7 @@ final class TechManager implements AiModule {
     private static @Nullable TechDef pendingPhase(AiView view, Depth.Techs techs, List<Option> options) {
         for (String id : techs.order()) {
             TechDef t = view.templates().tech(new TechId(id));
-            if (t == null || view.hasOrQueues(t)) {
+            if (t == null || view.hasOrQueues(t) || (t.isPhase() && view.needs(AiHint.LANDMARK_PHASE))) {
                 continue;
             }
             if (!t.isPhase()) {

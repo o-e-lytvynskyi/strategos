@@ -245,8 +245,12 @@ final class NetIngress {
     void ping(NetGateway net, NetViews views, ServerPlayer player, PingPayload.Point point) {
         var registry = matches.get();
         var seat = registry.seatOf(player.getUUID());
-        if (seat == null || seat.slot().isAdmin()) {
+        if (seat == null) {
             rejected(player, IngressReason.PING_UNAVAILABLE);
+            return;
+        }
+        if (seat.slot().isAdmin()) {
+            rejected(player, IngressReason.OBSERVER);
             return;
         }
         var match = seat.match();

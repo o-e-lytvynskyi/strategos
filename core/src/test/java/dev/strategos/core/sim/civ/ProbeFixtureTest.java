@@ -38,6 +38,18 @@ class ProbeFixtureTest {
         }
     }
 
+    // Follow-up (m14-civs, after D-03): bind CIV-04 landmarks@1 and mercenaries@1 to CIV-03 and run
+    // the four-civilisation QA-16 BalanceMatrix (80-120/200).
+    @Test
+    void signaturesAreOptIn() {
+        var templates = dev.strategos.core.testkit.ProbeCiv.signatureSet();
+        var probe = templates.civ(dev.strategos.core.testkit.ProbeCiv.SIGNATURE);
+        assertThat(probe).isNotNull();
+        var rules = RuleCatalogue.DEFAULT.resolve(probe);
+        assertThat(rules.hints()).isEqualTo(AiHint.LANDMARK_PHASE.mask() | AiHint.MERCENARIES.mask());
+        assertThat(CivRules.DEFAULTS.hints()).isEqualTo(AiHint.DEFAULT);
+    }
+
     @Test
     void theFixtureHoldsTheProbe() throws IOException {
         Path civ = Path.of("../mod/src/gametest/resources/probe/civs/probe.json");

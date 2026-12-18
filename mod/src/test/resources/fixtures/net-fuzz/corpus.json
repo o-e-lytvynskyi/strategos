@@ -38,6 +38,12 @@
       "refused": true
     },
     {
+      "id": "lobby_action-watch",
+      "payload": "strategos:lobby_action",
+      "hex": "0108",
+      "refused": false
+    },
+    {
       "id": "camera_jump-empty",
       "payload": "strategos:camera_jump",
       "hex": "",

@@ -24,7 +24,7 @@ public final class Migrations {
         this.steps = List.copyOf(steps);
     }
 
-    /** 1 to 2 terrain; 2 to 3 template identities; 3 to 4 authority; 4 to 5 frozen damage provenance; 5 to 6 coalition outcomes; 6 to 7 legacy presentation; 7 to 8 explicit pending terrain references; 8 to 9 received exploration. */
+    /** 1 to 2 terrain; 2 to 3 template identities; 3 to 4 authority; 4 to 5 frozen damage provenance; 5 to 6 coalition outcomes; 6 to 7 legacy presentation; 7 to 8 explicit pending terrain references; 8 to 9 received exploration; 9 to 10 scenario runtime. */
     public static Migrations production() {
         return new Migrations(List.of(
                 new AddTerrainPages(),
@@ -34,7 +34,22 @@ public final class Migrations {
                 new CoalitionOutcomes(),
                 new LegacyPresentation(),
                 new PendingTerrainReferences(),
-                new LegacyFog()));
+                new LegacyFog(),
+                new LegacyScenario()));
+    }
+
+    /** Schema 9 never interpreted play.scenario. Drop any unknown value and let the codec supply an empty runtime. */
+    private static final class LegacyScenario implements MigrationStep {
+        @Override
+        public int from() {
+            return 9;
+        }
+
+        @Override
+        public <T> Dynamic<T> apply(Dynamic<T> input) {
+            var play = input.get("play").result();
+            return play.isEmpty() ? input : input.set("play", play.orElseThrow().remove("scenario"));
+        }
     }
 
     /** Schema 8 never stored received exploration; an unknown field cannot acquire that meaning. */

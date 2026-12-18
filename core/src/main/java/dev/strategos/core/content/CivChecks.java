@@ -1,5 +1,6 @@
 package dev.strategos.core.content;
 
+import com.google.gson.JsonObject;
 import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import java.util.ArrayList;
@@ -31,10 +32,14 @@ final class CivChecks {
             List<TemplateProblem> problems) {
         Map<String, RawCiv> byId = new TreeMap<>();
         for (RawCiv raw : raws) {
-            RawCiv previous = byId.put(raw.id().value(), raw);
+            RawCiv previous = byId.get(raw.id().value());
             if (previous != null) {
                 problems.add(TemplateProblem.error(
                         raw.file(), "", "civilisation " + raw.id() + " is also defined in " + previous.file()));
+            }
+            JsonObject migrated = ContentSchema.migrate(ContentSchema.Kind.CIV, raw.json(), raw.file(), problems);
+            if (migrated != null) {
+                byId.put(raw.id().value(), new RawCiv(raw.id(), raw.file(), migrated));
             }
         }
         if (byId.isEmpty()) {

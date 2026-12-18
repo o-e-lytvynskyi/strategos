@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchRule;
 import dev.strategos.mod.archfixture.AttachmentFixtures;
@@ -23,6 +24,7 @@ import dev.strategos.mod.archfixture.CoreInternalsFixture;
 import dev.strategos.mod.archfixture.DevCodeReferenceFixture;
 import dev.strategos.mod.archfixture.HotPathFixtures;
 import dev.strategos.mod.archfixture.LevelTouchingJobFixture;
+import dev.strategos.mod.archfixture.MatchRuntimeFixtures;
 import dev.strategos.mod.archfixture.ModClientReferenceFixture;
 import dev.strategos.mod.archfixture.SendFixtures;
 import dev.strategos.mod.archfixture.StaticStateFixtures;
@@ -65,8 +67,8 @@ class ModArchitectureTest {
     private static final ArchRule ATTACHMENTS_NEVER_SYNC_MATCH_STATE = noClasses()
             .should()
             .callMethodWhere(callTo("net.neoforged.neoforge.attachment.AttachmentType$Builder", "sync"))
-            .because(
-                    "match state leaves through explicit recipient projections, never attachment synchronization (NET-03/B6)");
+            .because("match state leaves through explicit recipient projections, never attachment synchronization"
+                    + " (NET-03/B6)");
 
     private static final ArchRule ONLY_NET_GATEWAY_SENDS = noClasses()
             .that()
@@ -100,6 +102,18 @@ class ModArchitectureTest {
                             || (call.getTargetOwner().getPackageName().startsWith("net.minecraft.world.level.chunk")
                                     && call.getName().equals("setBlockState"))))
             .because("every block change goes through the core's world port (B7)");
+
+    private static final ArchRule MATCH_RUNTIMES_ONLY_FROM_THE_REGISTRY = noClasses()
+            .that()
+            .resideInAPackage("dev.strategos.mod..")
+            .and()
+            .doNotHaveFullyQualifiedName("dev.strategos.mod.server.match.MatchRegistry")
+            .should()
+            .callConstructorWhere(DescribedPredicate.describe(
+                    "a MatchRuntime constructor call",
+                    (JavaConstructorCall call) ->
+                            call.getTargetOwner().getName().equals("dev.strategos.mod.server.match.MatchRuntime")))
+            .because("only the registry wires a runtime's ports, policies and terrain masking (MATCH-04)");
 
     private static final ArchRule NO_STATIC_MUTABLE_STATE_EXCEPT_HOLDERS = fields().that()
             .areStatic()
@@ -146,7 +160,7 @@ class ModArchitectureTest {
             .should()
             .onlyDependOnClassesThat(DescribedPredicate.describe(
                     "are platform classes or one of the routers",
-                    (JavaClass c) -> List.of("BlockChangeRouter", "FogGate", "CommanderGuard")
+                    (JavaClass c) -> List.of("BlockChangeRouter", "FogGate", "CommanderGuard", "FogTerrainService")
                                     .contains(c.getSimpleName())
                             || startsWithAny(
                                     c.getPackageName(),
@@ -232,6 +246,12 @@ class ModArchitectureTest {
         ONLY_BLOCK_WRITER_WRITES_BLOCKS.check(SHIPPED);
         assertBites(ONLY_BLOCK_WRITER_WRITES_BLOCKS, BlockWriteFixtures.SetBlock.class);
         assertBites(ONLY_BLOCK_WRITER_WRITES_BLOCKS, BlockWriteFixtures.SetBlockState.class);
+    }
+
+    @Test
+    void matchRuntimesOnlyFromTheRegistry() {
+        MATCH_RUNTIMES_ONLY_FROM_THE_REGISTRY.check(SHIPPED);
+        assertBites(MATCH_RUNTIMES_ONLY_FROM_THE_REGISTRY, MatchRuntimeFixtures.Create.class);
     }
 
     @Test

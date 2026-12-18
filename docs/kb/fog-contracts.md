@@ -40,6 +40,24 @@ including across codec round trips; discard the markers when advancing to a newe
 tick. Other handles may still be observed in the current tick. Its
 standalone codec does not change MatchSnapshot, the gameplay hash or live saves.
 
+## Fogged foundations are replay inputs
+
+Placement on explored terrain in fog reads the retained baseline floor and last
+observed territory influence. Save and hash the baseline across eviction, restore,
+and replay seeking. Capture a building's influence with the observation so changes
+out of sight cannot change a placement result. Retain the observation until the
+remembered footprint can be inspected.
+
+Once the faction can see the entire footprint, construction compares the live
+floor with the foundation's saved base height. A uniform terrain rise can satisfy
+the slope limit while making that old height unusable. Treat a failed physical
+check or a changed base height as a cancellation and refund after scouting.
+
+STRJ v3 identifies these simulation rules. For v1/v2 journals with the same
+command numbers, playback selects the pre-M15 fog profile and verifies every
+checkpoint. Earlier simulation changes can still produce a divergence. A live
+save uses current rules.
+
 ## Visibility does not expose enemy intentions
 
 UnitView contains a target position from its order. Even a currently visible unit

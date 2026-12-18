@@ -18,10 +18,11 @@ public record CivRules(
         PhaseRule phase,
         PlacementRule placement,
         DefeatRule defeat,
+        MercenaryRule mercenary,
         int hints) {
     /**
      * The seams with their AI hints combined here, once (no allocation per tick): the union of what the population,
-     * delivery and construction rules declare in {@code hints()}.
+     * delivery, construction, phase and mercenary rules declare in {@code hints()}.
      */
     public CivRules(
             PopulationRule population,
@@ -31,7 +32,8 @@ public record CivRules(
             ResourceRule resource,
             PhaseRule phase,
             PlacementRule placement,
-            DefeatRule defeat) {
+            DefeatRule defeat,
+            MercenaryRule mercenary) {
         this(
                 population,
                 delivery,
@@ -41,7 +43,8 @@ public record CivRules(
                 phase,
                 placement,
                 defeat,
-                population.hints() | delivery.hints() | construction.hints());
+                mercenary,
+                population.hints() | delivery.hints() | construction.hints() | phase.hints() | mercenary.hints());
     }
 
     /** Whether the faction's rules imply {@code hint}: what the AI reads (never a rule id). */
@@ -58,5 +61,6 @@ public record CivRules(
             ResourceRule.DEFAULT,
             PhaseRule.DEFAULT,
             PlacementRule.DEFAULT,
-            DefeatRule.DEFAULT);
+            DefeatRule.DEFAULT,
+            MercenaryRule.DEFAULT);
 }
