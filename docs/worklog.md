@@ -30,6 +30,12 @@ things stand now. Commits are named `Mx Tn: …`, so `git log --grep "M0 T3"` fi
   rounds and the code and checked against `main`, as 17 cards ([roadmap/M16-hardening.md](roadmap/M16-hardening.md)).
 - STATE: the header, items 42–44, the Milestones rows, Decisions taken, Known follow-ups. README's status table up to
   M16. Both branch files `merged`.
+- **Release 0.1** on the owner's word («давай сбилдим мод и положим его куда-то в гитхаб, типа как релиз … я бы
+  назвал версию 0.1»): the pre-release [v0.1](https://github.com/o-e-lytvynskyi/strategos/releases/tag/v0.1), tag at
+  2d47bd8e, `strategos-0.1.jar` (`./gradlew :mod:jar :mod:checkJarContents -Pmod_version=0.1`; SHA-256 `52d3aeeb…`),
+  with install and playtest notes for friends. The production jar was booted on a real NeoForge 21.1.264 dedicated
+  server: it loads with 0 errors and registers every `/strategos` command; the client side waits for the owner's
+  launcher. `mod_version` is 0.1 on `main` from this pull request. The repository is public, so the release is too.
 - Next: the owner approves M16's and M15's cards; `m14-civs` after D-03.
 
 ## 2026-12-08 — maintainer: M11, M12 and M13 merge records (#75, #77, #78)
