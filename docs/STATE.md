@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-08 · **Owner last seen:** 2026-12-18 · **Milestones done:** M0–M13 (M0 accepted) · **Open for claims:** none (M14 claimed on the owner's word, item 42)
+**Last update:** 2026-12-18 · **Owner last seen:** 2026-12-18 · **Milestones done:** M0–M15 (M0 accepted; M14 without Part E) · **Open for claims:** none (M16 proposed, item 43)
 
 ## For the owner
 
@@ -167,10 +167,20 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
       your word — proposed for M14's spec, or for M12's developer.
     - **The M13 demo:** `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m13 -Pscenario.timeoutSeconds=900`
       (about 3 minutes), and the survival session of [spec §1.3](milestones/M13-open-world.md#13-demo-script-l7-the-owner).
-42. **M14 Expansion: claimed on your word of 2026-12-08** («готовимся брать м14») by `o-e-lytvynskyi`. Its 15 cards
-    (and CIV-02, ART-04 from M10) are `proposed`, 106 card-days at most: the spec comes first and proposes the cards'
-    order and, likely, a split; D-03 (the second civilisation's theme) is needed before CIV-02. The claim waits for its
-    pull request's merge.
+42. **M14 Expansion: merged 2026-12-11** ([PR #83](https://github.com/o-e-lytvynskyi/strategos/pull/83), d71c5681;
+    records folded 2026-12-18). Parts A–D, 28 of 33 tasks: ECO-12, ECO-13, CMB-14, CMB-15, BLD-14, TERR-04, MATCH-11,
+    ORD-08, PATH-14, UNIT-08, PERF-18 `done`; MATCH-10 and MATCH-15 `in_progress` (goldens). Part E (T27–T31: CIV-02,
+    ART-04, CIV-03, ART-05, QA-16's matrix) is the claim `m14-civs`. Gates at the hand-in: `verify verifySlow verifySoak`
+    green at 99c00060; PERF-18 `m_14_expansion` A p99 2.40 ms, C p95 7.38 ms; `jmhCompare` green. Yours (numbers from
+    its [branch file](branches/o-e-lytvynskyi-m14.md) "For the owner"):
+    - **D-03, the themes of civilisations 2–4** (1, 13): recommended Gauls, Carthaginians, Hellenes; `m14-civs` waits
+      for it.
+    - **Veto window on the M14 design** (2): spec §1.6 rows 6–14 (heroes, victory timers, decay to Gaia, trade
+      formula, neutral relations, shared vision).
+    - **Goldens:** approve `m14_goldens` on macOS (10).
+    - **The demo** (12): `./gradlew :mod:runScenario -Pscenario=demo -Pdemo=m14 -Pscenario.timeoutSeconds=1200`.
+    - Its proposals (the AI playing M14's mechanics; open wall-tower stairs; the commander's `V` view; Dependabot;
+      PERF-11 closable; perf CI time) are in M16 (item 43) or its "Not in this milestone".
 43. **M16 Hardening: proposed on your word of 2026-12-18** («запиши все находки по всем проблемам … как что-то типа
     майлстоун с решением всех проблем»). Every problem found while M0–M15 were built and reviewed and still open on
     `main` at `2d47bd8e`, checked against the code, is in [roadmap/M16-hardening.md](roadmap/M16-hardening.md): 17 cards,
@@ -179,6 +189,21 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
     section lists what is product scope instead (the AI using M14's mechanics, personality balance, the `depth`
     block, Part E after D-03, QA-14). Your word: approve the cards (all, or some), and open M16 for claims.
     Recommendation: approve all; QA-20 first. "Known follow-ups" below is kept for history; its open items are in M16.
+44. **M15 Long tail (`lev1pes`): merged 2026-12-18** ([PR #82](https://github.com/o-e-lytvynskyi/strategos/pull/82),
+    2d47bd8e; records folded the same day). 18 of 18 tasks: scenarios and campaigns, full-match replays with seeking,
+    terrain secrecy (FOW-06), landmarks and mercenaries, a versioned content API, localisation and accessibility,
+    spectators, music. Five maintainer review rounds (2026-12-09 to 2026-12-17); the last, at 697a8c15, found no
+    blocker or major. Gates on 697a8c15: `verify` green on CI; locally `:core:slowTest` 96/96, `:mod:runGameTestSlow`
+    54/54 in 4 of 5 runs (the fifth is M14's `decaytests` race, M16 QA-21), `:core:soak` 200/200,
+    `:mod:runGameTestSoak` 1/1 (72 min); `jmhCompare` not run before the merge (M16 PERF-19). Yours (numbers from its
+    [branch file](branches/lev1pes-m15.md) "For the owner"):
+    - **Approve the eight cards** (1): MATCH-12, MATCH-13, FOW-06, CIV-04, DATA-05, UI-19, NET-07, AUD-03 stay
+      `proposed` until you do; and ratify the build made before the claim was merged.
+    - **`cl4uneck`** (a PR author on the branch) is not in `docs/people.md`: add, or say who it is.
+    - **Goldens:** promote `m15_replay_ui` for `linux-llvmpipe` and `-sodium` (2).
+    - **L7:** the audio and playtest protocol `docs/testing/m15-l7-protocol.md` (3).
+    - `m14-civs` binding of CIV-04 after D-03 (4), and `:core:slowTest` sharding (5, item 40) are in M16 or wait for
+      D-03.
 
 ## Since the owner's last visit
 
@@ -202,7 +227,8 @@ Nothing yet: the owner was here on 2026-12-18.
 | M11 Adaptive AI | Done 2026-12-06 | the owner's sessions (`o-e-lytvynskyi`) | [M11](milestones/M11-adaptive-ai.md) | 21 tasks; delivered by [PR #75](https://github.com/o-e-lytvynskyi/strategos/pull/75), merged by the owner 2026-12-06; records folded 2026-12-08; PERF-11 `in_progress` (item 39); Accepted waits for the playtest |
 | M12 Maps and game setup | Done 2026-12-07 | `lev1pes` | [M12](milestones/M12-maps-and-setup.md) | Claim [PR #71](https://github.com/o-e-lytvynskyi/strategos/pull/71); delivered by [PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77), merged by the owner 2026-12-07; UI-18 and PERF-12 `in_progress` (item 40) |
 | M13 Open world | Done 2026-12-08 | the owner's sessions (`o-e-lytvynskyi`) | [M13](milestones/M13-open-world.md) | Delivered by [PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78), merged by the owner 2026-12-08; PERF-13 `in_progress` (item 41); Accepted waits for the demo |
-| M14–M15 | see the branch files | `python3 tools/claims.py list` | — | M14 claimed by `o-e-lytvynskyi` on the owner's word, 2026-12-08 (item 42); M15 reserved for `lev1pes` |
+| M14 Expansion | Done 2026-12-11 (Parts A–D) | the owner's sessions (`o-e-lytvynskyi`) | [M14](milestones/M14-expansion.md) | Delivered by [PR #83](https://github.com/o-e-lytvynskyi/strategos/pull/83), merged by the owner 2026-12-11; Part E is `m14-civs` after D-03; MATCH-10, MATCH-15 `in_progress` (goldens, item 42); Accepted waits for the demo |
+| M15 Long tail | Done 2026-12-18 | `lev1pes` | [M15](milestones/M15-long-tail.md) | Delivered by [PR #82](https://github.com/o-e-lytvynskyi/strategos/pull/82) after five review rounds, merged by the owner 2026-12-18; its eight cards stay `proposed` until approved (item 44); Accepted waits for the L7 protocol |
 | M16 Hardening | Proposed 2026-12-18 | — | — | 17 cards `proposed` on the owner's word (item 43); not open for claims |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
@@ -382,6 +408,8 @@ branch), and the maintainer's own: what, why, how to undo. The owner vetoes by a
 - (m11) 2026-12-04…12-06 · 69 decisions of M11, in its [branch file](branches/o-e-lytvynskyi-m11.md) "Decisions taken"; the owner accepted items 3–12 as recommended (2026-12-06); four whole-match tests moved to `verifySlow`.
 - (dev/lev1pes/m12) 2026-12-04…12-07 · 21 decisions of M12, in its [branch file](branches/lev1pes-m12.md) "Decisions taken".
 - (m13) 2026-12-04…12-08 · 87 decisions of M13, in its [branch file](branches/o-e-lytvynskyi-m13.md) "Decisions taken"; new: `:core:test` runs in two test JVMs, and `PacedGridTest`'s two grids share one oracle, so CI's two cores keep it inside five minutes.
+- (m14) 2026-12-08…12-11 · 154 decisions of M14, in its [branch file](branches/o-e-lytvynskyi-m14.md) "Decisions taken"; among them: Part E split to `m14-civs` without an answer on D-03, the commander hero shipped without its `V` view, wall-tower stairs left open (now M16 BLD-18 and CAM-08).
+- (dev/lev1pes/m15) 2026-12-04…12-16 · 13 decisions of M15, in its [branch file](branches/lev1pes-m15.md) "Decisions taken"; among them: bounded and hashed `evictedFloors` (the non-legacy `SacredSiteTest` hash re-pinned, the M14 value still proven), FOW-06 placement on explored ground with a refund on collision, the `skirmish-fog/2/24000` attack golden re-recorded for FOW-06, weak keys for closed transports in the fog filter.
 - (core-test-budget) 2026-12-02 · Thirteen whole-match and scene core tests run in `verifySlow`, not `verify`; `OpeningBalanceTest` stays. Undo: remove their class-level `@Tag("slow")`.
 - (dev/lev1pes/m8-foundations) 2026-10-28 · Scope the assignment to the specification and contract-tested foundations (T1–T6); test vision, building memory and audiences over explicit inputs, never rebuilding M6/M7 internals; keep the five cards specified, never `done` from isolated contracts.
 - (dev/lev1pes/m8-foundations) 2026-12-01 · `ScoutKnowledge.capture` freezes start-observation evidence (no live read-time predicate); `BuildingMemory` persists up to 4,096 same-watermark clear handles; DETAIL follows M6's owner/explicit-observer gate (a visible opponent gets SUMMARY, never DETAIL).

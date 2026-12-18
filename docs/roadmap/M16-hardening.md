@@ -342,7 +342,6 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   - **Milestone specs and cards.**
     - The M10 spec still describes `AFTER-M8` as open (`:22,170,395,564`).
     - PERF-11 is still `in_progress`, though M14's quiet-Mac run meets the re-based bound (STATE items 39, 41).
-  - **Branch files.** The 2026-12-16 "Decisions taken" lines of `lev1pes-m15.md` read `2026-12-16 ?`.
   - **Repository hygiene, listed for the owner** (deleting someone else's branch needs the owner's word):
     - leftover remote branches: `dev/lev1pes/m12-*-check`, `m12-startup-regression`, `m15-cloud-check`,
       `m15-claim` and `dev/o-e-lytvynskyi/long-runs`;
@@ -389,6 +388,5 @@ are proposals, not M16 cards:
     `m11_goldens`, `m8_goldens` on a real GPU);
   - the L7 demos and playtests of M0–M15.
 
-**Not a card: the maintainer's records.** M14's and M15's merges are not yet folded into `main`'s records
-(STATE.md, worklog.md, both branch files still `ready for review`, so `claims.py check` is red). The maintainer
-does this directly, before M16 opens.
+**Not a card: the maintainer's records.** M14's and M15's merge records were folded into `main` with this
+milestone's proposal (2026-12-18).

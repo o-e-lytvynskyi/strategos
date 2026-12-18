@@ -1,15 +1,15 @@
 # M15 on dev/lev1pes/m15
 
-**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** ready for review
+**Developer:** lev1pes (Antigravity) · **Branch:** dev/lev1pes/m15 · **Work:** M15 · **Base:** main @ 484b3cba · **Claimed:** 2026-12-05 · **Status:** merged 2026-12-18
 
-**Note:** Converts `lev1pes`'s merged reservation ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) into an active M15 claim per the owner's assignment recorded in `o-e-lytvynskyi-m13.md` ([PR #73](https://github.com/o-e-lytvynskyi/strategos/pull/73): «м15 на того, кто делает м12, м13 на того, кто делает м11»). On 2026-12-05 the user explicitly authorized autonomous M15 development, taking recommended design decisions, pushing verified green tasks to `dev/lev1pes/m15` without waiting for claim merge or card approvals, and imposed a cloud-only testing restriction («тесты в облаке»: all Gradle builds/tests run in cloud CI, not locally). All eight M15 cards remain `proposed` in `ROADMAP.md` and `docs/roadmap/M15-long-tail.md` pending formal owner approval. The frozen claim-only PR head is `dev/lev1pes/m15-claim` (`efead2a1`); this authorization does not include merging into `main` or waiving gates.
+**Note:** delivered by [PR #82](https://github.com/o-e-lytvynskyi/strategos/pull/82), merged by the owner 2026-12-18 (2d47bd8e) after the maintainer's re-review of 697a8c15; records folded into worklog.md and STATE.md the same day. Converts `lev1pes`'s merged reservation ([PR #72](https://github.com/o-e-lytvynskyi/strategos/pull/72)) into an active M15 claim per the owner's assignment recorded in `o-e-lytvynskyi-m13.md` ([PR #73](https://github.com/o-e-lytvynskyi/strategos/pull/73): «м15 на того, кто делает м12, м13 на того, кто делает м11»). On 2026-12-05 the user explicitly authorized autonomous M15 development, taking recommended design decisions, pushing verified green tasks to `dev/lev1pes/m15` without waiting for claim merge or card approvals, and imposed a cloud-only testing restriction («тесты в облаке»: all Gradle builds/tests run in cloud CI, not locally). All eight M15 cards remain `proposed` in `ROADMAP.md` and `docs/roadmap/M15-long-tail.md` pending formal owner approval. The frozen claim-only PR head is `dev/lev1pes/m15-claim` (`efead2a1`); this authorization does not include merging into `main` or waiving gates.
 
 ## Now
 
 - **Milestone:** M15 Long tail, **18 of 18 tasks done** (T1–T18); spec [M15-long-tail.md](../milestones/M15-long-tail.md).
 - **In progress:** none. Round 4 fixes are ready for maintainer review.
 - **Last finished task:** PR #82 round 4 fixes (2026-12-16); T18 closed 2026-12-08.
-- **Next task:** maintainer re-review; then the owner's decisions listed under "For the owner".
+- **Next task:** merged 2026-12-18 (PR #82); the owner's decisions under "For the owner" (STATE item 44); the open follow-ups are cards of [M16](../roadmap/M16-hardening.md).
 - **Merged from main last:** `origin/main @ d71c5681` (2026-12-12, merge commit `cb3b9fb6`; M14 [#83](https://github.com/o-e-lytvynskyi/strategos/pull/83), plus M11 [#75](https://github.com/o-e-lytvynskyi/strategos/pull/75), `t3-orchestration` [#76](https://github.com/o-e-lytvynskyi/strategos/pull/76), M12 [#77](https://github.com/o-e-lytvynskyi/strategos/pull/77), M13 [#78](https://github.com/o-e-lytvynskyi/strategos/pull/78), M14 claim [#81](https://github.com/o-e-lytvynskyi/strategos/pull/81)).
 
 ## Depends on unfinished work
@@ -135,8 +135,8 @@ Newest first; one entry per session in the worklog's shape.
 
 ## Decisions taken
 
-- 2026-12-16 ? Keep edited summary floors until publication. Resident pages recover them from the slice. Applying the summary rule to both broke five demolition and restore cases in [verify 49866754215](https://github.com/o-e-lytvynskyi/strategos/actions/runs/49866754215). Revisit this split only if snapshot restoration preserves the same floors before a rebuild.
-- 2026-12-16 ? Use weak keys for closed transports. A guard held until the next login would retain connections indefinitely when players never return. Remove the weak map if the transport hook guarantees that logout drains queued sends.
+- 2026-12-16 — Keep edited summary floors until publication. Resident pages recover them from the slice. Applying the summary rule to both broke five demolition and restore cases in [verify 49866754215](https://github.com/o-e-lytvynskyi/strategos/actions/runs/49866754215). Revisit this split only if snapshot restoration preserves the same floors before a rebuild.
+- 2026-12-16 — Use weak keys for closed transports. A guard held until the next login would retain connections indefinitely when players never return. Remove the weak map if the transport hook guarantees that logout drains queued sends.
 
 - 2026-12-16 — Check the runtime construction boundary in ArchUnit against compiled production classes. The negative fixture proves the rule detects an out-of-registry call regardless of whitespace or line breaks. Remove the rule and its two fixtures if construction moves to a different factory.
 
