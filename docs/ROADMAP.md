@@ -104,7 +104,8 @@ below, and mirror the statuses here. Revised on 2026-10-21 from the
 | [M13 Open world](roadmap/M13-open-world.md) | Matches in an ordinary survival world | A claimed valley in a survival world | Armies cross unloaded chunks with no duplicates · a session | 6 / 37 |
 | [M14 Expansion](roadmap/M14-expansion.md) | Trade, heroes, catapults, walls, naval play, more victories, sacred sites, two more civilisations | Each approved feature | Four-civilisation pairings in bounds · per feature | 16 / 110 |
 | [M15 Long tail](roadmap/M15-long-tail.md) | Scenarios, replays, terrain secrecy, a content API, localisation, spectators, music | Each approved feature | Per card · per feature | 8 / 52 |
-| **All** | | | | **243 / 928**, plus 2 reserve cards (13) |
+| [M16 Hardening](roadmap/M16-hardening.md) | Every open finding of M0–M15 closed: CI gates green on CI, flaky and wall-clock tests, review test gaps, fog and net cleanups, M12 map minors, honest perf evidence, class sizes, wall-tower stairs, the commander's view | The M15 demo again; walls that hold; `V` on the hero | `verify`, `verifySlow`, `verifySoak` green on CI; `nightly` and `full-ci` green three runs running · the owner reviews the list | 17 / 66 |
+| **All** | | | | **260 / 994**, plus 2 reserve cards (13) |
 
 ### Order and the two tracks
 
@@ -133,6 +134,7 @@ flowchart LR
   M11 --> M13["M13 Open world"]
   M12 --> M15["M15 Long tail"]
   M14 --> M15
+  M15 --> M16["M16 Hardening"]
 ```
 
 ## Decisions needed from the owner
@@ -655,6 +657,32 @@ Cards: [roadmap/M15-long-tail.md](roadmap/M15-long-tail.md#cards). 8 cards, at m
 | UI-19 | Localisation and accessibility | M | UI-17 | proposed |
 | NET-07 | Spectators and observers | M | NET-02, FOW-02 | proposed |
 | AUD-03 | Original music and sound cues | M | UI-21 | proposed |
+
+### M16 · Hardening
+
+Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at most 66 card-days. Proposed on
+the owner's word of 2026-12-18 (every problem found while building M0–M15, in one milestone); the cards are
+`proposed` until the owner approves them.
+
+| ID | Feature | Size | Depends on | Status |
+|---|---|---|---|---|
+| QA-20 | CI gates green and trustworthy | M | — | proposed |
+| QA-21 | Race-free and load-proof tests | M | QA-20 | proposed |
+| QA-22 | The test gaps the reviews named | M | — | proposed |
+| FOW-08 | Fog and terrain-secrecy cleanups | M | — | proposed |
+| NET-10 | Ingress and damage-path hardening | S | — | proposed |
+| MAP-09 | The map pipeline's deferred minors | L | — | proposed |
+| PERF-19 | Honest perf evidence | M | QA-20 | proposed |
+| PERF-20 | Hot-path costs the reviews found | M | PERF-19 | proposed |
+| CORE-13 | Classes back under the size limit | L | QA-20 | proposed |
+| CORE-14 | Terrain and persistence correctness leftovers | M | — | proposed |
+| BLD-18 | Wall towers closed to the enemy | M | — | proposed |
+| ORD-09 | Force attack on one's own unit in locked teams | S | — | proposed |
+| UI-22 | Replay browser follow-ups | M | — | proposed |
+| DATA-06 | Content and scenario diagnostics follow-ups | M | — | proposed |
+| CAM-08 | The commander's first-person view on the hero | L | — | proposed |
+| QA-23 | Records and documentation drift | S | — | proposed |
+| QA-24 | Dependency alerts triaged | M | — | proposed |
 
 ## Risks and where they are retired
 

@@ -4,7 +4,7 @@ The project-wide picture, kept by the maintainer and updated at merges. Who work
 (`python3 tools/claims.py list`); live progress is in each developer's branch file ([branches/](branches/)). The session
 log is in [worklog.md](worklog.md); the work procedure is the `strategos-dev` skill (`.claude/skills/strategos-dev/SKILL.md`).
 
-**Last update:** 2026-12-08 · **Owner last seen:** 2026-12-08 · **Milestones done:** M0–M13 (M0 accepted) · **Open for claims:** none (M14 claimed on the owner's word, item 42)
+**Last update:** 2026-12-08 · **Owner last seen:** 2026-12-18 · **Milestones done:** M0–M13 (M0 accepted) · **Open for claims:** none (M14 claimed on the owner's word, item 42)
 
 ## For the owner
 
@@ -171,10 +171,18 @@ Items 23–25 come from the branch files of perf-validity, perf-validity-b and n
     (and CIV-02, ART-04 from M10) are `proposed`, 106 card-days at most: the spec comes first and proposes the cards'
     order and, likely, a split; D-03 (the second civilisation's theme) is needed before CIV-02. The claim waits for its
     pull request's merge.
+43. **M16 Hardening: proposed on your word of 2026-12-18** («запиши все находки по всем проблемам … как что-то типа
+    майлстоун с решением всех проблем»). Every problem found while M0–M15 were built and reviewed and still open on
+    `main` at `2d47bd8e`, checked against the code, is in [roadmap/M16-hardening.md](roadmap/M16-hardening.md): 17 cards,
+    66 card-days at most (CI gates green on CI, flaky and wall-clock tests, the reviews' test gaps, fog and net
+    cleanups, M12 map minors, honest perf evidence, class sizes, wall-tower stairs, the commander's `V` view). Its last
+    section lists what is product scope instead (the AI using M14's mechanics, personality balance, the `depth`
+    block, Part E after D-03, QA-14). Your word: approve the cards (all, or some), and open M16 for claims.
+    Recommendation: approve all; QA-20 first. "Known follow-ups" below is kept for history; its open items are in M16.
 
 ## Since the owner's last visit
 
-Nothing yet: the owner was here on 2026-12-08.
+Nothing yet: the owner was here on 2026-12-18.
 
 ## Milestones
 
@@ -195,6 +203,7 @@ Nothing yet: the owner was here on 2026-12-08.
 | M12 Maps and game setup | Done 2026-12-07 | `lev1pes` | [M12](milestones/M12-maps-and-setup.md) | Claim [PR #71](https://github.com/o-e-lytvynskyi/strategos/pull/71); delivered by [PR #77](https://github.com/o-e-lytvynskyi/strategos/pull/77), merged by the owner 2026-12-07; UI-18 and PERF-12 `in_progress` (item 40) |
 | M13 Open world | Done 2026-12-08 | the owner's sessions (`o-e-lytvynskyi`) | [M13](milestones/M13-open-world.md) | Delivered by [PR #78](https://github.com/o-e-lytvynskyi/strategos/pull/78), merged by the owner 2026-12-08; PERF-13 `in_progress` (item 41); Accepted waits for the demo |
 | M14–M15 | see the branch files | `python3 tools/claims.py list` | — | M14 claimed by `o-e-lytvynskyi` on the owner's word, 2026-12-08 (item 42); M15 reserved for `lev1pes` |
+| M16 Hardening | Proposed 2026-12-18 | — | — | 17 cards `proposed` on the owner's word (item 43); not open for claims |
 
 Overview of the roadmap: `python3 tools/roadmap.py summary`.
 
@@ -519,6 +528,8 @@ Details are in [worklog.md](worklog.md).
 
 ## Known follow-ups (not blocking)
 
+- **2026-12-18: the open items below, and every other open finding of M0–M15, are now cards of
+  [M16 Hardening](roadmap/M16-hardening.md) (item 43).** This list is kept for history.
 - M13's spec §10.4 follow-ups (2026-12-08): halo strips in page summaries (PERF-13), the M12 import's per-chunk
   lighting, a JMH re-baseline from `main`, a fresh `m_11_ai` run (PERF-11), `:core:test`'s CI budget watched as the
   suite grows (items 39–41).
