@@ -1,19 +1,32 @@
 # Supply-chain check on pull requests that change dependencies or workflows (2026-10-25): the Gradle dependency graph
 # is submitted, then dependency review fails the run on a known vulnerability or a licence outside the allowed list.
-# GitHub offers dependency review free to public repositories only, so the job is skipped while the repository is
-# private. Actions are pinned to the commit of the tag in the comment.
+# The offline inventory runs for private repositories too. The hosted comparison needs GitHub dependency review.
+# Actions are pinned to the commit of the tag in the comment.
 name: dependency-review
 
 on:
   pull_request:
     branches: [main]
-    paths: ['gradle/**', '**/*.gradle', 'build-logic/**', 'gradle.properties', '.github/workflows/**']
+    paths: ['gradle/**', '**/*.gradle', 'build-logic/**', 'gradle.properties', '.github/workflows/**',
+            'docs/security/advisories.json', 'tools/review_advisories.py', 'tools/tests/test_review_advisories.py']
 
 permissions:
   contents: write
   pull-requests: read
 
 jobs:
+  advisory-record:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools/tests -p test_review_advisories.py
+      - run: python3 tools/review_advisories.py
+
   review:
     # A fork's token cannot submit the graph; fork pull requests touching dependencies get the owner's review instead
     # (CODEOWNERS) and the maintainer's dependency check (strategos-maintain §4).

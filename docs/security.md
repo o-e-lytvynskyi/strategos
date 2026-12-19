@@ -71,6 +71,37 @@ stranger; building it runs it (Gradle build scripts, tests, tools).
   (`gradle/verification-metadata.xml`, checksums of every artifact), SonarQube Cloud and CodeQL
   analysis on hand-in pull requests (both free for public repositories).
 
+### 3.1 Pinned advisory decisions
+
+[The review record](security/advisories.json) groups decisions by exact Maven coordinate. Each
+reason applies to every listed advisory for that version. These decisions retain the current
+platform pins pending an upstream update. They grant no exception to review of new dependencies.
+The vulnerabilities remain open. In particular, the critical Netty handler alert #28
+(`GHSA-c4c3-7fpv-j4q5`) belongs to the game's 4.1.97.Final stack. Reassess exposure and platform
+availability before release. Revisit the record on new alerts or any change of game, loader or
+build toolchain, even when a proposed fix changes only a transitive library.
+
+On 2026-12-19 the GitHub SBOM and public advisory queries for the affected packages gave 38
+version/advisory pairs across 13 coordinates and 37 distinct advisories. Dependabot listed 36
+open alerts. Commons Lang 3.9 and 3.14.0 share one alert, and `GHSA-57m8-f3v5-hm5m` for
+netty-handler had no open alert. A null alert number preserves that public advisory.
+
+`dependency-review.yml` checks the offline inventory on private repositories too. GitHub's
+dependency comparison remains separate and runs where available. The check never dismisses
+an alert. With read access to Dependabot, reconcile current open alerts from the repository root.
+
+```sh
+gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100' \
+  --jq '.[]' | python3 tools/review_advisories.py --alerts
+```
+
+To refresh the evidence, use the resolved versions from GitHub's `dependency-graph/sbom` and
+the reviewed Maven advisories from `GET /advisories?ecosystem=maven&affects=group:artifact@version`.
+Check each version against the Minecraft and NeoForge manifests and the NeoForm tool graph.
+Recompute `REVIEWED_INVENTORY` from those independent sources after reviewing the decisions.
+Hash the UTF-8 lines `group:artifact@version GHSA-ID severity alert-number` in lexical order,
+joined by LF with no final LF. Use `-` where there is no open repository alert.
+
 ## 4. Privacy
 
 The repository is written for strangers now. Do not commit personal data: absolute paths with a

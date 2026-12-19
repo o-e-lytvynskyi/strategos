@@ -98,7 +98,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 - [ ] T21
 - [ ] T22
 - [x] T23 (2026-12-19)
-- [ ] T24
+- [ ] T24 — inventory checked against GitHub on 2026-12-19. Owner disposition of #48–#52 and post-update gates remain open.
 
 ## 5. Acceptance, risks and owner inputs
 

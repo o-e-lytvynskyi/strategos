@@ -1,0 +1,135 @@
+{
+  "reviewed": "2026-12-19",
+  "platform": {"parchment-minecraft": "1.21.1", "neoforge": "21.1.264", "moddev": "2.0.148"},
+  "libraries": [
+    {
+      "coordinate": "com.google.guava:guava@32.1.2-jre",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft 1.21.1 supplies this runtime library. Changing the mod compile classpath does not patch the game. Recheck on platform upgrade.",
+      "advisories": [
+        {"ghsa": "GHSA-xxph-c9ww-hj94", "severity": "high", "alert": 37}
+      ]
+    },
+    {
+      "coordinate": "io.netty:netty-codec@4.1.97.Final",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft ships this Netty module as part of its network stack. An isolated replacement can break the aligned modules. Recheck the whole stack with the platform.",
+      "advisories": [
+        {"ghsa": "GHSA-3p8m-j85q-pgmj", "severity": "medium", "alert": 11},
+        {"ghsa": "GHSA-558v-64gr-wgg4", "severity": "high", "alert": 24},
+        {"ghsa": "GHSA-mj4r-2hfc-f8p6", "severity": "high", "alert": 19}
+      ]
+    },
+    {
+      "coordinate": "io.netty:netty-common@4.1.97.Final",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft ships this Netty module as part of its network stack. An isolated replacement can break the aligned modules. Recheck the whole stack with the platform.",
+      "advisories": [
+        {"ghsa": "GHSA-389x-839f-4rhx", "severity": "medium", "alert": 9},
+        {"ghsa": "GHSA-xq3w-v528-46rv", "severity": "medium", "alert": 8}
+      ]
+    },
+    {
+      "coordinate": "io.netty:netty-handler@4.1.97.Final",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft ships this Netty module as part of its network stack. An isolated replacement can break the aligned modules. Recheck the whole stack with the platform.",
+      "advisories": [
+        {"ghsa": "GHSA-3qp7-7mw8-wx86", "severity": "high", "alert": 20},
+        {"ghsa": "GHSA-4g8c-wm8x-jfhw", "severity": "high", "alert": 7},
+        {"ghsa": "GHSA-57m8-f3v5-hm5m", "severity": "medium", "alert": null},
+        {"ghsa": "GHSA-c4c3-7fpv-j4q5", "severity": "critical", "alert": 28},
+        {"ghsa": "GHSA-c653-97m9-rcg9", "severity": "high", "alert": 23},
+        {"ghsa": "GHSA-fccg-mwvh-qqg4", "severity": "medium", "alert": 27},
+        {"ghsa": "GHSA-x4gw-5cx5-pgmh", "severity": "high", "alert": 21}
+      ]
+    },
+    {
+      "coordinate": "io.netty:netty-transport-native-epoll@4.1.97.Final",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft ships this Netty module as part of its network stack. An isolated replacement can break the aligned modules. Recheck the whole stack with the platform.",
+      "advisories": [
+        {"ghsa": "GHSA-w573-9ffj-6ff9", "severity": "medium", "alert": 22}
+      ]
+    },
+    {
+      "coordinate": "org.apache.commons:commons-compress@1.18",
+      "decision": "defer-to-platform-update",
+      "reason": "NeoForm Runtime 2.0.31 brings this version through DiffPatch 2.0.0.36 at build time. Recheck the resolved tool graph on update.",
+      "advisories": [
+        {"ghsa": "GHSA-4g9r-vxhx-9pgx", "severity": "medium", "alert": 6},
+        {"ghsa": "GHSA-53x6-4x5p-rrvv", "severity": "high", "alert": 1},
+        {"ghsa": "GHSA-7hfm-57qf-j43q", "severity": "high", "alert": 2},
+        {"ghsa": "GHSA-crv7-7245-f45f", "severity": "high", "alert": 3},
+        {"ghsa": "GHSA-mc84-pj99-q6hh", "severity": "high", "alert": 5},
+        {"ghsa": "GHSA-xqfj-vm6h-2x34", "severity": "high", "alert": 4}
+      ]
+    },
+    {
+      "coordinate": "org.apache.commons:commons-lang3@3.14.0",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft 1.21.1 supplies this runtime library. Changing the mod compile classpath does not patch the game. Recheck on platform upgrade.",
+      "advisories": [
+        {"ghsa": "GHSA-j288-q9x7-2f5v", "severity": "medium", "alert": 10}
+      ]
+    },
+    {
+      "coordinate": "org.apache.commons:commons-lang3@3.9",
+      "decision": "defer-to-platform-update",
+      "reason": "NeoForm Runtime 2.0.31 brings this version through DiffPatch 2.0.0.36 at build time. Recheck the resolved tool graph on update.",
+      "advisories": [
+        {"ghsa": "GHSA-j288-q9x7-2f5v", "severity": "medium", "alert": 10}
+      ]
+    },
+    {
+      "coordinate": "org.apache.logging.log4j:log4j-api@2.22.1",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft supplies both Log4j API and core. Keep these aligned with the launcher and recheck the pair on upgrade.",
+      "advisories": [
+        {"ghsa": "GHSA-qv9r-c865-cp47", "severity": "medium", "alert": 26}
+      ]
+    },
+    {
+      "coordinate": "org.apache.logging.log4j:log4j-core@2.22.1",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft supplies both Log4j API and core. Keep these aligned with the launcher and recheck the pair on upgrade.",
+      "advisories": [
+        {"ghsa": "GHSA-3pxv-7cmr-fjr4", "severity": "medium", "alert": 16},
+        {"ghsa": "GHSA-445c-vh5m-36rj", "severity": "medium", "alert": 18},
+        {"ghsa": "GHSA-6hg6-v5c8-fphq", "severity": "medium", "alert": 17},
+        {"ghsa": "GHSA-h383-gmxw-35v2", "severity": "medium", "alert": 35},
+        {"ghsa": "GHSA-vc5p-v9hr-52mj", "severity": "medium", "alert": 14}
+      ]
+    },
+    {
+      "coordinate": "org.codehaus.plexus:plexus-utils@3.3.0",
+      "decision": "defer-to-platform-update",
+      "reason": "NeoForge 21.1.264 supplies this library in its launch configuration. Recheck with the next compatible loader.",
+      "advisories": [
+        {"ghsa": "GHSA-6fmv-xxpf-w3cw", "severity": "high", "alert": 15}
+      ]
+    },
+    {
+      "coordinate": "org.jline:jline-reader@3.20.0",
+      "decision": "defer-to-platform-update",
+      "reason": "NeoForge 21.1.264 supplies this library in its launch configuration. Recheck with the next compatible loader.",
+      "advisories": [
+        {"ghsa": "GHSA-5q95-hrpc-m3w3", "severity": "medium", "alert": 29}
+      ]
+    },
+    {
+      "coordinate": "org.lz4:lz4-java@1.8.0",
+      "decision": "defer-to-platform-update",
+      "reason": "Minecraft 1.21.1 supplies this runtime library. Changing the mod compile classpath does not patch the game. Recheck on platform upgrade.",
+      "advisories": [
+        {"ghsa": "GHSA-343h-94h5-c4wr", "severity": "low", "alert": 33},
+        {"ghsa": "GHSA-4v53-57pg-c464", "severity": "medium", "alert": 31},
+        {"ghsa": "GHSA-6cx8-rjf8-pr8g", "severity": "medium", "alert": 30},
+        {"ghsa": "GHSA-cmp6-m4wj-q63q", "severity": "high", "alert": 13},
+        {"ghsa": "GHSA-gm45-99xc-r7wv", "severity": "medium", "alert": 32},
+        {"ghsa": "GHSA-mcr4-qmvw-px4g", "severity": "high", "alert": 34},
+        {"ghsa": "GHSA-vqf4-7m7x-wgfc", "severity": "high", "alert": 12},
+        {"ghsa": "GHSA-xx22-p4ch-683r", "severity": "medium", "alert": 25}
+      ]
+    }
+  ]
+}

@@ -7,7 +7,7 @@
 ## Now
 
 - **Milestone:** M16 Hardening, 2 of 27 tasks done, [spec](../milestones/M16-hardening.md).
-- **In progress:** M16 T2–T3 (QA-20) since 2026-12-19.
+- **In progress:** M16 T2–T3 (QA-20) and T24 (QA-24) since 2026-12-19.
 - **Last finished task:** T23 (2026-12-19).
 - **Next task:** T2 · Run slow classes in measured partitions.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
@@ -22,12 +22,20 @@
 ### 2026-12-19 — M16 claim and CI checks
 
 - No competing claim or reservation. Roadmap check passed for 278 cards.
+- **T24 · QA-24, partial** — 36 open alerts reconciled with 38 version/advisory rows. Checked all five open bump PRs. No alert or PR state changed. Integrated verifyFast and verify passed in 91 s, including 122 Python checks and 420 GameTests in 67.47 s.
 - **T23 · QA-23** — 9 roadmap tests. Confirmed and corrected all three ADR mismatches, resolved four stale night-vision references and closed PERF-11 on M14's recorded result. No branches removed. Integrated verify passed in 102 s.
 - **T1 · QA-20** — The stale XML name, old log format and wrong single-seed difficulty now fail their regression controls. All 96 T1 Python tests pass. The integrated verifyFast passed in 88 s and verify in 102 s (4,482 core, 815 mod, 420 server and 200 soak cases including concurrent M16 checks).
 - **Spec** — 17 cards, 27 tasks. Baseline verifyFast passed in 91 s. The existing slow XML has 45 classes and 96 tests in 1,041 s, with one class taking 261 s.
 - **Next:** Finish the T2 and T3 local runs.
 
 ## For the owner
+
+- QA-24, 2026-12-19. All five bump PRs were 738 commits behind main at review. Close #48
+  (fastutil) and #51 (SLF4J) to keep the compile-only versions equal to Minecraft's. Close
+  #49 (JUnit 6) until FML supports it. Refresh #50 and #52 together against the current
+  workflow inventory, review the action pins and run the checks before merge. None of these
+  bumps fixes the critical Netty alert. Revisit the platform before release. The GitHub
+  comparison is disabled for this private repository, so no hosted pass is claimed.
 
 - Final CI evidence includes three consecutive green nightly and full-ci runs on main.
   A quiet Mac run on main and decisions on merging dependency updates remain with the owner.
@@ -42,6 +50,9 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Keep the existing game/build advisory decisions version-specific. An offline record check runs on private pull requests, with a separate authenticated read-only comparison to open alerts. Update the record and independent checksum on platform changes. No global advisory exclusions.
+- 2026-12-19 · Runner, two research trials and one independent review (Codex GPT-6.3 Astra high) passed. The runner confirmed seed 7 was easy over 54,000 ticks with replay equality. Research identified the decay sampling phase and toolchain pins. Review added a negative control for dropping a version when the same alert is still recorded elsewhere.
 
 - 2026-12-19 · Keep ADR-0028 for civilisation rules given its many source references. Move the diplomacy record and current links to 0036. The index maps older references back to the same decision. Reverse the move and retarget links together if reassigned.
 - 2026-12-19 · Partition L1 by whole class using descending historical times and assign each to the least loaded runner. The largest class is indivisible. Rebalance in the manifest after measurements. Keep a single local task without a selector.

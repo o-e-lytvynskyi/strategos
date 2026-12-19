@@ -368,7 +368,9 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. No Dependabot alert stays open without a recorded decision. `verify` and `dependency-review` are green
      after the bumps (D).
 - **Tests:** L0, D · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** specified
+- **Status:** in_progress
+- **Note:** 2026-12-19 — [Inventory and decisions](../security.md#31-pinned-advisory-decisions)
+  checked against 36 current alerts. Bump disposition and hosted evidence remain open.
 
 ---
 

@@ -685,7 +685,7 @@ Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at 
 | DATA-06 | Content and scenario diagnostics follow-ups | M | — | specified |
 | CAM-08 | The commander's first-person view on the hero | L | — | specified |
 | QA-23 | Records and documentation drift | S | — | done |
-| QA-24 | Dependency alerts triaged | M | — | specified |
+| QA-24 | Dependency alerts triaged | M | — | in_progress |
 
 ### M17 · Playtest 1
 
