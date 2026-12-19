@@ -21,6 +21,8 @@
 
 ### 2026-12-19 — Integration
 
+- **T12 · PERF-19 report contracts** — The factor-one M12 dispatch now validates the eight reports together, including recovery deadlines, terrain identity, exposure, load validity and the heap negative control. The benchmark inventory test ties VisionBench to the suite and baseline. The combined run passed 141 Python checks and verify. Real dispatch results remain open.
+
 - **T20 · DATA-06** — The 12 supplied scenario and campaign files use canonical names. The schema and command tests cover misspellings, invalid chapter transitions and coordinates outside the playable area. The combined verifyFast and verify run took 123 s with 4,526 L1, 859 L2, 16 architecture checks and 434 required GameTests. The first overlapping build lost test fixture resources and binary results when another build rewrote them. Serial verification passed.
 
 - **T8 · NET-10** — Damage logs once per runtime even across lifecycle changes.
@@ -88,6 +90,8 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Record the existing 600-unit absolute A and double-load C gates and the population refill contract in M12 §1.6. The earlier spec had no §1.6. Changing these rules requires matching changes to both the workload and its independent report validator.
 
 - 2026-12-19 · Retire extends, researchTime, aiProfile and victoryRule. No shipped content uses these aliases. Restore explicit migration only for a documented file format. Carry-over describes entry into the current chapter, each flag defaults to false and the first chapter cannot inherit. Live transfers need a separate campaign player.
 

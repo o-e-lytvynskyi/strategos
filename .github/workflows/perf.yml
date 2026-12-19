@@ -170,9 +170,6 @@ jobs:
           found = [r for r in rows if r["benchmark"].endswith("VisionBench.moveAndRestamp")]
           if not found:
               raise SystemExit("VisionBench.moveAndRestamp missing from JMH result.json")
-          for row in found:
-              metric = row["primaryMetric"]
-              print(f"{row['benchmark']}: {metric['score']:.3f} +/- {metric['scoreError']} {metric['scoreUnit']}")
           PY
       - name: Run PERF-15 20-minute 4x150 fog-edge skirmish, 2x stress and path latency
         run: >-
@@ -224,16 +221,8 @@ jobs:
           -Pperf.gates=a,b,c,d,e,g -Pperf.ciFactor=1
       - name: Check budget G for core state
         run: ./gradlew --console=plain --max-workers=2 :core:coreStateMemory
-      - name: Require measured reports
-        run: |
-          test -s core/build/reports/perf/m12_core_state_384.json
-          test -s mod/build/reports/perf/m12_generation_384.json
-          test -s mod/build/reports/perf/m12_generation_512.json
-          test -s mod/build/reports/perf/m12_startup_512.json
-          test -s mod/build/reports/perf/m12_workload.json
-          test -s mod/build/reports/perf/m12_workload_stress.json
-          test -s mod/build/reports/perf/m12_path_latency.json
-          test -s mod/build/reports/perf/m12_network_600.json
+      - name: Validate complete MAP-03 and PERF-12 measurements
+        run: python3 tools/m12_perf_reports.py > build/m12-measurement/summary.json
       - name: M12 workload reports and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -411,7 +400,6 @@ jobs:
                      'source': (root / 'source.txt').read_text().strip(),
                      'contentBytecodeIdentical': True, 'plan': 'control,candidate,candidate,control', 'samples': samples}
           (root / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
-          print(json.dumps(summary, indent=2))
           PY
       - name: Diagnostic reports
         if: always()

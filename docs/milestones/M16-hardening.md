@@ -83,7 +83,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 - [ ] T9
 - [ ] T10
 - [ ] T11
-- [ ] T12
+- [ ] T12 — L0 checks eight M12 reports, suite coverage and the VisionBench gate. The measured fog edge, client and quiet-main runs remain open.
 - [ ] T13
 - [ ] T14a
 - [ ] T14b

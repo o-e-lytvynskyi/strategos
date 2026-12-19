@@ -112,6 +112,13 @@ The mod adapter starts the authored tutorial scenario and renders the active obj
 | F-05 | Current packages have no resource-node/treasure population metadata | Add optional backwards-compatible population metadata and prove semantic export/reload/start parity. |
 | F-06 | The manifest codec allows height 384, but navigation and match arenas cap it at 128 | Generation obeys the navigation cap and tests its accepted/rejected boundary. |
 
+### 1.6 Differences resolved in M16
+
+| ID | PERF-12 decision | Reason and check |
+|---|---|---|
+| D-07 | At 600 units the normal-speed workload gates A at p50 ≤ 5 ms and p99 ≤ 10 ms. The 2× stress run gates C at p95 ≤ 50 ms. | The M5 per-unit comparison is diagnostic. Section 17.3 applies normalization below 600 units. The M12 report validator checks the measured budgets for each workload. |
+| D-08 | Each faction starts at target population and cap. Every measured tick checks living and used population, cap, overshoot and refill deadlines. | Combat losses can lower population until the next five-tick refill and its application tick. A fresh loss at the deadline may reopen it. Up to five unmeasured ticks outside budget E close the remaining deadlines. Any missed deadline or pending refill fails the run. |
+
 ## 2. Tasks and verification
 
 Every task runs `verifyFast` after edits and `verify` before its green commit. Movement,
