@@ -8,6 +8,7 @@ import dev.strategos.core.protocol.MatchJoin;
 import dev.strategos.core.protocol.MatchNews;
 import dev.strategos.core.protocol.MatchPresentation;
 import dev.strategos.core.protocol.MatchStateMsg;
+import dev.strategos.core.protocol.PlayerAuthority;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.MatchId;
@@ -33,8 +34,10 @@ import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
@@ -191,18 +194,25 @@ final class NetViews {
         MatchCore core = seat.match().core();
         MatchRegistry registry = matches.get();
         MatchRegistry.Seat current = registry.seatOf(player.getUUID());
-        if (view == null
-                || core == null
+        if (core == null
                 || current == null
                 || current.match() != seat.match()
-                || !current.slot().equals(seat.slot())
-                || !view.origin().current(player, registry)) return;
-        var authority = seat.authority();
-        if (authority.isEmpty()) return;
-        net.send(
-                new Audience.Player(player),
-                new GroupRestorePayload(
-                        GroupRestoreFrame.capture(view.epoch(), authority.orElseThrow(), core.queries(), visibility)));
+                || !current.slot().equals(seat.slot())) return;
+        var payload = groupRestore(view, origin -> origin.current(player, registry), core, seat::authority, visibility);
+        if (payload != null) net.send(new Audience.Player(player), payload);
+    }
+
+    static @Nullable GroupRestorePayload groupRestore(
+            @Nullable WireView view,
+            Predicate<RecipientContext> current,
+            MatchCore core,
+            Supplier<Optional<PlayerAuthority>> authority,
+            Visibility visibility) {
+        if (view == null || !current.test(view.origin())) return null;
+        var frame = authority.get();
+        if (frame.isEmpty()) return null;
+        return new GroupRestorePayload(
+                GroupRestoreFrame.capture(view.epoch(), frame.orElseThrow(), core.queries(), visibility));
     }
 
     /** Adapter changes keep ordering even while the simulation is paused. */

@@ -219,8 +219,11 @@ public final class Replication {
         UUID member = player.getUUID();
         RecipientContext before = contexts.get(member);
         if (before != null && before.current(player, registry)) return;
+        replaceRecipient(member, RecipientContext.capture(player, registry));
+    }
+
+    void replaceRecipient(UUID member, RecipientContext fresh) {
         forget(member);
-        RecipientContext fresh = RecipientContext.capture(player, registry);
         contexts.put(member, fresh);
         MatchRegistry.Seat seat = fresh.seat();
         if (seat != null && fresh.generation() != 0 && seat.hasPerspective()) {
@@ -475,13 +478,18 @@ public final class Replication {
                 var next = seat.authority();
                 if (next.isEmpty()) continue;
                 PlayerAuthority frame = next.orElseThrow();
-                authorities.put(player, new AuthorityMemory(source, frame));
-                if (last == null) net.restoreGroups(online, seat, visibility(rt));
-                if (last == null || !last.frame().sameAuthority(frame)) {
+                if (rememberAuthority(player, source, frame, () -> net.restoreGroups(online, seat, visibility(rt)))) {
                     net.send(new Audience.Player(online), new PlayerAuthorityPayload(frame));
                 }
             }
         }
+    }
+
+    /** Restore groups only on the first authority of a recipient view, even when its validation frame is dropped. */
+    boolean rememberAuthority(UUID player, DiplomacyView source, PlayerAuthority frame, Runnable restoreGroups) {
+        AuthorityMemory previous = authorities.put(player, new AuthorityMemory(source, frame));
+        if (previous == null) restoreGroups.run();
+        return previous == null || !previous.frame().sameAuthority(frame);
     }
 
     /**

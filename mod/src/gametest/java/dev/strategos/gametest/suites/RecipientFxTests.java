@@ -14,8 +14,11 @@ import dev.strategos.core.protocol.WireCodec;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.Vec2d;
+import dev.strategos.core.sim.BlockFell;
+import dev.strategos.core.sim.BodyFrame;
 import dev.strategos.core.sim.DiplomacySetup;
 import dev.strategos.core.sim.PlayRules;
+import dev.strategos.core.sim.TickOutputs;
 import dev.strategos.core.sim.diplomacy.DiplomacyState;
 import dev.strategos.core.sim.vision.VisionGrid;
 import dev.strategos.core.testkit.SimHarness;
@@ -29,9 +32,14 @@ import dev.strategos.mod.server.match.MatchSource;
 import dev.strategos.mod.server.net.Audience;
 import dev.strategos.mod.server.net.payload.FeedbackPayload;
 import dev.strategos.mod.server.net.payload.FxPayload;
+import dev.strategos.mod.server.tick.OutputAppliers;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LevelEvent;
 
 /** A page is a batching unit, never permission to reveal its hidden events. */
 public final class RecipientFxTests {
@@ -68,6 +76,69 @@ public final class RecipientFxTests {
                     net.send(new Audience.Player(kit.viewer(0).player()), effects);
                     net.flush();
                     check(kit.payloads(0, FxPayload.class).size() == burst + 1, "refilled channel did not deliver");
+                })
+                .thenExecute(kit::close)
+                .thenSucceed();
+    }
+
+    @StrategosTest(arena = "arena_flat_48", timeoutTicks = 400)
+    public static void blockFellSendsBlockBreakOnlyToViewersOfEachCell(GameTestHelper h) {
+        var kit = MultiplayerHarness.create(h, MatchFixture.fogOptions(SimHarness.DEFAULT_SEED, h));
+        var rt = kit.match();
+        h.startSequence()
+                .thenWaitUntil(() -> check(kit.ready(), "falling block fixture not ready"))
+                .thenExecute(() -> {
+                    rt.submit(
+                            PlayerSlot.ADMIN,
+                            new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(0), new Vec2d(2, 2), 1, 0));
+                    rt.submit(
+                            PlayerSlot.ADMIN,
+                            new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(1), new Vec2d(36, 36), 1, 0));
+                })
+                .thenWaitUntil(() -> {
+                    var vision = core(rt).vision();
+                    check(
+                            vision != null
+                                    && vision.grid(0).count(0, 0) > 0
+                                    && vision.grid(1).count(9, 9) > 0,
+                            "walkers have not stamped vision");
+                })
+                .thenExecute(() -> {
+                    var vision = java.util.Objects.requireNonNull(core(rt).vision());
+                    check(
+                            vision.grid(0).count(9, 9) == 0
+                                    && vision.grid(1).count(0, 0) == 0
+                                    && vision.grid(0).count(3, 3) == 0
+                                    && vision.grid(1).count(3, 3) == 0,
+                            "hidden falling blocks are visible");
+                    kit.admit("fx-fell", List.of(new PlayerSlot(0), new PlayerSlot(1)));
+                    for (var viewer : kit.viewers()) viewer.capture().clear();
+                    int y = rt.space().origin().getY();
+                    // One batch, including a hidden cell on the first visible block's page.
+                    OutputAppliers.apply(
+                            rt,
+                            h.getLevel(),
+                            new TickOutputs(
+                                    rt.tick(),
+                                    BodyFrame.EMPTY,
+                                    List.of(
+                                            new BlockFell(2, y + 3, 3, "minecraft:stone"),
+                                            new BlockFell(14, y + 4, 14, "minecraft:stone"),
+                                            new BlockFell(36, y + 5, 37, "minecraft:oak_planks"))));
+                    StrategosServer.get().net().flush();
+                    for (var viewer : kit.viewers()) {
+                        viewer.poll();
+                        check(
+                                viewer.capture().of(ClientboundLevelEventPacket.class).stream()
+                                        .noneMatch(packet -> packet.getType() == LevelEvent.PARTICLES_DESTROY_BLOCK),
+                                "falling block leaked through vanilla level events");
+                    }
+                    var stone =
+                            Fx.Event.block(FxKind.BLOCK_BREAK, 2, 3, 3, Block.getId(Blocks.STONE.defaultBlockState()));
+                    var planks = Fx.Event.block(
+                            FxKind.BLOCK_BREAK, 36, 5, 37, Block.getId(Blocks.OAK_PLANKS.defaultBlockState()));
+                    check(NetFixtures.fxOf(kit.viewer(0), rt).equals(List.of(stone)), "wrong first viewer break FX");
+                    check(NetFixtures.fxOf(kit.viewer(1), rt).equals(List.of(planks)), "wrong second viewer break FX");
                 })
                 .thenExecute(kit::close)
                 .thenSucceed();

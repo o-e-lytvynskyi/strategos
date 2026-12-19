@@ -12,6 +12,10 @@ import dev.strategos.mod.entity.UnitSpawnData;
 import dev.strategos.mod.server.fog.FogGate;
 import dev.strategos.mod.server.match.MatchRegistry;
 import dev.strategos.mod.server.match.MatchRuntime;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -119,18 +123,23 @@ public final class BodyEvents {
      * body to every participant.
      */
     public static boolean canSee(UnitSpawnData body, ServerPlayer player) {
+        StrategosServer server = StrategosServer.getOrNull();
+        return server != null && canSee(body, () -> connectedSeat(server, player), server.fogFailures());
+    }
+
+    private static MatchRegistry.@Nullable Seat connectedSeat(StrategosServer server, ServerPlayer player) {
+        if (!server.server().isSameThread() || !server.net().acceptsLogin(player)) return null;
+        var viewer = player.getUUID();
+        MatchRegistry.Seat seat = server.matches().seatOf(viewer);
+        return seat != null && seat.match().roster().isConnected(viewer) ? seat : null;
+    }
+
+    static boolean canSee(
+            UnitSpawnData body, Supplier<MatchRegistry.@Nullable Seat> connectedSeat, FogFailures failures) {
         @Nullable MatchRuntime rt = null;
         try {
-            StrategosServer server = StrategosServer.getOrNull();
-            if (server == null
-                    || !server.server().isSameThread()
-                    || !server.net().acceptsLogin(player)) {
-                return false;
-            }
-            MatchRegistry.Seat seat = server.matches().seatOf(player.getUUID());
-            if (seat == null || !seat.match().roster().isConnected(player.getUUID())) {
-                return false;
-            }
+            MatchRegistry.Seat seat = connectedSeat.get();
+            if (seat == null) return false;
             int viewerMatch = seat.match().id().value();
             if (viewerMatch != body.matchId()) {
                 return false;
@@ -159,12 +168,47 @@ public final class BodyEvents {
                     revealMap,
                     visibility);
         } catch (RuntimeException e) {
-            if (rt != null) {
-                rt.log().error(rt.tick(), "fog gate failed closed for body " + Handle.toString(body.handle()), e);
-            } else {
-                LOG.error(MatchLog.NO_MATCH + "fog gate failed closed for body {}", Handle.toString(body.handle()), e);
-            }
+            failures.record(rt, body, e);
             return false;
+        }
+    }
+
+    /** One stack per server, then at most one count per minute across all bodies and matches. */
+    public static final class FogFailures {
+        private static final long INTERVAL = TimeUnit.MINUTES.toNanos(1);
+        private final LongSupplier clock;
+        private final BiConsumer<String, @Nullable RuntimeException> log;
+        private boolean reported;
+        private long lastReport;
+        private long repeats;
+
+        public FogFailures() {
+            this(System::nanoTime, LOG::error);
+        }
+
+        FogFailures(LongSupplier clock, BiConsumer<String, @Nullable RuntimeException> log) {
+            this.clock = clock;
+            this.log = log;
+        }
+
+        private void record(@Nullable MatchRuntime match, UnitSpawnData body, RuntimeException failure) {
+            long now = clock.getAsLong();
+            if (!reported) {
+                reported = true;
+                lastReport = now;
+                String prefix = match == null ? MatchLog.NO_MATCH : MatchLog.prefix(match.id(), match.tick());
+                log.accept(prefix + "fog gate failed closed for body " + Handle.toString(body.handle()), failure);
+                return;
+            }
+            repeats++;
+            if (now - lastReport >= INTERVAL) {
+                log.accept(
+                        MatchLog.NO_MATCH + "fog gate failed closed " + repeats + " more time"
+                                + (repeats == 1 ? "" : "s"),
+                        null);
+                repeats = 0;
+                lastReport = now;
+            }
         }
     }
 

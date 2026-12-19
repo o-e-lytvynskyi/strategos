@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
@@ -173,7 +174,6 @@ public final class TrackerRefresher {
         try {
             refresh(periodic);
         } finally {
-            sentChunks.clear();
             nanos += System.nanoTime() - start;
         }
     }
@@ -197,9 +197,10 @@ public final class TrackerRefresher {
         Set<UUID> subjects = new HashSet<>(priorGuarded);
         subjects.addAll(currentGuarded);
         // Chunk-only work can visit only a subset of viewers. Retain removals until every view is refreshed.
-        priorGuarded = Set.copyOf(periodic ? currentGuarded : subjects);
+        priorGuarded = Set.copyOf(subjects);
         if (subjects.isEmpty() && registry.all().isEmpty()) {
             priorViews.clear();
+            sentChunks.clear();
             projections.clear();
             return;
         }
@@ -209,57 +210,93 @@ public final class TrackerRefresher {
         Set<UUID> online = new HashSet<>();
         projections.keySet().removeIf(key -> !sameMatch(registry.get(key.match().id()), key.match()));
 
+        RuntimeException failure = null;
         for (ServerPlayer player : players) {
             UUID viewer = player.getUUID();
             online.add(viewer);
             if (!periodic && !sentChunks.containsKey(viewer)) continue;
-            Context context = context(registry, player);
-            View before = priorViews.get(viewer);
-            Set<UUID> denied = Set.of();
-            for (ServerPlayer subject : guarded) {
-                if (!samePlayer(subject, player)
-                        && sameLevel(subject.serverLevel(), context.level())
-                        && !CommanderGuard.allowsBody(subject, player)) {
-                    if (denied.isEmpty()) denied = new HashSet<>();
-                    denied.add(subject.getUUID());
+            failure = repair(sentChunks, viewer, failure, () -> {
+                Context context = context(registry, player);
+                View before = priorViews.get(viewer);
+                Set<UUID> denied = Set.of();
+                for (ServerPlayer subject : guarded) {
+                    if (!samePlayer(subject, player)
+                            && sameLevel(subject.serverLevel(), context.level())
+                            && !CommanderGuard.allowsBody(subject, player)) {
+                        if (denied.isEmpty()) denied = new HashSet<>();
+                        denied.add(subject.getUUID());
+                    }
                 }
-            }
-            if (context.match() == null && before == null && denied.isEmpty()) {
-                continue;
-            }
-            int[] visible = visibleHandles(context, handles);
-            View now = new View(context, visible, denied);
-            var pairs = new IntRBTreeSet();
-            Set<Long> arrivals = arrivals(context);
-            planUnits(before, now, arrivals, pairs);
-            planPlayers(guarded, before, now, arrivals, pairs);
-            boolean applied = pairs.isEmpty();
-            if (!pairs.isEmpty()
-                    && context.sameAs(context(registry, player))
-                    && samePlayer(server.getPlayerList().getPlayer(viewer), player)) {
-                if (moveFallback) {
-                    context.level().getChunkSource().move(player);
-                } else {
-                    var tracked = context.level().getChunkSource().chunkMap.entityMap;
-                    pairs.forEach((int id) -> {
-                        var entry = tracked.get(id);
-                        if (entry != null) {
-                            targetedPairs++;
-                            entry.updatePlayer(player);
-                        }
-                    });
+                if (context.match() == null && before == null && denied.isEmpty()) {
+                    return;
                 }
-                applied = true;
-            }
-            if (applied) {
-                if (context.match() == null && denied.isEmpty()) {
-                    priorViews.remove(viewer);
-                } else {
-                    priorViews.put(viewer, now);
-                }
-            }
+                int[] visible = visibleHandles(context, handles);
+                View now = new View(context, visible, denied);
+                var pairs = new IntRBTreeSet();
+                Set<Long> arrivals = arrivals(context);
+                planUnits(before, now, arrivals, pairs);
+                planPlayers(guarded, before, now, arrivals, pairs);
+                applyAndCommit(
+                        priorViews,
+                        viewer,
+                        context.match() == null && denied.isEmpty() ? null : now,
+                        !pairs.isEmpty(),
+                        () -> context.sameAs(context(registry, player))
+                                && samePlayer(server.getPlayerList().getPlayer(viewer), player),
+                        () -> updatePairs(context, pairs));
+            });
         }
         priorViews.keySet().retainAll(online);
+        sentChunks.keySet().retainAll(online);
+        if (failure != null) throw failure;
+        if (periodic) priorGuarded = Set.copyOf(currentGuarded);
+    }
+
+    /** Retire a viewer's chunk repair only after its pairing updates completed. Report once after the pass. */
+    static @Nullable RuntimeException repair(
+            Map<UUID, ?> pending, UUID viewer, @Nullable RuntimeException first, Runnable action) {
+        try {
+            action.run();
+            pending.remove(viewer);
+        } catch (RuntimeException failure) {
+            if (first == null) return failure;
+        }
+        return first;
+    }
+
+    /** A stale plan or a failed vanilla update must leave the last applied view as the next diff's base. */
+    static <V> void applyAndCommit(
+            Map<UUID, V> views,
+            UUID viewer,
+            @Nullable V next,
+            boolean hasPairs,
+            BooleanSupplier current,
+            Runnable apply) {
+        if (hasPairs) {
+            if (!current.getAsBoolean()) return;
+            apply.run();
+        }
+        if (next == null) {
+            views.remove(viewer);
+        } else {
+            views.put(viewer, next);
+        }
+    }
+
+    private void updatePairs(Context context, IntRBTreeSet pairs) {
+        ServerPlayer player = context.player();
+        if (moveFallback) {
+            context.level().getChunkSource().move(player);
+        } else {
+            var tracked = context.level().getChunkSource().chunkMap.entityMap;
+            pairs.forEach((int id) -> {
+                var entry = tracked.get(id);
+                if (entry != null) {
+                    targetedPairs++;
+                    entry.updatePlayer(player);
+                }
+            });
+        }
     }
 
     private Context context(MatchRegistry registry, ServerPlayer player) {

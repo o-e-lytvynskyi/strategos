@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M16 Hardening, 2 of 27 tasks done, [spec](../milestones/M16-hardening.md).
+- **Milestone:** M16 Hardening, 3 of 27 tasks done, [spec](../milestones/M16-hardening.md).
 - **In progress:** M16 integration since 2026-12-19. T4–T6, T9, T12, T16–T18, T20 and T21 are in parallel. T2–T3 and T24 still need hosted or owner evidence.
-- **Last finished task:** T23 (2026-12-19), commit f45bcd75.
-- **Next task:** T6–T8 · Verify the integrated fog and network changes.
+- **Last finished task:** T6 (2026-12-19).
+- **Next task:** T7 · Integrate the fog filter and replay policy.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -20,6 +20,12 @@
 ## Log
 
 ### 2026-12-19 — Integration
+
+- **T6 · QA-22** — With the real guards temporarily removed, both BodyEvents tests,
+  stale pairing, recipient replacement and the BlockFell GameTest failed as expected. The C2S
+  handler and group-restore tests also caught a propagated throw and missing authority reset.
+  The suspected FogTests misalignment did not reproduce. Both phases now prove a periodic
+  registry read. The outbound audit names the test that actually applies BlockFell.
 
 - **T5 · QA-22** — The L1 projection and command tests caught disabled team/source
   invalidation, restore accumulation and fog/ownership checks. The ORCA comparison, grid
@@ -69,6 +75,9 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Keep the GameTest callback order. The engine executes adjacent successful sequence steps
+  on the same tick. Retain the explicit registry-read controls until a stronger probe exists.
 
 - 2026-12-19 · The old IdleBench cluster still moved after 1,000 ticks. Use a regular 300-unit grid
   in the same arena and assert idle state and four stationary turns. The timing series

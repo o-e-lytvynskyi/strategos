@@ -571,10 +571,18 @@ public final class FogTests {
         var at = h.absolutePos(BlockPos.ZERO);
         var first = MockViewer.join(level, "stg-fog-normal-a", at.getX(), at.getY() + 16, at.getZ(), 2);
         var second = MockViewer.join(level, "stg-fog-normal-b", at.getX() + 2, at.getY() + 16, at.getZ(), 2);
-        var isolated = new TrackerRefresher(server.server(), server::matches, server.interest());
         var state = new Object() {
             @Nullable MatchRuntime active;
+
+            int registryReads;
         };
+        var isolated = new TrackerRefresher(
+                server.server(),
+                () -> {
+                    state.registryReads++;
+                    return server.matches();
+                },
+                server.interest());
 
         h.startSequence()
                 .thenWaitUntil(() -> {
@@ -590,7 +598,10 @@ public final class FogTests {
                     check(
                             isolated.pendingChunks() == 0,
                             "empty server allocated chunk-send state for ordinary players");
+                    // With no pending chunks only a periodic refresh reads the registry inside tick().
+                    int before = state.registryReads;
                     isolated.tick();
+                    check(state.registryReads > before, "empty server skipped the periodic refresh");
                     check(isolated.targetedPairs() == 0, "ordinary player pairs reached Strategos tracking");
                     check(isolated.trackedViews() == 0, "empty server allocated tracking views for ordinary players");
 
@@ -612,7 +623,9 @@ public final class FogTests {
                     check(
                             isolated.pendingChunks() == 0,
                             "active match queued chunk-send repairs for ordinary non-match players");
+                    int before = state.registryReads;
                     isolated.tick();
+                    check(state.registryReads > before, "active match skipped the periodic refresh");
                     check(
                             isolated.targetedPairs() == 0,
                             "ordinary non-match players triggered tracking repairs during an active match");

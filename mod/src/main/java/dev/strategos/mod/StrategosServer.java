@@ -15,6 +15,7 @@ import dev.strategos.core.sim.victory.VictoryRules;
 import dev.strategos.mod.registry.ModDataMaps;
 import dev.strategos.mod.server.area.AreaRegistry;
 import dev.strategos.mod.server.area.Pregeneration;
+import dev.strategos.mod.server.body.BodyEvents;
 import dev.strategos.mod.server.body.SpawnBudget;
 import dev.strategos.mod.server.commander.CommanderGuard;
 import dev.strategos.mod.server.commander.CommanderService;
@@ -112,6 +113,7 @@ public final class StrategosServer {
     private final NetGateway net;
     private final ReconnectService reconnects;
     private final InterestSets interest = new InterestSets();
+    private final BodyEvents.FogFailures fogFailures = new BodyEvents.FogFailures();
     private final DebugFeed debug;
     private final Replication replication;
     private final TrackerRefresher trackerRefresher;
@@ -473,6 +475,10 @@ public final class StrategosServer {
         return faults;
     }
 
+    public BodyEvents.FogFailures fogFailures() {
+        return fogFailures;
+    }
+
     /** Makes vanilla's tracking ask the fog gate again; its time is a perf soak's report (PERF-09). */
     public TrackerRefresher trackerRefresher() {
         return trackerRefresher;
@@ -532,10 +538,19 @@ public final class StrategosServer {
             s.perf.tick();
             s.debug.tick();
             s.replication.tick();
-            s.trackerRefresher.tick();
+            refreshTracking(s.trackerRefresher::tick);
             FogTerrainService.refresh(s);
             s.net.flush();
             s.betweenTicks.tickEnds(System.nanoTime() - start);
+        }
+    }
+
+    /** A tracker fault must not skip terrain refresh, network flush or tick accounting. */
+    static void refreshTracking(Runnable refresh) {
+        try {
+            refresh.run();
+        } catch (RuntimeException failure) {
+            LOG.error("Fog tracker refresh failed", failure);
         }
     }
 
