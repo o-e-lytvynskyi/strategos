@@ -208,7 +208,7 @@ public final class NetGateway {
         sendRawPacket(player, packet);
     }
 
-    /** Sends a vanilla fog/terrain update to one resolved match viewer (B6 single-sender boundary). */
+    /** Sends a vanilla fog, terrain or camera update to one resolved match viewer (B6 single-sender boundary). */
     public static void sendRawPacket(ServerPlayer player, Packet<?> packet) {
         player.connection.send(packet);
     }

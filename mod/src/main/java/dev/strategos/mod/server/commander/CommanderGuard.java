@@ -16,10 +16,10 @@ public final class CommanderGuard {
         return holder != null && member(holder, player);
     }
 
-    /** Keep the RTS commander's camera on its own body; ordinary spectators and first-person play retain vanilla. */
+    /** Only the server may bind a seated spectator to a body, including while watching a hero. */
     public static boolean deniesAttackCamera(ServerPlayer player) {
         StrategosServer holder = current(player);
-        return holder != null && member(holder, player) && holder.commanders().commands(player);
+        return holder != null && member(holder, player) && holder.commanders().spectates(player);
     }
 
     /** Backstop for accepted vanilla movement and external dimension changes; never applies to first-person play. */
@@ -30,14 +30,14 @@ public final class CommanderGuard {
     /** Spectators next to an unloaded chunk skip Player.tick and its Post event entirely. */
     public static void tick(StrategosServer holder) {
         for (ServerPlayer player : holder.server().getPlayerList().getPlayers()) {
-            if (holder.commanders().commands(player)) correct(player);
+            if (holder.commanders().spectates(player)) correct(player);
         }
     }
 
     private static void correct(ServerPlayer player) {
         if (!player.isSpectator()) return;
         StrategosServer holder = current(player);
-        if (holder == null || !member(holder, player) || !holder.commanders().commands(player)) return;
+        if (holder == null || !member(holder, player) || !holder.commanders().spectates(player)) return;
         var seat = holder.matches().seatOf(player.getUUID());
         if (seat == null) return;
         var space = seat.match().space();

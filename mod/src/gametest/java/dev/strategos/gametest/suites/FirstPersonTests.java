@@ -12,10 +12,13 @@ import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.TemplateId;
 import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.sim.AgentUpdate;
 import dev.strategos.core.sim.UnitState;
 import dev.strategos.core.sim.UnitView;
+import dev.strategos.core.testkit.SimHarness;
+import dev.strategos.gametest.MatchFixture;
 import dev.strategos.gametest.StrategosTest;
 import dev.strategos.gametest.net.MockViewer;
 import dev.strategos.mod.StrategosServer;
@@ -29,6 +32,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
@@ -321,6 +325,198 @@ public final class FirstPersonTests {
                         UnitView u = core(rt).queries().unit(state.units[k]);
                         check(u.x() == state.rest[2 * k] && u.z() == state.rest[2 * k + 1], "a waiting follower moved");
                     }
+                    viewer.close();
+                })
+                .thenSucceed();
+    }
+
+    private static MatchRuntime heroMatch(GameTestHelper h, int faction) {
+        var options = MatchFixture.revealedOptions(SimHarness.DEFAULT_SEED, h);
+        MatchRuntime rt = MatchFixture.create(h, options.withPlay(options.play().withCommanderHero(true)));
+        rt.submit(
+                PlayerSlot.ADMIN,
+                new SpawnUnits(
+                        new TemplateId("strategos:unit/hero_strategos"),
+                        new FactionSlot(faction),
+                        new Vec2d(8.5, 8.5),
+                        1,
+                        0));
+        return rt;
+    }
+
+    private static void requestHero(MockViewer viewer, MatchRuntime rt) {
+        accept(viewer);
+        viewer.send(new ModeSwitchPayload(
+                new ModeSwitch(true, rt.space().worldX(15.5), rt.space().worldZ(15.5))));
+    }
+
+    /** CAM-08: an actual spectator camera packet, a core-ordered move and the exact previous RTS pose. */
+    @StrategosTest(timeoutTicks = 400)
+    public static void heroCameraFollowsAndReturns(GameTestHelper h) {
+        MatchRuntime rt = heroMatch(h, 0);
+        MockViewer viewer = commander(h, rt, "hero-follow");
+        ServerPlayer player = viewer.player();
+        CommanderService commanders = StrategosServer.get().commanders();
+        Vec3 origin = player.position();
+        float yaw = player.getYRot();
+        float pitch = player.getXRot();
+        h.onEachTick(viewer::poll);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    int handle = Units.onlyUnit(rt);
+                    check(
+                            StrategosServer.get()
+                                    .interest()
+                                    .handles(player.getUUID(), rt.id().value())
+                                    .contains(handle),
+                            "hero not yet paired");
+                })
+                .thenExecute(() -> requestHero(viewer, rt))
+                .thenExecuteAfter(2, () -> {
+                    int handle = Units.onlyUnit(rt);
+                    var body = Units.body(rt, handle);
+                    viewer.poll();
+                    check(
+                            player.isSpectator() && commanders.observes(player) && !commanders.commands(player),
+                            "hero view is not a spectator observer");
+                    check(player.getCamera().equals(body), "the hero is not the camera");
+                    check(
+                            viewer.capture().of(ClientboundSetCameraPacket.class).stream()
+                                    .anyMatch(packet -> body.equals(packet.getEntity(h.getLevel()))),
+                            "no hero camera packet");
+                    accept(viewer);
+                    viewer.capture().clear();
+                    var tracker =
+                            h.getLevel().getChunkSource().chunkMap.entityMap.get(body.getId());
+                    tracker.removePlayer(player);
+                    check(
+                            !h.getLevel()
+                                    .getChunkSource()
+                                    .chunkMap
+                                    .getPlayersWatching(body)
+                                    .contains(player),
+                            "despawn failed to unpair the body");
+                    tracker.updatePlayer(player);
+                })
+                .thenWaitUntil(() -> {
+                    int handle = Units.onlyUnit(rt);
+                    var body = Units.body(rt, handle);
+                    viewer.poll();
+                    check(
+                            viewer.capture().of(ClientboundSetCameraPacket.class).stream()
+                                    .anyMatch(packet -> body.equals(packet.getEntity(h.getLevel()))),
+                            "no fresh camera packet after re-pairing");
+                    accept(viewer);
+                    rt.submit(new PlayerSlot(0), Move.replace(UnitSet.of(handle), new Vec2d(20.5, 8.5)));
+                })
+                .thenWaitUntil(() -> {
+                    int handle = Units.onlyUnit(rt);
+                    var body = Units.body(rt, handle);
+                    check(body.getX() > rt.space().worldX(13), "the hero has not walked east");
+                    check(
+                            player.getCamera().equals(body) && player.distanceTo(body) < 1,
+                            "camera left the moving hero");
+                    check(Units.unit(rt, handle).faction().equals(new FactionSlot(0)), "hero changed ownership");
+                    Units.spawn(rt, 18, 10, 1, 0);
+                })
+                .thenExecuteAfter(AFTER_COOLDOWN, () -> {
+                    int[] handles = Units.handles(rt);
+                    check(handles.length == 2, "missing second body");
+                    var other = Units.body(rt, handles[1]);
+                    var hero = player.getCamera();
+                    player.attack(other);
+                    check(
+                            player.getCamera().equals(hero) && !hero.equals(other),
+                            "a spectator attack stole the hero camera");
+                    viewer.send(new ModeSwitchPayload(ModeSwitch.BACK));
+                })
+                .thenExecuteAfter(2, () -> {
+                    check(
+                            player.getCamera().equals(player)
+                                    && commanders.commands(player)
+                                    && !commanders.observes(player),
+                            "BACK did not restore the commander");
+                    check(
+                            player.position().distanceTo(origin) < 1e-6
+                                    && player.getYRot() == yaw
+                                    && player.getXRot() == pitch,
+                            "BACK lost the RTS pose");
+                    viewer.close();
+                })
+                .thenSucceed();
+    }
+
+    @StrategosTest(timeoutTicks = 160)
+    public static void heroCameraRefusesAnotherFactionWithoutDropping(GameTestHelper h) {
+        MatchRuntime rt = heroMatch(h, 1);
+        MockViewer viewer = commander(h, rt, "hero-refuse");
+        ServerPlayer player = viewer.player();
+        Vec3 origin = player.position();
+        h.startSequence()
+                .thenWaitUntil(() -> check(
+                        Units.body(rt, Units.onlyUnit(rt)).broadcastToPlayer(player),
+                        "foreign hero must be visible to distinguish authority from fog"))
+                .thenExecute(() -> requestHero(viewer, rt))
+                .thenExecuteAfter(3, () -> {
+                    check(
+                            StrategosServer.get().commanders().switchesRefused(player.getUUID()) == 1,
+                            "a foreign hero was accepted");
+                    check(
+                            player.isSpectator()
+                                    && player.getCamera().equals(player)
+                                    && player.position().distanceTo(origin) < 1e-6,
+                            "missing own hero changed the view");
+                    viewer.close();
+                })
+                .thenSucceed();
+    }
+
+    @StrategosTest(timeoutTicks = 160)
+    public static void heroCameraEndsOnBodyRemoval(GameTestHelper h) {
+        heroInterruption(h, "hero-retire", (rt, viewer) -> rt.bodies().retire(Units.onlyUnit(rt)));
+    }
+
+    @StrategosTest(timeoutTicks = 160)
+    public static void heroCameraEndsOnLossOfFaction(GameTestHelper h) {
+        heroInterruption(
+                h,
+                "hero-reseat",
+                (rt, viewer) ->
+                        StrategosServer.get().matches().join(rt, viewer.player().getUUID(), new PlayerSlot(1)));
+    }
+
+    @StrategosTest(timeoutTicks = 160)
+    public static void heroCameraEndsOnLogout(GameTestHelper h) {
+        heroInterruption(h, "hero-logout", (rt, viewer) -> viewer.close());
+    }
+
+    @StrategosTest(timeoutTicks = 160)
+    public static void heroCameraEndsOnModeChange(GameTestHelper h) {
+        heroInterruption(h, "hero-mode", (rt, viewer) -> viewer.player().setGameMode(GameType.CREATIVE));
+    }
+
+    private static void heroInterruption(
+            GameTestHelper h, String name, java.util.function.BiConsumer<MatchRuntime, MockViewer> interrupt) {
+        MatchRuntime rt = heroMatch(h, 0);
+        MockViewer viewer = commander(h, rt, name);
+        ServerPlayer player = viewer.player();
+        Vec3 origin = player.position();
+        h.startSequence()
+                .thenWaitUntil(() -> Units.body(rt, Units.onlyUnit(rt)))
+                .thenExecute(() -> requestHero(viewer, rt))
+                .thenExecuteAfter(2, () -> {
+                    check(
+                            player.getCamera().equals(Units.body(rt, Units.onlyUnit(rt))),
+                            "not bound before interruption");
+                    accept(viewer);
+                    interrupt.accept(rt, viewer);
+                })
+                .thenExecuteAfter(2, () -> {
+                    check(
+                            player.getCamera().equals(player)
+                                    && !StrategosServer.get().commanders().observes(player),
+                            "interruption left a hero camera");
+                    check(player.position().distanceTo(origin) < 1e-6, "interruption lost the RTS position");
                     viewer.close();
                 })
                 .thenSucceed();

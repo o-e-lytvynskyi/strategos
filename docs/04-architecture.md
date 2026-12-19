@@ -2501,6 +2501,12 @@ stateDiagram-v2
   G orders the selection to the block in view. The server finds the drop point by scanning the
   space's height band from the top, applies a switch at the next tick's start, and keeps the
   observer flag in the commander's saved state. The client follows its game mode, polled each tick.
+- **Hero view (M16, CAM-08).** With `commanderHero` enabled, V keeps the player in spectator
+  mode and binds the camera to the live, visible hero of the commander's own faction. A binding
+  carries no unit authority or vision. Vanilla sends the first camera packet. If the body leaves
+  tracking, the server waits up to 100 ticks for pairing and sends the camera packet again via
+  `NetGateway` after the spawn. Loss of the seat, faction, body or mode releases the view.
+  F6 restores the saved RTS pose.
 
 ---
 

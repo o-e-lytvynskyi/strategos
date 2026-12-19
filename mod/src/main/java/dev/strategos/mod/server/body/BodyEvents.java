@@ -222,6 +222,7 @@ public final class BodyEvents {
             server.interest().start(player.getUUID(), body.matchId(), body.handle());
         } else {
             server.interest().stop(player.getUUID(), body.matchId(), body.handle());
+            server.commanders().unpaired(player, body.matchId(), body.handle());
         }
     }
 

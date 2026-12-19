@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M16 Hardening, 6 of 27 tasks done, [spec](../milestones/M16-hardening.md).
+- **Milestone:** M16 Hardening, 7 of 27 tasks done, [spec](../milestones/M16-hardening.md).
 - **In progress:** M16 integration since 2026-12-19. T4–T5 and T9–T22 are under integration and verification. T2–T3 and T24 still need hosted or owner evidence.
-- **Last finished task:** T20 (2026-12-19).
-- **Next task:** T9–T11 · Finish integration of map import, publication and validation.
+- **Last finished task:** T21 (2026-12-19).
+- **Next task:** T22 · Client crosshair, view restoration and scenario checks.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -20,6 +20,8 @@
 ## Log
 
 ### 2026-12-19 — Integration
+
+- **T21 · CAM-08 server** — The architecture rule caught a camera packet outside NetGateway. Routing it through the gateway and adding a real unpair and re-pair in FirstPersonTests passed all 16 architecture checks, 859 L2 and 434 required GameTests. Client framing remains in T22.
 
 - **T12 · PERF-19 report contracts** — The factor-one M12 dispatch now validates the eight reports together, including recovery deadlines, terrain identity, exposure, load validity and the heap negative control. The benchmark inventory test ties VisionBench to the suite and baseline. The combined run passed 141 Python checks and verify. Real dispatch results remain open.
 
@@ -90,6 +92,8 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Use the spectator camera with a transient binding to the original login and hero. Reissue the view upon re-pairing because a camera packet arriving before a spawn has no effect. Disable commanderHero to use the existing drop point.
 
 - 2026-12-19 · Record the existing 600-unit absolute A and double-load C gates and the population refill contract in M12 §1.6. The earlier spec had no §1.6. Changing these rules requires matching changes to both the workload and its independent report validator.
 

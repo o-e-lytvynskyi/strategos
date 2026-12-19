@@ -40,7 +40,8 @@ import org.jspecify.annotations.Nullable;
  * standable, makes it an observer in adventure mode there at the next tick's start; the next switch takes it back to
  * spectator mode with its RTS focus on where it stood. An observer stays inside the space (moved back to where it last
  * stood inside), and {@link ObserverRules} keeps it from being hurt, attacking bodies or using blocks. Server thread
- * only.
+ * only. With the commander-hero option (CAM-08), the observer stays a spectator on its own faction's live hero
+ * instead. The server retains its original camera pose and checks the binding every tick.
  */
 public final class CommanderService {
     static final int JUMPS_PER_SECOND = 4;
@@ -52,7 +53,14 @@ public final class CommanderService {
     private static final String OBSERVER = "observer";
 
     /** A switch queued for the next tick's start: to first person at the feet position, or back. */
-    private record Switch(boolean firstPerson, double x, double y, double z) {}
+    private record Switch(
+            boolean firstPerson,
+            double x,
+            double y,
+            double z,
+            @Nullable HeroCamera hero) {}
+
+    private final Map<UUID, HeroCamera.Binding> heroViews = new HashMap<>();
 
     private final Map<UUID, Switch> dueSwitches = new HashMap<>();
     private final Map<UUID, Long> lastRequest = new HashMap<>();
@@ -71,6 +79,9 @@ public final class CommanderService {
 
     /** Makes {@code player} the commander of {@code rt}: a spectator above the space's centre, its own state kept. */
     public void enter(ServerPlayer player, MatchRuntime rt) {
+        endHeroView(player);
+        dueSwitches.remove(player.getUUID());
+        due.remove(player.getUUID());
         CompoundTag data = player.getPersistentData();
         if (!data.contains(SAVED)) {
             CompoundTag saved = new CompoundTag();
@@ -96,6 +107,7 @@ public final class CommanderService {
         if (!data.contains(SAVED)) {
             return;
         }
+        endHeroView(player);
         CompoundTag saved = data.getCompound(SAVED);
         data.remove(SAVED);
         due.remove(player.getUUID());
@@ -116,6 +128,11 @@ public final class CommanderService {
 
     /** Whether {@code player} commands now: it entered and has not left. */
     public boolean commands(ServerPlayer player) {
+        return spectates(player) && !heroViews.containsKey(player.getUUID());
+    }
+
+    /** The vanilla spectator guard covers both the RTS camera and the observer on a hero. */
+    boolean spectates(ServerPlayer player) {
         return player.getPersistentData().contains(SAVED) && player.isSpectator();
     }
 
@@ -145,7 +162,9 @@ public final class CommanderService {
     /** Whether {@code player} is a commander stepped down into first person, an observer (D-08). */
     public boolean observes(ServerPlayer player) {
         CompoundTag data = player.getPersistentData();
-        return data.contains(SAVED) && data.getCompound(SAVED).getBoolean(OBSERVER);
+        return data.contains(SAVED)
+                && (heroViews.containsKey(player.getUUID())
+                        || data.getCompound(SAVED).getBoolean(OBSERVER));
     }
 
     /**
@@ -162,21 +181,24 @@ public final class CommanderService {
             return refuse(id);
         }
         if (request.firstPerson() && commands(player)) {
-            // AFTER-M14: commanderHero first-person view (V) on the faction's hero body requires a new
-            // observer-on-a-body avatar/camera-binding mechanism (no unit-camera or body-coupling path exists yet;
-            // D-08 currently drops the adventure-mode observer at the camera focus).
-            double[] feet = dropPoint(player.serverLevel(), rt, player, request.x(), request.z());
-            if (feet == null) {
-                return refuse(id);
+            MatchCore core = rt.core();
+            if (core == null) return refuse(id);
+            if (core.queries().config().rules().play().commanderHero()) {
+                HeroCamera hero = HeroCamera.find(player, rt);
+                if (hero == null) return refuse(id);
+                dueSwitches.put(id, new Switch(true, 0, 0, 0, hero));
+            } else {
+                double[] feet = dropPoint(player.serverLevel(), rt, player, request.x(), request.z());
+                if (feet == null) return refuse(id);
+                dueSwitches.put(id, new Switch(true, feet[0], feet[1], feet[2], null));
+                observing.put(id, rt.space());
             }
-            dueSwitches.put(id, new Switch(true, feet[0], feet[1], feet[2]));
         } else if (!request.firstPerson() && observes(player)) {
-            dueSwitches.put(id, new Switch(false, player.getX(), player.getY(), player.getZ()));
+            dueSwitches.put(id, new Switch(false, player.getX(), player.getY(), player.getZ(), null));
         } else {
             return refuse(id);
         }
         lastSwitch.put(id, tick);
-        observing.put(id, rt.space());
         return true;
     }
 
@@ -253,6 +275,13 @@ public final class CommanderService {
         return vision.grid(faction).isExplored(VisionGrid.cellOf(localX), VisionGrid.cellOf(localZ));
     }
 
+    /** A despawn invalidates the client camera even if tracking starts again within the same tick. */
+    public void unpaired(ServerPlayer player, int matchId, int handle) {
+        if (heroViews.isEmpty()) return;
+        HeroCamera.Binding binding = heroViews.get(player.getUUID());
+        if (binding != null) binding.unpaired(player, matchId, handle);
+    }
+
     /** Apply due camera and mode changes before the connections tick. */
     public void tickStarts(MinecraftServer server) {
         for (Map.Entry<UUID, CameraJump> e : due.entrySet()) {
@@ -267,11 +296,29 @@ public final class CommanderService {
         for (Map.Entry<UUID, Switch> e : dueSwitches.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
             if (player != null) {
-                apply(player, e.getValue());
+                Switch change = e.getValue();
+                HeroCamera hero = change.hero();
+                if (hero != null) {
+                    if (!commands(player) || !hero.allowed(player)) {
+                        lastSwitch.remove(e.getKey());
+                        refuse(e.getKey());
+                        continue;
+                    }
+                    heroViews.put(e.getKey(), new HeroCamera.Binding(player, hero));
+                } else if (change.firstPerson() || !endHeroView(player)) {
+                    apply(player, change);
+                }
                 switches++;
             }
         }
         dueSwitches.clear();
+        heroViews.entrySet().removeIf(entry -> {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player == null) return true;
+            if (entry.getValue().maintain(player)) return false;
+            entry.getValue().restore(player);
+            return true;
+        });
         keepObserversInside(server);
     }
 
@@ -326,7 +373,15 @@ public final class CommanderService {
         }
     }
 
+    private boolean endHeroView(ServerPlayer player) {
+        HeroCamera.Binding binding = heroViews.remove(player.getUUID());
+        if (binding == null) return false;
+        binding.restore(player);
+        return true;
+    }
+
     public void forget(ServerPlayer player) {
+        endHeroView(player);
         dueSwitches.remove(player.getUUID());
         lastRequest.remove(player.getUUID());
         lastSwitch.remove(player.getUUID());

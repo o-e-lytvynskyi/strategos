@@ -95,7 +95,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 - [ ] T18
 - [ ] T19
 - [x] T20 (2026-12-19) — ScenarioKeys, ScenarioValidation and campaign diagnostics passed L1/L2, including malformed packs and bounds before queueing.
-- [ ] T21
+- [x] T21 (2026-12-19) — Six server GameTests cover the authorized camera, re-pairing, movement, exit, foreign heroes, removed bodies, faction change, logout and game mode change.
 - [ ] T22
 - [x] T23 (2026-12-19)
 - [ ] T24 — inventory checked against GitHub on 2026-12-19. Owner disposition of #48–#52 and post-update gates remain open.
