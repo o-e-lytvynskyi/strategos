@@ -176,7 +176,8 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   2. A client sending stale-epoch packets forever is handled by the decided rule, with a control that an
      honest reconnect is not affected (L2).
 - **Tests:** L2 · **Depends on:** — · **Size:** S · **Tier:** —
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-19 · verify passed, including MatchRuntimeDamageTest and NetIngressTest. One warning per runtime, 100 ticks to disconnect a continuous stale sender. Reconnect, overflow and rollover controls passed.
 
 #### MAP-09 · The map pipeline's deferred minors
 - **Value:** Authoring and starting maps never stalls the server or loses a package.

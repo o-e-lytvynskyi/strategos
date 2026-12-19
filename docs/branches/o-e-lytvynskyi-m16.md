@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M16 Hardening, 4 of 27 tasks done, [spec](../milestones/M16-hardening.md).
+- **Milestone:** M16 Hardening, 5 of 27 tasks done, [spec](../milestones/M16-hardening.md).
 - **In progress:** M16 integration since 2026-12-19. T4–T6, T9, T12, T16–T18, T20 and T21 are in parallel. T2–T3 and T24 still need hosted or owner evidence.
-- **Last finished task:** T7 (2026-12-19).
-- **Next task:** T8 · Finish damage and stale-epoch accounting.
+- **Last finished task:** T8 (2026-12-19).
+- **Next task:** T9–T11 · Exercise package import, cancellation and atomic publication.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -20,6 +20,11 @@
 ## Log
 
 ### 2026-12-19 — Integration
+
+- **T8 · NET-10** — Damage logs once per runtime even across lifecycle changes.
+  A 40/s stale stream disconnects at 100 ticks. Controls include reconnect, tick rollover,
+  quiet periods, peer isolation and the unchanged burst budget. Six parallel implementation
+  trials across T6–T8 and an independent review used Codex GPT-6.3 Astra high.
 
 - **T7 · FOW-08** — The lock contention test holds the logout monitor while 32 senders
   deliver ordinary packets and bundles. The nested bundle control passes because NeoForge
@@ -81,6 +86,10 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Allow stale frames for five seconds. More than 20 quiet ticks or a new login ends the
+  run. Retain the existing limiter independently. Remove the duration guard only with a
+  bounded alternative.
 
 - 2026-12-19 · Keep AI sight keyed by primary faction, including a human co-controller of a very_hard AI
   only with aiVision enabled. Changing that needs per-command controller origin. Preserve

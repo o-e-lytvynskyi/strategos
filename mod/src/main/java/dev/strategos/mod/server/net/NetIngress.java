@@ -72,6 +72,26 @@ final class NetIngress {
     static final int EVERYONE_INSIDE = 20;
 
     private static final int PING_COOLDOWN = 40;
+    private static final int STALE_GRACE_TICKS = 100;
+    private static final int STALE_GAP_TICKS = 20;
+
+    /** Old frames may drain after a join. Only a quiet interval ends the run, never a change of stale epoch. */
+    private static final class StaleRun {
+        private int first;
+        private int last;
+
+        StaleRun(int tick) {
+            first = tick;
+            last = tick;
+        }
+
+        boolean expired(int tick) {
+            // Subtract before widening so a run can cross the signed server tick rollover.
+            if (Integer.toUnsignedLong(tick - last) > STALE_GAP_TICKS) first = tick;
+            last = tick;
+            return Integer.toUnsignedLong(tick - first) >= STALE_GRACE_TICKS;
+        }
+    }
 
     private record SequencedRecipient(RecipientContext origin, CommandSequenceWindow window) {}
 
@@ -83,6 +103,7 @@ final class NetIngress {
     private final RateLimiter limiter = new RateLimiter();
     private final RateLimiter auxiliaryLimiter = new RateLimiter();
     private final RateLimiter staleEpochLimiter = new RateLimiter();
+    private final Map<UUID, StaleRun> staleRuns = new HashMap<>();
     private final Map<Integer, long[]> pingAllowedAt = new HashMap<>();
 
     NetIngress(MinecraftServer server, Supplier<MatchRegistry> matches, FaultBarrier faults, NetCounters counters) {
@@ -105,9 +126,14 @@ final class NetIngress {
 
     void forget(UUID player) {
         commandSequences.remove(player);
+        forgetBudgets(player);
+    }
+
+    private void forgetBudgets(UUID player) {
         limiter.forget(player);
         auxiliaryLimiter.forget(player);
         staleEpochLimiter.forget(player);
+        staleRuns.remove(player);
     }
 
     /** A lifecycle notification may initialize modes only for the current open transport; it is not a packet violation. */
@@ -143,12 +169,21 @@ final class NetIngress {
                 && view.epoch() == epoch
                 && online != null
                 && view.origin().current(online, matches.get())) return true;
-        if (epoch > 0 && staleEpochLimiter.take(player.getUUID(), server.getTickCount(), 1, 0)) {
-            rejected(player, IngressReason.STALE_MATCH_EPOCH);
-        } else {
-            refused(player, IngressReason.STALE_MATCH_EPOCH);
+        if (staleEpoch(player.getUUID(), player.getGameProfile().getName(), server.getTickCount(), epoch)) {
+            player.connection.disconnect(Component.literal(TOO_MANY));
         }
         return false;
+    }
+
+    /** True when this stale packet must disconnect the authenticated sender. */
+    boolean staleEpoch(UUID player, String name, int tick, long epoch) {
+        boolean expired = epoch > 0
+                && staleRuns.computeIfAbsent(player, id -> new StaleRun(tick)).expired(tick);
+        if (epoch > 0 && !expired && staleEpochLimiter.take(player, Integer.toUnsignedLong(tick), 1, 0)) {
+            counters.rejected(name, IngressReason.STALE_MATCH_EPOCH);
+            return false;
+        }
+        return violation(player, name, tick, IngressReason.STALE_MATCH_EPOCH, expired);
     }
 
     /** A batch dispatched after the registered handler's epoch gate, on the server thread. */
@@ -319,13 +354,16 @@ final class NetIngress {
     }
 
     private void refuse(ServerPlayer player, long tick, IngressReason reason) {
-        counters.violation(player.getGameProfile().getName(), reason);
-        if (limiter.violation(player.getUUID(), tick)) {
-            limiter.forget(player.getUUID());
-            auxiliaryLimiter.forget(player.getUUID());
-            staleEpochLimiter.forget(player.getUUID());
+        if (violation(player.getUUID(), player.getGameProfile().getName(), tick, reason, false)) {
             player.connection.disconnect(Component.literal(TOO_MANY));
         }
+    }
+
+    private boolean violation(UUID player, String name, long tick, IngressReason reason, boolean disconnect) {
+        counters.violation(name, reason);
+        if (!disconnect && !limiter.violation(player, tick)) return false;
+        forgetBudgets(player);
+        return true;
     }
 
     /** The units a command names, which the rate limiter counts (security.md): every unit-set command counts. */

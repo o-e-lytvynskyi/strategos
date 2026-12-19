@@ -79,7 +79,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 - [ ] T5 — L1 and jmhClasses pass. IdleBench timing remains part of the L6 run.
 - [x] T6 (2026-12-19) — BodyEvents, TrackerRefresher, C2sHandlers and group restore at L2, BlockFell and periodic refresh at L3.
 - [x] T7 (2026-12-19) — 32 senders, wrap inventory, AI and memory controls, terrain GameTests.
-- [ ] T8
+- [x] T8 (2026-12-19) — Damage log and stale epoch controls pass at L2.
 - [ ] T9
 - [ ] T10
 - [ ] T11

@@ -103,6 +103,7 @@ public final class MatchRuntime {
     private final Set<FactionSlot> expiryIssued = new HashSet<>();
     private final List<FactionExpiry> expiryInputs = new ArrayList<>();
     private final List<ExternalDamage> damage = new ArrayList<>();
+    private boolean damageRefusalLogged;
     private final CommandReplies replies = new CommandReplies();
     private final List<Consumer<TickOutputs>> listeners = new ArrayList<>();
     private MatchLifecycle lifecycle = MatchLifecycle.CREATED;
@@ -382,7 +383,16 @@ public final class MatchRuntime {
         if (lifecycle == MatchLifecycle.ENDED
                 || lifecycle == MatchLifecycle.FAULTED
                 || lifecycle == MatchLifecycle.DISPOSED
-                || (lifecycle == MatchLifecycle.PAUSED && damage.size() >= PAUSED_INPUT_LIMIT)) return false;
+                || (lifecycle == MatchLifecycle.PAUSED && damage.size() >= PAUSED_INPUT_LIMIT)) {
+            if (!damageRefusalLogged) {
+                damageRefusalLogged = true;
+                log.warn(
+                        tick(),
+                        "external damage refused ({})",
+                        lifecycle == MatchLifecycle.PAUSED ? "paused queue full" : lifecycle);
+            }
+            return false;
+        }
         return damage.add(hit);
     }
 
