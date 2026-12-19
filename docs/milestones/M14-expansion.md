@@ -22,7 +22,7 @@ As M13 §0.1. The architecture and the ADRs decide *what*; this spec decides *ho
 scope and the acceptance, ROADMAP.md holds the statuses, and a disagreement is a §1.6 row. M14 writes one ADR,
 [ADR-0035](../adr/0035-naval-mobility-and-ship-bodies.md) (water mobility, ship bodies and carriers; Proposed with
 this spec, Accepted at T23), and adds a dated note to
-[ADR-0028](../adr/0028-diplomacy-authority-persistence.md) for neutral relations (T18).
+[ADR-0036](../adr/0036-diplomacy-authority-persistence.md) for neutral relations (T18).
 
 **Nothing waits for an unfinished milestone.** Every card dependency is `done` or `accepted` on `main` (the claim's
 assessment, branch file). M15 (`lev1pes`, reserved) follows M14 and touches nothing here yet.
@@ -173,7 +173,7 @@ a claim of their own (`m14-civs`) — "Decisions taken".
 | 10 | TERR-04 | Buildings cut off lose capture points to their neighbours | A capturable building on a tile that is not its owner's connected territory loses 1 % of its points per second (data), slowed by 50 % per garrisoned unit (at most 90 %). On an enemy tile the points go to that tile's owner; on a neutral tile to gaia, and at zero the building turns gaia (`CaptureStore` gains a gaia slot) | 0 A.D.'s behaviour; gaia keeps neutral tiles meaningful As built (T14): the owner's regeneration waits while the ground takes points, and an ally's connected land counts as the owner's, because the literal 1 % never outran regeneration |
 | 11 | ECO-13 | Gain faster than linear with distance; an international bonus | `gain = round(g · d² / 1000)` per trip, `d` the straight-line distance between the markets in blocks, `g` from the market's data; +25 % between allied markets. Traders carry the gain from the first market and deposit it at the second, both ways | Quadratic as AoE; one formula, eight test distances |
 | 12 | ECO-13 | Barter prices move with each deal and recover | Each resource has a price in thousandths around 1,000. Selling 100 lowers it by 2 %, buying 100 raises it by 2 %; prices recover toward 1,000 by 1 % every 10 s. A deal pays `100 · sell / buy` minus a 10 % fee | AoE's market at our resource counts |
-| 13 | MATCH-11 | Neutral relations | A third relation, NEUTRAL, between factions not on a locked team: no automatic targeting either way; an explicit attack on a neutral is refused (`NOT_HOSTILE`) until the attacker declares war. Locked teams keep today's relations, and their hashes | Explicit war keeps accidents out of team games; ADR-0028 note |
+| 13 | MATCH-11 | Neutral relations | A third relation, NEUTRAL, between factions not on a locked team: no automatic targeting either way; an explicit attack on a neutral is refused (`NOT_HOSTILE`) until the attacker declares war. Locked teams keep today's relations, and their hashes | Explicit war keeps accidents out of team games; ADR-0036 note |
 | 14 | MATCH-11 | Shared vision for allies through a technology | A setup option `sharedVision`: `start` (today's behaviour, the default) or `technology` (allies see each other's sight only after one of them researches `cartography` at the market) | Changing M8's default would break its hashes and its team play; the card's test runs with `technology` |
 | 15 | PATH-14 | A water mobility class | `MobilityClass.NAVAL` (code 2) with its own surface grid, built only in matches whose map has water units or docks (as `MobilityCache.hasLiveLarge`). A water cell is a surface whose water is at least 2 deep with 2 clear above; SHORE (kind 3) is a water cell next to standable land within a rise of 1 | Arenas without water keep their memory and hashes; budget G holds |
 | 16 | UNIT-08 | Ship bodies, whose body mode or entity type an ADR decides | ADR-0035: ships are a new entity type `strategos:unit_ship` with a kinematic body on the water grid; transports carry units as records in a `CarrierStore` (garrison generalised to unit holders), unloaded at a landing point | One body path as for every unit; carried units need no entities |
@@ -447,7 +447,7 @@ are `TradeGainTest`, `TradeWireTest`, `TradeOrdersTest` and `TradeTests.tradersR
   hashes hold). Callers of "not allied" that mean "hostile" (research A's list: `CombatActions`, `TownArrows`,
   `DamageOrigins`, `AttackRule`, `AttackSpreadRule`, `CaptureRule`, `CaptureMaths`, `GarrisonRules`, `Breaching`,
   `GateDoors`, `Placing`, `VictoryResolution`) read `DiplomacyView.hostile(a, b)`. `SET_RELATION` command (kind 46),
-  refused while teams are locked. ADR-0028 gets a dated note.
+  refused while teams are locked. ADR-0036 gets a dated note.
 - **Tribute** (T18): `TRIBUTE` command (kind 47): an amount of one resource to another faction, refused to enemies;
   `Treasury` gains `tributeSent`/`tributeReceived`, optional.
 - **Shared vision** (T19): the `sharedVision` option (§1.6 row 14) and the `cartography` technology at the market;
@@ -462,7 +462,7 @@ A neutral is never targeted automatically, takes no attributed damage, and an ex
 capture on it answers `NOT_HOSTILE` (code 25). `SET_RELATION` is wire 48 (not 46: T16–T17 took 46–47), refused while
 locked or after the match ends; an alliance's end releases cross garrisons and grants, a ceasefire clears hostile
 orders from whole queues. Coalitions are pairwise. Sites in open matches are contested by any hostile pair present and
-taken only by the owner or its enemies; decay on a neutral's tile pays Gaia. ADR-0028 has a dated note. The tests are
+taken only by the owner or its enemies; decay on a neutral's tile pays Gaia. ADR-0036 has a dated note. The tests are
 `RelationTest`, `DiplomacyRelationTest`, `OpenSiteTest`, `OpenDecayTest`, `SetRelationWireTest` and the open-setup
 codec tests.
 

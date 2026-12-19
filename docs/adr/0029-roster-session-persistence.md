@@ -9,7 +9,7 @@ Reconnect authentication and expiry actions remain T10.
 
 ## Context
 
-Core schema 4 already preserves primary player/faction bindings, teams and grants (ADR-0028).
+Core schema 4 already preserves primary player/faction bindings, teams and grants (ADR-0036).
 UUID membership belongs to the adapter. Restoring a UUID must not restore a connection or its
 transport queues, and restarting a paused match must not reset a reserved player's remaining
 reclaim duration. Wall-clock timestamps can jump; process-local monotonic origins change at restart.

@@ -6,9 +6,9 @@
 
 ## Now
 
-- **Milestone:** M16 Hardening, 1 of 27 tasks done, [spec](../milestones/M16-hardening.md).
-- **In progress:** M16 T2–T3 (QA-20) and T23 (QA-23) since 2026-12-19.
-- **Last finished task:** T1 (2026-12-19).
+- **Milestone:** M16 Hardening, 2 of 27 tasks done, [spec](../milestones/M16-hardening.md).
+- **In progress:** M16 T2–T3 (QA-20) since 2026-12-19.
+- **Last finished task:** T23 (2026-12-19).
 - **Next task:** T2 · Run slow classes in measured partitions.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
@@ -22,16 +22,32 @@
 ### 2026-12-19 — M16 claim and CI checks
 
 - No competing claim or reservation. Roadmap check passed for 278 cards.
+- **T23 · QA-23** — 9 roadmap tests. Confirmed and corrected all three ADR mismatches, resolved four stale night-vision references and closed PERF-11 on M14's recorded result. No branches removed. Integrated verify passed in 102 s.
 - **T1 · QA-20** — The stale XML name, old log format and wrong single-seed difficulty now fail their regression controls. All 96 T1 Python tests pass. The integrated verifyFast passed in 88 s and verify in 102 s (4,482 core, 815 mod, 420 server and 200 soak cases including concurrent M16 checks).
 - **Spec** — 17 cards, 27 tasks. Baseline verifyFast passed in 91 s. The existing slow XML has 45 classes and 96 tests in 1,041 s, with one class taking 261 s.
-- **Next:** T2 and T3, alongside the ADR inventory.
+- **Next:** Finish the T2 and T3 local runs.
 
 ## For the owner
 
 - Final CI evidence includes three consecutive green nightly and full-ci runs on main.
   A quiet Mac run on main and decisions on merging dependency updates remain with the owner.
 
+- QA-23 inventory, 2026-12-19. The remote still lists `dev/lev1pes/` branches
+  `m12-cloud-check`, `m12-red-check`, `m12-startup-red-check`, `m12-startup-regression`,
+  `m15-claim`, `m15-cloud-check` and `dev/o-e-lytvynskyi/long-runs`. Check with their
+  holders before retiring them. Nine pre-existing T3 worktrees outside the standard folder
+  remain untouched. Their branches under `t3/` are `m14-map-import-light`,
+  `map-import-review-fixes`, `implementer-brief-t9b`, `m14-t1-split-matchregistry-netgateway`,
+  `m13-t8-implementation`, `m13-t9a-implementation`, `m13-t7-implementer-task`,
+  `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
+
 ## Decisions taken
+
+- 2026-12-19 · Keep ADR-0028 for civilisation rules given its many source references. Move the diplomacy record and current links to 0036. The index maps older references back to the same decision. Reverse the move and retarget links together if reassigned.
+- 2026-12-19 · Partition L1 by whole class using descending historical times and assign each to the least loaded runner. The largest class is indivisible. Rebalance in the manifest after measurements. Keep a single local task without a selector.
+- 2026-12-19 · Isolate prewarm and split the eleven long perf scenes between two runners under the existing 180-minute job limit. Recombine only with hosted timing evidence.
+- 2026-12-19 · Three implementation trials and one review (Codex GPT-6.3 Astra high) passed. The review added exact case inventory, fresh execution and per-shard perf XML checks.
+
 
 - 2026-12-19 · Keep the historical T7 validator, pin its 21+3 manifest in tests and run both Python test trees from verify. Removing the tool would lose the interrupted-run check. Revert this wiring only with a replacement check.
 - 2026-12-19 · Compute mirror difficulty from the full seed position. Each one-seed CI job used to restart at very_easy. Preserve the unsharded order and change both producer and validator together if Levels changes.

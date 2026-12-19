@@ -2,7 +2,7 @@
 """Roadmap bookkeeping for Strategos.
 
     python3 tools/roadmap.py summary   progress per milestone, spec checkboxes, open decisions
-    python3 tools/roadmap.py check     ROADMAP.md and the card files agree; statuses are valid
+    python3 tools/roadmap.py check     check roadmap cards and the ADR index against their files
 
 docs/ROADMAP.md is the source of truth for card statuses; docs/roadmap/Mx-*.md mirror them.
 Standard library only. Exit code 1 when `check` finds a problem.
@@ -116,6 +116,59 @@ def spec_progress():
     return result
 
 
+def adr_problems():
+    """Check the ADR index by exact filename, ignoring explanations after the status."""
+    directory = DOCS / "adr"
+    readme = directory / "README.md"
+    problems, indexed, numbers = [], {}, {}
+    status = r"(Accepted|Proposed|Superseded)\b"
+    in_index = False
+    if not readme.is_file():
+        return ["Missing docs/adr/README.md"]
+    for n, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
+        if line.startswith("## "):
+            in_index = line.strip() == "## Index"
+        if not in_index or not line.startswith("|") or line.startswith(("| ADR |", "|---")):
+            continue
+        row = re.match(r"^\|\s*\[(\d{4})\]\(([^)]+)\)\s*\|[^|]*\|\s*" + status, line)
+        if not row:
+            problems.append(f"adr/README.md:{n}: invalid ADR row or status")
+            continue
+        number, name, state = row.groups()
+        if not name.startswith(number + "-"):
+            problems.append(f"adr/README.md:{n}: ADR-{number} links to {name}")
+        if name in indexed:
+            problems.append(f"adr/README.md:{n}: duplicate entry for {name}")
+        indexed[name] = state
+
+    if not indexed:
+        problems.append("No ADRs found in adr/README.md")
+    for path in sorted(directory.glob("*.md")):
+        if path == readme:
+            continue
+        name = path.name
+        expected = indexed.pop(name, None)
+        if expected is None:
+            problems.append(f"{name}: missing from adr/README.md")
+        text = path.read_text(encoding="utf-8")
+        heading = re.match(r"# ADR-(\d{4}):", text)
+        if not heading or not name.startswith(heading.group(1) + "-"):
+            problems.append(f"{name}: missing or mismatched ADR heading")
+        else:
+            number = heading.group(1)
+            if number in numbers:
+                problems.append(f"Duplicate ADR-{number}: {numbers[number]} and {name}")
+            numbers[number] = name
+        actual = re.search(r"^(?:## Status\s+|- \*\*Status:\*\* )" + status, text, re.M)
+        if not actual:
+            problems.append(f"{name}: missing or invalid ADR status")
+        elif expected and actual.group(1) != expected:
+            problems.append(f"{name}: adr/README.md '{expected}' vs file '{actual.group(1)}'")
+    for name in indexed:
+        problems.append(f"{name}: in adr/README.md but no file in docs/adr/")
+    return problems
+
+
 def check():
     problems = []
     road, files = roadmap_cards(), card_files()
@@ -140,6 +193,7 @@ def check():
         if cid not in road:
             problems.append(f"{cid}: card in {fname} but missing from ROADMAP.md")
     problems.extend(DUPLICATES)
+    problems.extend(adr_problems())
     for p in problems:
         print("✗", p)
     print(f"{len(road)} cards checked, {len(problems)} problem(s)")

@@ -26,27 +26,29 @@ governs.
 | [0015](0015-pathfinding-approach.md) | Layered 2.5D surface grid, staged search, ORCA and deterministic job delivery | Accepted 2026-10-23, with spikes S7 and S8 | 2026-10-21 | §9 |
 | [0016](0016-networking-and-fog-of-war.md) | One fog-aware sender, vanilla tracking behind a gate, targeted re-tracking | Accepted; amended by 0023 | 2026-10-21 | §10, §12 |
 | [0017](0017-camera-and-input.md) | A spectator body at the camera eye, a cursor-owning screen, perspective projection | Accepted with S9 2026-10-23 | 2026-10-21 | §13 |
-| [0018](0018-persistence-and-versioning.md) | One versioned `SavedData` blob per match, codecs in core, quarantine on failure | Accepted; amended by 0027, 0028 | 2026-10-21 | §5 |
+| [0018](0018-persistence-and-versioning.md) | One versioned `SavedData` blob per match, codecs in core, quarantine on failure | Accepted; amended by 0027, 0036 | 2026-10-21 | §5 |
 | [0019](0019-performance-budgets.md) | Performance budgets A–G at 600 units, measured from M0 | Accepted (2026-10-22); F measured by S4 for bare humanoids, armoured with ART-01 | 2026-10-21 | §17 |
 | [0020](0020-engine-surface-inventory.md) | One reviewed inventory of every hook into Minecraft | Accepted | 2026-10-21 | §2 |
 | [0021](0021-economy-and-construction-model.md) | Hybrid world economy: real-block nodes, finite deposits and fields, abstract building HP | Accepted; leaf rule superseded by 0024; amended by 0028 | 2026-10-21 | §11 |
 | [0022](0022-definition-of-done-amendments.md) | Definition-of-Done amendments for networking and tooling changes, and the inventory check in L2 | Accepted | 2026-10-21 | §16 |
 | [0023](0023-plan-alignment-after-roadmap-approval.md) | Plan alignment after the roadmap's approval; the roadmap governs the schedule | Accepted | 2026-10-21 | §1.5, §3.4, §5.5, §6.7, §7.5, §9.5, §10, §13.7 |
 | [0024](0024-canopy-thinning-by-the-vanilla-distance-rule.md) | Canopy thinning by vanilla's leaf-distance rule | Accepted; supersedes 0021's leaf rule | 2026-10-23 | §11 |
-| [0025](0025-commands-into-unexplored-cells.md) | Movement positions may be unexplored; placement, node targets and the observer still need explored cells | Proposed (M6 spec) | 2026-10-25 | §7 |
+| [0025](0025-commands-into-unexplored-cells.md) | Movement positions may be unexplored; placement, node targets and the observer still need explored cells | Accepted (2026-11-12) | 2026-10-25 | §7 |
 | [0026](0026-perf-measurement-validity.md) | Perf-measurement validity: attribution before a fix, per-second cumulative foreign-load telemetry, a run invalid above `min(10 %, 0.9/N)` foreign load (GameTest and JMH) | Accepted (#22) | 2026-10-30 | §16 |
 | [0027](0027-save-template-identities.md) | Stable save identities, conservative legacy migration and reload boundary validation | Accepted | 2026-10-29 | §5.8, §8.4 |
 | [0028](0028-civilisations-and-rule-seams.md) | Civilisations are content bound per faction; gameplay rules vary through a closed catalogue of seams | Accepted (M10 T9b) | 2026-11-25 | §8.9 |
-
-| [0028](0028-diplomacy-authority-persistence.md) | Immutable diplomacy authority, schema-4 migration and journaled setup | Accepted (M7 foundation) | 2026-10-29 | §5, §7 |
 | [0029](0029-roster-session-persistence.md) | Adapter blob-2 membership, disconnected restore and remaining monotonic duration | Accepted (M7 persistence; gates tracked in branch) | 2026-11-18 | §5.8, §12 |
 | [0030](0030-frozen-hostile-damage-provenance.md) | Frozen hostile source faction, final locked-team filtering and conservative schema-5 migration | Accepted (T7.1 implementation; gates pending) | 2026-11-18 | §5.8, §6.7, §7 |
-
 | [0031](0031-coalition-terminal-results.md) | Ordered surviving coalition results, schema-6 migration and bounded terminal replication | Accepted (cloud gates passed) | 2026-11-18 | §5.8, §7, §12 |
 | [0032](0032-faction-presentation-persistence.md) | Durable public faction presentation, first-tick journal setup and schema-7 legacy migration | Accepted (functional; parent gates pending) | 2026-11-19 | §5.8, §12 |
-| [0033](0033-ai-planner-blackboard-and-treasury.md) | The AI planner: a blackboard, one treasury, jobs and think slices | Proposed (M11 T4) | 2026-12-04 | §14 |
+| [0033](0033-ai-planner-blackboard-and-treasury.md) | The AI planner: a blackboard, one treasury, jobs and think slices | Accepted (M11 T7) | 2026-12-04 | §14 |
 | [0034](0034-open-world-areas-and-abstract-travel.md) | Open-world areas, resident pages and abstract travel | Accepted (M13 T12) | 2026-12-06 | §3.2, §5.7, §6.4, §6.5, §9.3 |
 | [0035](0035-naval-mobility-and-ship-bodies.md) | Naval mobility, ship bodies and unit carriers | Accepted (M14 T23) | 2026-12-08 | §6.3, §9 |
+| [0036](0036-diplomacy-authority-persistence.md) | Immutable diplomacy authority, schema-4 migration and journaled setup | Accepted (M7 foundation) | 2026-10-29 | §5, §7 |
+
+On 2026-12-19 the M7 diplomacy record moved from the duplicate number 0028 to
+[0036](0036-diplomacy-authority-persistence.md). Historical M7 references to 0028 concern
+diplomacy. The civilisation record retains 0028. Both decisions are unchanged.
 
 ## Pending measurements
 

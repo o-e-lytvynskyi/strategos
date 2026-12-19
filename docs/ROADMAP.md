@@ -556,7 +556,7 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 | AI-13 | Defence manager | M | AI-10, BLD-10 | done |
 | AI-14 | Personalities and openings | M | AI-11, AI-12 | done |
 | AI-15 | Difficulty ladder | M | AI-14, QA-16 | done |
-| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | in_progress |
+| PERF-11 | AI CPU budget gate | S | AI-10, QA-07 | done |
 
 > 2026-11-26 (from M10, the owner's word above): M11 turns M10's AI `depth` block (the tree, City, healers, veterans,
 > `charge`, marches, workers by phase) on in the shipped skirmish script, with QA-12.1 as the gate — the late game must
@@ -577,6 +577,9 @@ Cards: [roadmap/M11-adaptive-ai.md](roadmap/M11-adaptive-ai.md#cards). 7 cards, 
 > reported, not bounded, until M12's maps and economy tuning" (option (a)), and AI-11 is `done`. PERF-11 stays open
 > (`in_progress`): a follow-up task cuts the AI's reading cost and re-measures `m_11_ai`, and settles how the 5 ms bound
 > treats single spikes (a p99.9 bound, or GC pauses left out of the AI timers); M11 merges with it open.
+
+> 2026-12-19 — PERF-11 closed against the revised limits with the valid M14 measurement on
+> main at `11376887`. See the [evidence](roadmap/M11-adaptive-ai.md#perf-11--ai-cpu-budget-gate).
 
 ### M12 · Maps and game setup
 
@@ -681,7 +684,7 @@ Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at 
 | UI-22 | Replay browser follow-ups | M | — | specified |
 | DATA-06 | Content and scenario diagnostics follow-ups | M | — | specified |
 | CAM-08 | The commander's first-person view on the hero | L | — | specified |
-| QA-23 | Records and documentation drift | S | — | specified |
+| QA-23 | Records and documentation drift | S | — | done |
 | QA-24 | Dependency alerts triaged | M | — | specified |
 
 ### M17 · Playtest 1

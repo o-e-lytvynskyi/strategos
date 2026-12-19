@@ -4,7 +4,7 @@ Date: 2026-10-21
 
 ## Status
 
-Accepted; amended by [ADR-0027](0027-save-template-identities.md) (template identities) and [ADR-0028](0028-diplomacy-authority-persistence.md) (diplomacy authority)
+Accepted; amended by [ADR-0027](0027-save-template-identities.md) (template identities) and [ADR-0036](0036-diplomacy-authority-persistence.md) (diplomacy authority)
 
 ## Context
 
@@ -84,7 +84,7 @@ Accepted; amended by [ADR-0027](0027-save-template-identities.md) (template iden
 
 ## M7 authority extension, 2026-10-29
 
-[ADR-0028](0028-diplomacy-authority-persistence.md) defines schema 4: mandatory diplomacy authority, explicit identity migration for schemas 1–3, immutable snapshot sharing and trusted journaled first-tick setup. Old template-identity restrictions remain in force. Runtime command/grant routing and UUID roster persistence retain their separate M7 tasks.
+[ADR-0036](0036-diplomacy-authority-persistence.md) defines schema 4: mandatory diplomacy authority, explicit identity migration for schemas 1–3, immutable snapshot sharing and trusted journaled first-tick setup. Old template-identity restrictions remain in force. Runtime command/grant routing and UUID roster persistence retain their separate M7 tasks.
 
 ## Schema 8: pending terrain references (M7 T10.2c)
 

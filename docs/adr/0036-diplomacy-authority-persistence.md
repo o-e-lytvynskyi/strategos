@@ -1,4 +1,4 @@
-# ADR-0028: Preserve match authority in snapshots and journaled setup
+# ADR-0036: Preserve match authority in snapshots and journaled setup
 
 Date: 2026-10-29
 

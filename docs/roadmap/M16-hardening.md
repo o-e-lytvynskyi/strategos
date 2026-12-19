@@ -350,7 +350,10 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. `roadmap.py check` and `claims.py check` are green, and a new check fails on a duplicate ADR number or
      an index status that differs from the file (L0).
 - **Tests:** L0, D · **Depends on:** — · **Size:** S · **Tier:** —
-- **Status:** specified
+- **Status:** done
+- **Done:** 2026-12-19 — M16 T23. `RoadmapTest` caught the duplicate and both status mismatches
+  before correction. The index now matches 36 records. Roadmap and claim checks pass. See
+  [the remote branch and worktree inventory](../branches/o-e-lytvynskyi-m16.md#for-the-owner).
 
 #### QA-24 · Dependency alerts triaged
 - **Value:** Known vulnerabilities are either fixed or consciously accepted.

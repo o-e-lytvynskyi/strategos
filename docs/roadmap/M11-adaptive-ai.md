@@ -127,7 +127,10 @@ AI-11 → AI-14 → AI-15 (26 card-days).
   2. The longest AI slice is reported and judged through budgets A p99 and C p95 of the same scene, not bounded alone
      (L6). *(Changed 2026-12-08, the same word; it read "no single AI think exceeds 5 ms".)*
 - **Tests:** L6 · **Depends on:** AI-10, QA-07 · **Size:** S · **Tier:** T2
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-19 — M16 T23 verified the [M14 quiet Mac result](../branches/o-e-lytvynskyi-m14.md#for-the-owner)
+  on main at `11376887`. The valid `m_11_ai` run had 2.1% foreign load, AI phase p95 1.94 ms
+  (limit 2.5), A p99 8.97 ms (10) and C p95 9.11 ms (23). The earlier 18% preflight was invalid.
 - **Note:** 2026-12-06 — the scene `m_11_ai`, `AiGate` and the report's AI block are built; the gate is red (p95 2.43 ms,
   worst slice 12.24 ms at 9841d013). The owner took the recommended option: a follow-up task cuts the reading cost
   (`AiView.units()`, `nodes()`, the walk and probe prices) and settles the 5 ms bound's treatment of single spikes; M11

@@ -97,7 +97,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 - [ ] T20
 - [ ] T21
 - [ ] T22
-- [ ] T23
+- [x] T23 (2026-12-19)
 - [ ] T24
 
 ## 5. Acceptance, risks and owner inputs
