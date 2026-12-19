@@ -161,3 +161,12 @@ For JSpecify type-use annotations on a nested type, place the annotation after
 the enclosing qualifier: ClientResume.@Nullable Pose, not @Nullable
 ClientResume.Pose. The latter annotates a scoping construct and javac rejects
 it, including in test helpers and devtools scenarios.
+
+
+## JUnit dry runs and parameterized tests
+
+Gradle's `--test-dry-run` checks the selected classes but skips test execution. In M16 the
+six dry runs listed 95 cases because `CrowdSoakNoGiveUpTest` counted once. The real XML
+contains two CSV invocations and 96 cases overall. Use executed XML to update the slow
+inventory and keep the discovery check separate. Force `:core:slowTest --rerun` on hosted
+runners so a cached result cannot serve as a fresh timing measurement.

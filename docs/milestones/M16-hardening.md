@@ -73,7 +73,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 ### 4 Progress
 
 - [x] T1 (2026-12-19)
-- [ ] T2
+- [ ] T2 — local 6/6 shards and 96/96 cases on 2026-12-19, hosted full-ci evidence pending.
 - [ ] T3
 - [ ] T4
 - [ ] T5

@@ -26,7 +26,7 @@ dependencies {
     testImplementation libs.junit.jupiter
     testImplementation libs.assertj
     testImplementation libs.archunit
-    testRuntimeOnly libs.junit.platform.launcher
+    testImplementation libs.junit.platform.launcher
 }
 
 tasks.named('test', Test) {
@@ -42,6 +42,7 @@ tasks.named('test', Test) {
             .withPropertyName('mapManifests')
     // [M3 T2] DATA-04.2: BalanceSheetTest compares the sheet built from the mod's data with docs/balance.
     inputs.files(rootProject.fileTree('mod/src/main/resources/data')).withPropertyName('modData')
+    inputs.file('slow-shards.json').withPropertyName('slowShards')
     inputs.files(rootProject.fileTree('docs/balance')).withPropertyName('balanceSheet')
 }
 
@@ -65,6 +66,15 @@ tasks.register('slowTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'slow' }
+    // No selector means the full local suite. CI keeps one timeout per partition.
+    def shard = providers.gradleProperty('slowShard').orNull
+    if (shard != null) {
+        def manifest = new groovy.json.JsonSlurper().parseText(providers.fileContents(
+                layout.projectDirectory.file('slow-shards.json')).asText.get())
+        def classes = manifest[shard]
+        if (!classes) throw new GradleException("Unknown or empty slowShard: ${shard}")
+        filter { classes.keySet().each { name -> includeTestsMatching(name) } }
+    }
     timeout = java.time.Duration.ofMinutes(20)
     // [core-test-budget] the scene tests moved here read the shipped AI scripts from the repository
     systemProperty 'strategos.repoRoot', rootDir.absolutePath

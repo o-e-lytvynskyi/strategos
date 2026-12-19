@@ -249,8 +249,16 @@ The commit gate runs `verifyTools` (standalone command `python3 tools/verify_too
 It discovers both Python test directories and requires a tested function in every Python
 utility. The historical T7 completion evidence stays tied to its original 24 scenes.
 
-The `full-ci` workflow executes `verifySlow` and the 200-seed core replay soak in its existing
-bounded job. QA-12.4's twenty AI seeds run in separate isolated jobs, each retaining the
+The `full-ci` workflow runs the slow GameTests and 200-seed core replay soak in `nightly`.
+The other half of `verifySlow` runs on six independent runners. Reproduce one locally with
+`./gradlew :core:slowTest --rerun -PslowShard=2`. Omit the property for the complete suite.
+Each shard retains the 20-minute task timeout. `SlowShardTest` compares all JUnit classes
+tagged slow with [the partition](../core/slow-shards.json). When slow tests change, update
+the affected class with its actual JUnit case names, including each parameter invocation.
+Keep long classes apart. `complete-slow` requires every job and checks each SHA, suite and
+case against the partition before AI jobs start.
+
+QA-12.4's twenty AI seeds run in separate isolated jobs, each retaining the
 conquest/45-game-minute limit, fault checks and replay/live-hash equality. The final
 `complete-soak` job requires every constituent job and verifies the exact seed set 1..20,
 XML/log evidence and manifests from one commit with `tools/ai_soak_reports.py`.

@@ -1,0 +1,200 @@
+{
+  "1": {
+    "dev.strategos.core.sim.ai.PersonalityTimingTest": [
+      "everyPairOfPersonalitiesIsTwoMinutesApartInItsFirstAttackOrItsSecondCentre()"
+    ]
+  },
+  "2": {
+    "dev.strategos.core.sim.AbstractTravelTest": [
+      "aGroupAcrossFortyNonResidentPagesArrivesWhenTheMarchOverResidentPagesWould()"
+    ],
+    "dev.strategos.core.sim.ai.OpeningTest": [
+      "aPinnedOpeningSkipsTheDraw()",
+      "aScriptWithoutOpeningsDrawsNone()",
+      "anOpeningChangesTheScriptAndAWeightIsHonoured()",
+      "seedsPickDifferentOpenings()",
+      "theShippedFirstLoopHasNoOpenings()"
+    ],
+    "dev.strategos.core.sim.ai.ProbeMatchesTest": [
+      "threeFastSeedsReplayAndTwoRestoreMidMatch(Path)",
+      "twentySeedsReplayAndFourRestoreMidMatch(Path)"
+    ],
+    "dev.strategos.core.sim.ai.ResumeTest": [
+      "reloadAtTenEqualsFifteenUninterrupted()"
+    ],
+    "dev.strategos.core.sim.nav.MobilityTest": [
+      "bothGridsFitTheBudgetOnAPopulated512Map()"
+    ],
+    "dev.strategos.core.testkit.HorsemanStallTest": [
+      "noHorsemanStandsStillBesideItsTargetForLong()"
+    ],
+    "dev.strategos.core.testkit.M10SceneTest": [
+      "aShortRunIsTheSameEveryTime()",
+      "fourFormationsOf40AndTheHerdsComeInWithoutARefusal()",
+      "theChargeCoolsDownAndEveryFactionReachesCity()",
+      "theFormationsStandFormedWithTheComputerPlaying()"
+    ]
+  },
+  "3": {
+    "dev.strategos.core.sim.FormationCrossingTest": [
+      "aFormationAcrossFortyNonResidentPagesArrivesWhenTheMarchOverResidentPagesWouldAndReforms()",
+      "aMemberDyingMidCrossingLeavesTheRestToArriveAndHold()"
+    ],
+    "dev.strategos.core.sim.ai.AiHintsTest": [
+      "aFixedPopulationNeedsNoHouseAndTheAiKeepsGrowing()",
+      "directDeliveryNeedsNoDropsiteAndTheAiKeepsGrowing()",
+      "selfBuildingFoundationsNeedNoBuilderAndTheAiKeepsGrowing()",
+      "theAiViewReadsTheHintsOfItsFactionsRules()",
+      "theDefaultRulesImplyEveryHintAndEachVariantClearsItsOwn()"
+    ],
+    "dev.strategos.core.sim.ai.AiSlicesTest": [
+      "theTwoComputersSlicesNeverShareATick()"
+    ],
+    "dev.strategos.core.sim.ai.AiWorkCapTest": [
+      "noThinkSpendsPastTheCapAndNoJobHoldsItsCursorPastTheLimit()"
+    ],
+    "dev.strategos.core.sim.ai.AttackJournalDiffTest": [
+      "theCommandStreamsAreTheParentCommitsOwn()"
+    ],
+    "dev.strategos.core.sim.ai.BattleAtTheFordTest": [
+      "botAgainstBotEndsWithAWinnerSeed1()",
+      "botAgainstBotEndsWithAWinnerSeed2()"
+    ],
+    "dev.strategos.core.sim.ai.LevelsTest": [
+      "aVeryHardAgainstVeryEasyMatchCanBeSetUpAndTheEasyOneFinishes()"
+    ],
+    "dev.strategos.core.sim.ai.NaturalTerrainMeasurementTest": [
+      "theAiOnTenNaturalTerrains()"
+    ],
+    "dev.strategos.core.testkit.MvpSceneTest": [
+      "aShortRunIsTheSameEveryTime()",
+      "theMatchRunsUnderFogAndCannotEndEarly()",
+      "theSoakHolds150PopulationAnd30BuildingsAFactionWithTwoAis()",
+      "theStressPassHoldsTwiceTheScale()"
+    ]
+  },
+  "4": {
+    "dev.strategos.core.sim.ai.AiCostReportTest": [
+      "aTickingClockChangesNoStateHash()",
+      "theRunnerPlaysAndReports()"
+    ],
+    "dev.strategos.core.sim.ai.FogEconomyTest": [
+      "aFoggedMatchThatStopsMovingIsAStall()",
+      "aRamWalledInByItsArsenalFailsItsOrder()",
+      "stoneInTheDarkIsExploredThenMined()"
+    ],
+    "dev.strategos.core.sim.ai.NaturalTerrainBaseTest": [
+      "everyAiThatCanReachAWorkingBaseDoesAndTheOthersAreProvedTheTerrains()"
+    ],
+    "dev.strategos.core.sim.ai.PersonalityTest": [
+      "aPinnedOpeningIsPlayedByThePersonalitiesThatWouldDrawIt()",
+      "aRestoredPlayerKeepsItsPersonalityAndOpening()",
+      "theDrawIsOncePerMatchUnlessPinnedAndKeptInMemory()"
+    ],
+    "dev.strategos.core.sim.ai.TreasuryInvariantTest": [
+      "grantsNeverExceedTheStockNoGrantIsRefusedAndAnAffordableRequestIsServed()"
+    ],
+    "dev.strategos.core.sim.map.MapBiasMatrixTest": [
+      "multiSeedHeadlessBatchAcrossAllFourScriptsRunsCleanly(Path)"
+    ],
+    "dev.strategos.core.testkit.DuelTest": [
+      "archersOnAHillBeatArchersBelow()",
+      "eachCounterWins()",
+      "everyUnitWinsOneAndLosesOne()"
+    ],
+    "dev.strategos.core.testkit.FirstLoopSceneTest": [
+      "theFirstLoopRunsAsTheSoakNeedsIt()"
+    ]
+  },
+  "5": {
+    "dev.strategos.core.sim.CrowdSoakNoGiveUpTest": [
+      "[1] 3, 3700",
+      "[2] 2, 6900"
+    ],
+    "dev.strategos.core.sim.FollowTicketCapTest": [
+      "aBlockedUnitIsGrantedAheadOfBiggerGroupsThatOnlyPrefetch()",
+      "aGroupWhosePageCameBackYieldsItsSlotToTheNextOne()",
+      "groupsWantingTheSamePageShareOneSlot()",
+      "thirtyMovingGroupsNeverHoldMoreFollowWantsThanTheCapAndRankByTheRule()"
+    ],
+    "dev.strategos.core.sim.ai.AiCityTest": [
+      "theAiReachesCityAndPlaysTheNewContent()"
+    ],
+    "dev.strategos.core.sim.ai.AiProbeTest": [
+      "theAiReachesTownWithNoHouseNoDropsiteAndNoBuilderAndKeepsGrowing()",
+      "theBonusShowsInTheGatherRateOfItsFactionOnly()",
+      "theInfantryIsTheGathererClassOfCitizenSoldiers()"
+    ],
+    "dev.strategos.core.sim.ai.AiStorehouseSlotTest": [
+      "aSiteOverOrFlushWithAWorkSlotIsRefusedAndOneALaneAwayIsTaken()",
+      "noBuildingStandsOnALiveNodesWorkSlot()"
+    ],
+    "dev.strategos.core.sim.ai.BattleBotTest": [
+      "archersStandBehindTheLine()",
+      "focusesAndRetreats()",
+      "keepsAFloorOfSpearmenWhateverTheEnemyFields()",
+      "keepsASpearmanReserveForTheCentre()",
+      "shiftsToSpearmenAgainstHorse()"
+    ],
+    "dev.strategos.core.sim.ai.ExpansionTimingTest": [
+      "theSecondCentreIsFoundedInEverySeed()"
+    ],
+    "dev.strategos.core.sim.map.StartSitesScaleTest": [
+      "theScanAndThePickAtThreeAreaSizes()"
+    ],
+    "dev.strategos.core.testkit.BattleSceneTest": [
+      "theBattleRunsAsTheSoakNeedsIt()"
+    ],
+    "dev.strategos.core.testkit.TerritorySceneTest": [
+      "aShortRunIsTheSameEveryTime()",
+      "fourFactionsOf150PopulationComeInWithoutARefusalAndPlayWithTheComputer()",
+      "theChurnHappensUnitsAreGarrisonedAndTheTerritoryRecomputesOnItsCadence()"
+    ]
+  },
+  "6": {
+    "dev.strategos.core.sim.ai.AiTerritoryPlacementTest": [
+      "noPlacementIsRefusedForTerritory()",
+      "theSecondCentreInTownGoesToNeutralLand()"
+    ],
+    "dev.strategos.core.sim.ai.BaseStarvationTest": [
+      "noFinishedBaseStarvesForMoreThanSixtySeconds()"
+    ],
+    "dev.strategos.core.sim.ai.DifficultyTest": [
+      "normalReachesTownOnTime()"
+    ],
+    "dev.strategos.core.sim.ai.EconomyBotTest": [
+      "tenSeededFifteenMinuteMatches()",
+      "tenSeededMatchesEndWithAWinnerWithinThirtyMinutes()"
+    ],
+    "dev.strategos.core.sim.ai.FairAiTest": [
+      "firstLoopMatchEndsWithin45OnTheProvingGround()"
+    ],
+    "dev.strategos.core.sim.ai.FirstSkirmishMatchTest": [
+      "oneHeadlessMatchOnTheFirstSkirmishMap()"
+    ],
+    "dev.strategos.core.sim.ai.HeadlessMatchesTest": [
+      "aFailingSeedsJournalReplays(Path)",
+      "anExceptionAStallOrNoWinnerFails()",
+      "tenSeededMatchesWriteASummary(Path)"
+    ],
+    "dev.strategos.core.sim.nav.OpenWorldSearchMeasurementTest": [
+      "measure2048FixtureMosaicSearchAndClusters()",
+      "measure2048MosaicSearchAndClusters()"
+    ],
+    "dev.strategos.core.testkit.EconomySceneTest": [
+      "theEconomyRunsAsTheSoakNeedsIt()"
+    ],
+    "dev.strategos.core.testkit.M14SceneTest": [
+      "aBoatBringsFoodHome()",
+      "aPierIsBuiltAndDemolishedSoTheWaterGridUpdatesInTheWindow()",
+      "aTraderCompletesALegAndBanksItsTrip()",
+      "aTransportCarriesItsSquadOverAndSetsItAshore()",
+      "itBuildsWithoutARefusalAtBothScales()",
+      "itPlaysTheSameTwice()",
+      "noElementGivesUpItsOrders()",
+      "theCatapultsFireSplashIntoTheWaves()",
+      "theHerosAuraCoversTheSpearmenAtItsSide()",
+      "theWarshipsHitEachOther()"
+    ]
+  }
+}

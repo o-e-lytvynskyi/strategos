@@ -22,11 +22,15 @@
 ### 2026-12-19 — M16 claim and CI checks
 
 - No competing claim or reservation. Roadmap check passed for 278 cards.
+- **T2 · QA-20, local** — All six slowTest partitions executed with `--rerun`. Times by shard were
+  271, 165, 158, 152, 171 and 157 seconds. Exact XML aggregation matched 45 classes and 96 cases.
+  Dry selection rejected shard 7. The local results exercised the working tree and do not count
+  toward hosted evidence. The 20-minute timeout is unchanged.
 - **T24 · QA-24, partial** — 36 open alerts reconciled with 38 version/advisory rows. Checked all five open bump PRs. No alert or PR state changed. Integrated verifyFast and verify passed in 91 s, including 122 Python checks and 420 GameTests in 67.47 s.
 - **T23 · QA-23** — 9 roadmap tests. Confirmed and corrected all three ADR mismatches, resolved four stale night-vision references and closed PERF-11 on M14's recorded result. No branches removed. Integrated verify passed in 102 s.
 - **T1 · QA-20** — The stale XML name, old log format and wrong single-seed difficulty now fail their regression controls. All 96 T1 Python tests pass. The integrated verifyFast passed in 88 s and verify in 102 s (4,482 core, 815 mod, 420 server and 200 soak cases including concurrent M16 checks).
 - **Spec** — 17 cards, 27 tasks. Baseline verifyFast passed in 91 s. The existing slow XML has 45 classes and 96 tests in 1,041 s, with one class taking 261 s.
-- **Next:** Finish the T2 and T3 local runs.
+- **Next:** Record T3 prewarm and require hosted evidence for both matrices at hand-in.
 
 ## For the owner
 
@@ -72,4 +76,4 @@
 
 ## Pitfalls
 
-- [Global seed positions](../kb/minecraft-mod-gametest.md#a-sharded-gametest-keeps-its-full-run-position).
+- [Dry-run cardinality](../kb/minecraft-mod-build.md#junit-dry-runs-and-parameterized-tests) and [global seed positions](../kb/minecraft-mod-gametest.md#a-sharded-gametest-keeps-its-full-run-position).
