@@ -206,6 +206,10 @@ public final class AiView {
         return hint.in(q.aiHints(new FactionSlot(faction)));
     }
 
+    public boolean placementNeedsSight() {
+        return q.aiPlacementNeedsSight(new FactionSlot(faction));
+    }
+
     public @Nullable Landmark nextLandmark() {
         return q.nextLandmark(new FactionSlot(faction));
     }

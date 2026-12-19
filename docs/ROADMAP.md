@@ -672,7 +672,7 @@ Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at 
 | QA-20 | CI gates green and trustworthy | M | — | in_progress |
 | QA-21 | Race-free and load-proof tests | M | QA-20 | in_progress |
 | QA-22 | The test gaps the reviews named | M | — | in_progress |
-| FOW-08 | Fog and terrain-secrecy cleanups | M | — | in_progress |
+| FOW-08 | Fog and terrain-secrecy cleanups | M | — | done |
 | NET-10 | Ingress and damage-path hardening | S | — | in_progress |
 | MAP-09 | The map pipeline's deferred minors | L | — | in_progress |
 | PERF-19 | Honest perf evidence | M | QA-20 | in_progress |

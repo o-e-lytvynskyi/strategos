@@ -10,9 +10,12 @@ import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.shared.TemplateId;
+import dev.strategos.core.sim.CorePorts;
+import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.ai.board.Blackboard;
 import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
+import dev.strategos.core.sim.civ.RuleCatalogue;
 import dev.strategos.core.testkit.SimHarness;
 import dev.strategos.core.testkit.VoxelFixtures;
 import java.util.ArrayList;
@@ -21,8 +24,7 @@ import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class ScriptedPlacementTest {
-    @Test
-    void aSelfBuildingSiteWaitsForSightWithoutAdvancingTheScript() {
+    private static SimHarness selfBuildingMatch() {
         var templates = AiHintsTest.variant("""
             {"construction":{"id":"self","params":{"rate":1}}}
             """);
@@ -37,11 +39,52 @@ class ScriptedPlacementTest {
         h.submit(PlayerSlot.ADMIN, new SpawnBuilding(BattleBotTest.CENTRE, faction, 8, 8, 0));
         h.submit(PlayerSlot.ADMIN, new Grant(faction, "wood", 1000));
         h.step();
-        var script = StrategyScript.parse("""
+        return h;
+    }
+
+    private static StrategyScript nearbySites() {
+        return StrategyScript.parse("""
             {"maxWorkers":0,"ratio":{},"build":[],"housingMargin":0,"soldierQueue":0,
              "attack":{"first":100000,"every":100000,"min":4,"muster":24,"announce":30},
              "sites":[[10,0],[0,10]]}
             """);
+    }
+
+    @Test
+    void onlyLegacyReplayAdvancesTheScriptForAnUnseenSelfBuildingSite() {
+        var h = selfBuildingMatch();
+        var templates = h.queries().templates();
+        var snapshot = h.core().snapshot();
+        var segment = h.core().journal().segments().getLast();
+        var script = nearbySites();
+        var house = new TemplateId("strategos:building/house");
+        for (boolean legacy : List.of(false, true)) {
+            var core = MatchCore.restoreReplay(
+                    snapshot, templates, RuleCatalogue.DEFAULT, CorePorts.of(() -> 0L), segment::slice, legacy);
+            Objects.requireNonNull(core.vision()).grid(0).clearCounts();
+            var memory = new AiMemory();
+            var budget = new AiBudget(AiBudget.CAP);
+            var view = new AiView(core.queries(), 0, budget);
+            var board = Blackboard.of(script, memory, view);
+            var placement = new Placement(script, memory, board);
+            var request = new Request(0, Treasury.HOUSE, 1, house.value(), board.price(house));
+            var commands = new ArrayList<Command>();
+            var base = Objects.requireNonNull(Base.of(view));
+            placement.place(view, budget, commands::add, base, 0, house, "", request);
+            if (legacy) {
+                assertThat(commands).singleElement().isInstanceOf(PlaceBuilding.class);
+            } else {
+                assertThat(commands).isEmpty();
+            }
+            assertThat(memory.get(Slots.SITE)).isEqualTo(legacy ? 1 : 0);
+            assertThat(memory.get(Slots.PLACED)).isEqualTo(legacy ? view.tick() + 1 : 0);
+        }
+    }
+
+    @Test
+    void aSelfBuildingSiteWaitsForSightWithoutAdvancingTheScript() {
+        var h = selfBuildingMatch();
+        var script = nearbySites();
         var memory = new AiMemory();
         var budget = new AiBudget(AiBudget.CAP);
         var view = new AiView(h.queries(), 0, budget);

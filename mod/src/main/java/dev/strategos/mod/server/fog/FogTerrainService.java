@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.fog;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.sim.MatchLifecycle;
 import dev.strategos.core.sim.vision.VisionGrid;
@@ -90,8 +91,8 @@ public final class FogTerrainService {
     }
 
     /**
-     * Called at the listener's transport boundary. Replacements go straight to the same connection, preserving the
-     * listener's flush decision and avoiding re-entry into the outbound hook.
+     * Continue the wrapped send on the same connection, preserving other wrappers and the listener's flush decision
+     * without re-entering the outbound hook.
      */
     @SuppressWarnings("ReferenceEquality") // The pass-through marker is distinct from an empty filtered list.
     public static void send(
@@ -99,15 +100,16 @@ public final class FogTerrainService {
             Connection connection,
             Packet<?> packet,
             @Nullable PacketSendListener listener,
-            boolean flush) {
+            boolean flush,
+            Operation<Void> send) {
         if (!(listenerImpl instanceof ServerGamePacketListenerImpl game)
                 || (!terrainPacket(packet) && !(packet instanceof ClientboundBundlePacket))) {
-            NetGateway.sendTransportPacket(connection, packet, listener, flush);
+            NetGateway.sendTransportPacket(connection, packet, listener, flush, send);
             return;
         }
         var server = StrategosServer.getOrNull();
         if (server == null) {
-            NetGateway.sendTransportPacket(connection, packet, listener, flush);
+            NetGateway.sendTransportPacket(connection, packet, listener, flush, send);
             return;
         }
         boolean onServerThread = server.server().isSameThread();
@@ -128,13 +130,14 @@ public final class FogTerrainService {
                 });
         if (replacements == null) return;
         if (replacements == filter.passThrough) {
-            NetGateway.sendTransportPacket(connection, packet, listener, flush);
+            NetGateway.sendTransportPacket(connection, packet, listener, flush, send);
         } else if (replacements.isEmpty()) {
             if (listener != null) listener.onSuccess();
         } else {
             for (int i = 0; i < replacements.size(); i++) {
                 boolean last = i == replacements.size() - 1;
-                NetGateway.sendTransportPacket(connection, replacements.get(i), last ? listener : null, last && flush);
+                NetGateway.sendTransportPacket(
+                        connection, replacements.get(i), last ? listener : null, last && flush, send);
             }
         }
     }
@@ -182,17 +185,18 @@ public final class FogTerrainService {
                 BiFunction<T, Packet<?>, @Nullable List<? extends Packet<?>>> filter,
                 Consumer<T> disconnect) {
             Guard guard = Guard.of(viewerId, transportOf(viewer));
-            if (isClosed(guard)) return null;
-            // Only the server thread can tell a reconnected player from the one a guard belongs to.
-            if (onServerThread) forgetStaleGuards(viewerId, guard.transport());
-            // A kicked viewer's remaining packets leave silently: no second drop, no second kick.
-            if (disconnecting.contains(guard)) return null;
             try {
+                // Ordinary bundles must never contend on the weak logout map. Keep inspection inside fail-closed.
+                if (!containsTerrain(packet)) return passThrough;
+                if (isClosed(guard)) return null;
+                // Only the server thread can tell a reconnected player from the one a guard belongs to.
+                if (onServerThread) forgetStaleGuards(viewerId, guard.transport());
+                // A kicked viewer's remaining packets leave silently: no second drop, no second kick.
+                if (disconnecting.contains(guard)) return null;
                 if (onServerThread) {
                     var filtered = filter.apply(viewer, packet);
                     return filtered == null ? passThrough : filtered;
                 }
-                if (!containsTerrain(packet)) return passThrough;
                 FogSnapshot snapshot = fog;
                 if (snapshot.dimensions().isEmpty() || mayPass(snapshot, guard, realms.realmOf(viewer))) {
                     offThreadPasses.incrementAndGet();

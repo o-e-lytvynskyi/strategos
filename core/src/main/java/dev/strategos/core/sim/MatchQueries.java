@@ -272,6 +272,11 @@ public interface MatchQueries {
         return AiHint.DEFAULT;
     }
 
+    /** Whether the AI must see the footprint before choosing a self-building site under this match's rules. */
+    default boolean aiPlacementNeedsSight(FactionSlot faction) {
+        return !AiHint.NEEDS_BUILDERS.in(aiHints(faction));
+    }
+
     default @Nullable Landmark nextLandmark(FactionSlot faction) {
         return null;
     }

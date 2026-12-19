@@ -6,7 +6,6 @@ import dev.strategos.core.content.UnitTemplate;
 import dev.strategos.core.shared.DetMath;
 import dev.strategos.core.shared.Hasher;
 import dev.strategos.core.shared.TemplateId;
-import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
@@ -140,7 +139,7 @@ public final class SiteJob implements AiJob {
         int firstLooks = looks;
         Footprint seed = base.centre().footprint();
         SiteFinder.Reach before = null;
-        boolean needsSight = !view.needs(AiHint.NEEDS_BUILDERS);
+        boolean needsSight = view.placementNeedsSight();
         for (; next < candidates.length; next++) {
             if (looks == limit) {
                 return Step.none();

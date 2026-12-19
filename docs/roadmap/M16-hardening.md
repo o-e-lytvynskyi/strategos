@@ -161,7 +161,8 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   3. The mixin inventory lists `@WrapOperation`, and the terrain-secrecy GameTests pass unchanged (L3).
   4. The `aiOmniscient` exemption follows the decision taken, with a negative control (L1).
 - **Tests:** L1, L2, L3 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-19 · verifyFast and verify passed (421 GameTests, 834 mod tests). FogTerrainServiceTest held the logout monitor through 32 concurrent senders. BodyEventsTest, FogCommandTest, ScriptedPlacementTest and the engine inventory cover failure logging, AI policy, legacy placement and the wrapped send. See the [branch log](../branches/o-e-lytvynskyi-m16.md#log).
 
 #### NET-10 · Ingress and damage-path hardening
 - **Value:** Refused work is visible, and a misbehaving client stays bounded.

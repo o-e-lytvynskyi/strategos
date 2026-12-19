@@ -1,5 +1,6 @@
 package dev.strategos.mod.server.net;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.datafixers.util.Pair;
 import dev.strategos.core.protocol.BuildingMemoryState;
 import dev.strategos.core.protocol.Command;
@@ -214,8 +215,12 @@ public final class NetGateway {
 
     /** Forwards a filtered or pass-through packet at the listener's transport boundary (B6 single-sender boundary). */
     public static void sendTransportPacket(
-            Connection connection, Packet<?> packet, @Nullable PacketSendListener listener, boolean flush) {
-        connection.send(packet, listener, flush);
+            Connection connection,
+            Packet<?> packet,
+            @Nullable PacketSendListener listener,
+            boolean flush,
+            Operation<Void> original) {
+        original.call(connection, packet, listener, flush);
     }
 
     /** Refuses a payload type the server does not send ({@code spec} null or client-to-server) or an audience it lacks. */

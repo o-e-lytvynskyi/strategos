@@ -14,7 +14,6 @@ import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.ai.board.TreasuryMode;
 import dev.strategos.core.sim.build.BuildingView;
-import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.nav.MaterialKind;
 import java.util.List;
@@ -133,7 +132,7 @@ public final class Placement {
         if (crew == null) {
             return false;
         }
-        if (!view.needs(AiHint.NEEDS_BUILDERS) && !footprintVisible(view, bp, x, z, 0)) {
+        if (view.placementNeedsSight() && !footprintVisible(view, bp, x, z, 0)) {
             return false;
         }
         memory.set(Slots.SITE, memory.get(Slots.SITE) + 1);

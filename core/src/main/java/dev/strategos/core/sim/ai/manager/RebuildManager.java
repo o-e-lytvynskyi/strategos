@@ -20,7 +20,6 @@ import dev.strategos.core.sim.ai.board.BuildOrder;
 import dev.strategos.core.sim.ai.board.Request;
 import dev.strategos.core.sim.ai.board.Treasury;
 import dev.strategos.core.sim.build.BuildingView;
-import dev.strategos.core.sim.civ.AiHint;
 import java.util.List;
 
 /**
@@ -60,7 +59,7 @@ final class RebuildManager implements AiModule {
             return;
         }
         List<BuildingView> own = view.buildings();
-        boolean needsSight = !view.needs(AiHint.NEEDS_BUILDERS);
+        boolean needsSight = view.placementNeedsSight();
         for (DefenceLog.Loss l : losses) {
             TemplateId id = view.templateId(l.template());
             UnitTemplate t = id == null ? null : view.templates().byId(id);

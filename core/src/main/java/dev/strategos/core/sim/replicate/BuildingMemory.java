@@ -141,7 +141,11 @@ public record BuildingMemory(long updatedAt, List<Seen> buildings, List<Integer>
                 .apply(i, Influence::new));
     }
 
-    /** Last observed building identity, placement, health in 255ths, and territory influence. */
+    /**
+     * Last observed building identity, placement, health in 255ths, and territory influence.
+     * {@code tick} records when the viewer first learned or last observed a change to these values.
+     * Continued sight of an unchanged building leaves it untouched.
+     */
     public record Seen(
             int handle,
             TemplateId template,

@@ -32,6 +32,10 @@ final class Ownership {
         return !s.config().rules().play().revealMap();
     }
 
+    /**
+     * AI commands use the faction's first primary player slot. The top difficulty's opt-in exemption therefore
+     * follows the primary faction for every controller, including humans sharing it. Ownership checks still apply.
+     */
     private static boolean aiOmniscient(int primary, MatchState s) {
         if (!s.config().rules().play().aiVision()) return false;
         var ai = s.aiSlots().get(primary);

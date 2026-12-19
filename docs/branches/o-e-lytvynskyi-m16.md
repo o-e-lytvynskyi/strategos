@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M16 Hardening, 3 of 27 tasks done, [spec](../milestones/M16-hardening.md).
+- **Milestone:** M16 Hardening, 4 of 27 tasks done, [spec](../milestones/M16-hardening.md).
 - **In progress:** M16 integration since 2026-12-19. T4–T6, T9, T12, T16–T18, T20 and T21 are in parallel. T2–T3 and T24 still need hosted or owner evidence.
-- **Last finished task:** T6 (2026-12-19).
-- **Next task:** T7 · Integrate the fog filter and replay policy.
+- **Last finished task:** T7 (2026-12-19).
+- **Next task:** T8 · Finish damage and stale-epoch accounting.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -20,6 +20,12 @@
 ## Log
 
 ### 2026-12-19 — Integration
+
+- **T7 · FOW-08** — The lock contention test holds the logout monitor while 32 senders
+  deliver ordinary packets and bundles. The nested bundle control passes because NeoForge
+  flattens BundlePacket on construction. A review found that a failed repair lost pending
+  arrivals. Repairs now finish per viewer before the failure reaches the server boundary.
+  The working tree passed verifyFast and verify with 421 server cases.
 
 - **T6 · QA-22** — With the real guards temporarily removed, both BodyEvents tests,
   stale pairing, recipient replacement and the BlockFell GameTest failed as expected. The C2S
@@ -75,6 +81,13 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Keep AI sight keyed by primary faction, including a human co-controller of a very_hard AI
+  only with aiVision enabled. Changing that needs per-command controller origin. Preserve
+  legacy journal placement without the new sight check. Remove unused TeamVision in favour
+  of checking VisionSystem against a fresh projection. Memory ticks date the last change.
+  Replace the redirect with a composable wrap, retaining the logout guard only for terrain.
+  Restore the previous hook and inventory together if the engine no longer supports the wrap.
 
 - 2026-12-19 · Keep the GameTest callback order. The engine executes adjacent successful sequence steps
   on the same tick. Retain the explicit registry-read controls until a stronger probe exists.

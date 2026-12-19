@@ -25,6 +25,23 @@ class BuildingMemoryPersistenceTest {
     private static final TemplateId HOUSE = new TemplateId("strategos:building/house");
 
     @Test
+    void continuousSightOnlyAdvancesTheRememberedTickWhenAnObservedValueChanges() {
+        var h = SimHarness.builder().size(128, 128).factions(2).build();
+        h.spawn(A, new Vec2d(60, 64), 1, 0);
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(HOUSE, B, 64, 64, 0));
+        h.step();
+        var first = h.core().buildingMemory(A).buildings().getFirst();
+        h.runTicks(2);
+        assertThat(h.core().buildingMemory(A).buildings()).containsExactly(first);
+
+        KernelAccess.state(h.core()).buildings().setDamage(first.handle(), 100);
+        h.step();
+        var changed = h.core().buildingMemory(A).buildings().getFirst();
+        assertThat(changed.health()).isLessThan(first.health());
+        assertThat(changed.tick()).isEqualTo(h.tick()).isGreaterThan(first.tick());
+    }
+
+    @Test
     void unseenDestructionSurvivesSaveAndItsMemoryContributesToTheHash() {
         SimHarness original = withUnseenDestruction();
         BuildingMemory memory = original.core().buildingMemory(A);

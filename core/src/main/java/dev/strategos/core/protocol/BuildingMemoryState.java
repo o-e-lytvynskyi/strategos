@@ -15,7 +15,11 @@ public record BuildingMemoryState(int matchId, long tick, List<Entry> entries) {
     private static final int MAP_SPAN = 2_048;
     private static final int BUILDING_INDEX_START = (Handle.MAX_INDEX + 1) / 2;
 
-    /** Footprint spans are already rotated and measured along world X/Z; y is the absolute base height. */
+    /**
+     * Footprint spans are already rotated and measured along world X/Z. The base height y is absolute.
+     * {@code lastSeenTick} is the tick when the remembered building was first recorded or last changed.
+     * Unchanged observations leave it untouched, so it cannot measure time since loss of sight.
+     */
     public record Entry(
             int handle,
             TemplateId template,

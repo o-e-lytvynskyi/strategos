@@ -18,13 +18,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
@@ -81,11 +91,13 @@ class FogTerrainServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void offThreadTerrainDropsAndDisconnectsWithoutRunningTheFilter(boolean bundled) {
+    @ValueSource(ints = {0, 1, 2})
+    void offThreadTerrainDropsAndDisconnectsWithoutRunningTheFilter(int bundleDepth) {
         packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
-        var chunk = chunkPacket(0, 0);
-        var packet = bundled ? new ClientboundBundlePacket(List.of(chunk)) : chunk;
+        Packet<ClientGamePacketListener> packet = chunkPacket(0, 0);
+        for (int i = 0; i < bundleDepth; i++) {
+            packet = new ClientboundBundlePacket(List.of(new ClientboundSetTimePacket(1, 2, true), packet));
+        }
         var disconnects = new AtomicInteger();
         var filterCalls = new AtomicInteger();
 
@@ -247,6 +259,59 @@ class FogTerrainServiceTest {
         assertThat(result).isNull();
         assertThat(disconnects.get()).isEqualTo(1);
         assertThat(packetFilter.offThreadDrops()).isOne();
+    }
+
+    @Test
+    void passThroughInvokesTheWrappedTransportOnceWithTheOriginalArguments() {
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        var packet = new ClientboundSetTimePacket(1, 2, true);
+        var listener = PacketSendListener.thenRun(() -> {});
+        var sends = new ArrayList<Object[]>();
+
+        FogTerrainService.send(new Object(), connection, packet, listener, false, args -> {
+            sends.add(args);
+            return null;
+        });
+
+        assertThat(sends).hasSize(1);
+        assertThat(sends.getFirst()).containsExactly(connection, packet, listener, false);
+    }
+
+    @Test
+    void ordinaryPacketsAndBundlesPassWhileTheLogoutMonitorIsHeld() throws Exception {
+        int senderCount = 32;
+        var start = new CyclicBarrier(senderCount);
+        var packet = new ClientboundSetTimePacket(1, 2, true);
+        var bundle = new ClientboundBundlePacket(List.of(packet));
+        packetFilter.updateActiveFog(Set.of(Level.OVERWORLD), Map.of());
+        var tasks = new ArrayList<Callable<Void>>();
+        for (int i = 0; i < senderCount; i++) {
+            var viewer = new UUID(0, i);
+            var connection = new Object();
+            tasks.add(() -> {
+                start.await();
+                for (var ordinary : List.of(packet, bundle)) {
+                    var result =
+                            packetFilter.filterOrDrop(viewer, connection, ordinary, false, (v, p) -> null, v -> {});
+                    assertThat(result).isSameAs(packetFilter.passThrough);
+                }
+                return null;
+            });
+        }
+
+        // Hold the actual synchronized map throughout the sends. Even one lookup would block until timeout.
+        var closed = FogTerrainService.PacketFilter.class.getDeclaredField("closed");
+        closed.setAccessible(true);
+        try (var senders = Executors.newFixedThreadPool(senderCount)) {
+            synchronized (closed.get(packetFilter)) {
+                for (var result : senders.invokeAll(tasks, 10, TimeUnit.SECONDS)) {
+                    assertThat(result.isCancelled())
+                            .as("sender blocked on logout")
+                            .isFalse();
+                    result.get();
+                }
+            }
+        }
     }
 
     @Test

@@ -16,7 +16,7 @@
   ],
   "mixinHooks": [
     "dev.strategos.mod.mixin.LevelChunkMixin#setBlockState",
-    "dev.strategos.mod.mixin.ServerCommonPacketListenerImplMixin#send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+    "@WrapOperation dev.strategos.mod.mixin.ServerCommonPacketListenerImplMixin#send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
     "dev.strategos.mod.mixin.ServerGamePacketListenerImplMixin#handleTeleportToEntityPacket",
     "dev.strategos.mod.mixin.ServerPlayerMixin#attack",
     "dev.strategos.mod.mixin.ServerPlayerMixin#broadcastToPlayer",

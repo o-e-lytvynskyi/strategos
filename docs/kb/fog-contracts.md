@@ -1,6 +1,6 @@
 # Fog contracts and runtime integration
 
-The core contracts are `TeamVision`, `BuildingMemory`, `FogAudience` and
+The core contracts are `VisionSystem`, `BuildingMemory`, `FogAudience` and
 `ScoutKnowledge`. After their T1–T6 foundation phase on the delivered M6 base, M8
 T7–T12 integrated them into the multiplayer runtime (`VisionSystem`,
 `BuildingMemories`, `FogGate`/`FogAudience`, and `AiView`/`ScoutKnowledge`), wired
@@ -17,12 +17,20 @@ Generation wrapping still needs the live adapter's identity/lifetime policy.
 
 ## A union is not persistent exploration
 
-TeamVision queries only the viewer and directly authorized vision sources, in the
+`VisionSystem.projectTeams` combines only the viewer and directly authorized vision sources, in the
 source-to-viewer direction. It does not transitively grant an ally's allies and
-does not add a second hysteresis layer over M6's VisibilityIndex. Its explored
-query returns the sources' current union. Before diplomacy removes a source,
-materialize already received exploration into the viewer's saved M6 explored
-state. Do not erase terrain knowledge merely by removing sharing.
+does not add a second hysteresis layer over M6's VisibilityIndex. Keep received exploration in the
+viewer's saved history across team changes. `TeamVisionRuntimeTest` compares the
+cached projection to a fresh system after motion, changes of allies and restore.
+
+`BuildingMemory.Seen.tick` and `BuildingMemoryState.Entry.lastSeenTick` record
+the last observable change. A stationary, unchanged building retains its timestamp
+even while visible. Neither field gives a time since sight was lost.
+
+The opt-in `aiVision` exemption follows the primary faction of the controller.
+A second human controller of a `very_hard` AI faction shares the exemption.
+It grants no extra ownership. Lower levels and matches without the option still
+require ordinary visibility. Legacy replay AI keeps its original placement rules.
 
 ## Absence and old events are not observations
 

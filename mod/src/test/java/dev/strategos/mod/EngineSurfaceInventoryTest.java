@@ -175,8 +175,11 @@ class EngineSurfaceInventoryTest {
                                     @Override
                                     public @Nullable AnnotationVisitor visitAnnotation(
                                             String descriptor, boolean visible) {
-                                        if (!descriptor.startsWith("Lorg/spongepowered/asm/mixin/injection/"))
+                                        boolean wraps = descriptor.equals(
+                                                "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;");
+                                        if (!wraps && !descriptor.startsWith("Lorg/spongepowered/asm/mixin/injection/"))
                                             return null;
+                                        String hook = (wraps ? "@WrapOperation " : "") + mixin + "#";
                                         return new AnnotationVisitor(Opcodes.ASM9) {
                                             @Override
                                             public @Nullable AnnotationVisitor visitArray(String name) {
@@ -184,8 +187,7 @@ class EngineSurfaceInventoryTest {
                                                 return new AnnotationVisitor(Opcodes.ASM9) {
                                                     @Override
                                                     public void visit(@Nullable String name, @Nullable Object value) {
-                                                        if (value instanceof String target)
-                                                            hooks.add(mixin + "#" + target);
+                                                        if (value instanceof String target) hooks.add(hook + target);
                                                     }
                                                 };
                                             }

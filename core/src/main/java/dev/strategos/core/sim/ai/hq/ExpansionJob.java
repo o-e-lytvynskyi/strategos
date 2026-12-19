@@ -14,7 +14,6 @@ import dev.strategos.core.sim.ai.Placement;
 import dev.strategos.core.sim.ai.ScoutKnowledge;
 import dev.strategos.core.sim.ai.SiteFinder;
 import dev.strategos.core.sim.build.BuildingView;
-import dev.strategos.core.sim.civ.AiHint;
 import dev.strategos.core.sim.econ.NodeView;
 import dev.strategos.core.sim.nav.MaterialKind;
 import java.util.ArrayList;
@@ -148,7 +147,7 @@ public final class ExpansionJob implements AiJob {
         int best = (int) ((cursor >>> (64 - 2 * INDEX_BITS)) & ((1 << INDEX_BITS) - 1)) - 1;
         int looks = (int) ((cursor >>> SCORE_BITS) & ((1 << LOOK_BITS) - 1));
         long bestScore = (cursor & ((1L << SCORE_BITS) - 1)) - SCORE_ZERO;
-        boolean needsSight = !view.needs(AiHint.NEEDS_BUILDERS);
+        boolean needsSight = view.placementNeedsSight();
         if (needsSight && best >= 0) {
             int x = (int) (candidates[best] >>> 20) & 0xFFFFF;
             int z = (int) candidates[best] & 0xFFFFF;

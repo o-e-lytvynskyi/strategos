@@ -208,6 +208,12 @@ final class QueriesImpl implements MatchQueries {
     }
 
     @Override
+    public boolean aiPlacementNeedsSight(FactionSlot faction) {
+        // Legacy journals predate the sight check. Skipping a site would change both commands and planner state.
+        return !state.legacyReplay() && MatchQueries.super.aiPlacementNeedsSight(faction);
+    }
+
+    @Override
     public boolean usesResource(FactionSlot faction, String resource) {
         List<ResourceDef> all = state.config().rules().economy().resources();
         for (int r = 0; r < all.size(); r++) {
