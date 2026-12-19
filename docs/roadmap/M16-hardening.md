@@ -67,7 +67,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
      self-hosted runner with the owner's word (D: a green `perf` run).
   4. No Python tool in `tools/` is run by no workflow (L0: a check in `verify`).
 - **Tests:** L0, D · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### QA-21 · Race-free and load-proof tests
 - **Value:** A red test means a defect, never a busy machine.
@@ -93,7 +93,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
      (ADR-0026); none compares wall time with a constant on a shared runner (L3).
   3. `mounted_cost` interleaves its phases, and its ratio holds under the simulated desktop (L6).
 - **Tests:** L3, L6 · **Depends on:** QA-20 · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### QA-22 · The test gaps the reviews named
 - **Value:** Every guard the code relies on has a test that fails without it.
@@ -126,7 +126,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
      one level per gap, named in the spec).
   2. The M8 audit table cites only tests that drive its rows (D).
 - **Tests:** L1, L2, L3, D · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### FOW-08 · Fog and terrain-secrecy cleanups
 - **Value:** The fog stays fair and cheap, and its logs stay readable under a fault (P5).
@@ -158,7 +158,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   3. The mixin inventory lists `@WrapOperation`, and the terrain-secrecy GameTests pass unchanged (L3).
   4. The `aiOmniscient` exemption follows the decision taken, with a negative control (L1).
 - **Tests:** L1, L2, L3 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### NET-10 · Ingress and damage-path hardening
 - **Value:** Refused work is visible, and a misbehaving client stays bounded.
@@ -172,7 +172,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   2. A client sending stale-epoch packets forever is handled by the decided rule, with a control that an
      honest reconnect is not affected (L2).
 - **Tests:** L2 · **Depends on:** — · **Size:** S · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### MAP-09 · The map pipeline's deferred minors
 - **Value:** Authoring and starting maps never stalls the server or loses a package.
@@ -203,7 +203,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   4. Map commands enforce the namespace, cooldown and permissions, with a non-op negative control (L3).
   5. Skipped presets are shown to the player and kept on save (L2).
 - **Tests:** L0, L2, L3 · **Depends on:** — · **Size:** L · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### PERF-19 · Honest perf evidence
 - **Value:** Every perf number is what it claims to be.
@@ -224,7 +224,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   3. The M12 perf reports are validated like M11's (L0).
   4. `jmhCompare` on `main` is green on a quiet Mac, with the run's validity recorded (L6).
 - **Tests:** L0, L6 · **Depends on:** QA-20 · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### PERF-20 · Hot-path costs the reviews found
 - **Value:** Large matches stay inside budget A as content grows.
@@ -241,7 +241,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   2. `collect`'s cost is independent of entities far from every pile (L1: an operation count; L6: the scene).
   3. A static world publishes no page whose content did not change (L1).
 - **Tests:** L1, L6 · **Depends on:** PERF-19 · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### CORE-13 · Classes back under the size limit
 - **Value:** Code a new developer can read; reviews that fit in one sitting.
@@ -256,7 +256,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. No production or harness class exceeds 800 lines (L0: a size check in `verify`, so it cannot drift again).
   2. Every golden journal, state hash and golden image is unchanged (L1, L3).
 - **Tests:** L0, L1, L3 · **Depends on:** QA-20 · **Size:** L · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### CORE-14 · Terrain and persistence correctness leftovers
 - **Value:** A restart is indistinguishable from an uninterrupted match (P1).
@@ -272,7 +272,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   2. The lobby and the match agree on a civ-less scenario slot's palette (L1).
   3. The crowd soak reports kept give-ups (L1).
 - **Tests:** L1 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### BLD-18 · Wall towers closed to the enemy
 - **Value:** Walls resist everything but siege, as BLD-14 promised (P4).
@@ -284,7 +284,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
      owner's units and allies' units can (L1).
   2. In game, an enemy army ordered inside a wall goes round it or attacks it, and never climbs it (L3).
 - **Tests:** L1, L3 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### ORD-09 · Force attack on one's own unit in locked teams
 - **Value:** Orders do what ORD-05 says (P3).
@@ -294,7 +294,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
 - **Acceptance:**
   1. The decided rule holds, with a control for an ally's unit (L1).
 - **Tests:** L1 · **Depends on:** — · **Size:** S · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### UI-22 · Replay browser follow-ups
 - **Value:** Replays of modded matches play, and opening one never freezes the client.
@@ -307,7 +307,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. A replay recorded with a custom catalogue plays back with that catalogue (L2).
   2. Decoding runs off the render thread, with a progress state and cancel (L3; L4 with consent for the screen).
 - **Tests:** L2, L3, L4 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### DATA-06 · Content and scenario diagnostics follow-ups
 - **Value:** Content authors see every mistake at load time.
@@ -321,7 +321,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   2. An out-of-arena scenario is rejected with a message the player sees (L2).
   3. Campaign carry-over follows the decided rule (L1).
 - **Tests:** L1, L2 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### CAM-08 · The commander's first-person view on the hero
 - **Value:** First person shows the commander's own body (P2).
@@ -332,7 +332,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. `V` binds the player's view to the hero's body and follows it, and leaving restores the camera (L3).
   2. The view frames the hero's surroundings correctly (L4, with consent).
 - **Tests:** L3, L4 · **Depends on:** — · **Size:** L · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### QA-23 · Records and documentation drift
 - **Value:** The documents tell the truth about the code.
@@ -350,7 +350,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. `roadmap.py check` and `claims.py check` are green, and a new check fails on a duplicate ADR number or
      an index status that differs from the file (L0).
 - **Tests:** L0, D · **Depends on:** — · **Size:** S · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 #### QA-24 · Dependency alerts triaged
 - **Value:** Known vulnerabilities are either fixed or consciously accepted.
@@ -365,7 +365,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   1. No Dependabot alert stays open without a recorded decision. `verify` and `dependency-review` are green
      after the bumps (D).
 - **Tests:** L0, D · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** proposed
+- **Status:** specified
 
 ---
 

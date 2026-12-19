@@ -662,29 +662,27 @@ Cards: [roadmap/M15-long-tail.md](roadmap/M15-long-tail.md#cards). 8 cards, at m
 
 ### M16 · Hardening
 
-Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at most 66 card-days. Proposed on
-the owner's word of 2026-12-18 (every problem found while building M0–M15, in one milestone); the cards are
-`proposed` until the owner approves them.
+Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at most 66 card-days. [Implementation spec](milestones/M16-hardening.md). Assigned by the owner on 2026-12-19.
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| QA-20 | CI gates green and trustworthy | M | — | proposed |
-| QA-21 | Race-free and load-proof tests | M | QA-20 | proposed |
-| QA-22 | The test gaps the reviews named | M | — | proposed |
-| FOW-08 | Fog and terrain-secrecy cleanups | M | — | proposed |
-| NET-10 | Ingress and damage-path hardening | S | — | proposed |
-| MAP-09 | The map pipeline's deferred minors | L | — | proposed |
-| PERF-19 | Honest perf evidence | M | QA-20 | proposed |
-| PERF-20 | Hot-path costs the reviews found | M | PERF-19 | proposed |
-| CORE-13 | Classes back under the size limit | L | QA-20 | proposed |
-| CORE-14 | Terrain and persistence correctness leftovers | M | — | proposed |
-| BLD-18 | Wall towers closed to the enemy | M | — | proposed |
-| ORD-09 | Force attack on one's own unit in locked teams | S | — | proposed |
-| UI-22 | Replay browser follow-ups | M | — | proposed |
-| DATA-06 | Content and scenario diagnostics follow-ups | M | — | proposed |
-| CAM-08 | The commander's first-person view on the hero | L | — | proposed |
-| QA-23 | Records and documentation drift | S | — | proposed |
-| QA-24 | Dependency alerts triaged | M | — | proposed |
+| QA-20 | CI gates green and trustworthy | M | — | specified |
+| QA-21 | Race-free and load-proof tests | M | QA-20 | specified |
+| QA-22 | The test gaps the reviews named | M | — | specified |
+| FOW-08 | Fog and terrain-secrecy cleanups | M | — | specified |
+| NET-10 | Ingress and damage-path hardening | S | — | specified |
+| MAP-09 | The map pipeline's deferred minors | L | — | specified |
+| PERF-19 | Honest perf evidence | M | QA-20 | specified |
+| PERF-20 | Hot-path costs the reviews found | M | PERF-19 | specified |
+| CORE-13 | Classes back under the size limit | L | QA-20 | specified |
+| CORE-14 | Terrain and persistence correctness leftovers | M | — | specified |
+| BLD-18 | Wall towers closed to the enemy | M | — | specified |
+| ORD-09 | Force attack on one's own unit in locked teams | S | — | specified |
+| UI-22 | Replay browser follow-ups | M | — | specified |
+| DATA-06 | Content and scenario diagnostics follow-ups | M | — | specified |
+| CAM-08 | The commander's first-person view on the hero | L | — | specified |
+| QA-23 | Records and documentation drift | S | — | specified |
+| QA-24 | Dependency alerts triaged | M | — | specified |
 
 ### M17 · Playtest 1
 
