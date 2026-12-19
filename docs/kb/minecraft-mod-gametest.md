@@ -229,3 +229,13 @@ The AI soak runs one seed per hosted job. The loop index starts at zero on every
 so using it to rotate difficulty silently makes all twenty jobs very easy. Use the global
 one-based seed minus one and verify the level from the log. The XML records the case name
 converted by `StrategosGameTests.name`, with lower-case words joined by underscores.
+
+## A remote GameTest region needs its own chunk loads
+
+A match made by `MatchFixture.create` in a remote space with no map uses `RegionPolicy`.
+It has no player nearby and no arena tickets. Since M13, `SliceCapture` calls `getChunkNow`
+and `PageJobs.prewarm` parks absent pages until a chunk-load event. Waiting longer cannot
+cause that event. In M16 the generated 512-square test still had zero pages after 113 s at
+20 TPS. Generate each chunk intersecting the space with `ServerLevel.getChunk(x, z)` on the
+test thread immediately before creating the fixture. Count that generation in the measured
+interval. This leaves the production rule against loading chunks during capture intact.

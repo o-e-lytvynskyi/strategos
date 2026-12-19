@@ -68,6 +68,9 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   4. No Python tool in `tools/` is run by no workflow (L0: a check in `verify`).
 - **Tests:** L0, D · **Depends on:** — · **Size:** M · **Tier:** —
 - **Status:** in_progress
+- **Note:** 2026-12-19 — [M16 T1–T3](../milestones/M16-hardening.md#4-progress) passed the local
+  evidence checks, a real seed 7 replay, all six slow shards (96 cases) and the isolated
+  generated prewarm. Hosted full-ci and perf results are outstanding.
 
 #### QA-21 · Race-free and load-proof tests
 - **Value:** A red test means a defect, never a busy machine.

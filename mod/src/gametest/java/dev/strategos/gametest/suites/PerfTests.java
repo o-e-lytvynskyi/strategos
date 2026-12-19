@@ -697,9 +697,21 @@ public final class PerfTests {
         MatchSpace space =
                 new MatchSpace(h.getLevel().dimension(), origin, 512, 512, origin.getY(), origin.getY() + 63);
         long start = System.nanoTime();
+        // This remote region has no player or arena tickets. Since M13, capture only reads loaded chunks.
+        // Generate the whole footprint in this tick, inside the same budget as capture and publication.
+        for (int cx = space.minChunk().x; cx <= space.maxChunk().x; cx++) {
+            for (int cz = space.minChunk().z; cz <= space.maxChunk().z; cz++) {
+                h.getLevel().getChunk(cx, cz);
+            }
+        }
         MatchRuntime rt = MatchFixture.create(h, space, MatchFixture.options(SimHarness.DEFAULT_SEED, h));
         h.startSequence()
-                .thenWaitUntil(() -> check(core(rt).queries().pageRefs().size() == 1_024, "prewarm"))
+                .thenWaitUntil(() -> {
+                    int pages = core(rt).queries().pageRefs().size();
+                    check(
+                            pages == 1_024,
+                            "prewarm: " + pages + "/1024 pages after " + (System.nanoTime() - start) / MS + " ms");
+                })
                 .thenExecute(() -> {
                     long millis = (System.nanoTime() - start) / MS;
                     long bytes = core(rt).queries().navigationBytes();

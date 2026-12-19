@@ -40,8 +40,11 @@ Aggregate tasks:
   before a task is done and before a commit;
 - `./gradlew verifyClient` = L4 (`:mod:runScenario`), with consent;
 - `./gradlew verifyPerf` = L6 (`:core:jmh`, `:core:jmhCompare` against the owner-approved
-  `perf/baseline-m4pro.json`, `:mod:runGameTestPerf`); 96 s in M0, about 27 minutes at M1's close. CI runs JMH, `:core:jmhSpeedRatio` and
-  the perf GameTests at three times the budgets weekly (`.github/workflows/perf.yml`). Since 2026-10-25 CI runs on pull requests
+  `perf/baseline-m4pro.json`, both perf GameTest batches and `:core:replaySeekPerf`). In the default
+  `perf.yml` matrix the regular runner measures JMH and the speed ratio, runs the shorter scenes
+  and checks replay seek. Prewarm runs alone. The long scenes run in two groups. Each runner
+  checks its actual XML against its selection. The same CI factors, tick counts and timeouts apply.
+  Since 2026-10-25 CI runs on pull requests
   to `main` only, never on pushes: `verify.yml` on every hand-in pull request that is not a draft; `nightly.yml`
   (the workflow `full-ci`: `verifySlow`, `verifySoak`) and `perf.yml` when a maintainer adds the label `full-ci` or
   `perf`; `records.yml` (tools' tests, `roadmap.py check`, `claims.py check`) on pull requests touching the records.

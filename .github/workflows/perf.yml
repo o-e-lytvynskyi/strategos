@@ -1,7 +1,5 @@
-# L6 on Linux (M0 T12 and T18, QA-08): JMH and the CI-to-M4 Pro speed ratio, then the perf GameTests at
-# 3x the budgets. Since 2026-10-25 by hand or on a hand-in pull request labelled `perf` by a maintainer (no schedule):
-# the 24-scene serial suite includes a full thirty-minute MVP soak, so it runs when hot-path work is reviewed. Actions are pinned to the
-# commit of the tag in the comment.
+# L6 on Linux (QA-08, QA-20): manual dispatch or a hand-in pull request labelled `perf` by a maintainer.
+# Run measurements serially on each host. Actions are pinned to the commit of the tag in the comment.
 name: perf
 
 on:
@@ -45,9 +43,26 @@ permissions:
 jobs:
   perf:
     if: (github.event_name == 'workflow_dispatch' && !inputs.paired_jmh && !inputs.template_diagnostic && !inputs.s11 && !inputs.m7 && !inputs.m8 && !inputs.m12) || (github.event.pull_request.draft == false && github.event.label.name == 'perf')
+    name: perf (${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    # Outlive the existing 150-minute process bound plus build/report overhead; all measured gates stay unchanged.
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # -Pperf.filter replaces the local filter. test_perf_shards.py checks both batches against PerfTests.
+        include:
+          - shard: regular
+            tasks: :core:jmh :core:jmhSpeedRatio :mod:runGameTestPerf :core:replaySeekPerf
+            filter: '(?!m_7_|m_12_|mvp_|territory_|m_10_|m_11_|m_13_|m_14_expansion|prewarm_512_generated$)'
+          - shard: prewarm
+            tasks: :mod:runGameTestPerf
+            filter: 'prewarm_512_generated$'
+          - shard: early
+            tasks: :mod:runGameTestPerfLong
+            filter: '(mvp_|territory_|m_10_)'
+          - shard: late
+            tasks: :mod:runGameTestPerfLong
+            filter: '(m_11_|m_13_|m_14_expansion)'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -62,14 +77,18 @@ jobs:
       # here it runs its first 2,400 ticks, two minutes; the full ten run locally in verifyPerf (M1 T26). The first
       # loop's and the economy's soaks run three minutes each here, fifteen locally (M4 T28).
       - name: perf
-        run: ./gradlew --console=plain --max-workers=2 :core:jmh :core:jmhSpeedRatio :mod:runGameTestPerf :mod:runGameTestPerfLong :core:replaySeekPerf -Pperf.ciFactor=3 -Psoak.ticks=2400 -Ploop.ticks=3600
+        run: >-
+          ./gradlew --console=plain --max-workers=2 ${{ matrix.tasks }}
+          '-Pperf.filter=${{ matrix.filter }}' -Pperf.ciFactor=3 -Psoak.ticks=2400 -Ploop.ticks=3600
+      - name: Require the complete selected GameTest inventory
+        run: python3 tools/perf_shards.py --tasks '${{ matrix.tasks }}' --filter '${{ matrix.filter }}'
       - name: Reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: perf-reports
+          name: perf-reports-${{ matrix.shard }}
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: error
           path: |
             core/build/reports/jmh/
             core/build/reports/perf/

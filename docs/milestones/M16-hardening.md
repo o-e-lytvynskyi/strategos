@@ -74,7 +74,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 
 - [x] T1 (2026-12-19)
 - [ ] T2 — local 6/6 shards and 96/96 cases on 2026-12-19, hosted full-ci evidence pending.
-- [ ] T3
+- [ ] T3 — local prewarm 1,277 ms and 2,224,400 bytes on 2026-12-19, hosted perf evidence pending.
 - [ ] T4
 - [ ] T5
 - [ ] T6

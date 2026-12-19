@@ -8,8 +8,8 @@
 
 - **Milestone:** M16 Hardening, 2 of 27 tasks done, [spec](../milestones/M16-hardening.md).
 - **In progress:** M16 T2–T3 (QA-20) and T24 (QA-24) since 2026-12-19.
-- **Last finished task:** T23 (2026-12-19).
-- **Next task:** T2 · Run slow classes in measured partitions.
+- **Last finished task:** T23 (2026-12-19), commit f45bcd75.
+- **Next task:** T5 · Close the independent core test gaps while T2 and T3 await hosted evidence.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -22,6 +22,11 @@
 ### 2026-12-19 — M16 claim and CI checks
 
 - No competing claim or reservation. Roadmap check passed for 278 cards.
+- **T3 · QA-20, local** — The hosted perf matrix covers 28 regular, one prewarm and 6 + 5 long
+  scenes. The local prewarm reproduced zero pages in 353 ms and still zero after 113 s with
+  pacing. Explicit generation inside the measured interval passed at 1,277 ms, 2,224,400 nav
+  bytes, all 1,024 pages. The XML and JSON checker passed. Final verifyFast + verify passed
+  in 88 s, 122 Python tests and 420 GameTests (65.67 s). Hosted perf still required.
 - **T2 · QA-20, local** — All six slowTest partitions executed with `--rerun`. Times by shard were
   271, 165, 158, 152, 171 and 157 seconds. Exact XML aggregation matched 45 classes and 96 cases.
   Dry selection rejected shard 7. The local results exercised the working tree and do not count
@@ -30,7 +35,9 @@
 - **T23 · QA-23** — 9 roadmap tests. Confirmed and corrected all three ADR mismatches, resolved four stale night-vision references and closed PERF-11 on M14's recorded result. No branches removed. Integrated verify passed in 102 s.
 - **T1 · QA-20** — The stale XML name, old log format and wrong single-seed difficulty now fail their regression controls. All 96 T1 Python tests pass. The integrated verifyFast passed in 88 s and verify in 102 s (4,482 core, 815 mod, 420 server and 200 soak cases including concurrent M16 checks).
 - **Spec** — 17 cards, 27 tasks. Baseline verifyFast passed in 91 s. The existing slow XML has 45 classes and 96 tests in 1,041 s, with one class taking 261 s.
-- **Next:** Record T3 prewarm and require hosted evidence for both matrices at hand-in.
+- **Next:** T5–T6 (QA-22) can proceed independently. For T4, sample the first matching
+  building frame before switching to the 20-tick cadence. Lobby and camera checks need
+  tick-based guards. Run full slow batches under load and on CI separately from the L1 shards.
 
 ## For the owner
 
@@ -55,6 +62,10 @@
 
 ## Decisions taken
 
+- 2026-12-19 · Load the remote fixture footprint synchronously in the measured GameTest.
+  The region has no tickets or player. Production capture remains non-loading. Remove the
+  fixture step only if the test owns another source of chunk residency inside the same budget.
+
 - 2026-12-19 · Keep the existing game/build advisory decisions version-specific. An offline record check runs on private pull requests, with a separate authenticated read-only comparison to open alerts. Update the record and independent checksum on platform changes. No global advisory exclusions.
 - 2026-12-19 · Runner, two research trials and one independent review (Codex GPT-6.3 Astra high) passed. The runner confirmed seed 7 was easy over 54,000 ticks with replay equality. Research identified the decay sampling phase and toolchain pins. Review added a negative control for dropping a version when the same alert is still recorded elsewhere.
 
@@ -76,4 +87,5 @@
 
 ## Pitfalls
 
+- [Remote GameTest regions](../kb/minecraft-mod-gametest.md#a-remote-gametest-region-needs-its-own-chunk-loads).
 - [Dry-run cardinality](../kb/minecraft-mod-build.md#junit-dry-runs-and-parameterized-tests) and [global seed positions](../kb/minecraft-mod-gametest.md#a-sharded-gametest-keeps-its-full-run-position).
