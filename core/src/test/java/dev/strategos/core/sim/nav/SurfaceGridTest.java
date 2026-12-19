@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.strategos.core.testkit.VoxelFixtures;
 import dev.strategos.core.testkit.VoxelWorld;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The grid of pages: links across page edges, copy-on-write publication, node numbers. */
@@ -64,6 +65,21 @@ class SurfaceGridTest {
         assertThat(Surface.floor(before.surface(20, 3, 0)))
                 .as("a job's snapshot keeps the old page")
                 .isEqualTo(16);
+    }
+
+    @Test
+    void everyChangedPageAdvancesTheRestingGroundVersion() {
+        SurfaceGrid low = VoxelFixtures.flat(32, 16, 16, 1).grid();
+        SurfaceGrid high = VoxelFixtures.flat(32, 16, 16, 2).grid();
+        SurfaceGrid raised = low.publishAll(List.of(high.page(0, 0), high.page(1, 0)));
+        assertThat(raised.version()).isEqualTo(low.version() + 2);
+        assertThat(raised.absFloor(4, 8, 0)).isEqualTo(32);
+
+        SurfaceGrid restored = raised.install(List.of(PageSummary.of(low, 0), PageSummary.of(low, 1)));
+        assertThat(restored.version()).isEqualTo(raised.version() + 2);
+        SurfaceGrid resident = restored.publish(low.page(0, 0));
+        assertThat(resident.version()).isEqualTo(restored.version() + 1);
+        assertThat(resident.absFloor(4, 8, 0)).isEqualTo(16);
     }
 
     @Test

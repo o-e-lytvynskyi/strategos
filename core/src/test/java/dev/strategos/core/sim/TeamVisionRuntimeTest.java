@@ -50,6 +50,109 @@ class TeamVisionRuntimeTest {
     }
 
     @Test
+    void cachedProjectionTracksAllyMovementAndTeamChanges() {
+        var unlocked = DiplomacyState.identity(3).withTeam(B, 0);
+        int own = h.spawn(A, new Vec2d(36, 36), 1, 0)[0];
+        int ally = h.spawn(B, new Vec2d(120, 120), 1, 0)[0];
+        int enemy = h.spawn(C, new Vec2d(244, 240), 1, 0)[0];
+        int oldCell = VisionGrid.cellOf(120);
+        int newCell = VisionGrid.cellOf(240);
+        assertThat(vision.grid(0).count(oldCell, oldCell)).isZero();
+
+        MatchStateIo.restoreDiplomacy(state, unlocked.lockTeams());
+        stepAndCompareFresh(h, own, ally, enemy);
+        assertThat(vision.grid(0).count(oldCell, oldCell)).isOne();
+        assertThat(vision.visibility(0).isVisible(enemy)).isFalse();
+        long version = vision.grid(0).changeVersion();
+        stepAndCompareFresh(h, own, ally, enemy);
+        assertThat(vision.grid(0).changeVersion())
+                .as("unchanged projection reused")
+                .isEqualTo(version);
+
+        place(ally, 240, 240);
+        stepAndCompareFresh(h, own, ally, enemy);
+        assertThat(vision.grid(0).count(oldCell, oldCell)).isZero();
+        assertThat(vision.grid(0).count(newCell, newCell)).isOne();
+        assertThat(vision.visibility(0).isVisible(enemy)).isTrue();
+
+        MatchStateIo.restoreDiplomacy(state, unlocked);
+        stepAndCompareFresh(h, own, ally, enemy);
+        assertThat(vision.grid(0).count(newCell, newCell)).isZero();
+        assertThat(vision.grid(0).isExplored(newCell, newCell)).isTrue();
+        assertThat(vision.visibility(0).isVisible(enemy)).isFalse();
+        MatchStateIo.restoreDiplomacy(state, unlocked.lockTeams());
+        stepAndCompareFresh(h, own, ally, enemy);
+        assertThat(vision.grid(0).count(newCell, newCell)).isOne();
+    }
+
+    @Test
+    void restoredProjectionAccumulatesNewAllyExplorationOnTheFirstLiveTick() {
+        int own = h.spawn(A, new Vec2d(36, 36), 1, 0)[0];
+        int ally = h.spawn(B, new Vec2d(120, 120), 1, 0)[0];
+        int formerAlly = h.spawn(C, new Vec2d(240, 240), 1, 0)[0];
+        MatchStateIo.restoreDiplomacy(
+                state, DiplomacyState.identity(3).withTeam(C, 0).lockTeams());
+        h.step();
+        int cell = VisionGrid.cellOf(120);
+        assertThat(vision.grid(0).isExplored(cell, cell)).isFalse();
+        assertThat(vision.saveReceived()).isNotEmpty();
+        // Lock between vision samples. Rebuild must share sight without yet recording received history.
+        MatchStateIo.restoreDiplomacy(
+                state, DiplomacyState.identity(3).withTeam(B, 0).lockTeams());
+        VisionSystem fresh = new VisionSystem(state.config());
+        fresh.restore(vision.save());
+        fresh.restoreReceived(vision.saveReceived());
+        fresh.rebuild(state);
+        var restored = SimHarness.restore(h.core().snapshot(), h.queries().templates());
+        var back = KernelAccess.state(restored.core());
+        var cached = Objects.requireNonNull(back.visionSystem());
+        assertProjection(cached, fresh, own, ally, formerAlly);
+        assertThat(cached.grid(0).count(cell, cell)).isOne();
+        assertThat(cached.saveReceived()).isEqualTo(vision.saveReceived());
+
+        stepAndCompareFresh(restored, own, ally, formerAlly);
+        assertThat(cached.saveReceived()).isNotEqualTo(vision.saveReceived());
+        MatchStateIo.restoreDiplomacy(back, DiplomacyState.identity(3));
+        stepAndCompareFresh(restored, own, ally, formerAlly);
+        assertThat(cached.grid(0).count(cell, cell)).isZero();
+        assertThat(cached.grid(0).isExplored(cell, cell)).isTrue();
+    }
+
+    private static void stepAndCompareFresh(SimHarness harness, int... units) {
+        var state = KernelAccess.state(harness.core());
+        var cached = Objects.requireNonNull(state.visionSystem());
+        // Start with the preceding tick's history, never the cached projection or its new received bits.
+        var fresh = new VisionSystem(state.config());
+        fresh.restoreReceived(cached.saveReceived());
+        fresh.restore(cached.save());
+        harness.step();
+        fresh.run(state);
+        assertProjection(cached, fresh, units);
+    }
+
+    private static void assertProjection(VisionSystem cached, VisionSystem fresh, int... units) {
+        for (int viewer = 0; viewer < 3; viewer++) {
+            var actual = cached.grid(viewer);
+            var expected = fresh.grid(viewer);
+            for (int z = 0; z < expected.cellsZ(); z++) {
+                for (int x = 0; x < expected.cellsX(); x++) {
+                    assertThat(actual.count(x, z))
+                            .as("viewer %d cell (%d,%d)", viewer, x, z)
+                            .isEqualTo(expected.count(x, z));
+                }
+            }
+            for (int unit : units) {
+                assertThat(cached.visibility(viewer).isVisible(unit))
+                        .isEqualTo(fresh.visibility(viewer).isVisible(unit));
+            }
+            assertThat(actual.saveExplored())
+                    .as("viewer %d exploration", viewer)
+                    .isEqualTo(expected.saveExplored());
+        }
+        assertThat(cached.saveReceived()).as("received exploration").isEqualTo(fresh.saveReceived());
+    }
+
+    @Test
     void receivedExplorationPersistsButIsNeverRetransmitted() {
         h.schedule(
                 1,

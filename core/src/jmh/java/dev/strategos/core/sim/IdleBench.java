@@ -46,22 +46,38 @@ public class IdleBench {
                 first.add(TerrainPage.build(page, world.slice(page), builder));
             }
         }
-        first.add(new CommandEnvelope(
-                PlayerSlot.ADMIN,
-                1,
-                0,
-                new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(0), new Vec2d(8.5, 8.5), 150, 6)));
-        first.add(new CommandEnvelope(
-                PlayerSlot.ADMIN,
-                2,
-                0,
-                new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(1), new Vec2d(39.5, 39.5), 150, 6)));
+        // Random clusters keep pushing apart. At this pitch even an interior unit has just four
+        // neighbours within separation range, so idle planning can reach the ORCA rest shortcut.
+        int sequence = 1;
+        for (int faction = 0; faction < 2; faction++) {
+            double centre = faction == 0 ? 8.5 : 39.5;
+            for (int z = 0; z < 10; z++) {
+                for (int x = 0; x < 15; x++) {
+                    Vec2d position = new Vec2d(centre + (x - 7) * 1.125, centre + (z - 4.5) * 1.125);
+                    first.add(new CommandEnvelope(
+                            PlayerSlot.ADMIN,
+                            sequence++,
+                            0,
+                            new SpawnUnits(TemplateSet.DEBUG_WALKER, new FactionSlot(faction), position, 1, 0)));
+                }
+            }
+        }
         core.step(new TickInputs(1, first));
-        for (int i = 0; i < 200; i++) {
-            core.step(TickInputs.empty(core.queries().tick() + 1));
+        for (int remaining = 200; remaining > 0; remaining--) {
+            TickOutputs out = core.step(TickInputs.empty(core.queries().tick() + 1));
+            // Check all four staggered idle-planning turns at the end of warm-up.
+            if (remaining <= 4 && out.bodies().count() != 0) {
+                throw new IllegalStateException("units still moving at tick " + out.tick());
+            }
         }
         if (core.queries().unitCount() != 300) {
             throw new IllegalStateException("the idle benchmark must measure 300 units");
+        }
+        for (int handle : core.queries().unitHandles()) {
+            UnitView unit = core.queries().unit(handle);
+            if (unit == null || unit.state() != UnitState.IDLE) {
+                throw new IllegalStateException("unit is not idle: " + handle);
+            }
         }
     }
 

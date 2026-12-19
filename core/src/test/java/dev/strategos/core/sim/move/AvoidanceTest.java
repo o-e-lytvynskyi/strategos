@@ -2,7 +2,9 @@ package dev.strategos.core.sim.move;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.strategos.core.content.TemplateSet;
 import dev.strategos.core.protocol.Move;
+import dev.strategos.core.protocol.SpawnUnits;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.Handle;
@@ -46,6 +48,60 @@ class AvoidanceTest {
         assertThat(Math.hypot(unit(h, a).x() - 12.5, unit(h, a).z() - 8.5))
                 .as("an overlapping stationary agent still displaces the resting unit")
                 .isGreaterThan(0.1);
+    }
+
+    @Test
+    void aSettledGridMatchesFullOrcaUntilAndThroughFirstContact() {
+        SimHarness shortcut = idleGrid();
+        SimHarness full = idleGrid();
+        // One stationary agent at each 4x4 centre forces canRest to decline for every unit.
+        // Distances are 0.795..2.387: inside the query, clear of contact, at most one agent
+        // plus four units inside separation range. Zero remains feasible for the full solve.
+        List<Agent> probes = List.of(
+                new Agent(1, 5.75f, 1, 5.75f, 0, 0, 0.25f),
+                new Agent(2, 10.25f, 1, 5.75f, 0, 0, 0.25f),
+                new Agent(3, 5.75f, 1, 10.25f, 0, 0, 0.25f),
+                new Agent(4, 10.25f, 1, 10.25f, 0, 0, 0.25f));
+        full.agents(tick -> probes);
+        assertThat(shortcut.stateHash()).isEqualTo(full.stateHash());
+        for (int i = 0; i < 2 * MotionSystem.IDLE_EVERY; i++) {
+            var fast = shortcut.step();
+            var reference = full.step();
+            assertThat(shortcut.stateHash()).as("tick %s", fast.tick()).isEqualTo(full.stateHash());
+            assertThat(reference.bodies().count()).isZero();
+            assertThat(fast.bodies().count()).isZero();
+        }
+
+        // The corner has to step west, away from every probe. A shortcut ignoring overlap
+        // would still give zero, while none of the added constraints binds the westward step.
+        int[] handles = full.queries().unitHandles();
+        int corner = Handle.index(handles[0]);
+        int other = Handle.index(handles[1]);
+        double before = unit(full, handles[0]).x();
+        while (!Stagger.selects(full.tick() + 1, corner, MotionSystem.IDLE_EVERY)) {
+            shortcut.step();
+            full.step();
+        }
+        for (SimHarness h : List.of(shortcut, full)) {
+            var m = KernelAccess.state(h.core()).motion();
+            m.set(other, m.x(corner) + 0.5, m.y(other), m.z(corner), m.yaw(other));
+            h.step();
+        }
+        assertThat(shortcut.stateHash()).isEqualTo(full.stateHash());
+        assertThat(unit(full, handles[0]).x()).isLessThan(before);
+    }
+
+    private static SimHarness idleGrid() {
+        SimHarness h = harness(VoxelFixtures.flat(16, 16, 8, 1));
+        for (int z = 0; z < 8; z++) {
+            for (int x = 0; x < 8; x++) {
+                Vec2d position = new Vec2d(8 + (x - 3.5) * 1.125, 8 + (z - 3.5) * 1.125);
+                h.submit(PlayerSlot.ADMIN, new SpawnUnits(TemplateSet.DEBUG_WALKER, F0, position, 1, 0));
+            }
+        }
+        h.runTicks(8);
+        assertThat(h.queries().unitCount()).isEqualTo(64);
+        return h;
     }
 
     @Test

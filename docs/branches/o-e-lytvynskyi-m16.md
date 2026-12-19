@@ -7,9 +7,9 @@
 ## Now
 
 - **Milestone:** M16 Hardening, 2 of 27 tasks done, [spec](../milestones/M16-hardening.md).
-- **In progress:** M16 T2–T3 (QA-20) and T24 (QA-24) since 2026-12-19.
+- **In progress:** M16 integration since 2026-12-19. T4–T6, T9, T12, T16–T18, T20 and T21 are in parallel. T2–T3 and T24 still need hosted or owner evidence.
 - **Last finished task:** T23 (2026-12-19), commit f45bcd75.
-- **Next task:** T5 · Close the independent core test gaps while T2 and T3 await hosted evidence.
+- **Next task:** T6–T8 · Verify the integrated fog and network changes.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -18,6 +18,14 @@
   QA-21, PERF-19 and CORE-13 follow QA-20, and PERF-20 follows PERF-19 within M16.
 
 ## Log
+
+### 2026-12-19 — Integration
+
+- **T5 · QA-22** — The L1 projection and command tests caught disabled team/source
+  invalidation, restore accumulation and fog/ownership checks. The ORCA comparison, grid
+  version and slot tests failed with the corresponding guard removed. The replay case
+  detected missing pre-edit floor history. Three independent implementation trials
+  (Codex GPT-6.3 Astra high). Integrated verify and jmhClasses passed in 104 s.
 
 ### 2026-12-19 — M16 claim and CI checks
 
@@ -61,6 +69,13 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · The old IdleBench cluster still moved after 1,000 ticks. Use a regular 300-unit grid
+  in the same arena and assert idle state and four stationary turns. The timing series
+  changes workload. Keep the existing limits and restore the cluster only with a proven
+  settling procedure.
+
+- 2026-12-19 · The owner requested continuous delivery through M16. Use the passing local T2/T3 implementation as the prerequisite for development, while retaining all hosted requirements for acceptance. Exercise independent slices in parallel and run the cumulative gates on the integrated tree before committing.
 
 - 2026-12-19 · Load the remote fixture footprint synchronously in the measured GameTest.
   The region has no tickets or player. Production capture remains non-loading. Remove the

@@ -12,6 +12,7 @@ import dev.strategos.core.protocol.SpawnBuilding;
 import dev.strategos.core.protocol.UnitSet;
 import dev.strategos.core.shared.FactionSlot;
 import dev.strategos.core.shared.PlayerSlot;
+import dev.strategos.core.shared.Vec2d;
 import dev.strategos.core.shared.Victory;
 import dev.strategos.core.sim.CommandResult;
 import dev.strategos.core.sim.KernelAccess;
@@ -75,6 +76,27 @@ class BuildCommandTest {
                 .isEqualTo(RejectReason.NOT_OWNER);
         h.submit(ConstructionTest.P0, Build.replace(UnitSet.of(workers), 12_345));
         assertThat(result(h).firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+    }
+
+    @Test
+    void fogHidesForeignOwnershipUntilTheBuildingIsSeen() {
+        SimHarness h =
+                SimHarness.builder().size(128, 128).factions(2).yBand(0, 31, 1).build();
+        h.publishAll(VoxelFixtures.flat(128, 128, 32, 1));
+        h.submit(PlayerSlot.ADMIN, new SpawnBuilding(ConstructionTest.CIVIC_CENTRE, new FactionSlot(1), 96, 96, 0));
+        h.step();
+        int[] workers = ConstructionTest.buildersOnSlots(h, 1);
+        assertThat(workers).hasSize(1);
+        var centre = h.queries().buildings().getFirst();
+        var build = Build.replace(UnitSet.of(workers), centre.handle());
+        assertThat(h.queries().visibleBuilding(0, centre)).isFalse();
+        h.submit(ConstructionTest.P0, build);
+        assertThat(result(h).firstReason()).isEqualTo(RejectReason.UNKNOWN_TARGET);
+
+        h.spawn(new FactionSlot(0), new Vec2d(92, 96), 1, 0);
+        assertThat(h.queries().visibleBuilding(0, centre)).isTrue();
+        h.submit(ConstructionTest.P0, build);
+        assertThat(result(h).firstReason()).isEqualTo(RejectReason.NOT_OWNER);
     }
 
     private static int house(MatchState s) {

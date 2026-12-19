@@ -199,6 +199,33 @@ class GuardTest {
     }
 
     @Test
+    void fogHidesEnemyChargesAndGuardsUntilTheyAreSeen() {
+        SimHarness h = SimHarness.builder().size(160, 32).factions(2).build();
+        int mine = spawn(h, TemplateSet.INFANTRY, F0, new Vec2d(20, 16), 1)[0];
+        int enemy = h.spawn(F1, new Vec2d(130, 16), 1, 0)[0];
+        assertThat(h.queries().visibleUnit(0, enemy)).isFalse();
+        assertGuardRefused(h, mine, enemy, RejectReason.UNKNOWN_TARGET);
+        assertGuardRefused(h, mine, Handle.of(500, 3), RejectReason.UNKNOWN_TARGET);
+        assertGuardRefused(h, mine, mine, RejectReason.INVALID_ARGUMENT);
+        assertGuardRefused(h, enemy, mine, RejectReason.UNKNOWN_TARGET);
+
+        h.spawn(F0, new Vec2d(134, 16), 1, 0);
+        assertThat(h.queries().visibleUnit(0, enemy)).isTrue();
+        assertGuardRefused(h, mine, enemy, RejectReason.INVALID_ARGUMENT);
+        assertGuardRefused(h, enemy, mine, RejectReason.NOT_OWNER);
+    }
+
+    private static void assertGuardRefused(SimHarness h, int guard, int charge, RejectReason expected) {
+        int seq = h.submit(P0, Guard.replace(UnitSet.of(guard), charge));
+        h.step();
+        CommandResult result = lastResult(h);
+        assertThat(result.clientSeq()).isEqualTo(seq);
+        assertThat(result.firstReason()).isEqualTo(expected);
+        assertThat(result.rejected()).isOne();
+        assertThat(kind(h, guard)).isEqualTo(OrderKind.NONE);
+    }
+
+    @Test
     void aGuardStandsBesideABuildingAndDefendsIt() {
         SimHarness h = SimHarness.builder()
                 .size(120, 64)

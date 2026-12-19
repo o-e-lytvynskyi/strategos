@@ -670,20 +670,20 @@ Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
 | QA-20 | CI gates green and trustworthy | M | — | in_progress |
-| QA-21 | Race-free and load-proof tests | M | QA-20 | specified |
-| QA-22 | The test gaps the reviews named | M | — | specified |
-| FOW-08 | Fog and terrain-secrecy cleanups | M | — | specified |
-| NET-10 | Ingress and damage-path hardening | S | — | specified |
-| MAP-09 | The map pipeline's deferred minors | L | — | specified |
-| PERF-19 | Honest perf evidence | M | QA-20 | specified |
-| PERF-20 | Hot-path costs the reviews found | M | PERF-19 | specified |
-| CORE-13 | Classes back under the size limit | L | QA-20 | specified |
-| CORE-14 | Terrain and persistence correctness leftovers | M | — | specified |
-| BLD-18 | Wall towers closed to the enemy | M | — | specified |
-| ORD-09 | Force attack on one's own unit in locked teams | S | — | specified |
-| UI-22 | Replay browser follow-ups | M | — | specified |
-| DATA-06 | Content and scenario diagnostics follow-ups | M | — | specified |
-| CAM-08 | The commander's first-person view on the hero | L | — | specified |
+| QA-21 | Race-free and load-proof tests | M | QA-20 | in_progress |
+| QA-22 | The test gaps the reviews named | M | — | in_progress |
+| FOW-08 | Fog and terrain-secrecy cleanups | M | — | in_progress |
+| NET-10 | Ingress and damage-path hardening | S | — | in_progress |
+| MAP-09 | The map pipeline's deferred minors | L | — | in_progress |
+| PERF-19 | Honest perf evidence | M | QA-20 | in_progress |
+| PERF-20 | Hot-path costs the reviews found | M | PERF-19 | in_progress |
+| CORE-13 | Classes back under the size limit | L | QA-20 | in_progress |
+| CORE-14 | Terrain and persistence correctness leftovers | M | — | in_progress |
+| BLD-18 | Wall towers closed to the enemy | M | — | in_progress |
+| ORD-09 | Force attack on one's own unit in locked teams | S | — | in_progress |
+| UI-22 | Replay browser follow-ups | M | — | in_progress |
+| DATA-06 | Content and scenario diagnostics follow-ups | M | — | in_progress |
+| CAM-08 | The commander's first-person view on the hero | L | — | in_progress |
 | QA-23 | Records and documentation drift | S | — | done |
 | QA-24 | Dependency alerts triaged | M | — | in_progress |
 

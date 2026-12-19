@@ -538,8 +538,9 @@ class ReplaySeekTest {
 
     @Test
     void releasingLastFootprintOnEditedSummaryKeepsFogFloorUntilPublication() {
+        var templates = TemplateSet.builtin();
         var bounds = new MatchBounds(32, 16, 0, 15, 1, ChunkMask.full(2, 1));
-        var live = SimHarness.builder().bounds(bounds).build();
+        var live = SimHarness.builder().templates(templates).bounds(bounds).build();
         var world = VoxelFixtures.flat(32, 16, 16, 1);
         live.publishAll(world);
         live.step();
@@ -548,17 +549,35 @@ class ReplaySeekTest {
         KernelAccess.evict(live.core(), 0, 1);
         assertThat(live.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
         var original = live.core().snapshot().evictedFloors();
-        assertThat(original).hasSize(1);
+        assertThat(original)
+                .singleElement()
+                .satisfies(page -> assertThat(page.index()).isOne());
         state.editVoxel(24, 1, 10, VoxelFixtures.SOLID);
+        assertThat(state.footprintAt(18, 2)).isTrue();
         state.releaseColumn(18, 2);
-        assertThat(live.core().snapshot().evictedFloors()).isEqualTo(original);
-        assertThat(state.baselineFloor(24, 10)).isEqualTo(1);
+        assertThat(state.footprintAt(18, 2)).isFalse();
+        var saved = live.core().snapshot();
+        assertThat(saved.terrainEdits()).isNotEmpty();
+        var json = MatchSnapshotCodec.encode(JsonOps.INSTANCE, saved).getAsJsonObject();
+        var resumed = restoreWithSummaries(live, decodeSnapshot(json), templates, SliceSource.NONE);
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
 
-        live.publishAll(world);
-        live.step();
-        assertThat(Placing.world(state, -1).floor(24, 10)).isEqualTo(2);
-        assertThat(Placing.world(state, 0).floor(24, 10)).isEqualTo(1);
-        assertThat(live.core().snapshot().baselinePages()).isEqualTo(original);
+        // The two runs must not agree merely because both lost the pre-edit floor at release.
+        json.remove("evictedFloors");
+        var missing = restoreWithSummaries(live, decodeSnapshot(json), templates, SliceSource.NONE);
+        assertThat(missing.stateHash()).isNotEqualTo(live.stateHash());
+        for (var run : List.of(live, resumed)) {
+            var runState = KernelAccess.state(run.core());
+            assertThat(run.queries().pageState(1)).isEqualTo(PageState.SUMMARY);
+            assertThat(run.core().snapshot().evictedFloors()).isEqualTo(original);
+            assertThat(runState.baselineFloor(24, 10)).isEqualTo(1);
+            run.publishAll(world);
+            run.step();
+            assertThat(Placing.world(runState, -1).floor(24, 10)).isEqualTo(2);
+            assertThat(Placing.world(runState, 0).floor(24, 10)).isEqualTo(1);
+            assertThat(run.core().snapshot().baselinePages()).isEqualTo(original);
+        }
+        assertThat(resumed.stateHash()).isEqualTo(live.stateHash());
     }
 
     @Test
