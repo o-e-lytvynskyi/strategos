@@ -666,7 +666,7 @@ Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at 
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| QA-20 | CI gates green and trustworthy | M | — | specified |
+| QA-20 | CI gates green and trustworthy | M | — | in_progress |
 | QA-21 | Race-free and load-proof tests | M | QA-20 | specified |
 | QA-22 | The test gaps the reviews named | M | — | specified |
 | FOW-08 | Fog and terrain-secrecy cleanups | M | — | specified |

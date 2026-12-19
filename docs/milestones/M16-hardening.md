@@ -72,7 +72,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 
 ### 4 Progress
 
-- [ ] T1
+- [x] T1 (2026-12-19)
 - [ ] T2
 - [ ] T3
 - [ ] T4

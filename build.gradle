@@ -178,6 +178,14 @@ tasks.register('checkNamingSelftest') {
     }
 }
 
+// Both Python test trees, including the evidence tools used only by manual workflows.
+tasks.register('verifyTools', Exec) {
+    group = 'verification'
+    description = 'Run the Python tests and reject tools with no exercised function.'
+    environment 'PYTHONUTF8', '1'
+    commandLine 'python3', 'tools/verify_tools.py'
+}
+
 tasks.register('verifyFast') {
     group = 'verification'
     description = 'L0 + L1: catalog, fixtures, formatting, ErrorProne and NullAway, ArchUnit, jar check, core tests.'
@@ -205,7 +213,7 @@ tasks.register('verifyHarness') {
 tasks.register('verify') {
     group = 'verification'
     description = 'verifyFast + verifyHarness + L2 + core soak + L3 GameTests (report guard) + L5 smoke and restart round trip and the arena smoke (marker guards) + GameTest journal replay + the dedicated server on the built production jar (QA-13.4, [M6 T28]: 10 s, so it fits the commit gate).'
-    dependsOn 'verifyFast', 'verifyHarness', ':mod:check', ':core:soak', ':mod:runGameTestServer', ':mod:runServerSmoke',
+    dependsOn 'verifyFast', 'verifyTools', 'verifyHarness', ':mod:check', ':core:soak', ':mod:runGameTestServer', ':mod:runServerSmoke',
             ':mod:runServerSmokeRestart', ':mod:runServerSmokeArena', ':mod:runServerSmokeArena2', ':core:replayJournals',
             ':mod:runServerSmokeJar'
 }

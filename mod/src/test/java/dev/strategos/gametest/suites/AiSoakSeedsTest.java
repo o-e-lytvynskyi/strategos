@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIndexOutOfBoundsException;
 
+import dev.strategos.core.sim.ai.Levels;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +24,20 @@ class AiSoakSeedsTest {
                 .containsExactly(IntStream.range(0, 20)
                         .mapToLong(new AiSoakSeeds(1, 20)::seedAt)
                         .toArray());
+    }
+
+    @Test
+    void shardingPreservesEachSeedsMirrorLevel() {
+        var full = new AiSoakSeeds(1, 20);
+        var levels = Levels.names();
+        for (int first = 1; first <= 20; first++) {
+            var shard = new AiSoakSeeds(first, 21 - first);
+            for (int i = 0; i < shard.count(); i++) {
+                assertThat(shard.levelAt(i))
+                        .isEqualTo(full.levelAt(first - 1 + i))
+                        .isEqualTo(levels.get((first - 1 + i) % levels.size()));
+            }
+        }
     }
 
     @Test

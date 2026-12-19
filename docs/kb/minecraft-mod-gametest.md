@@ -221,3 +221,11 @@ later, from one queue shared by every match on the server (64 writes a tick). In
 world blocks after a core-side state change waits for the writer first:
 `StrategosServer.get().writer().pendingIn(level, matchId, min, max).isEmpty()` (`ConstructionTests.writesLanded`).
 Forcing the budget to 1 reproduces it deterministically but starves the whole batch, so it is no permanent test.
+
+
+## A sharded GameTest keeps its full-run position
+
+The AI soak runs one seed per hosted job. The loop index starts at zero on every runner,
+so using it to rotate difficulty silently makes all twenty jobs very easy. Use the global
+one-based seed minus one and verify the level from the log. The XML records the case name
+converted by `StrategosGameTests.name`, with lower-case words joined by underscores.

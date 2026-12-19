@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * QA-12.4 and QA-16.4, the AI-versus-AI soak (spec §2.21): {@value #SEEDS} seeds of the skirmish script against itself,
- * the levels in rotation (easy, normal, hard: the mirrors of {@code :core:balanceMatrix}), on the first skirmish map, in the real skirmish's rules (Conquest under Fog), all under {@code /tick sprint}, which is
+ * all five levels in rotation, on the first skirmish map, in the real skirmish's rules (Conquest under Fog), all under {@code /tick sprint}, which is
  * {@code runGameTestSoak}'s alone ({@code verifySoak}). It asserts no win rate, and no ending: a match runs to its
  * conquest or to the 45-minute limit, and each journal replays to its hash with no match faulted. The wall time is the
  * run's, in the report line {@code L3 wall time}; the matches' outcomes are in the log lines {@code aisoak seed}.
@@ -78,7 +78,6 @@ public final class AiSoak {
                 .manifest();
         String shipped = Objects.requireNonNull(
                 Scenarios.script(h.getLevel().getServer(), Levels.PROFILE), "the shipped ai/skirmish.json");
-        List<String> levels = Levels.names();
         Scenario scenario = Scenarios.load(h.getLevel().getServer(), Ids.id("first_skirmish"));
         List<Scenario.Slot> slots = new ArrayList<>();
         for (Scenario.Slot s : scenario.slots()) {
@@ -110,7 +109,7 @@ public final class AiSoak {
                             .withMap(
                                     MapTests.FIRST_SKIRMISH,
                                     origin.getY() + manifest.startSlots().get(0).y()));
-            Game g = new Game(seed, levels.get(k % levels.size()), rt, manifest);
+            Game g = new Game(seed, selection.levelAt(k), rt, manifest);
             games[k] = g;
         };
         server.server().tickRateManager().requestGameToSprint(Integer.MAX_VALUE); // /tick sprint

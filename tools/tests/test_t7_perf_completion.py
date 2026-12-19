@@ -42,6 +42,26 @@ class CompletionTest(unittest.TestCase):
     def complete(self):
         completed(self.manifest, self.old, self.new, self.root / "evidence.json", 8)
 
+    def test_checked_in_manifest_covers_the_original_suite(self):
+        path = Path(__file__).resolve().parents[2] / "perf/t7-l6-completion.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["producer_run"], 44296716682)
+        self.assertEqual(manifest["source"], "4dd51afa9f2b8165042e4792ee750b9cf317e187")
+        self.assertEqual(manifest["remaining"], self.manifest["remaining"])
+        self.assertEqual(manifest["ticks"], self.manifest["ticks"])
+        original = """
+            battle_stress block_writer_cost commander_pan_move_cost crowd_soak_600
+            economy_soak economy_stress first_loop_fast first_loop_soak
+            first_loop_stress idle_300 melee_soak_200 mounted_cost
+            mvp_stress page_capture_and_publication path_budget_d protected_lookup_ratio
+            prewarm_512_generated snapshot_500 stress_1200 viewer_bytes_600
+            walk_600
+        """.split()
+        self.assertCountEqual(manifest["completed"], original)
+        self.assertTrue(set(manifest["completed"]).isdisjoint(manifest["remaining"]))
+        for digest in manifest["completed"].values():
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
     def test_complete_and_reject_modified_original(self):
         self.complete()
         self.report(self.old, "old_0", {"verdict": "pass", "changed": True})

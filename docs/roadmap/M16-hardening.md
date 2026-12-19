@@ -67,7 +67,7 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
      self-hosted runner with the owner's word (D: a green `perf` run).
   4. No Python tool in `tools/` is run by no workflow (L0: a check in `verify`).
 - **Tests:** L0, D · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** specified
+- **Status:** in_progress
 
 #### QA-21 · Race-free and load-proof tests
 - **Value:** A red test means a defect, never a busy machine.

@@ -32,7 +32,7 @@ setup is in [developer-setup.md](developer-setup.md); the binding rules are in
 | JDK 21 | the build; Gradle's toolchain resolver fetches it if missing | `./gradlew --version` |
 | Git with SSH access to `o-e-lytvynskyi/strategos` | branches, pushes | `git fetch` |
 | `gh`, logged in | pull requests, CI runs | `gh auth status` |
-| Python 3 | `tools/*.py` (standard library only) | `python3 tools/roadmap.py check` |
+| Python 3.12+ or a Python 3 with the `tarfile.data_filter` security backport | `tools/*.py` (standard library only) | `python3 tools/roadmap.py check` |
 | A Minecraft-capable desktop (optional) | L4 client scenarios; without one, CI's Xvfb route | `mod/src/devtools/README.md` |
 
 Everyday commands (all end on their own; details in [05-testing.md](05-testing.md)):

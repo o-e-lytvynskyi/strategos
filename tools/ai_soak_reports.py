@@ -8,6 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 
 SEEDS = tuple(range(1, 21))
+LEVELS = ("very_easy", "easy", "normal", "hard", "very_hard")
 XML = Path("mod/build/test-results/gametest-soak/TEST-gametest-soak.xml")
 LOG = Path("mod/build/gametest-soak/logs/latest.log")
 SUMMARY = Path("build/reports/ai-soak/shard.json")
@@ -19,15 +20,19 @@ def inspect(root, seed, commit):
     xml_bytes = (root / XML).read_bytes()
     tree = ET.fromstring(xml_bytes)
     cases = tree.findall(".//testcase")
-    if len(cases) != 1 or cases[0].get("name") != "twenty_seeds_of_normal_against_normal":
+    if (len(cases) != 1 or cases[0].get("classname") != "aisoak"
+            or cases[0].get("name") != "twenty_seeds_of_the_mirrors_across_the_levels"):
         raise ValueError("expected exactly one AI soak case")
     for tag in ("failure", "error", "skipped"):
         if list(tree.iter(tag)):
             raise ValueError("AI soak contains " + tag)
     log_bytes = (root / LOG).read_bytes()
     log = log_bytes.decode("utf-8")
-    finished = re.findall(r"aisoak seed (\d+): [^\n]*; the journal replays to its hash", log)
-    if finished != [str(seed)]:
+    finished = re.findall(
+        r"aisoak seed (\d+) \(([a-z_]+) mirror\): "
+        r"[^\n]*; the journal replays to its hash", log)
+    level = LEVELS[(seed - 1) % len(LEVELS)]
+    if log.count("; the journal replays to its hash") != 1 or finished != [(str(seed), level)]:
         raise ValueError("missing, duplicate or unexpected completed seed: " + repr(finished))
     totals = re.findall(r"aisoak: (\d+) matches, (\d+) by conquest, (\d+) to the limit, (\d+) game ticks in all", log)
     if len(totals) != 1:
@@ -35,7 +40,7 @@ def inspect(root, seed, commit):
     matches, conquest, limit, ticks = map(int, totals[0])
     if matches != 1 or conquest + limit != 1 or ticks <= 0:
         raise ValueError("incomplete soak summary")
-    return dict(seed=seed, commit=commit, cases=1, conquest=conquest, limit=limit, ticks=ticks,
+    return dict(seed=seed, level=level, commit=commit, cases=1, conquest=conquest, limit=limit, ticks=ticks,
                 xml_sha256=hashlib.sha256(xml_bytes).hexdigest(),
                 log_sha256=hashlib.sha256(log_bytes).hexdigest())
 
