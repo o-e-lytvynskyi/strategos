@@ -76,6 +76,35 @@ class CampaignValidationTest {
     }
 
     @Test
+    void packLintNamesTheResourceAndExactPathForEachUnknownKey() throws IOException {
+        put("scenarios", "start", BASE.formatted("", COMPLETE));
+        put("scenarios", "bad", BASE.formatted("", """
+            {"type":"COMPLETE_OBJECTIVE","objectiveId":"goal","faction":2}
+            """));
+        put(
+                "campaigns",
+                "demo",
+                campaign("pack:start")
+                        .replace("\"pack.chapter\"", "\"pack.chapter\",\"carryOver\":{\"resource\":true}"));
+        assertThat(lint())
+                .extracting(p -> p.file() + " " + p.pointer())
+                .containsExactly(
+                        "pack:strategos/scenarios/bad.json /triggers/0/actions/0/faction",
+                        "pack:strategos/campaigns/demo.json /chapters/0/carryOver/resource");
+    }
+
+    @Test
+    void rejectedArenaSetupExplainsTheOffendingFieldToThePlayer() {
+        var scenario = Scenarios.parse(JsonParser.parseString(BASE.formatted("", """
+            {"type":"REVEAL_AREA","faction":0,"x":0,"z":16,"radius":2}
+            """)), "test.json", "bounds test");
+        var config = new MatchConfig(new MatchId(1), 0, new MatchBounds(16, 16, 0, 31, 1), 1, MatchRules.DEFAULTS);
+        assertThatThrownBy(() -> Scenarios.validateScript(scenario, config, TemplateSet.builtin()))
+                .isInstanceOf(ScenarioValidation.Rejected.class)
+                .hasMessage("Scenario rejected at /triggers/0/actions/0/z: z coordinate is outside the arena");
+    }
+
+    @Test
     void reportsCoordinatesOutsideAKnownArena() {
         var scenario = Scenarios.parse(JsonParser.parseString(BASE.formatted("""
             {"type":"AREA_ENTERED","faction":0,"x1":-1,"x2":15,"z1":0,"z2":16,"minCount":1}

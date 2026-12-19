@@ -6,10 +6,10 @@
 
 ## Now
 
-- **Milestone:** M16 Hardening, 5 of 27 tasks done, [spec](../milestones/M16-hardening.md).
-- **In progress:** M16 integration since 2026-12-19. T4–T6, T9, T12, T16–T18, T20 and T21 are in parallel. T2–T3 and T24 still need hosted or owner evidence.
-- **Last finished task:** T8 (2026-12-19).
-- **Next task:** T9–T11 · Exercise package import, cancellation and atomic publication.
+- **Milestone:** M16 Hardening, 6 of 27 tasks done, [spec](../milestones/M16-hardening.md).
+- **In progress:** M16 integration since 2026-12-19. T4–T5 and T9–T22 are under integration and verification. T2–T3 and T24 still need hosted or owner evidence.
+- **Last finished task:** T20 (2026-12-19).
+- **Next task:** T9–T11 · Finish integration of map import, publication and validation.
 - **Merged from main last:** 6f0c2a96 (2026-12-19).
 
 ## Depends on unfinished work
@@ -20,6 +20,8 @@
 ## Log
 
 ### 2026-12-19 — Integration
+
+- **T20 · DATA-06** — The 12 supplied scenario and campaign files use canonical names. The schema and command tests cover misspellings, invalid chapter transitions and coordinates outside the playable area. The combined verifyFast and verify run took 123 s with 4,526 L1, 859 L2, 16 architecture checks and 434 required GameTests. The first overlapping build lost test fixture resources and binary results when another build rewrote them. Serial verification passed.
 
 - **T8 · NET-10** — Damage logs once per runtime even across lifecycle changes.
   A 40/s stale stream disconnects at 100 ticks. Controls include reconnect, tick rollover,
@@ -86,6 +88,8 @@
   `m13-t8-terrain-spike` and `m13-t7-implementer-brief`.
 
 ## Decisions taken
+
+- 2026-12-19 · Retire extends, researchTime, aiProfile and victoryRule. No shipped content uses these aliases. Restore explicit migration only for a documented file format. Carry-over describes entry into the current chapter, each flag defaults to false and the first chapter cannot inherit. Live transfers need a separate campaign player.
 
 - 2026-12-19 · Allow stale frames for five seconds. More than 20 quiet ticks or a new login ends the
   run. Retain the existing limiter independently. Remove the duration guard only with a

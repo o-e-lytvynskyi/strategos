@@ -682,7 +682,7 @@ Cards: [roadmap/M16-hardening.md](roadmap/M16-hardening.md#cards). 17 cards, at 
 | BLD-18 | Wall towers closed to the enemy | M | — | in_progress |
 | ORD-09 | Force attack on one's own unit in locked teams | S | — | in_progress |
 | UI-22 | Replay browser follow-ups | M | — | in_progress |
-| DATA-06 | Content and scenario diagnostics follow-ups | M | — | in_progress |
+| DATA-06 | Content and scenario diagnostics follow-ups | M | — | done |
 | CAM-08 | The commander's first-person view on the hero | L | — | in_progress |
 | QA-23 | Records and documentation drift | S | — | done |
 | QA-24 | Dependency alerts triaged | M | — | in_progress |

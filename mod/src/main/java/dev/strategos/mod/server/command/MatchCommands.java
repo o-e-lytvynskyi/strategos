@@ -25,6 +25,7 @@ import dev.strategos.core.shared.PlayerSlot;
 import dev.strategos.core.sim.MatchCore;
 import dev.strategos.core.sim.journal.JournalExport;
 import dev.strategos.core.sim.journal.JournalFormat;
+import dev.strategos.core.sim.scenario.ScenarioValidation;
 import dev.strategos.mod.StrategosServer;
 import dev.strategos.mod.server.area.AreaRecord;
 import dev.strategos.mod.server.content.MapPackageLoader;
@@ -225,9 +226,18 @@ final class MatchCommands {
         if (core == null) {
             throw new MatchRefusedException(rt.id() + " has no core yet");
         }
-        int sent = Scenarios.apply(
-                        source.getServer(), rt, scenario, starts, core.queries().templates())
-                .size();
+        int sent;
+        try {
+            sent = Scenarios.apply(
+                            source.getServer(),
+                            rt,
+                            scenario,
+                            starts,
+                            core.queries().templates())
+                    .size();
+        } catch (ScenarioValidation.Rejected rejected) {
+            throw new MatchRefusedException(id + ": " + rejected.getMessage());
+        }
         sent += Scenarios.herds(rt, scenario, herds, core.queries().templates()).size();
         return rt.id() + " set up as " + id + ": " + sent + " commands";
     }

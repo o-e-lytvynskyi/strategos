@@ -11,6 +11,7 @@ import dev.strategos.core.content.MapManifest;
 import dev.strategos.core.content.MapPopulation;
 import dev.strategos.core.content.RawCiv;
 import dev.strategos.core.content.Scenario;
+import dev.strategos.core.content.ScenarioScript;
 import dev.strategos.core.content.StartSlot;
 import dev.strategos.core.content.TemplateCompiler;
 import dev.strategos.core.content.TemplateSet;
@@ -255,6 +256,29 @@ class FullSetupPlanTest {
                                 Levels.resolve(SHIPPED_SCRIPT, "easy", "", "defensive")),
                         new SetAi(new FactionSlot(2), Levels.PROFILE, Levels.resolve(SHIPPED_SCRIPT, "normal")),
                         new SetAi(new FactionSlot(3), Levels.PROFILE, Levels.resolve(SHIPPED_SCRIPT, "very_hard")));
+    }
+
+    @Test
+    void rejectsOutOfArenaScriptBeforeProducingAnySetupCommands() {
+        FullSetupPlan plan =
+                FullSetupPlan.create(setup(Visibility.FOG, false, List.of()), MatchRules.DEFAULTS, TEMPLATES);
+        MapManifest map = manifest(MAP, 384, STARTS, Optional.empty());
+        var slot = new Scenario.Slot("human", Map.of(), List.of());
+        var trigger = new ScenarioScript.TriggerDef(
+                "start",
+                false,
+                0,
+                ScenarioScript.Event.TICK,
+                List.of(),
+                List.of(new ScenarioScript.Action.RevealArea(0, 384, 0, 1)));
+        var scenario = new Scenario(MAP, "none", List.of(slot, slot), new ScenarioScript(List.of(), List.of(trigger)));
+        assertThatThrownBy(() -> plan.commands(
+                        scenario,
+                        map,
+                        TEMPLATES,
+                        FullSetupPlan.levelScripts(TEMPLATES, (profile, personality) -> SKIRMISH_SCRIPT)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Scenario rejected at /triggers/0/actions/0/x: x coordinate is outside the arena");
     }
 
     @Test

@@ -55,14 +55,19 @@ Every template, tech, civilisation, and scenario JSON accepts an integer `"schem
 - **Future versions:** Any `"schemaVersion" > 1` or negative/non-integer value fails immediately at
   `"/schemaVersion"` without breaking valid sibling files.
 
-### v0 → v1 migrations
+### Canonical keys in both versions
 
-| Content kind | Deprecated v0 key | Migrated v1 key | Diagnostic |
-|---|---|---|---|
-| Template | `"extends"` | `"parent"` | Warning at `"/extends"` |
-| Tech | `"researchTime"` | `"time"` | Warning at `"/researchTime"` |
-| Civilisation | `"aiProfile"` | `"ai": { "profile": ... }` | Warning at `"/aiProfile"` |
-| Scenario | `"victoryRule"` | `"victory"` | Warning at `"/victoryRule"` |
+Use `parent` for template inheritance, `time` for technology research,
+`ai.profile` for civilisation AI and `victory` for scenario victory.
+The speculative aliases `extends`, `researchTime`, `aiProfile` and `victoryRule`
+are rejected, including in unversioned files. Unknown scenario and campaign fields
+are reported with their file and JSON Pointer. Resource identifiers remain open keys.
+
+Campaign chapter `carryOver` describes the incoming transition. Its optional
+`resources`, `units` and `technology` flags must be booleans. Each defaults to
+false independently on every chapter. The first chapter has no predecessor and
+cannot enable any of them. The schema records intent for future campaign play.
+Loading a definition does not transfer live game state.
 
 ### Stability rules
 

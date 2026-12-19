@@ -28,6 +28,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,8 +42,12 @@ public final class Scenarios {
 
     /** Every scenario id the data packs hold. */
     public static List<ResourceLocation> list(MinecraftServer server) {
+        return list(server.getResourceManager());
+    }
+
+    public static List<ResourceLocation> list(ResourceManager resources) {
         TreeSet<ResourceLocation> ids = new TreeSet<>();
-        server.getResourceManager()
+        resources
                 .listResources(DIR, rl -> rl.getPath().endsWith(".json"))
                 .keySet()
                 .forEach(rl -> ids.add(ResourceLocation.fromNamespaceAndPath(
@@ -53,11 +58,13 @@ public final class Scenarios {
 
     /** Scenario {@code id}; a missing or malformed file throws {@link IllegalArgumentException}. */
     public static Scenario load(MinecraftServer server, ResourceLocation id) {
+        return load(server.getResourceManager(), id);
+    }
+
+    public static Scenario load(ResourceManager resources, ResourceLocation id) {
         ResourceLocation file =
                 ResourceLocation.fromNamespaceAndPath(id.getNamespace(), DIR + "/" + id.getPath() + ".json");
-        var resource = server.getResourceManager()
-                .getResource(file)
-                .orElseThrow(() -> new IllegalArgumentException("no scenario " + id));
+        var resource = resources.getResource(file).orElseThrow(() -> new IllegalArgumentException("no scenario " + id));
         try (Reader reader = resource.openAsReader()) {
             return parse(JsonParser.parseReader(reader), file.toString(), "scenario " + id);
         } catch (IOException e) {
@@ -144,15 +151,8 @@ public final class Scenarios {
     }
 
     static void validateScript(Scenario scenario, MatchConfig config, TemplateSet templates) {
-        if (scenario.script().empty()) return;
-        var problems = ScenarioValidation.problems(
-                scenario.script(),
-                "scenario",
-                config.factions(),
-                templates,
-                config.rules().economy(),
-                config.bounds());
-        if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
+        ScenarioValidation.requireValid(
+                scenario.script(), config.factions(), templates, config.rules().economy(), config.bounds());
     }
 
     /**

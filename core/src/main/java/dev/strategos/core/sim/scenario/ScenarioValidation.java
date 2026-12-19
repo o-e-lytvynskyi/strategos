@@ -23,6 +23,23 @@ import org.jspecify.annotations.Nullable;
 public final class ScenarioValidation {
     private ScenarioValidation() {}
 
+    /** Only a validation refusal may be relayed to the player, never an arbitrary setup exception. */
+    @CoreApi
+    public static final class Rejected extends IllegalArgumentException {
+        private Rejected(TemplateProblem problem) {
+            super("Scenario rejected at " + (problem.pointer().isEmpty() ? "/" : problem.pointer()) + ": "
+                    + problem.message().replaceAll("[\\p{Cntrl}§]", " "));
+        }
+    }
+
+    /** Validate before any setup command is queued. Lint retains the complete list of problems. */
+    public static void requireValid(
+            ScenarioScript script, int factions, TemplateSet templates, EconomyRules economy, MatchBounds bounds) {
+        if (script.empty()) return;
+        var failures = problems(script, "scenario", factions, templates, economy, bounds);
+        if (!failures.isEmpty()) throw new Rejected(failures.getFirst());
+    }
+
     public static List<TemplateProblem> problems(
             ScenarioScript script, String file, int factions, TemplateSet templates, EconomyRules economy) {
         return problems(script, file, factions, templates, economy, null);

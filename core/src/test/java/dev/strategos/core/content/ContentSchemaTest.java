@@ -8,7 +8,6 @@ import dev.strategos.core.shared.TechId;
 import dev.strategos.core.shared.TemplateId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
@@ -18,24 +17,24 @@ import org.junit.jupiter.api.Test;
 class ContentSchemaTest {
 
     private static final String MIN_UNIT = """
-            {
-              "Identity": { "name": "scout", "classes": "Unit Infantry" },
-              "UnitMotion": { "walkSpeed": 0.25 },
-              "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
-            }
-            """;
+        {
+          "Identity": { "name": "scout", "classes": "Unit Infantry" },
+          "UnitMotion": { "walkSpeed": 0.25 },
+          "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
+        }
+        """;
 
     @Test
     void schemaVersionOneProducesTheSameTemplateSetHashAsLegacy() {
         RawTemplate legacy = rawTemplate("test:unit/scout", "scout.json", MIN_UNIT);
         RawTemplate v1 = rawTemplate("test:unit/scout", "scout.json", """
-                {
-                  "schemaVersion": 1,
-                  "Identity": { "name": "scout", "classes": "Unit Infantry" },
-                  "UnitMotion": { "walkSpeed": 0.25 },
-                  "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
-                }
-                """);
+            {
+              "schemaVersion": 1,
+              "Identity": { "name": "scout", "classes": "Unit Infantry" },
+              "UnitMotion": { "walkSpeed": 0.25 },
+              "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
+            }
+            """);
 
         TemplateCompiler.Result legacyResult = TemplateCompiler.compile(List.of(legacy));
         TemplateCompiler.Result v1Result = TemplateCompiler.compile(List.of(v1));
@@ -46,70 +45,66 @@ class ContentSchemaTest {
     }
 
     @Test
-    void legacyAliasesMigrateToSchemaVersionOneWithWarnings() {
-        RawTemplate base = rawTemplate("test:template/base", "base.json", """
-                {
-                  "abstract": true,
-                  "UnitMotion": { "walkSpeed": 0.2 },
-                  "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
-                }
-                """);
-        RawTemplate unit = rawTemplate("test:unit/scout", "scout.json", """
-                {
-                  "extends": "test:template/base",
-                  "Identity": { "name": "scout" }
-                }
-                """);
+    void speculativeAliasesAreErrorsEvenAlongsideCanonicalFields() {
+        var fields = JsonParser.parseString(MIN_UNIT).getAsJsonObject();
+        fields.addProperty("extends", "test:template/base");
+        var unit = new RawTemplate(new TemplateId("test:unit/scout"), "scout.json", fields);
         RawTech tech = new RawTech(
                 new TechId("test:drill"),
                 "drill.json",
-                JsonParser.parseString("{\"name\":\"drill\",\"icon\":\"minecraft:iron_sword\",\"researchTime\":15}")
-                        .getAsJsonObject());
+                JsonParser.parseString("""
+                    {"name":"drill","icon":"minecraft:iron_sword","time":15,"researchTime":10}
+                    """).getAsJsonObject());
         RawCiv civ = new RawCiv(
                 new CivId("test:republic"),
                 "republic.json",
-                JsonParser.parseString("{\"name\":\"test.civ\","
-                                + "\"roles\":{\"house\":\"test:unit/scout\"},"
-                                + "\"aiProfile\":\"boom\"}")
-                        .getAsJsonObject());
-
-        TemplateCompiler.Result result = TemplateCompiler.compile(
-                List.of(base, unit),
+                JsonParser.parseString("""
+                    {"name":"test.civ","ai":{"profile":"boom"},"aiProfile":"skirmish"}
+                    """).getAsJsonObject());
+        var result = TemplateCompiler.compile(
+                List.of(unit),
                 List.of(tech),
                 List.of(civ),
                 TemplateIdTable.EMPTY,
                 TechIdTable.EMPTY,
                 PlaceholderBlueprints.byId());
 
-        assertThat(result.ok()).isTrue();
-        assertThat(result.set().byId(new TemplateId("test:unit/scout"))).isNotNull();
-        TechDef compiledTech = result.set().tech(new TechId("test:drill"));
-        assertThat(compiledTech).isNotNull();
-        assertThat(Objects.requireNonNull(compiledTech).ticks()).isEqualTo(300);
-        CivDef compiledCiv = result.set().civ(new CivId("test:republic"));
-        assertThat(compiledCiv).isNotNull();
-        assertThat(Objects.requireNonNull(compiledCiv).aiProfile()).isEqualTo("boom");
+        assertThat(result.ok()).isFalse();
         assertThat(result.problems())
-                .allMatch(p -> p.severity() == TemplateProblem.Severity.WARNING)
+                .filteredOn(p -> p.severity() == TemplateProblem.Severity.ERROR)
                 .extracting(TemplateProblem::file, TemplateProblem::pointer)
-                .containsExactlyInAnyOrder(
+                .contains(
                         Tuple.tuple("scout.json", "/extends"),
                         Tuple.tuple("drill.json", "/researchTime"),
                         Tuple.tuple("republic.json", "/aiProfile"));
+    }
 
-        List<TemplateProblem> scenarioProblems = new ArrayList<>();
-        var migratedScenario = ContentSchema.migrate(
-                ContentSchema.Kind.SCENARIO,
-                JsonParser.parseString("{\"map\":\"proving_ground\",\"victoryRule\":\"conquest\"}")
-                        .getAsJsonObject(),
-                "scenario.json",
-                scenarioProblems);
-        assertThat(migratedScenario).isNotNull();
-        assertThat(Objects.requireNonNull(migratedScenario).get("victory").getAsString())
-                .isEqualTo("conquest");
-        assertThat(scenarioProblems)
-                .extracting(TemplateProblem::pointer, TemplateProblem::severity)
-                .containsExactly(Tuple.tuple("/victoryRule", TemplateProblem.Severity.WARNING));
+    @Test
+    void scenarioKeysFollowTheSelectedCodecAndKeepResourceNamesOpen() {
+        var json = JsonParser.parseString("""
+            {"map":"test:map","victoryRule":"conquest","slots":[
+                {"resources":{"test:ore":42},"playre":"human","entities":[{"template":"test:unit","d/x~":2}]}],
+             "objectives":[{"id":"goal","titleKey":"goal","ordre":1}],
+             "triggers":[{"id":"start","evnet":"TICK",
+                "conditions":[{"type":"ELAPSED_TICKS","minTick":2,"faction":0}],
+                "actions":[{"type":"END_MATCH","winnerFaction":0},{"type":"GRANT","resource":"wood",
+                    "amount":1,"faction":0,"winnerFaction":1}]}]}
+            """).getAsJsonObject();
+        List<TemplateProblem> problems = new ArrayList<>();
+        ContentSchema.migrate(ContentSchema.Kind.SCENARIO, json, "pack:strategos/scenarios/start.json", problems);
+        assertThat(problems)
+                .allMatch(p -> p.file().equals("pack:strategos/scenarios/start.json")
+                        && p.severity() == TemplateProblem.Severity.ERROR
+                        && p.message().contains("unknown key"))
+                .extracting(TemplateProblem::pointer)
+                .containsExactlyInAnyOrder(
+                        "/victoryRule",
+                        "/slots/0/playre",
+                        "/slots/0/entities/0/d~1x~0",
+                        "/objectives/0/ordre",
+                        "/triggers/0/evnet",
+                        "/triggers/0/conditions/0/faction",
+                        "/triggers/0/actions/1/winnerFaction");
     }
 
     @Test
@@ -146,12 +141,12 @@ class ContentSchemaTest {
     @Test
     void unknownKeyMessagesSuggestCloseValidKeysDeterministically() {
         RawTemplate typoUnit = rawTemplate("test:unit/typo", "typo.json", """
-                {
-                  "Identity": { "name": "typo", "colour": "red" },
-                  "UnitMotion": { "walkSped": 0.25 },
-                  "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
-                }
-                """);
+            {
+              "Identity": { "name": "typo", "colour": "red" },
+              "UnitMotion": { "walkSped": 0.25 },
+              "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
+            }
+            """);
         RawTech typoTech = new RawTech(
                 new TechId("test:typo_tech"),
                 "typo_tech.json",

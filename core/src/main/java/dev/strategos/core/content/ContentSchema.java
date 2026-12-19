@@ -11,11 +11,10 @@ import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Schema versioning, v0→v1 migrations, and author diagnostics for public datapack content (DATA-05).
+ * Schema versioning and author diagnostics for public datapack content.
  *
- * <p>Files without {@code schemaVersion} are treated as {@link #LEGACY} (0) and migrated cleanly without warnings
- * unless deprecated v0 aliases are rewritten. {@link #migrate} strips {@code schemaVersion} from the returned copy so
- * compiled canonical JSON hashes stay identical between clean v0 and v1 definitions.
+ * <p>Files without {@code schemaVersion} are treated as {@link #LEGACY} (0) and use the same keys as v1.
+ * {@link #migrate} strips {@code schemaVersion} so clean v0 and v1 definitions have identical canonical hashes.
  */
 @CoreApi
 public final class ContentSchema {
@@ -39,15 +38,12 @@ public final class ContentSchema {
 
     /**
      * Validates and migrates {@code raw} to {@link #CURRENT}, returning a defensive copy without {@link #FIELD}, or
-     * {@code null} after recording an error if {@code schemaVersion} is invalid or unsupported.
+     * {@code null} after recording an error if the document fails schema checks.
      */
     public static @Nullable JsonObject migrate(Kind kind, JsonObject raw, String file, List<TemplateProblem> problems) {
         JsonObject copy = raw.deepCopy();
         JsonElement v = copy.remove(FIELD);
-        int version;
-        if (v == null) {
-            version = LEGACY;
-        } else if (v instanceof JsonPrimitive p
+        if (v instanceof JsonPrimitive p
                 && p.isNumber()
                 && Double.isFinite(p.getAsDouble())
                 && p.getAsDouble() == Math.rint(p.getAsDouble())) {
@@ -61,52 +57,25 @@ public final class ContentSchema {
                         file, "/" + FIELD, "unsupported schemaVersion " + lv + "; maximum supported is " + CURRENT));
                 return null;
             }
-            version = (int) lv;
-        } else {
+        } else if (v != null) {
             problems.add(TemplateProblem.error(file, "/" + FIELD, "expected a whole schemaVersion number, got " + v));
             return null;
         }
-        if (version == LEGACY) {
-            migrateLegacy(kind, copy, file, problems);
-        }
-        return copy;
-    }
-
-    private static void migrateLegacy(Kind kind, JsonObject copy, String file, List<TemplateProblem> problems) {
+        int before = problems.size();
         switch (kind) {
-            case TEMPLATE -> renameAlias(copy, "extends", "parent", file, problems);
-            case TECH -> renameAlias(copy, "researchTime", "time", file, problems);
-            case CIV -> migrateLegacyCiv(copy, file, problems);
-            case SCENARIO -> renameAlias(copy, "victoryRule", "victory", file, problems);
-            case CAMPAIGN -> {}
+            case SCENARIO -> new ScenarioKeys(file, problems).scenario(copy);
+            case CAMPAIGN -> new ScenarioKeys(file, problems).campaign(copy);
+            case TEMPLATE -> {
+                // Component names are open, but this former alias must not silently disable inheritance.
+                if (copy.has("extends")) {
+                    problems.add(TemplateProblem.error(file, "/extends", "unknown key 'extends'; use 'parent'"));
+                }
+            }
+            case TECH, CIV -> {
+                // TechDef and CivDef check their own closed key sets.
+            }
         }
-    }
-
-    private static void renameAlias(
-            JsonObject copy, String legacyKey, String currentKey, String file, List<TemplateProblem> problems) {
-        if (copy.has(legacyKey) && !copy.has(currentKey)) {
-            JsonElement value = copy.remove(legacyKey);
-            copy.add(currentKey, value);
-            problems.add(TemplateProblem.warning(
-                    file,
-                    "/" + legacyKey,
-                    "migrated deprecated schemaVersion 0 key '" + legacyKey + "' to '" + currentKey
-                            + "'; set schemaVersion: " + CURRENT));
-        }
-    }
-
-    private static void migrateLegacyCiv(JsonObject copy, String file, List<TemplateProblem> problems) {
-        if (copy.get("aiProfile") instanceof JsonPrimitive ap && ap.isString() && !copy.has("ai")) {
-            copy.remove("aiProfile");
-            JsonObject ai = new JsonObject();
-            ai.addProperty("profile", ap.getAsString());
-            copy.add("ai", ai);
-            problems.add(TemplateProblem.warning(
-                    file,
-                    "/aiProfile",
-                    "migrated deprecated schemaVersion 0 key 'aiProfile' to 'ai/profile'; set schemaVersion: "
-                            + CURRENT));
-        }
+        return problems.size() == before ? copy : null;
     }
 
     /** Formats an unknown-key error message with an optional deterministic typo suggestion. */

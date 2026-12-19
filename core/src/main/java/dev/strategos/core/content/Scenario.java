@@ -2,6 +2,7 @@ package dev.strategos.core.content;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.strategos.core.shared.CivId;
 import dev.strategos.core.shared.CoreApi;
@@ -49,12 +50,12 @@ public record Scenario(String map, String victory, List<Slot> slots, ScenarioScr
             return new Slot(player, resources, entities, civ, kit);
         }
 
-        static final Codec<Slot> CODEC = RecordCodecBuilder.create(i -> i.group(
+        static final MapCodec<Slot> FIELDS = RecordCodecBuilder.mapCodec(i -> i.group(
                         Codec.STRING.optionalFieldOf("player", "human").forGetter(Slot::player),
                         Codec.unboundedMap(Codec.STRING, Codec.LONG)
                                 .optionalFieldOf("resources", Collections.emptySortedMap())
                                 .forGetter(Slot::resources),
-                        Entity.CODEC.listOf().fieldOf("entities").forGetter(Slot::entities),
+                        Entity.FIELDS.codec().listOf().fieldOf("entities").forGetter(Slot::entities),
                         CivId.CODEC.optionalFieldOf("civ", CivId.DEFAULT).forGetter(Slot::civ),
                         Codec.BOOL.optionalFieldOf("kit", false).forGetter(Slot::kit))
                 .apply(i, Slot::new));
@@ -66,7 +67,7 @@ public record Scenario(String map, String victory, List<Slot> slots, ScenarioScr
      */
     @CoreApi
     public record Entity(TemplateId template, int dx, int dz, int count, double spread, int rotation, boolean civ) {
-        static final Codec<Entity> CODEC = RecordCodecBuilder.create(i -> i.group(
+        static final MapCodec<Entity> FIELDS = RecordCodecBuilder.mapCodec(i -> i.group(
                         TemplateId.CODEC.fieldOf("template").forGetter(Entity::template),
                         Codec.INT.optionalFieldOf("dx", 0).forGetter(Entity::dx),
                         Codec.INT.optionalFieldOf("dz", 0).forGetter(Entity::dz),
@@ -95,13 +96,14 @@ public record Scenario(String map, String victory, List<Slot> slots, ScenarioScr
         }
     }
 
-    public static final Codec<Scenario> CODEC = RecordCodecBuilder.create(i -> i.group(
+    static final MapCodec<Scenario> FIELDS = RecordCodecBuilder.mapCodec(i -> i.group(
                     Codec.STRING.fieldOf("map").forGetter(Scenario::map),
                     Codec.STRING
                             .validate(Scenario::knownVictory)
                             .optionalFieldOf("victory", "civic_centre")
                             .forGetter(Scenario::victory),
-                    Slot.CODEC.listOf().fieldOf("slots").forGetter(Scenario::slots),
+                    Slot.FIELDS.codec().listOf().fieldOf("slots").forGetter(Scenario::slots),
                     ScenarioScript.FIELDS.forGetter(Scenario::script))
             .apply(i, Scenario::new));
+    public static final Codec<Scenario> CODEC = FIELDS.codec();
 }

@@ -43,35 +43,35 @@ class ContentSchemaModTest {
             RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
 
     @Test
-    void packLoadsMigratedLegacyAndCurrentSchemaFilesWithWarnings(@TempDir Path pack) throws IOException {
+    void packLoadsCanonicalLegacyAndCurrentSchemaFilesWithoutWarnings(@TempDir Path pack) throws IOException {
         write(pack, "data/pack/strategos/templates/template/base.json", """
-                {
-                  "schemaVersion": 1,
-                  "abstract": true,
-                  "UnitMotion": { "walkSpeed": 0.25 },
-                  "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
-                }
-                """);
+            {
+              "schemaVersion": 1,
+              "abstract": true,
+              "UnitMotion": { "walkSpeed": 0.25 },
+              "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
+            }
+            """);
         write(pack, "data/pack/strategos/templates/unit/militia.json", """
-                {
-                  "extends": "pack:template/base",
-                  "Identity": { "name": "pack.unit.militia" }
-                }
-                """);
+            {
+              "parent": "pack:template/base",
+              "Identity": { "name": "pack.unit.militia" }
+            }
+            """);
         write(pack, "data/pack/strategos/techs/drills.json", """
-                {
-                  "name": "pack.tech.drills",
-                  "icon": "minecraft:stick",
-                  "researchTime": 20
-                }
-                """);
+            {
+              "name": "pack.tech.drills",
+              "icon": "minecraft:stick",
+              "time": 20
+            }
+            """);
         write(pack, "data/pack/strategos/civs/league.json", """
-                {
-                  "name": "pack.civ.league",
-                  "roles": { "house": "pack:unit/militia" },
-                  "aiProfile": "skirmish"
-                }
-                """);
+            {
+              "name": "pack.civ.league",
+              "roles": { "house": "pack:unit/militia" },
+              "ai": { "profile": "skirmish" }
+            }
+            """);
 
         List<TemplateProblem> problems = new ArrayList<>();
         TemplateCompiler.Result compiled = loadPack(pack, problems);
@@ -80,25 +80,19 @@ class ContentSchemaModTest {
         assertThat(compiled.set().byId(new TemplateId("pack:unit/militia"))).isNotNull();
         assertThat(compiled.set().tech(new TechId("pack:drills"))).isNotNull();
         assertThat(compiled.set().civ(new CivId("pack:league"))).isNotNull();
-        assertThat(problems)
-                .allMatch(p -> p.severity() == TemplateProblem.Severity.WARNING)
-                .extracting(TemplateProblem::file, TemplateProblem::pointer)
-                .containsExactlyInAnyOrder(
-                        Tuple.tuple("data/pack/strategos/templates/unit/militia.json", "/extends"),
-                        Tuple.tuple("data/pack/strategos/techs/drills.json", "/researchTime"),
-                        Tuple.tuple("data/pack/strategos/civs/league.json", "/aiProfile"));
+        assertThat(problems).isEmpty();
     }
 
     @Test
     void packRefusesUnsupportedFutureSchemaVersion(@TempDir Path pack) throws IOException {
         write(pack, "data/pack/strategos/templates/unit/future.json", """
-                {
-                  "schemaVersion": 99,
-                  "Identity": { "name": "pack.unit.future" },
-                  "UnitMotion": { "walkSpeed": 0.25 },
-                  "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
-                }
-                """);
+            {
+              "schemaVersion": 99,
+              "Identity": { "name": "pack.unit.future" },
+              "UnitMotion": { "walkSpeed": 0.25 },
+              "Body": { "entityType": "strategos:unit_humanoid", "width": 0.6, "height": 1.8 }
+            }
+            """);
 
         List<TemplateProblem> problems = new ArrayList<>();
         TemplateCompiler.Result compiled = loadPack(pack, problems);
@@ -113,19 +107,24 @@ class ContentSchemaModTest {
     }
 
     @Test
-    void scenariosParseMigratesLegacyVictoryRuleAndRejectsFutureSchemaVersion() {
+    void scenariosParseLegacyVictoryAndRejectRetiredAliasAndFutureSchemaVersion() {
         Scenario migrated = Scenarios.parse(JsonParser.parseString("""
-                        {
-                          "map": "strategos:proving_ground",
-                          "victoryRule": "conquest",
-                          "slots": [
-                            { "player": "human", "entities": [{ "template": "strategos:unit/infantry" }] }
-                          ]
-                        }
-                        """), "test_scenario.json", "scenario pack:test");
+            {
+              "map": "strategos:proving_ground",
+              "victory": "conquest",
+              "slots": [
+                { "player": "human", "entities": [{ "template": "strategos:unit/infantry" }] }
+              ]
+            }
+            """), "test_scenario.json", "scenario pack:test");
 
         assertThat(migrated.victory()).isEqualTo("conquest");
 
+        assertThatThrownBy(() -> Scenarios.parse(JsonParser.parseString("""
+            {"map":"strategos:proving_ground","slots":[],"victoryRule":"conquest"}
+            """), "legacy.json", "scenario pack:legacy"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("legacy.json: /victoryRule");
         assertThatThrownBy(() -> Scenarios.parse(
                         JsonParser.parseString(
                                 "{\"schemaVersion\":99,\"map\":\"strategos:proving_ground\",\"slots\":[]}"),

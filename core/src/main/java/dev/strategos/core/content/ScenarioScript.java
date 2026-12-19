@@ -31,11 +31,13 @@ public record ScenarioScript(List<ObjectiveDef> objectives, List<TriggerDef> tri
     private static final Codec<State> STATES = named(State.class);
 
     public static final MapCodec<ScenarioScript> FIELDS = RecordCodecBuilder.mapCodec(i -> i.group(
-                    ObjectiveDef.CODEC
+                    ObjectiveDef.FIELDS
+                            .codec()
                             .listOf(0, MAX_OBJECTIVES)
                             .optionalFieldOf("objectives", List.of())
                             .forGetter(ScenarioScript::objectives),
-                    TriggerDef.CODEC
+                    TriggerDef.FIELDS
+                            .codec()
                             .listOf(0, MAX_TRIGGERS)
                             .optionalFieldOf("triggers", List.of())
                             .forGetter(ScenarioScript::triggers))
@@ -71,7 +73,7 @@ public record ScenarioScript(List<ObjectiveDef> objectives, List<TriggerDef> tri
     }
 
     public record ObjectiveDef(String id, String titleKey, int faction, State initialState, int order) {
-        private static final Codec<ObjectiveDef> CODEC = RecordCodecBuilder.create(i -> i.group(
+        static final MapCodec<ObjectiveDef> FIELDS = RecordCodecBuilder.mapCodec(i -> i.group(
                         ID.fieldOf("id").forGetter(ObjectiveDef::id),
                         TITLE.fieldOf("titleKey").forGetter(ObjectiveDef::titleKey),
                         Codec.intRange(-1, 15).optionalFieldOf("faction", -1).forGetter(ObjectiveDef::faction),
@@ -87,7 +89,7 @@ public record ScenarioScript(List<ObjectiveDef> objectives, List<TriggerDef> tri
             Event event,
             List<Condition> conditions,
             List<Action> actions) {
-        private static final Codec<TriggerDef> CODEC = RecordCodecBuilder.create(i -> i.group(
+        static final MapCodec<TriggerDef> FIELDS = RecordCodecBuilder.mapCodec(i -> i.group(
                         ID.fieldOf("id").forGetter(TriggerDef::id),
                         Codec.BOOL.optionalFieldOf("repeatable", false).forGetter(TriggerDef::repeatable),
                         Codec.intRange(0, Integer.MAX_VALUE)
@@ -125,7 +127,7 @@ public record ScenarioScript(List<ObjectiveDef> objectives, List<TriggerDef> tri
             OBJECTIVE_STATE,
             ELAPSED_TICKS;
 
-            private MapCodec<? extends Condition> codec() {
+            MapCodec<? extends Condition> codec() {
                 return switch (this) {
                     case OWN_COUNT -> OwnCount.CODEC;
                     case AREA_ENTERED -> AreaEntered.CODEC;
@@ -215,7 +217,7 @@ public record ScenarioScript(List<ObjectiveDef> objectives, List<TriggerDef> tri
             REVEAL_AREA,
             END_MATCH;
 
-            private MapCodec<? extends Action> codec() {
+            MapCodec<? extends Action> codec() {
                 return switch (this) {
                     case SHOW_OBJECTIVE -> ShowObjective.CODEC;
                     case COMPLETE_OBJECTIVE -> CompleteObjective.CODEC;

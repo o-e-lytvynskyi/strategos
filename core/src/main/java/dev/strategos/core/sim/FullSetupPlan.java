@@ -229,9 +229,10 @@ public final class FullSetupPlan {
         }
         Scenario scenario = scenario(source, map);
         if (!scenario.script().empty()) {
-            var problems = ScenarioValidation.problems(
-                    scenario.script(), map.id(), setup.players(), templates, rules.economy());
-            if (!problems.isEmpty()) throw new IllegalArgumentException(problems.toString());
+            // Placement can shift the terrain band in Y. Script coordinates are local to the map in X/Z.
+            var bounds =
+                    new MatchBounds(map.sizeX(), map.sizeZ(), map.minY(), map.minY() + map.height() - 1, map.minY());
+            ScenarioValidation.requireValid(scenario.script(), setup.players(), templates, rules.economy(), bounds);
         }
         List<Command> out = new ArrayList<>(ScenarioSetup.commands(
                 scenario, map.startSlots(), templates, profile -> null, civs, setup.base()::startResources));

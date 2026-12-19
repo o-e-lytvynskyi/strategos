@@ -94,7 +94,7 @@ The [Done rules](../05-testing.md#definition-of-done) and cumulative gates apply
 - [ ] T17
 - [ ] T18
 - [ ] T19
-- [ ] T20
+- [x] T20 (2026-12-19) — ScenarioKeys, ScenarioValidation and campaign diagnostics passed L1/L2, including malformed packs and bounds before queueing.
 - [ ] T21
 - [ ] T22
 - [x] T23 (2026-12-19)

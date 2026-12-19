@@ -326,7 +326,8 @@ the CI gates must be trustworthy before the rest can be proven green on CI.
   2. An out-of-arena scenario is rejected with a message the player sees (L2).
   3. Campaign carry-over follows the decided rule (L1).
 - **Tests:** L1, L2 · **Depends on:** — · **Size:** M · **Tier:** —
-- **Status:** in_progress
+- **Status:** done
+- **Done:** 2026-12-19 · CampaignDefTest and ContentSchemaTest cover incoming flags, canonical fields and unknown keys. CampaignValidationTest checks the resource, exact JSON Pointer and player diagnostic. FullSetupPlanTest refuses the script before producing commands.
 
 #### CAM-08 · The commander's first-person view on the hero
 - **Value:** First person shows the commander's own body (P2).
